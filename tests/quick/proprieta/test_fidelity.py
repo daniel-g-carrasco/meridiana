@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import os
 from pathlib import Path
+from unittest.mock import Mock, call, patch
 
 import _setup
 from _fixtures import capannone
@@ -11,7 +12,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
 
 from meridiana.gui.backend.controls import install_controls
-from quick.gestures import pump, wait_for
+from quick.gestures import click, item, point, pump, wait_for
 from quick.aiuti.caratteri import glyph
 from quick.aiuti.avvisi import real
 
@@ -44,6 +45,62 @@ class Fidelity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = _setup.qt_or_skip()
+
+    def test_copy_report_notes_confirms_without_moving_the_checks(self):
+        from meridiana.gui.application import QuickWindow
+        from PySide6.QtGui import QGuiApplication
+        from meridiana.i18n import language, setup
+
+        self.addCleanup(setup, language())
+        setup('it')
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        host = QuickWindow(capannone(), Path(directory), real_views=True, theme={'reducedMotion': True})
+        self.addCleanup(host.close)
+        window = host.window
+        window.resize(800, 720)
+        window.show()
+        wait_for(window.isExposed, seconds=5)
+        pump(400)  # The initial arrangement can change where the Checks panel is docked.
+        host.shell.panelRequested.emit('checks')
+        button = item(window, 'checks-notes')
+        view = item(window, 'checks-list')
+        status = item(window, 'statusHint')
+        checks = host.parts.controllers['checks']
+        wait_for(button.isVisible, seconds=5)
+        pump()
+        checks.feed.cancel()
+        notes = 'Synthetic report notes\n\nSecond paragraph.\n'
+        checks._came(dict(items=checks.items, extras=checks.extras, names=checks.names, notes=notes))
+        view.forceActiveFocus()
+        focus = window.activeFocusItem()
+        self.assertIsNotNone(focus)
+        before = (point(view, 0, 0), view.size(), view.property('contentY'))
+        summary = checks.summary
+        confirmation = 'Note copiate'
+        clipboard = Mock()
+        with patch.object(QGuiApplication, 'clipboard', return_value=clipboard):
+            click(self.app, window, point(button))
+            pump()
+            self.assertEqual(checks.summary, summary)
+            self.assertEqual(status.property('text'), confirmation)
+            self.assertEqual(window.activeFocusItem(), focus)
+            self.assertEqual((point(view, 0, 0), view.size(), view.property('contentY')), before)
+            pump(1100)
+            click(self.app, window, point(button))
+            pump(1100)
+            self.assertEqual(status.property('text'), confirmation)
+            wait_for(lambda: status.property('text') != confirmation, seconds=2)
+            self.assertEqual(checks.summary, summary)
+            self.assertEqual(window.activeFocusItem(), focus)
+            self.assertEqual((point(view, 0, 0), view.size(), view.property('contentY')), before)
+            self.assertEqual(clipboard.setText.call_args_list, [call(notes), call(notes)])
+
+            error = 'Synthetic error'
+            host.shell.show_notice(error, 0, 'error')
+            click(self.app, window, point(button))
+            self.assertEqual(status.property('text'), error)
+            self.assertEqual(host.shell.noticeKind, 'error')
+            self.assertEqual(clipboard.setText.call_args_list, [call(notes)] * 3)
 
     def test_c3_header_help_and_fold_leave_no_empty_card(self):
         engine = QQmlApplicationEngine()

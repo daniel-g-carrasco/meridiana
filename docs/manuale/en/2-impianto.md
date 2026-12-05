@@ -4,11 +4,18 @@
 
 Plant is the phase for inverters and strings: what connects the modules laid to the grid.
 
-- **Inverters** are chosen from the catalogue (Computation > Add an inverter from the catalogue…) or sized by Meridiana at the DC/AC ratio entered on the Production page (Computation > Size the inverter by itself). An automatically sized inverter is reported in Checks, under To know.
+- In **Products**, type a maker, model or power in the **Module**, **Inverter** or **Battery** field and choose a result. Sub-fields set to **As the project** follow the project module. Sub-fields with their own module keep it. **Undo** restores the change in one step.
+- In **Inverter**, select the model to replace. Change its unit count beside the model or choose **Add a model**. In **Battery**, the count is the number of parallel systems.
+- **Catalogue** opens a window alongside the plan. Switch tabs to compare products. Choose **Use** for modules and batteries or **Add** for inverters. For a personal product choose **New product…**, review its data and select **Save and use**.
+- Automatic inverter sizing uses the selected DC/AC ratio. Automatically sized inverters appear in Checks.
 - **Strings** are checked against CEI 64-8/7:2024 (string checks in `checks.py`, calculation in `energy/stringing.py`): the maximum string open-circuit voltage at the coldest cell against the inverter's and modules' maximum voltage; the maximum-power voltage at temperature extremes against the MPPT window; the maximum short-circuit current, with the standard's margin, against the input's capacity; protection of each string when three or more share the same input. Each failed check says why and what to do.
 - **Lowest temperature of the site** (-10 °C by default on the Production page) determines the highest voltage. Take it from the site's climate data.
 
 <a id="il-pannello-di-destra"></a>
+
+Rest the pointer on a module in the plan or in 3D. The tooltip shows the manufacturer, model, power in Wp, sub-field and position in its string, with the inverter and input to which the string is connected. An unconnected module shows its identifier and “Outside a string”.
+
+In the **Row** menu, choose **Row in a new area** to place two module types or mountings side by side. Select the module and mounting for new areas, then start drawing the row in a free spot beside the first area. Undo removes the new row and keeps the first area.
 
 ## The panel on the right
 
@@ -24,7 +31,7 @@ To change the order, drag an inverter's number: grip dots appear under the point
 destination. With the card focused, **Alt+Up** and **Alt+Down** move it one place, including repeated commands.
 Each move can be undone with **Ctrl+Z**. Strings follow their inverter and take names based on its new number.
 
-- **Inverters**: the list (how many of each, from the catalogue or PVsyst .OND files with Import from PVsyst… in the catalogue, with the return symbol to go back to those Meridiana proposes), Add an inverter from the catalogue…, Size the inverter by itself, the DC/AC ratio; for a SolarEdge inverter, the optimizers.
+- **Inverters** shows the units, optimizers and strings. Use **Import from PVsyst…** in the catalogue to import an .OND datasheet.
 - **Strings**: each inverter and input has its strings, each with its colour on the plan, modules and state (symbol and word). An input without strings says so. Selecting a row selects the string on the plan and fits it to the drawing. **Delete** deletes it; a **double click** redraws it; right-click opens its menu (reverse direction, redraw, move to another input, delete). The **+** to the right of an input draws a new string on that input. Below the list: Propose the strings, Complete the strings, Delete all the strings.
 - **Proposal and checks**: the strategy and modules in series the next proposal will use (they do not change the current strings), the Lowest temperature of the site and Conditions of the checks.
 - **String chosen**: the selected string's checks, with the sources of the temperatures.

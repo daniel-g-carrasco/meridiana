@@ -1659,13 +1659,6 @@
     "reason": "Historical or geometric explanation in a comment/docstring; executable physical algorithms and persisted field meanings stay common, while operative national decisions and displayed references use the selected profile."
   },
   {
-    "path": "gui/backend/shell_actions.py",
-    "symbol": "ShellActions.__init__",
-    "text": "for cid, handler in {'snaps': lambda: self.toggle_aid('F3'), 'ortho': lambda: self.toggle_aid('F8'),",
-    "count": 1,
-    "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
-  },
-  {
     "path": "gui/qml/Meridiana/Assistant/AssistantLayer.qml",
     "symbol": "<qml>",
     "text": "Shortcut { sequence: \"F1\"; enabled: root.useShortcuts; onActivated: root.focusHelp() }",
@@ -1764,13 +1757,6 @@
     "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
   },
   {
-    "path": "gui/qml/Meridiana/Dialogs/GeometryPreview.qml",
-    "symbol": "<qml>",
-    "text": "// R21-F2: the field over a side of the drawing, in the common popup without its frame, where the click was",
-    "count": 1,
-    "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
-  },
-  {
     "path": "gui/qml/Meridiana/Dialogs/RegistryPage.qml",
     "symbol": "<qml>",
     "text": "// R21-F2: the warning before an export with reserved texts is a window (M.Dialog), its two buttons in its bar",
@@ -1799,13 +1785,6 @@
     "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
   },
   {
-    "path": "gui/qml/Meridiana/Plant/PlantInverterCard.qml",
-    "symbol": "<qml>",
-    "text": "M.ToolTip { visible: nameHover.hovered; text: unit.backend.tr(\"The inverter's name: F2 or a double click to change it\") }",
-    "count": 1,
-    "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
-  },
-  {
     "path": "gui/qml/Meridiana/Plant/PlantPage.qml",
     "symbol": "<qml>",
     "text": "// r23-f1: the program's bar (lane, fades, rebound); the rows end before its lane (R520)",
@@ -1816,13 +1795,6 @@
     "path": "gui/qml/Meridiana/ProjectTree/ProjectTreePage.qml",
     "symbol": "<qml>",
     "text": "// R21-F2: the name of a variant and the question before a new layout are windows (M.Dialog), their buttons in the bar",
-    "count": 1,
-    "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
-  },
-  {
-    "path": "gui/qml/Meridiana/Properties/PropertiesPage.qml",
-    "symbol": "<qml>",
-    "text": "// R21 F1: the page of the house, its bar's room always kept (R100) and its veils (EdgeFades in place of the",
     "count": 1,
     "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
   },

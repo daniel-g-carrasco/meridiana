@@ -73,6 +73,9 @@ class Result:
     left: int = 0           # R522: modules a partial proposal leaves in no string (choose(partial=True)), said
     first: list = field(default_factory=list)   # R522: the strings of `new_runs` on free inputs of the inverters there are
     faces_why: dict = field(default_factory=dict)   # R522 r24: sub-field -> why its small face went on over no other
+    # R731: the DC/AC ratio of each inverter kept when the plant is let go (`light`): a result that travels to the window
+    # need not carry its plant nor those of its alternatives
+    kept_ratios: list | None = None
 
     @property
     def ac_w(self) -> float:
@@ -91,7 +94,16 @@ class Result:
     @property
     def unit_ratios(self) -> list:
         """The DC/AC ratio of each inverter, in its order (R428)."""
-        return list(plant.unit_ratios(self.plant).values()) if self.plant is not None else []
+        if self.plant is None:
+            return list(self.kept_ratios or [])
+        return list(plant.unit_ratios(self.plant).values())
+
+    def light(self) -> "Result":
+        """This result and its alternatives without their plants, their ratios kept: what the window reads of them."""
+        for r in (self, *self.alternatives):
+            if r.plant is not None:
+                r.kept_ratios, r.plant = r.unit_ratios, None
+        return self
 
     @property
     def ratio_spread(self) -> float:

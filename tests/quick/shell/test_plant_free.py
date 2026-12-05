@@ -116,7 +116,10 @@ class PlantFree(unittest.TestCase):
                          'the plant in the layout\'s process, no other')
         # the same plant as before: the page's lists are those of plant.build on the project in hand
         direct = self.direct()
-        self.assertEqual(self.plant.data, present(direct, self.session.project))
+        expected = present(direct, self.session.project)
+        for name in ('units', 'strings', 'inputs'):
+            self.assertEqual(getattr(self.plant, name), expected.pop(name), name)
+        self.assertEqual(self.plant.data, expected)
         project = project_from(photo_of(self.session.project))
         items, extras, _notes = checks_job.gather_session(project, self.session.results, self.session.energy)
         self.assertEqual(self.panel.items, items, 'the checks of the plant made once')

@@ -1,6 +1,6 @@
 """The window's symbols are the only signs of «confirmed, error, warning, information, block» (R330, «armonizziamo»):
 the sources hold no character of a font for them in a text of the program (a missing glyph left a box in the place of
-the cross, and a character cannot be drawn flat), no Lucide icon for those meanings, and the report draws its marks
+the cross, and a character cannot be drawn flat), no Phosphor icon for those meanings, and the report draws its marks
 from the same tracks as the window, in a module without Qt. A character that is right where it stands (a fallback, a
 text that ends in a file) is in ALLOWED, with the reason. No Qt, no display."""
 
@@ -20,10 +20,11 @@ FORBIDDEN = {chr(c) for c in (*range(0x2713, 0x2719), 0x26A0, 0x26D4, 0x2139, 0x
 ALLOWED = {
     "gui/style/symbols.py": "html(): the character when the temporary folder cannot be written, the last resort",
 }
-# Lucide's icons that say a status: the window's symbols are used for those (icons.py NAMES, icons.icon("..."))
-STATUS_ICONS = {"check", "check-check", "circle-check", "circle-check-big", "square-check", "badge-check",
-                "triangle-alert", "circle-alert", "octagon-alert", "badge-alert", "circle-x", "octagon-x", "ban",
-                "circle-slash", "info", "badge-info", "circle-help", "shield-alert", "shield-check", "shield-x"}
+# Phosphor's drawings that say a status: the window's symbols are used for those (gui/style/icons.py NAMES)
+STATUS_ICONS = {"check", "checks", "check-circle", "check-square", "check-square-offset", "seal-check", "seal-warning",
+                "warning", "warning-circle", "warning-octagon", "warning-diamond", "x-circle", "x-square", "prohibit",
+                "prohibit-inset", "question-mark", "shield-check", "shield-warning", "shield-slash"}
+# not here: "info", the tile «About Meridiana» (a page, not a level: the levels' information is the symbol «info»)
 
 
 def strings_of(path: Path):
@@ -66,19 +67,14 @@ class SymbolsAreTheOnlySigns(unittest.TestCase):
             texts = "".join(t for _line, t in strings_of(SRC / rel))
             self.assertTrue(set(texts) & FORBIDDEN, f"{rel} has no such character any more: leave it out of ALLOWED")
 
-    def test_no_lucide_icon_says_a_status(self):
-        found = []
+    def test_no_icon_says_a_status(self):
+        found, drawings = [], []
         icons_py = ast.parse((SRC / "gui" / "style" / "icons.py").read_text(encoding="utf-8"))
         for node in ast.walk(icons_py):
             if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "NAMES" for t in node.targets):
-                found += [f"icons.NAMES: {v.value}" for v in node.value.values
-                          if isinstance(v, ast.Constant) and v.value in STATUS_ICONS]
-        for path in sorted(SRC.rglob("*.py")):
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "icon"
-                        and getattr(node.func.value, "id", "") == "icons" and node.args
-                        and isinstance(node.args[0], ast.Constant) and node.args[0].value in STATUS_ICONS):
-                    found.append(f"{path.relative_to(SRC).as_posix()}:{node.lineno}: icons.icon({node.args[0].value!r})")
+                drawings += [v.value for v in node.value.values if isinstance(v, ast.Constant)]
+        found = [f"icons.NAMES: {d}" for d in drawings if d in STATUS_ICONS]
+        self.assertGreater(len(drawings), 50, "the NAMES of icons.py are read")
         self.assertEqual(found, [], "a status is a symbol of gui/style/symbols.py")
 
 

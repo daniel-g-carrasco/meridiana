@@ -20,6 +20,7 @@ import unittest
 from pathlib import Path
 
 import _setup
+from quick.aiuti.caratteri import glyph
 
 QML = b'''
 import QtQuick
@@ -174,7 +175,11 @@ class TablesAndMenus(unittest.TestCase):
         for where, found in self.each():
             for name in ('margins', 'hovered'):
                 left, right = found[name][:2]
-                self.assertLessEqual(abs(left - right), 1, f'{where} {name}: {left} px before the icon, {right} after the key')
+                # the margin after the key is read on the ink of its letter, which the font draws: on Windows 19 and
+                # 18 px at scale 2, on Linux 19 and 17 (FreeType lets the «S» out a pixel more), with the same boxes
+                # (9 and 9 at scale 1 on both): GLYPH_PX there, one device pixel on Windows as written
+                self.assertLessEqual(abs(left - right), glyph(1),
+                                     f'{where} {name}: {left} px before the icon, {right} after the key')
 
     def test_the_menu_keeps_its_width_and_greys_the_entry_under_the_pointer(self):
         for where, found in self.each():

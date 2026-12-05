@@ -15,6 +15,7 @@ from meridiana.app.platform import config
 from meridiana.app.session import ProjectSession
 from meridiana.gui.backend.controls import install_controls
 from meridiana.gui.backend.report import ReportBackend
+from meridiana.gui.capture import grab
 
 
 setUpModule = _setup.keep_global_state
@@ -38,6 +39,7 @@ class Navigation(unittest.TestCase):
         self.view = QQuickView()
         self.addCleanup(self.view.close)
         self.theme = install_controls(self.view.engine())
+        self.view.rootContext().setContextProperty("work", self.backend._own_work)
         self.view.setInitialProperties({"backend": self.backend, "showInspector": False})
         with patch.object(ReportBackend, "setActive"):
             self.view.setSource(QUrl.fromLocalFile(str(
@@ -59,6 +61,107 @@ class Navigation(unittest.TestCase):
     def click(self, item):
         point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
         QTest.mouseClick(self.view, Qt.LeftButton, Qt.NoModifier, point)
+
+    def test_preview_shadows_follow_both_limits_inside_the_frame(self):
+        self.theme.configure({"reducedMotion": True})
+        preview = self.item("reportPreview")
+        flick = preview.property("contentItem")
+        top = preview.findChild(QObject, "topUndershoot")
+        bottom = preview.findChild(QObject, "bottomUndershoot")
+        first = flick.property("originY")
+        last = first + flick.property("contentHeight") - flick.height()
+        self.assertTrue(_setup.wait_for(lambda: bottom.opacity() == 1, 2000))
+
+        def shade_at(y):
+            flick.setProperty("contentY", y)
+            return top.opacity(), bottom.opacity()
+
+        self.assertEqual(shade_at(first), (0, 1))
+        pale, _ = shade_at(first + 1)
+        darker, _ = shade_at(first + 2)
+        self.assertTrue(0 < pale < darker < 1, (pale, darker))
+        self.assertEqual(shade_at(first), (0, 1))
+        self.assertEqual(shade_at(last), (1, 0))
+        self.assertAlmostEqual(shade_at(last - 1)[1], pale)
+        self.assertEqual(shade_at(last), (1, 0))
+        full_height = flick.property("contentHeight")
+        flick.setProperty("contentHeight", flick.height())
+        self.assertEqual(shade_at(first + 1), (0, 0))
+        flick.setProperty("contentHeight", full_height)
+        shade_at(first + 20)
+        _setup.turn_events(self.app, 50)
+        shaded = grab(self.view)
+        top.setOpacity(0)
+        _setup.turn_events(self.app, 50)
+        plain = grab(self.view)
+        frame = preview.mapToScene(QPointF(0, 0))
+        ratio = shaded.devicePixelRatio()
+        centre_x = round((frame.x() + preview.width() / 2) * ratio)
+        border_y = round(frame.y() * ratio)
+        shadow_y = round((frame.y() + 1) * ratio)
+        self.assertEqual(shaded.pixel(centre_x, border_y), plain.pixel(centre_x, border_y))
+
+        def darkening(x, y):
+            return plain.pixelColor(x, y).lightness() - shaded.pixelColor(x, y).lightness()
+
+        # The frame is the kit's Surface: its rounded mask clips the shadow at the corner, where only the mask's
+        # antialiased edge may let a trace through; a shadow left square would darken the corner as the middle.
+        middle = darkening(centre_x, shadow_y)
+        self.assertGreater(middle, 0)
+        self.assertLessEqual(darkening(round((frame.x() + 1) * ratio), shadow_y), middle / 4)
+        frame_top = preview.mapToScene(QPointF(0, 0)).y()
+        self.assertAlmostEqual(top.mapToScene(QPointF(0, 0)).y(), frame_top + 1)
+        self.assertAlmostEqual(bottom.mapToScene(QPointF(0, bottom.height())).y(), frame_top + preview.height() - 1)
+
+    def test_preview_shadows_fade_even_when_one_scroll_step_crosses_the_band(self):
+        self.theme.configure({"reducedMotion": False})
+        preview = self.item("reportPreview")
+        flick = preview.property("contentItem")
+        first = flick.property("originY")
+        last = first + flick.property("contentHeight") - flick.height()
+        for name, limit, moved in (("topUndershoot", first, first + 24),
+                                    ("bottomUndershoot", last, last - 24)):
+            with self.subTest(edge=name):
+                shadow = preview.findChild(QObject, name)
+                flick.setProperty("contentY", limit)
+                self.assertTrue(_setup.wait_for(lambda shadow=shadow: shadow.opacity() == 0, 2000))
+                flick.setProperty("contentY", moved)
+                self.assertTrue(_setup.wait_for(lambda shadow=shadow: 0 < shadow.opacity() < 1, 2000),
+                                "The first scroll step made the shadow fully opaque")
+                self.assertTrue(_setup.wait_for(lambda shadow=shadow: shadow.opacity() == 1, 2000))
+                flick.setProperty("contentY", limit)
+                self.assertTrue(_setup.wait_for(lambda shadow=shadow: 0 < shadow.opacity() < 1, 2000),
+                                "The reverse scroll hid the shadow immediately")
+                self.assertTrue(_setup.wait_for(lambda shadow=shadow: shadow.opacity() == 0, 2000))
+
+    def test_production_job_stays_centred_in_the_visible_preview_when_resized(self):
+        self.backend._pages.clear()
+        self.backend._count = 0
+        self.backend.pagesChanged.emit()
+        self.backend.setOutlineOpen(True)
+        cancelled = []
+        job = self.backend.center.adopt("Production", cancel=lambda: cancelled.append(True), slot="year")
+        job.progress(0.5, 1, "Calculating")
+        self.addCleanup(job.end)
+        self.assertTrue(_setup.wait_for(lambda: "year" in self.backend._own_work.slots, 2000))
+        preview = self.item("reportPreview")
+        empty = self.item("reportEmpty")
+        progress = empty.findChild(QObject, "emptyStateJob")
+        def centre(item):
+            return item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
+        for width, zoom in ((720, 1), (1450, 2), (720, 1)):
+            with self.subTest(width=width, zoom=zoom):
+                self.view.resize(width, 760)
+                preview.setProperty("zoom", zoom)
+                _setup.turn_events(self.app, 100)
+                self.assertTrue(self.item("reportOutlinePanel").isVisible())
+                self.assertTrue(progress.isVisible(), (empty.isVisible(), empty.property("job"), self.backend.ready))
+                self.assertTrue(progress.findChild(QObject, "workCancel").isVisible())
+                self.assertFalse(self.item("reportWork").isVisible())
+                self.assertAlmostEqual(centre(empty).x(), centre(preview).x(), delta=1)
+                self.assertAlmostEqual(centre(empty).y(), centre(preview).y(), delta=1)
+        self.click(progress.findChild(QObject, "workCancel"))
+        self.assertTrue(_setup.wait_for(lambda: cancelled and not progress.isVisible(), 2000))
 
     def test_outline_click_scroll_follow_and_remember_closed(self):
         tree = self.item("reportOutline")
@@ -83,8 +186,13 @@ class Navigation(unittest.TestCase):
         panel.closed.emit()
         self.assertFalse(panel.property("visible"))
         self.assertFalse(config.load(self.config_path).report_outline_open)
+        flick.setProperty("contentY", 0)
+        self.assertEqual(preview.property("currentPage"), 1)
+        self.assertEqual(tree.property("currentIndex"), 2)
+        _setup.turn_events(self.app, 20)       # the button laid out where the card was, as a person sees it
         self.click(self.item("reportOutlineToggle"))
         self.assertTrue(panel.property("visible"))
+        self.assertEqual(tree.property("currentIndex"), -1)
         self.assertTrue(config.load(self.config_path).report_outline_open)
 
     def test_chapter_click_lights_its_row_at_once_and_jumps_in_one_go(self):
@@ -165,11 +273,15 @@ class Navigation(unittest.TestCase):
                                           dict(title="Site", level=2, page=6),
                                           dict(title="Production", level=1, page=8)]
         self.backend._swap = (list(self.backend.pages), 0, 8, Path(self.temp.name))
+        restored = []
+        self.backend.replacingChanged.connect(
+            lambda: restored.append(self.backend.shownPage) if not self.backend.replacingPages else None)
         self.backend._swap_step()
         self.assertEqual(self.backend.outline, old_outline)
         self.assertTrue(_setup.wait_for(lambda: self.backend._swap is None, 3000))
         self.assertTrue(_setup.wait_for(lambda: preview.property("currentPage") == 6, 2000))
         self.assertEqual(tree.property("currentIndex"), 2)
+        self.assertEqual(restored, [6])
         self.backend._incoming_outline = [dict(title="Preface", level=1, page=2),
                                           dict(title="Overview", level=1, page=5),
                                           dict(title="Production", level=1, page=8)]

@@ -338,7 +338,12 @@ class ByHand(unittest.TestCase):
         p = project(fire=True)
         p.subfields[0].filled = True
         auto = laid(p)
-        manual.translate(p, "s1", auto.rows[2].id, 0.0, 14.5 - auto.rows[2].y, auto)(p)
+        # the rows where it goes go first: the row dragged there would lie on them (PIANO_POSA_R00 P1, refused)
+        dragged = auto.rows[2]
+        for rid in sorted({m.rid for m in auto.modules if m.rid != dragged.id
+                           and min(c[1] for c in m.corners) < 14.5 + 2.3 and max(c[1] for c in m.corners) > 14.5}):
+            manual.remove(p, "s1", rid, laid(p))(p)
+        manual.translate(p, "s1", dragged.id, 0.0, 14.5 - dragged.y, laid(p))(p)
         items = checks.gather(p, {"s1": laid(p)}, None)
         self.assertTrue(any(i.level == "warn" and "on the exclusion Skylight 1" in i.text for i in items))
         self.assertTrue(any(i.level == "info" and "rows by hand" in i.text and

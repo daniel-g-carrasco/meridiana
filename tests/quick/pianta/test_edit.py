@@ -167,6 +167,12 @@ class EditorTest(unittest.TestCase):
         exploded = self.refresh()
         self.assertEqual(sorted(m.key for m in exploded.modules), sorted(m.key for m in self.result.modules))
         target = next(m for m in exploded.modules if m.key == self.module.key)
+        # room beside it first: moved or turned onto the modules beside it, it would lie on them (PIANO_POSA_R00 P1,
+        # refused: nucleo.test_manual.Exploded)
+        beside = [m.key for m in exploded.modules if abs(m.centre[1] - target.centre[1]) < 1e-3
+                  and 0 < abs(m.centre[0] - target.centre[0]) < 2.5]
+        self.session.edit("room", manual.delete_modules(self.session.project, "s1", beside, exploded))
+        exploded = self.refresh()
         e.set_phase("plant")
         e.select("module", "s1", target.key)
         e.set_tool("move")
@@ -424,8 +430,11 @@ class EditorTest(unittest.TestCase):
         e.apply_command({"type": "pitch", "ring": [(0, 0), (40, 0), (40, 10), (0, 10)],
                          "spec": {"tilt": 20, "eave": 5}})
         self.assertEqual(self.session.project.buildings[0].roof.type, "free")
+        # the shed's sub-field emptied first: the pitch taken whole as modules would lie on its modules (P1, refused)
+        self.session.edit("empty", manual.fill(self.session.project, "s1", False))
         e.apply_command({"type": "whole", "tool": "subfield", "point": (5, 5)})
-        self.assertEqual(len(self.session.project.subfields), 2)
+        # R765 (Daniel 28/11/2026): drawn as modules where the emptied area is, the modules go into it
+        self.assertEqual(len(self.session.project.subfields), 1)
         e.apply_command({"type": "row", "tool": "row", "start": (5, 2), "end": (15, 2)})
         self.assertTrue(self.session.project.subfields[-1].manual)
 

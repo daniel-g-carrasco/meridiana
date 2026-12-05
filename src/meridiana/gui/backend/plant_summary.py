@@ -12,7 +12,8 @@ import math
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 from meridiana.core.energy import optimizers, plant as core
-from meridiana.i18n import _, ngettext, number
+from meridiana.core.model import imported, model
+from meridiana.i18n import _, number
 
 
 
@@ -173,7 +174,6 @@ def selection(plant, plan, session, results, connected):
     if sfid and result is not None and not isinstance(result, Exception):
         sf = session.subfield(sfid)
         placed = result.modules
-        from meridiana.core.model import imported
         title = imported.subfield_name(session.project, sf) if sf is not None else ''
         if kind == 'row':
             rid = oid.partition('/')[2]
@@ -183,13 +183,26 @@ def selection(plant, plan, session, results, connected):
     return None
 
 
+def module_identity(project, sfid):
+    """Product and sub-field shared by both views, including fields with no electrical layout."""
+    sf = next((field for field in project.subfields if field.id == sfid), None)
+    if sf is None:
+        return ''
+    product = project.modules.get(sf.module) or model.GENERIC_MODULES["generic-450"]
+    name = f"{product.get('manufacturer', '')} {product.get('model', '')}".strip()
+    watts = number(product["power_kw"] * 1000, None)
+    field = imported.subfield_name(project, sf)
+    return f"{name} · {watts} Wp\n{_('Sub-field')}: {field}"
+
+
 def module_words(state):
-    """For the plan, from a built plant: what the tooltip says of each module (R425), what it says of a module in no
-    string, and how many modules each inverter has on an optimizer (R424)."""
+    """Electrical detail per module (R425) and optimizer grouping per inverter (R424)."""
     tips = {}
     fitted = {u.number: u.choice.per for u in state.units if u.optimized and u.choice is not None}
     for s in state.strings:
-        head = _('String {name}: inverter {i}, input {m}, {n} modules').format(name=s.label, i=s.inverter, m=s.mppt, n=len(s.modules))
+        head = (_('String {name}: inverter {i}, input {m}, {n} modules').format(
+            name=s.label, i=s.inverter, m=s.mppt, n=len(s.modules))
+            if s.inverter and s.mppt else _('String {name}').format(name=s.label))
         if s.why:
             head += f'\n{s.why}'
         total = len(s.modules)
@@ -211,9 +224,11 @@ def module_words(state):
                 # R456: optimizers on some modules only
                 line += ' · ' + (_('with optimizer') if f'{module[0]}/{module[1]}' in on else _('without optimizer'))
             tips[(module[0], module[1])] = f'{line}\n{head}'
-    left = len(state.left)
-    default = ngettext('{n} module in no string', '{n} modules in no string', left).format(n=left) if left else ''
-    return tips, default, fitted
+    return tips, _('Outside a string'), fitted
+
+
+def loose_module_words(key, status):
+    return _('Module {key}').format(key=key) + ' · ' + (status or _('Outside a string'))
 
 
 class PlantSummary(QObject):

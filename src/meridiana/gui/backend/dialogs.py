@@ -21,23 +21,31 @@ from PySide6.QtCore import (
     Property,
     QRunnable,
     QThreadPool,
+    QTimer,
     QUrl,
     Signal,
     Slot,
 )
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
-from meridiana.core.model import canopies, model
+from meridiana.core.energy.nearshade import modules_corners
+from meridiana.core.model import canopies, fixed_tables, model
+from meridiana.data import catalog
 from meridiana.core.model.imported import file_stem
 from meridiana.app.platform import config
-from meridiana.app.exchange import ifc_import
+from meridiana.app.project import project_index
+from meridiana.app.exchange import ifc_import, import_preview_job
 from meridiana.app.maps import places
 from meridiana.app.interface import shortcuts
 from meridiana.app import updates
-from meridiana.app.session import project_from
 from meridiana.core.geometry import geo, templates
 from meridiana.core.geometry.coordinates import CoordinateError, CoordinateReading
-from meridiana.i18n import _, ngettext, number
+from meridiana.i18n import N_, _, language, ngettext, number
+
+# R731: the jobs of the import windows in the status bar's one bar (their own Cancel stops them, M.Dialog stopsJobs)
+DIALOG_SLOT = "dialog"
+IMPORT_SLOT = "import_preview"
+UPDATE_DOWNLOAD = N_("Downloading the update")
 from meridiana.app.maps import geocoding
 
 
@@ -64,15 +72,15 @@ def field(key, label, kind="text", **options):
     return dict(key=key, label=label, kind=kind, **options)
 
 
-def choice(key, label, values):
+def choice(key, label, values, **details):
     return field(
-        key, label, "choice", options=[{"value": k, "label": v} for k, v in values]
+        key, label, "choice", options=[{"value": k, "label": v} for k, v in values], **details
     )
 
 
-def numeric(key, label, low, high, unit="", decimals=2):
+def numeric(key, label, low, high, unit="", decimals=2, **options):
     return field(
-        key, label, "number", minimum=low, maximum=high, unit=unit, decimals=decimals
+        key, label, "number", minimum=low, maximum=high, unit=unit, decimals=decimals, **options
     )
 
 
@@ -94,23 +102,12 @@ class DialogsBackend(QObject):
     def highlightField(self, key):
         self.fieldHighlighted.emit(key)
 
-    @property
-    def choices(self):
-        """The places a search looks in: ISTAT's municipalities, read when first wanted. Read at the start, they were
-        most of the 0.43 s of DialogsBackend at every opening of the Quick (studio 41, 3.9)."""
-        if self._choices is None:
-            self._choices = list(places.municipalities())
-        return self._choices
-
-    @choices.setter
-    def choices(self, value):
-        self._choices = value
-
     def __init__(self, session, cfg=None, paths=None, parent=None, center=None):
         super().__init__(parent)
         from .dialogs_preview import register
         register()
         self.preferred_canopy = ""      # R564: the canopy whose menu asked for «Modules on a canopy…»
+        self.preferred_rack = ""
         self.session, self.cfg, self.paths = session, cfg or config.Config(), paths
         # R598: the IFC reading is a job of the window's jobs' center (work.py); a dialog made without one (the tests,
         # the File page alone) has a center of its own, made at the first reading
@@ -120,12 +117,13 @@ class DialogsBackend(QObject):
         self._kind, self._status, self._busy = "", "", False
         self._state, self._fields = {}, []
         self.candidate = None
-        self._choices = None             # the municipalities, read at the first search (r24-fasi, studio 41 S8)
         self.local_places, self.online_places = [], []
         self.net = QNetworkAccessManager(self)
         self.net.setTransferTimeout(15000)
         self.throttle = geocoding.Throttle()
         self._generation, self._jobs, self._callbacks = 0, {}, {}
+        self._rows = {}                 # R731: token -> the job's row in the one bar
+        self._import_work = None
         self._signal_tokens = {}
         self._closed = False
         self._latest_job = None
@@ -141,6 +139,10 @@ class DialogsBackend(QObject):
         self.bindings = {}
         self._release, self._installer = None, None
         self._coordinate_error = ""
+        self._place_timer = QTimer(self, singleShot=True, interval=180)
+        self._place_timer.timeout.connect(self._suggest_places)
+        self._place_cancel = threading.Event()
+        self._recent_locations = None
         self.open("new")
 
     @Property(str, notify=changed)
@@ -203,12 +205,13 @@ class DialogsBackend(QObject):
                 "release": "Open the release page",
                 "later": "Later",
                 "optional": "Optional project data",
+                "optionalHelp": "Fill in the data you have. Zero or blank means not stated for voltage and power.",
                 "latitude": "Latitude",
                 "longitude": "Longitude",
                 "newLead": "Start from the place. Type an address, a municipality, coordinates or a map link; then check the point on the map.",
                 "queryHint": "Address, municipality, coordinates or link",
                 "coordinatesHelp": "Latitude, longitude: 45.5226, 9.0300. Paste coordinates or a full map link above, or paste both coordinates into Latitude.",
-                "privacy": "Suggestions while you type come only from ISTAT and your recent projects. OpenStreetMap Nominatim is asked only by Search.",
+                "privacy": "Suggestions come from ISTAT, the registry and recent projects. Search sends the address to OpenStreetMap Nominatim.",
                 "reservedExport": "The registry contains reserved jobs. The JSON file is not encrypted and includes their names, contacts, project paths and folder paths. Write it only where these data may be stored.",
                 "confirmExport": "Export reserved jobs",
                 "zoomIn": "Zoom in",
@@ -221,6 +224,7 @@ class DialogsBackend(QObject):
                 "clientLabel": "Client",
                 "parkingSpaces": "Parking spaces",
                 "structure": "Structure",
+                "chooseModule": "Choose module…",
             }.items()
         }
 
@@ -239,6 +243,8 @@ class DialogsBackend(QObject):
         self.cancel(emit=False)
         self.blockSignals(True)
         self._kind, self._status = kind, ""
+        self._product = None
+        self._rack_id = ""
         self._state = {
             "valid": False,
             "title": "",
@@ -271,6 +277,9 @@ class DialogsBackend(QObject):
         self.candidate = None
         self._coordinate_error = ""
         if kind in ("new", "site"):
+            self._recent_locations = None
+            self.local_places, self.online_places = [], []
+            self._coordinate_error = ""
             self._state.update(
                 title=_("New project") if kind == "new" else _("Find the site"),
                 query="",
@@ -286,16 +295,18 @@ class DialogsBackend(QObject):
                 tilesAllowed=False,
             )
             self._fields = [
-                field("name", _("Project name")),
-                choice("client_id", _("Client"), []),
-                choice("job_id", _("Job"), []),
-                field("reserved", _("Reserved project"), "bool"),
+                field("name", _("Project name"), help=_("Identifies the project in the window and the report.")),
+                choice("client_id", _("Client"), [], help=_("Links the project to a client in the registry.")),
+                choice("job_id", _("Job"), [], help=_("Links the project file and its revisions to a job.")),
+                field("reserved", _("Reserved project"), "bool", group="privacy", helpId="privacy.reserved"),
                 field(
-                    "maps_consent", _("Allow online map tiles for this project"), "bool"
+                    "maps_consent", _("Allow online map tiles for this project"), "bool",
+                    group="privacy", helpId="privacy.tiles",
                 ),
-                field("distributor", _("Distributor")),
-                field("pod", "POD"),
-                numeric("voltage_v", _("Supply voltage"), 0, 1e6, "V", 0),
+                field("distributor", _("Distributor"), help=_("Names the grid operator for the connection.")),
+                field("pod", "POD", help=_("Identifies the electricity supply point.")),
+                numeric("voltage_v", _("Supply voltage"), 0, 1e6, "V", 0, special=_("not stated"),
+                        help=_("Used to determine the technical rule for the grid connection.")),
                 choice(
                     "phases",
                     _("Phases"),
@@ -304,11 +315,13 @@ class DialogsBackend(QObject):
                         ("1", _("Single phase")),
                         ("3", _("Three phase")),
                     ],
+                    help=_("Indicates the number of supply phases."),
                 ),
                 choice(
                     "level",
                     _("Connection level"),
                     [(v, v or _("not stated")) for v in ("", "BT", "MT", "AT")],
+                    help=_("Records the grid voltage level."),
                 ),
                 choice(
                     "connection",
@@ -319,9 +332,11 @@ class DialogsBackend(QObject):
                         ("new", _("New connection")),
                         ("modification", _("Modification of the connection")),
                     ],
+                    help=_("Records whether the connection exists or needs a new request or modification."),
                 ),
                 numeric(
-                    "available_kw", _("Available or contracted power"), 0, 1e9, "kW", 1
+                    "available_kw", _("Available or contracted power"), 0, 1e9, "kW", 1,
+                    special=_("not stated"), help=_("Power available at the existing connection.")
                 ),
                 numeric(
                     "requested_kw",
@@ -330,8 +345,9 @@ class DialogsBackend(QObject):
                     1e9,
                     "kW",
                     1,
+                    special=_("not stated"), help=_("Power requested from the distributor for the new plant."),
                 ),
-                field("practice_code", _("Connection practice code")),
+                field("practice_code", _("Connection practice code"), help=_("Reference assigned by the distributor to the connection request.")),
             ]
             self._state.update(asdict(model.Network()))
             if kind == "site":
@@ -349,6 +365,7 @@ class DialogsBackend(QObject):
             self.refreshRegistry("")
         elif kind == "canopy":
             self._state.update(asdict(canopies.Spec()), title=_("Parking canopy"))
+            self._state.update(modules=False, stack=1, module_columns=3, portrait=False, gap=0.02)
             self._fields = [
                 numeric("stalls", _("Spaces per row"), 1, 100, decimals=0),
                 choice(
@@ -371,9 +388,25 @@ class DialogsBackend(QObject):
                 numeric("columns", _("Columns per line"), 0, 200, decimals=0),
                 numeric("turn", _("Turn"), -180, 180, "°", 1),
             ]
-            self._state["note"] = _(
-                "Draws the structure only: columns, beams and the roof. The modules are laid on it afterwards, in Plant, with the right click on the canopy: «Modules on a canopy…». Indicative sizes, not a structural design."
-            )
+            self._init_module(self.session.project.default_module())
+            self._fields += self._module_fields()
+            self._geometry()
+        elif kind == "fixed-rack":
+            self._rack_id, self.preferred_rack = self.preferred_rack, ""
+            sf = self.session.subfield(self._rack_id) if self._rack_id else None
+            spec = fixed_tables.Spec.from_field(sf) if sf else fixed_tables.Spec()
+            self._state.update(asdict(spec), title=_("Fixed ground racks"), editing=bool(sf))
+            self._init_module(sf.module if sf else self.session.project.default_module())
+            self._fields = [
+                numeric("repeats", _("Number of racks"), 1, 10000, decimals=0),
+                numeric("pitch", _("Row pitch"), 0.01, 1000, "m", enabledWhen="multipleRacks"),
+                numeric("clearance", _("Low edge above ground"), 0.15, 100, "m"),
+                numeric("tilt", _("Slope"), 0, fixed_tables.MAX_TILT, "°", 1),
+                numeric("azimuth", _("Azimuth"), -180, 180, "°", 1),
+                numeric("gap", _("Gap between modules"), 0, 0.5, "m"),
+                numeric("stack_gap", _("Gap along the slope"), 0, 0.5, "m"),
+                *self._module_fields("columns"),
+            ]
             self._geometry()
         elif kind == "canopy-layout":
             found = canopies.canopies(self.session.project)
@@ -440,17 +473,71 @@ class DialogsBackend(QObject):
         self.blockSignals(False)
         self.fieldsChanged.emit()
         self.changed.emit()
-        if kind == "new" and self.cfg.recent:
-            self._start(
-                lambda: places.recent(list(self.cfg.recent)), self._recent_places
-            )
+    def _suggest_places(self):
+        query = self._state["query"]
+        cancelled = self._place_cancel = threading.Event()
+        database = self.registry.path if self.registry and self.registry.connection is not None else None
+        recent = self._recent_locations
+        paths = list(self.cfg.recent)
+        def find():
+            if cancelled.is_set():
+                return [], []
+            recent_places = places.recent(paths, cancelled=cancelled.is_set) if recent is None else recent
+            if cancelled.is_set():
+                return recent_places, []
+            registered = places.from_index(project_index.stored(database)) if database else []
+            local = places.municipalities()
+            return recent_places, places.search(query, (*registered, *recent_places, *local), cancelled=cancelled.is_set)
 
-    def _recent_places(self, rows):
-        self.choices = [*rows, *places.municipalities()]
-        self.local_places = places.search(self._state.get("query", ""), self.choices)
-        self._state["localPlaces"] = [
-            dict(label=p.display, lat=p.lat, lon=p.lon) for p in self.local_places
-        ]
+        def show(result):
+            if cancelled.is_set():
+                return
+            self._recent_locations, self.local_places = result
+            self._state["localPlaces"] = [
+                dict(label=p.display, lat=p.lat, lon=p.lon) for p in self.local_places
+            ]
+
+        self._start(find, show)
+
+    def _abort_geocoding(self):
+        reply, self._reply = self._reply, None
+        if reply is not None:
+            reply.abort()
+
+    @Slot(str)
+    def editQuery(self, text):
+        if self._kind not in ("new", "site"):
+            return
+        self._place_timer.stop()
+        self._place_cancel.set()
+        self._abort_geocoding()
+        changed = bool(self.candidate or self._status or self.local_places or self.online_places)
+        self._state.update(query=text, localPlaces=[], onlinePlaces=[])
+        self.local_places, self.online_places = [], []
+        self._status = self._coordinate_error = ""
+        if self._coordinate_shaped(text):
+            try:
+                self._take(geo.read_coordinates(text), text)
+            except CoordinateError as error:
+                self._status = self._coordinate_error = str(error)
+            else:
+                self.changed.emit()
+                return
+            changed = True
+            if re.fullmatch(r'\s*\d{5}\s*', text):
+                self._place_timer.start()
+        elif len(text.strip()) >= 2:
+            self._place_timer.start()
+        if self.candidate or self._state['latitude'] != '' or self._state['longitude'] != '':
+            changed = True
+            self.candidate = None
+            self._state.update(valid=False, latitude="", longitude="", address="")
+            self._privacy()
+            if self._map is not None:
+                self._map.reset()
+        if changed:
+            self.changed.emit()
+
 
     @staticmethod
     def _coordinate_shaped(text):
@@ -466,10 +553,16 @@ class DialogsBackend(QObject):
     @Slot()
     def cancel(self, emit=True):
         self._generation += 1
+        handle, self._import_work = self._import_work, None
+        if handle is not None:
+            handle.cancel()
+        for row in self._rows.values():
+            row.end()
+        self._rows.clear()
         self._cancel_download.set()
-        if self._reply is not None:
-            self._reply.abort()
-            self._reply = None
+        self._place_timer.stop()
+        self._place_cancel.set()
+        self._abort_geocoding()
         if self._ifc_reader is not None:
             # R598: the row goes at once, the reader is ended behind it by the jobs' center (never waited for here)
             self._ifc_reader.cancel()
@@ -489,6 +582,9 @@ class DialogsBackend(QObject):
     def setValue(self, key, value):
         if hasattr(value, "toVariant"):
             value = value.toVariant()
+        if key == "query" and self._kind in ("new", "site"):
+            self.editQuery(str(value))
+            return
         descriptor = next((f for f in self._fields if f["key"] == key), None)
         if descriptor and descriptor["kind"] == "number":
             try:
@@ -509,24 +605,7 @@ class DialogsBackend(QObject):
                 return
         self._state[key] = value
         self._status = ""
-        if key == "query":
-            self.local_places = places.search(str(value), self.choices)
-            self._state["localPlaces"] = [
-                dict(label=p.display, lat=p.lat, lon=p.lon) for p in self.local_places
-            ]
-            try:
-                self._take(geo.read_coordinates(str(value)), str(value))
-            except CoordinateError as error:
-                self._coordinate_error = str(error)
-                if self._coordinate_shaped(str(value)):
-                    self._status = str(error)
-                self.candidate = None
-                self._state["valid"] = False
-                self._state.update(latitude="", longitude="")
-                self._privacy()
-                if self._map is not None:
-                    self._map.reset()
-        elif key in ("latitude", "longitude"):
+        if key in ("latitude", "longitude"):
             try:
                 try:
                     p = geo.read_coordinates(str(value)) if key == "latitude" else None
@@ -551,7 +630,7 @@ class DialogsBackend(QObject):
             self._privacy()
         elif self._kind == "template" and key == "shape":
             self._template_fields(value)
-        elif self._kind in ("template", "canopy"):
+        elif self._kind in ("template", "canopy", "fixed-rack"):
             self._geometry()
         elif self._kind == "ifc" and key in ("how", "north", "solids", "solidKinds", "zone", "zoneBox", "storeys",
                                              "shade", "terrain"):
@@ -580,9 +659,10 @@ class DialogsBackend(QObject):
             and self.cfg.network_tiles
             and (not self._state["reserved"] or self._state["maps_consent"])
         )
-        if self._state["reserved"] and self._reply is not None:
-            self._reply.abort()
-            self._reply = None
+        if self._state["reserved"]:
+            self._abort_geocoding()
+            self.online_places = []
+            self._state["onlinePlaces"] = []
         if self._map is not None:
             self._map.set_allowed(self._state["tilesAllowed"])
 
@@ -612,6 +692,9 @@ class DialogsBackend(QObject):
         rows = self.online_places if online else self.local_places
         if 0 <= index < len(rows):
             p = rows[index]
+            self._place_timer.stop()
+            self._place_cancel.set()
+            self._abort_geocoding()
             self._take(
                 CoordinateReading(p.lat, p.lon, "place"),
                 p.name if online else p.display,
@@ -640,6 +723,7 @@ class DialogsBackend(QObject):
         else:
             from meridiana import __version__
 
+            self._abort_geocoding()
             request = QNetworkRequest(QUrl(geocoding.search_url(text)))
             request.setRawHeader(
                 b"User-Agent",
@@ -650,14 +734,13 @@ class DialogsBackend(QObject):
             self._reply = reply
 
             def finished():
-                data = bytes(reply.readAll())
-                ok = reply.error() == QNetworkReply.NetworkError.NoError
-                error = reply.errorString()
-                if self._reply is reply:
-                    self._reply = None
                 reply.deleteLater()
+                if self._reply is not reply:
+                    return
+                self._reply = None
                 if generation == self._generation and not self._state.get("reserved"):
-                    self.show_answer(data if ok else None, error)
+                    ok = reply.error() == QNetworkReply.NetworkError.NoError
+                    self.show_answer(bytes(reply.readAll()) if ok else None, reply.errorString())
 
             reply.finished.connect(finished)
             self._status = _("Searching with OpenStreetMap Nominatim…")
@@ -712,6 +795,55 @@ class DialogsBackend(QObject):
         spec.validate()
         return spec
 
+    def _module_fields(self, columns="module_columns"):
+        return [
+            numeric("stack", _("Module rows along the slope"), 1, 10000, decimals=0),
+            numeric(columns, _("Modules per row"), 1, 10000, decimals=0),
+            choice("portrait", _("Module orientation"), [(False, _("Landscape")), (True, _("Portrait"))]),
+            field("modules", _("Insert modules"), "bool"),
+        ] + ([numeric("gap", _("Gap between modules"), 0, 0.5, "m")] if columns == "module_columns" else [])
+
+    def _init_module(self, mid):
+        record = self._product or self.session.project.modules.get(mid) or model.GENERIC_MODULES["generic-450"]
+        self._state.update(module=mid, moduleLabel=" ".join(str(record.get(k) or "") for k in
+                                                          ("manufacturer", "model")).strip() or mid,
+                           moduleSize=f"{number(record['length'], 3)} × {number(record['width'], 3)} m")
+
+    def select_module(self, record):
+        if self._kind not in ("canopy", "fixed-rack"):
+            return
+        self._product = catalog.for_project(record)
+        self._init_module(str(record["id"]))
+        self._status = ""
+        self._geometry()
+        self.changed.emit()
+
+    def _module_project(self):
+        mid = self._state["module"]
+        record = self._product or self.session.project.modules.get(mid) or model.GENERIC_MODULES["generic-450"]
+        return model.Project(modules={mid: record}), mid
+
+    def fixed_spec(self):
+        values = {k: self._state[k] for k in asdict(fixed_tables.Spec())}
+        for key in ("columns", "stack", "repeats"):
+            if int(values[key]) != values[key]:
+                raise ValueError(_("Enter whole numbers greater than zero for the module grid."))
+            values[key] = int(values[key])
+        return fixed_tables.Spec(**values)
+
+    def _canopy_grid(self):
+        for key in ("stack", "module_columns"):
+            if int(self._state[key]) != self._state[key]:
+                raise ValueError(_("Enter whole numbers greater than zero for the module grid."))
+        return (int(self._state["stack"]), int(self._state["module_columns"]), self._state["portrait"],
+                self._state["gap"])
+
+    def _module_preview(self, project):
+        corners = [modules_corners(project.fill(sf).modules).tolist() for sf in project.subfields if sf.filled]
+        self._state["moduleFaces"] = [face for group in corners for face in group]
+        if self._state["moduleFaces"]:
+            self._state["summary"].append(_("{n} modules").format(n=len(self._state["moduleFaces"])))
+
     def _geometry(self):
         try:
             if self._kind == "canopy":
@@ -731,6 +863,27 @@ class DialogsBackend(QObject):
                         ),
                     )
                 ]
+                project, mid = self._module_project()
+                if self._state["modules"]:
+                    project.buildings.append(b)
+                    canopies.lay_grid(project, b.id, mid, *self._canopy_grid())
+                self._module_preview(project)
+            elif self._kind == "fixed-rack":
+                self._state["multipleRacks"] = self._state["repeats"] > 1
+                project, mid = self._module_project()
+                spec = self.fixed_spec()
+                sf, (width, rack_depth, depth, high) = fixed_tables.draft(project, spec, (0, 0), mid)
+                project.subfields.append(sf)
+                self._state.update(ring=sf.ring, structure=fixed_tables.structure(project, sf), faces=[],
+                                   rackHigh=high, rackSlant=math.hypot(rack_depth, high - spec.clearance),
+                                   summary=[
+                                       _("Table: {width} × {depth} m in plan").format(width=number(width),
+                                                                                     depth=number(rack_depth)),
+                                       _("Overall: {width} × {depth} m · low {low} m · high {high} m").format(
+                                           width=number(width), depth=number(depth), low=number(spec.clearance),
+                                           high=number(high)),
+                                   ])
+                self._module_preview(project)
             else:
                 shape = self._state["shape"]
                 self._state["ring"] = templates.footprint(
@@ -764,8 +917,13 @@ class DialogsBackend(QObject):
                 ]
             self._state["valid"] = True
         except (ValueError, TypeError) as error:
+            self._state["valid"] = False
             self._status = str(error)
-            self._state.update(valid=False, ring=[], faces=[], structure=[])
+            if self._kind == "fixed-rack":
+                if self._state["ring"]:
+                    self._status += " " + _("The drawing shows the last valid rack.")
+            else:
+                self._state.update(moduleFaces=[], summary=[])
 
     @Slot(str, str, result=bool)
     def editMeasure(self, side, text):
@@ -796,6 +954,15 @@ class DialogsBackend(QObject):
                     "tilt": ("tilt", 1),
                 }[side]
                 value /= share
+            elif self._kind == "fixed-rack" and self._state["valid"] and side in ("clearance", "high"):
+                key = "clearance" if side == "clearance" else "tilt"
+                if side == "high":
+                    low, slant = self._state["clearance"], self._state["rackSlant"]
+                    high = low + slant * math.sin(math.radians(fixed_tables.MAX_TILT))
+                    if not low <= value <= high:
+                        raise ValueError(_("The high edge must be between {low} and {high} m.").format(
+                            low=number(low), high=number(math.floor(high * 100) / 100)))
+                    value = min(fixed_tables.MAX_TILT, math.degrees(math.asin((value - low) / slant)))
             else:
                 return False
             spec = next(f for f in self._fields if f["key"] == key)
@@ -862,7 +1029,26 @@ class DialogsBackend(QObject):
                     _("Find the site"), lambda p: setattr(p, "site", site)
                 )
             elif self._kind == "canopy":
-                self.placementRequested.emit("canopy", self.canopy_spec())
+                spec = self.canopy_spec()
+                data = spec
+                if self._state["modules"]:
+                    data = dict(spec=spec, mid=self._state["module"], record=self._product, grid=self._canopy_grid(),
+                                ring=self._state["ring"], modules=self._state["moduleFaces"])
+                self.placementRequested.emit("canopy", data)
+            elif self._kind == "fixed-rack":
+                spec, mid = self.fixed_spec(), self._state["module"]
+                if self._rack_id:
+                    sid = self._rack_id
+                    sf = self.session.subfield(sid)
+                    if sf is None or not sf.rows:
+                        return False
+                    row = sf.hand_rows()[0]
+                    self.session.edit(_("Edit fixed ground racks"),
+                                      lambda p: fixed_tables.put(p, spec, (row.x, row.y), mid, self._product, sid))
+                else:
+                    self.placementRequested.emit("fixed-rack", dict(spec=spec, mid=mid, record=self._product,
+                                                                    ring=self._state["ring"],
+                                                                    modules=self._state["moduleFaces"]))
             elif self._kind == "template":
                 self.placementRequested.emit(
                     "template",
@@ -929,10 +1115,14 @@ class DialogsBackend(QObject):
         if not self._closed:
             self.modelPlaced.emit()
 
-    def _start(self, function, callback):
+    def _start(self, function, callback, title=""):
+        """`function` in a thread of the pool, `callback` with its value on the window's thread; `title` (a msgid): the
+        job shows in the status bar's one bar with Cancel while it runs (R731)."""
         self._busy = True
         job = _Job(self._generation, function)
         token = id(job)
+        if title:
+            self._rows[token] = self._jobs_center().adopt(title, cancel=self.cancel, slot=DIALOG_SLOT)
         self._latest_job = token
         self._jobs[token] = job
         self._callbacks[token] = callback
@@ -963,6 +1153,9 @@ class DialogsBackend(QObject):
 
     def _job_done(self, token, generation, value, error):
         self._jobs.pop(token, None)
+        row = self._rows.pop(token, None)
+        if row is not None:
+            row.end()
         callback = self._callbacks.pop(token, None)
         if generation != self._generation or token != self._latest_job:
             return
@@ -976,7 +1169,7 @@ class DialogsBackend(QObject):
     @Slot(str)
     def readFile(self, path):
         local = QUrl(path).toLocalFile() if path.startswith("file:") else path
-        if not local:
+        if not local or self._busy:
             return
         self._state["fileName"] = local
         # R607: the window names the file by its short name (its subtitle), the whole path only in its tooltip
@@ -989,9 +1182,9 @@ class DialogsBackend(QObject):
             self._state.update(rvtInfo=None, ifcRead=False)
             self._status = ""
         if self._kind == "pvsyst":
-            from meridiana.app.exchange.pvsyst import project as pvproject
-
-            self._start(lambda: pvproject.read_project(Path(local)), self._pvsyst_head)
+            self._pv_project = self._pv_result = None
+            self._state.update(variants=[], selectedVariants=[], summary=[])
+            self._start_import(import_preview_job.PVSYST_READ, (local, language()), self._pvsyst_head)
         elif self._kind == "ifc":
             self._read_ifc(local)
 
@@ -1002,11 +1195,33 @@ class DialogsBackend(QObject):
             self.center = self._own_work.center
         if not getattr(self, "_follows_center", False):
             self._follows_center = True
-            self.center.subscribe(self._ifc_rows)
+            self.center.subscribe(self._import_rows)
         return self.center
 
-    def _ifc_rows(self):
-        """The reading cancelled from the status bar's row (or the dialog's): the dialog back to its choice."""
+    def _start_import(self, kind, request, callback):
+        self._busy, self._status = True, ""
+
+        def done(value, _stale):
+            self._import_work = None
+            self._busy = False
+            callback(value)
+            self.changed.emit()
+
+        def failed(_kind, text):
+            self._import_work = None
+            self._busy, self._status = False, text
+            self.changed.emit()
+
+        handle = self._jobs_center().submit(kind, request, slot=IMPORT_SLOT, on_done=done, on_failed=failed)
+        self._import_work = handle if handle.active else None
+        self.changed.emit()
+
+    def _import_rows(self):
+        """A job cancelled from the status bar: leave the dialog ready for a new choice."""
+        if self._import_work is not None and self._import_work.state == "cancelled":
+            self._import_work = None
+            self._busy = False
+            self.changed.emit()
         handle = self._ifc_reader
         if self._closed or handle is None or handle.active or handle.state != "cancelled":
             return
@@ -1236,11 +1451,6 @@ class DialogsBackend(QObject):
         if self._ifc_found is None:
             return
         held, photo = self._ifc_found, self.session.photo()     # R598: made a project in the job, not here
-
-        def copied():
-            # R400: the solids are only read by the plan: shared, not copied (a second of the window for 13 000); the
-            # rest copied in the job (R598: off the window's call), never changed by the window meanwhile
-            return {k: (v if k == "solids" else copy.deepcopy(v)) for k, v in held.items()}
         how, north = self._state["how"], self._state["north"] or None
         filename = self._state["fileName"]
         # R400: the solids chosen, the kinds and the zone drawn on the preview
@@ -1253,18 +1463,7 @@ class DialogsBackend(QObject):
         if len(names) > 1 and len(chosen) < len(names):
             options["storeys"] = chosen
         self._state["valid"] = False
-        self._start(
-            lambda: ifc_import.plan(
-                copied(),
-                project_from(photo),
-                how,
-                north,
-                name=Path(filename).stem,
-                source_name=filename,
-                **options,
-            ),
-            self._planned_ifc,
-        )
+        self._start_import(import_preview_job.IFC_PLAN, (held, photo, how, north, filename, options), self._planned_ifc)
 
     def _planned_ifc(self, plan):
         self._ifc_plan = plan
@@ -1298,6 +1497,9 @@ class DialogsBackend(QObject):
         if found.get("address"):
             facts.append(dict(label=_("Address"), value=" ".join(str(found["address"]).split())))
         listing = found.get("listing") or {}
+        missing = listing.get("missing_geometry_references")
+        empty_geometry = bool(listing) and not (listing.get("elements") or found.get("buildings")
+                                                or found.get("supports"))
         if listing:
             classes = sorted((listing.get("classes") or {}).items(), key=lambda kv: -kv[1]["elements"])
             facts.append(dict(label=_("In the file"), value=_(
@@ -1315,6 +1517,9 @@ class DialogsBackend(QObject):
                 facts.append(dict(label=_("Not read"), value=_("{n} items of a kind the fast reading does not make "
                                                                "({kinds})").format(
                     n=number(left, 0), kinds=", ".join(sorted(listing["left_out"])[:4]))))
+        if missing and not empty_geometry:
+            facts.append(dict(label=_("IFC geometry"),
+                              value=_("Some IFC geometry was omitted because references are missing.")))
         self._state["ifcFacts"] = facts
         self._state['ifcDrawing'] = (
             [dict(kind='roof', ring=p.ring) for b in plan.buildings for p in b.pitches()]
@@ -1327,9 +1532,10 @@ class DialogsBackend(QObject):
         self._state["faces"] = [
             [[x, y, 0.0] for x, y in b.footprint] for b in plan.buildings
         ]
-        self._status = ifc_import.problem(plan) or (
-            "" if plan.buildings or plan.supports else _("Nothing to add.")
-        )
+        self._status = ifc_import.problem(plan)
+        if not (self._status or plan.buildings or plan.supports):
+            self._status = (_("No IFC geometry can be displayed because geometric references are missing.")
+                            if missing and empty_geometry else _("Nothing to add."))
         self._state["valid"] = not self._status
 
     def _pvsyst_head(self, project):
@@ -1352,6 +1558,8 @@ class DialogsBackend(QObject):
 
     @Slot(int, bool)
     def selectVariant(self, index, selected):
+        if self._busy:
+            return
         self._pv_result = None
         self._state['valid'] = False
         self._state['summary'] = []
@@ -1365,23 +1573,16 @@ class DialogsBackend(QObject):
 
     @Slot()
     def readVariants(self):
-        if self._pv_project is None:
+        if self._pv_project is None or self._busy:
             return
         chosen = list(self._state["selectedVariants"])
         if not chosen:
             self._status = _("Choose a variant.")
             self.changed.emit()
             return
-        from meridiana.app.exchange.pvsyst import mapping, project as pvproject
-
-        project = self._pv_project
-        self._start(
-            lambda: mapping.to_project(
-                project,
-                [pvproject.read_variant(project.variants[i].path) for i in chosen],
-            ),
-            self._mapped_pvsyst,
-        )
+        self._pv_result = None
+        self._state.update(valid=False, summary=[])
+        self._start_import(import_preview_job.PVSYST_MAP, (self._pv_project, chosen, language()), self._mapped_pvsyst)
 
     def _mapped_pvsyst(self, result):
         self._pv_result = result
@@ -1656,7 +1857,7 @@ class DialogsBackend(QObject):
             if not cancelled.is_set():
                 self.installerReady.emit(path)
 
-        self._start(download, downloaded)
+        self._start(download, downloaded, UPDATE_DOWNLOAD)
 
     @Property(QObject, constant=True)
     def mapBackend(self):

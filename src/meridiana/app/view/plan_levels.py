@@ -31,12 +31,14 @@ COLOUR_GONE = 2.5           # px: the strings' colours fade from FIELD down to h
 EASE = 0.9                  # what comes at a threshold fades in over its last tenth
 VERTEX_SIDE = 16.0          # px: the corners of what is selected show while its shorter side is this long on screen
 MEASURE_SIDE = 80.0         # px: the measures of its sides while its longer side is this long
+SLOPE_ARROW = 24.0          # px: a pitch's slope arrow shows while it is this long on screen (R778); it is as long as
+#                             fits on its pitch (roofs.slope_arrow), so from far the small pitches have none
 
 # the names the QML reads (PlanController.levels)
 AS_QML = dict(module=MODULE, string=STRING, field=FIELD, building=BUILDING, site=SITE,
               siteIn=SITE_IN, siteAlone=SITE_ALONE, siteNameless=SITE_NAMELESS, marks=MARKS,
               outlineGone=OUTLINE_GONE, colourGone=COLOUR_GONE, ease=EASE,
-              vertexSide=VERTEX_SIDE, measureSide=MEASURE_SIDE)
+              vertexSide=VERTEX_SIDE, measureSide=MEASURE_SIDE, slopeArrow=SLOPE_ARROW)
 
 
 def wiring_level(pixels: float) -> str:

@@ -206,7 +206,7 @@ class SceneFree(unittest.TestCase):
         self.assertIn('scene.strings', by_name, 'and the 3D took them')
         lines, _crosses = viewaids.string_segments(self.session.project, self.session.good_results())
         self.assertTrue(len(lines), 'the strings drawn')
-        *made, bounds = scene_job.ribbons(lines)                # the same tubes to the GPU as made here
+        *made, bounds = scene_job.strings_of(self.session.project, self.session.good_results())['ribbons'][0]
         *mine, mine_bounds = tubes[-1]
         for a, b in zip(made, mine, strict=True):
             np.testing.assert_array_equal(a, b)

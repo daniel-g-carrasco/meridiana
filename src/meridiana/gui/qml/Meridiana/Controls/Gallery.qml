@@ -65,7 +65,7 @@ Window {
                     M.Tabs { width: parent.width; model: galleryText.segments }
                     M.Section { title: galleryText.tree; width: parent.width
                         expanded: galleryState !== "collapsed"; onToggled: value => expanded = value
-                        M.Tree { width: parent.width; height: Theme.size.NAV * 5; model: galleryText.nodes; expandedIds: ["project", "building"]; currentIndex: 2 }
+                        M.Tree { width: parent.width; height: Theme.size.NAV * 5; model: galleryText.nodes; expandedIds: ["project", "building"]; selectedId: "roof"; cursorId: "roof" }
                     }
                 }
             }

@@ -18,6 +18,7 @@ from PySide6.QtCore import QObject, Qt
 
 from _fixtures import capannone
 from meridiana.core.model import model
+from meridiana.i18n import _
 from meridiana.gui.application import QuickWindow, create_app
 from quick.gestures import key, pump
 from quick.aiuti.tempi import check_timing, timed
@@ -114,12 +115,15 @@ class SaveSignal(unittest.TestCase):
         files._begin = slow
         self.rename('Lento')
         key(self.app, self.win, Qt.Key.Key_S, modifiers=Qt.KeyboardModifier.ControlModifier)
-        pump(150)
-        self.assertNotEqual(self.shell.property('noticeKind'), 'busy', 'not before 300 ms')
+        # R731: «Saving name…» is the row of the status bar's one bar, as every job's (past Theme.motion.SIGN)
+        pump(100)
+        work = self.host.parts.controllers['work']
+        self.assertIn('file', work.slots)
+        self.assertTrue(work.slots['file']['title'].startswith(_('Saving {file}…').split('{')[0]))
         pump(300)
-        self.assertEqual(self.shell.property('noticeKind'), 'busy')
-        self.assertTrue(self.item('statusSaving').property('visible'))
+        self.assertTrue(self.item('statusProgress').property('visible'))
         self.wait_saved()
+        self.assertNotIn('file', work.slots)
         self.assertEqual(self.shell.property('noticeKind'), 'done')
 
     def test_a_change_while_writing_keeps_the_dot(self):

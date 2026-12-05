@@ -58,6 +58,18 @@ In **File > Nuovo**, nei dati facoltativi, scegli cliente e commessa. Il nome de
 
 **File > Apri** apre un progetto Meridiana (.mer) o un progetto PVsyst (.PRJ, anche con Ctrl+I): il progetto PVsyst e le sue varianti diventano un progetto nuovo, e Meridiana dice prima che cosa ha approssimato o non ha trovato. Gli altri file si importano dove servono: il modello IFC in Modellazione (tendina del pulsante Edificio, «Da IFC»), i moduli (.PAN) e gli inverter (.OND) di PVsyst dai rispettivi cataloghi in Impianto («Importa da PVsyst…»), anno tipo e orizzonte di PVGIS in Producibilità, la curva di carico in Consumi, un'immagine sotto il disegno dal menu Sfondo della barra della pianta.
 
+## Esportazione della variante FV
+
+**File > Esporta la variante FV (JSON)…** salva una copia autonoma della variante attiva nel nucleo FV 0.1.0. Per esportarne un'altra, selezionala e ripeti il comando scegliendo un file nuovo. Il JSON contiene i moduli effettivamente posati, i gruppi di posa, gli inverter configurati e i collegamenti rappresentabili, nell'ordine della stringatura di Meridiana. L'ordine non certifica la polarità ai morsetti.
+
+L'estensione del documento elenca la copertura e le omissioni, tra cui altri dati delle varianti, strutture, ottimizzatori, risultati e allegati. I rack fissi sono descritti dalle proprie file di moduli. Negli altri sottocampi il tavolo di scambio corrisponde alla fila e alla sua faccia. Il progetto `.mer` conserva tutti i dati di lavoro.
+
+Gli identificativi delle successive esportazioni si appoggiano al registro `pv-export-identities` nei dati del profilo Meridiana. Conserva quel registro per proseguire le esportazioni con gli stessi ID. Le pose automatiche identificano le posizioni della griglia. Gli inverter uguali e scollegati sono distinguibili solo come unità numerate. Le identità che il formato nativo non distingue, per esempio una sostituzione con la stessa chiave tra due esportazioni, richiedono un riscontro nel progetto di origine.
+
+Con la variante di origine aperta in un progetto `.mer` salvato, usa **File > Importa i collegamenti FV (JSON)…** per confrontare una proposta con la revisione esportata dallo stesso profilo. L’anteprima indica la copertura, i cambi di destinazione MPPT e di ordine in serie delle stringhe esistenti e gli eventuali conflitti. Le stringhe mantengono i propri moduli. In assenza di conflitti, **Salva la copia del progetto…** applica insieme le modifiche in un nuovo file.
+
+La riesportazione della copia conserva le estensioni facoltative compatibili e riporta gli eventuali risultati ricevuti come storici, con l’impronta del loro ingresso. Il salvataggio si blocca se una dipendenza è incompatibile, un’estensione sconosciuta è critica o i file sono cambiati dopo l’anteprima.
+
 ## Posa, pensiline e modello BIM
 
 La fase **Modellazione** serve solo al modello: Modifica, Disegna (edificio, da modello, pensilina, falda, colmo,
@@ -129,7 +141,7 @@ Meridio ha sempre l'aspetto adesivo, con il bordo bianco. Le Impostazioni non of
 
 - **Ctrl+L**, o un clic sul personaggio, apre la conversazione. Meridio legge il progetto (verifiche, risultati, regole, il manuale) e risponde con le fonti; se una cifra viene da un valore di serie o da una stima lo dice; non cambia niente da solo: propone, e la proposta si applica con un clic e si annulla con Ctrl+Z.
 - **Da dove prende norme e soglie**: solo dalle fonti che il programma porta con sé, cioè le regole e le verifiche con le loro fonti, le 80 attività dell'Allegato I del DPR 151/2011, questo manuale e i documenti che gli alleghi. Risponde prima alla domanda, poi dice su che cosa si fonda e quali dati del progetto ha letto; se la risposta dipende da un dato che non ha, dice che cosa succede in ogni caso e chiede quel dato. Se nessuna fonte ha la risposta lo dice e nomina il documento che la darebbe: una cifra a memoria non la scrive.
-- **Dove pensa**: con il modello locale del PC (di serie: niente esce dal PC) o con Claude, se lo scegli, con la tua chiave e il tuo consenso; un progetto segnato riservato resta sempre sul PC.
+- **Dove pensa**: con il modello locale del PC, attivo di serie, o con Claude, se lo scegli, con la tua chiave e il tuo consenso. Per un progetto riservato Meridio usa sempre il modello locale. L’accesso dei client esterni segue le regole del server MCP descritte più avanti.
 
 ### Progetti e attività locali
 
@@ -167,7 +179,9 @@ File > Impostazioni > Assistente > **Modelli locali su questo PC** cerca da sola
 - **Windows**: l'installer `meridiana-setup-vX.Y.Z-windows-x64.exe` delle versioni pubblicate su GitHub installa il programma solo per te, senza diritti di amministratore, e apre i file `.mer` con Meridiana; lo zip portabile è lo stesso programma in una cartella. Le impostazioni restano in `%APPDATA%\Meridiana`, le copie di ripristino e le cache in `%LOCALAPPDATA%\Meridiana`: la disinstallazione non le tocca.
 - **Aggiornamenti**: una volta al giorno, un minuto dopo l'avvio, il programma per Windows chiede a GitHub se è uscita una versione più recente (non invia niente di te né dei tuoi progetti); Aiuto > Cerca aggiornamenti chiede subito. Se c'è, una finestra dice che cosa porta: il programma installato scarica l'installer, lo confronta con il checksum che GitHub pubblica e con la firma del progetto (minisign) e, dopo averti chiesto di salvare il progetto, lo avvia; Meridiana si chiude e si riapre aggiornata. Lo zip portabile apre la pagina della versione. Il controllo si spegne in File > Impostazioni > Riservatezza, «Aggiornamenti».
 - **Linux**: il Flatpak, costruito dal manifest dei sorgenti finché un repository non lo pubblica; i suoi aggiornamenti arriveranno dal centro software del desktop.
-- **Che cosa esce dal PC**: niente di te e mai i file dei progetti. L'indirizzo cercato va a Nominatim di OpenStreetMap, le coordinate del sito a PVGIS, l'area in vista ai server delle mappe, la domanda sulle versioni a GitHub: ognuno con il suo interruttore in File > Impostazioni > Riservatezza. Meridio manda le domande ad Anthropic solo se scegli Claude, dai la tua chiave e acconsenti. In un progetto riservato nomi e indirizzi non escono mai e Meridio resta locale; mappe e PVGIS ricevono le coordinate soltanto dopo il consenso specifico dato a quel progetto.
+- **Che cosa esce dal PC.** Con i rispettivi interruttori attivi in File > Impostazioni > Riservatezza, Nominatim di OpenStreetMap riceve l'indirizzo cercato, PVGIS riceve le coordinate del sito, i server delle mappe ricevono le richieste per l'area in vista e GitHub riceve la richiesta sulle versioni. Per i progetti riservati la ricerca su Nominatim è disattivata e le mappe online e PVGIS richiedono anche il consenso per quel progetto.
+- **Meridio.** Per un progetto riservato usa il modello locale. Se scegli un modello cloud, fornisci la chiave API e dai il consenso, per i progetti non riservati Meridio invia all'indirizzo API configurato la conversazione e i dati letti per rispondere, come riepiloghi, verifiche e risultati. Sostituisce con alias gli identificativi riconosciuti e chiede conferma per inviare il testo estratto dai documenti e le immagini allegate, anche quando li reinvia nella stessa conversazione. Le immagini possono mostrare nomi o indirizzi. Meridio invia questi contenuti senza caricare il file del progetto.
+- **Client MCP.** Un client può leggere i progetti presenti nell’elenco di accesso se ha l’handle e ottiene il permesso per i riservati. Il riepilogo può includere il nome del progetto, l’indirizzo del sito e i nomi degli edifici. Il client autorizzato può inoltrare i dati a servizi esterni, anche nel cloud. Se abiliti la scrittura, confermi ogni modifica nella finestra. Vedi [Server MCP](#server-mcp-in-sola-lettura).
 
 ## Come leggere i numeri
 
@@ -216,3 +230,60 @@ saltata, sospesa e ripresa; non modifica il progetto. Per provarla senza passare
 con dati di sistema facoltativi, contesto e righe diagnostiche scelti. L’anteprima oscura percorsi e
 credenziali riconosciuti: controllala sempre. Apri bozza su GitHub apre un modulo pubblico, senza
 inviare la segnalazione. Puoi invece copiare o salvare la bozza in un nuovo file.
+
+
+<a id="server-mcp-in-sola-lettura"></a>
+
+## Server MCP
+
+### Lettura del progetto salvato
+
+Da un checkout installa le dipendenze opzionali con `python -m pip install ".[mcp]"`. Configura il client per avviare `python -B -m meridiana.app.mcp` come processo separato su stdio. Passa percorsi assoluti a `--profile` e `--allowlist`. Usa un profilo già esistente, esterno alle cartelle dei progetti autorizzati. Il server legge le preferenze da `quick-profile/config/config.json` in quel profilo.
+
+Prepara un elenco JSON privato, leggibile dal tuo account e dagli amministratori di sistema. Indica i singoli file da autorizzare. Genera ogni handle con `python -c "import secrets; print(secrets.token_hex(16))"` e sostituisci il valore nell’esempio Windows.
+
+`{"version": 1, "projects": [{"handle": "4591fe12c4ec5f2cb025f8df87af504a", "path": "C:\\MCP\\documents\\example.mer"}]}`
+
+Su Linux restringi i permessi con `chmod 600`. Su Windows rimuovi l’ereditarietà dall’ACL del solo elenco, assegna la lettura al tuo account e mantienilo come proprietario. Il server rifiuta elenchi condivisi o con permessi non verificabili.
+
+Passa al client l’handle. `get_active_project` apre la fotografia su disco e restituisce revisione, modalità `headless_read_only`, disponibilità e `dirty=false`. `project_summary`, `read_checks`, `read_selection`, `read_results` e `read_pedigree` richiedono handle e revisione. `search_manual` consulta il manuale pubblico con profilo `it` o `generic`. `read_more` usa l’ID di risposta, il numero di pagina e il contesto originale. Le pagine occupano al massimo 16 KiB, scadono dopo cinque minuti e sono accessibili dal processo che le ha emesse.
+
+I risultati annuali e la genealogia di calcolo assenti tornano `not_computed`. Le verifiche non salvate tornano `pending`. La selezione è vuota con motivo `headless_no_selection`. I numeri disponibili conservano unità e rapporti.
+
+In **Impostazioni > Privacy > Accesso MCP ai progetti riservati**, **Chiedi** è il valore iniziale. Il client deve supportare la conferma. Il consenso vale per processo, handle e revisione. In assenza di supporto, il server risponde con `consent_required`. **Blocca sempre** nega ogni lettura riservata. **Consenti sempre** autorizza la lettura dei riservati presenti nell’elenco. L’avviso indica che il client potrebbe inoltrare i dati a servizi esterni o nel cloud.
+
+Il server registra ogni lettura di progetto in `mcp-audit.log` prima di consegnare i dati. L’audit contiene identificativi opachi, strumento, protocollo ed esito. Se la registrazione fallisce, il server nega la lettura. Cambiare file, elenco o politica revoca consensi e pagine. La risposta `stale_context` richiede una nuova apertura. Chiudere il client o stdin termina il processo.
+
+### Sessione aperta di Meridiana
+
+Genera un token nuovo con `python -c "import secrets; print(secrets.token_hex(16))"`. Custodiscilo come l’elenco privato. Avvia la finestra dal checkout con il profilo e l’elenco scelti. Apri un progetto autorizzato.
+
+`python bin/meridiana --profile $profile --mcp-allowlist $allowlist --mcp-session $token --mcp-edit $project`
+
+Nel client usa gli stessi percorsi assoluti e lo stesso token. Ometti `--mcp-edit` nella finestra e `--edit` nel client per la sola lettura.
+
+`python -B -m meridiana.app.mcp --profile $profile --allowlist $allowlist --live-session $token --edit`
+
+Con il **Flatpak**, apri la finestra dalla stessa sessione utente Linux del client. Usa percorsi assoluti accessibili a entrambi, per esempio in `$HOME/Meridiana-MCP`, con una cartella del profilo separata da quella del progetto.
+
+`flatpak run io.github.daniel_g_carrasco.meridiana --profile "$profile" --mcp-allowlist "$allowlist" --mcp-session "$token" --mcp-edit "$project"`
+
+Configura il client per avviare il processo dalla stessa revisione di Meridiana, con il Python dell’ambiente sul sistema host in cui hai installato `.[mcp]`. Aggiungi `--flatpak` per usare il socket della finestra in `$XDG_RUNTIME_DIR/app/io.github.daniel_g_carrasco.meridiana`.
+
+`python -B -m meridiana.app.mcp --profile "$profile" --allowlist "$allowlist" --live-session "$token" --flatpak --edit`
+
+Il client legge la sessione anche quando contiene modifiche da salvare. Il trasporto usa una pipe nominata su Windows o un socket locale su Linux. **Chiedi** mostra nella finestra il consenso per la lettura dei riservati. Con **Consenti sempre** la lettura è automatica. Con **Blocca sempre** l’accesso è negato. Ogni modifica richiede una conferma nella finestra, con i valori esatti prima e dopo, anche quando la lettura è già autorizzata. L’audit registra richieste e conferme senza titoli, percorsi o valori di progetto.
+
+| Strumento | Operazione nella sessione aperta |
+| --- | --- |
+| `get_active_project` | Associa al client l’handle del file aperto e restituisce revisione e stato di salvataggio. Se chiede il consenso per un riservato, ripeti la chiamata dopo la scelta nella finestra. |
+| `project_summary`, `read_selection`, `read_checks` | Leggono progetto, selezione e verifiche in memoria. |
+| `read_results`, `read_pedigree` | Leggono risultati e provenienza disponibili in memoria. |
+| `search_manual`, `read_more` | Consultano il manuale e le pagine delle risposte. |
+| `propose_edit` | Mostra l’anteprima dei campi consentiti di edifici, sottocampi, esclusioni, energia, consumi ed economia. |
+| `propose_fix` | Mostra l’anteprima di una correzione diretta indicata dalle verifiche. |
+| `propose_undo` | Mostra il prossimo Annulla o Ripeti se il passo viene da una modifica MCP e la sessione coincide con la sua base. |
+| `apply_change` | Chiede la conferma nella finestra per la proposta di questo client. Restituisce `pending` durante l’attesa. |
+| `change_status` | Legge l’esito con handle, revisione e ID della proposta originali. Dopo l’applicazione restituisce la nuova revisione se il client ha ancora accesso. |
+
+Il progetto o la politica possono cambiare tra anteprima e conferma. In caso di `stale_context`, richiama `get_active_project` e prepara una nuova anteprima. Il consenso scade dopo al massimo due minuti. Le modifiche MCP entrano nello storico della finestra. Per scriverle su disco usa **Salva** o **Salva con nome**. La modalità con finestra chiusa offre la lettura dei file salvati. Il ponte lavora sul solo file aperto nell’elenco, con richieste fino a 32 KiB e risposte fino a 16 KiB. Le correzioni che lanciano comandi, calcoli o richieste di rete restano nella finestra.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The messages on the pipes of a job's process: four bytes of length, then a pickle (study 48, chapter 3). The worker
 keeps the real standard output for these messages alone; whatever its code prints goes to the standard error, which the
 window keeps for the log (worker._own_pipes). Pickle is safe here: both ends are this program, the worker started by the

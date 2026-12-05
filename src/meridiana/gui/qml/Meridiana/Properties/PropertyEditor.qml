@@ -52,7 +52,7 @@ Item {
             Layout.fillWidth: true
             Layout.minimumWidth: root.inlineField ? 60 : 0
             sourceComponent: root.spec.kind === "number" || root.spec.kind === "text" ? editorComponent :
-                root.spec.kind === "choice" ? choiceComponent : root.spec.kind === "check" ? checkComponent :
+                root.spec.kind === "product" ? productComponent : root.spec.kind === "choice" ? choiceComponent : root.spec.kind === "check" ? checkComponent :
                 root.spec.kind === "action" ? actionComponent : noteComponent
           }
           M.CopyLabel { visible: root.companion !== null && root.spec.id === "window.day"; text: "/" }
@@ -165,6 +165,22 @@ Item {
         }
     }
     Component {
+        id: productComponent
+        M.ProductField {
+            source: typeof productsBackend !== "undefined" ? productsBackend : null
+            kind: "modules"; accessibleName: root.spec.label
+            text: root.spec.display
+            asProject: ({name: source ? source.rows.modules : "", checked: root.spec.follows && !root.spec.mixed})
+            entries: source ? source.modules.map(e => Object.assign({}, e, {
+                checked: !root.spec.follows && !root.spec.mixed && e.key === root.spec.value
+            })) : []
+            onPicked: key => root.backend.commitProduct(key, {})
+            onTaken: record => root.backend.commitProduct("", record)
+            onCatalogueAsked: source.askCatalogue(kind, root.backend.moduleTargets)
+            onNewAsked: addingModel => source.askNew(kind, root.backend.moduleTargets, addingModel)
+        }
+    }
+    Component {
         id: choiceComponent
         M.ComboBox {
             objectName: (root.interactive ? "editor:" : "previous:") + root.spec.id
@@ -181,17 +197,26 @@ Item {
     }
     Component {
         id: checkComponent
-        M.CheckBox {
-            objectName: (root.interactive ? "editor:" : "previous:") + root.spec.id
+        RowLayout {
             width: loader.width
-            checkState: root.spec.mixed === true ? Qt.PartiallyChecked : root.spec.value ? Qt.Checked : Qt.Unchecked
-            text: root.spec.label
-            enabled: root.spec.enabled
-            implicitHeight: Math.max(Theme.size.CONTROL, contentItem.implicitHeight + 4)
-            // in the middle of the row, as the box beside it (Daniel 17/11/2026: the box sat lower than its words)
-            contentItem: M.Label { text: root.spec.label; wrapMode: Text.Wrap; leftPadding: Theme.icon.CONTROL + Theme.space.M
-                verticalAlignment: Text.AlignVCenter }
-            onClicked: root.send(checked, root.backend.epoch)
+            M.CheckBox {
+                Layout.fillWidth: true
+                objectName: (root.interactive ? "editor:" : "previous:") + root.spec.id
+                checkState: root.spec.mixed === true ? Qt.PartiallyChecked : root.spec.value ? Qt.Checked : Qt.Unchecked
+                text: root.spec.label
+                enabled: root.spec.enabled
+                implicitHeight: Math.max(Theme.size.CONTROL, contentItem.implicitHeight + 4)
+                // Align the box to the middle of its wrapped label.
+                contentItem: M.Label { text: root.spec.label; wrapMode: Text.Wrap; leftPadding: Theme.icon.CONTROL + Theme.space.M
+                    verticalAlignment: Text.AlignVCenter }
+                onClicked: root.send(checked, root.backend.epoch)
+            }
+            M.HelpMark {
+                objectName: "property-help:" + root.spec.id
+                visible: root.interactive && helpKey !== ""
+                helpKey: root.helpId
+                helpPlace: "field"
+            }
         }
     }
     Component {

@@ -9,6 +9,7 @@ No Qt here: the window shows the list (ui/checks_page.py)."""
 
 from __future__ import annotations
 
+import math
 import threading
 from dataclasses import dataclass, field
 
@@ -163,6 +164,7 @@ def gather(project, results: dict, energy: dict | None, inverter=None, chosen: b
             national = registry.for_project(project).layout_note(name, sf.id, note)
             items.append(national if national is not None else
                          Item("warn", "layout", f"{name}: {_(note)}", "", ("subfield", sf.id)))
+    items += lying_items(project, results, shown)
     if not project.subfields:
         items.append(Item("info", "layout", _("No sub-field yet: draw one on a roof or on the ground"), "",
                           detail=_("The modules are laid in sub-fields: a sub-field is an outline on a roof or on the "
@@ -346,6 +348,62 @@ def condensed(items: list[Item], project) -> list[Item]:
 
 
 
+def lying_items(project, results, names) -> list[Item]:
+    """Modules laid on other modules (PIANO_POSA_R00, invariant I1), in their sub-field or on another one on the same
+    surface: what the gestures refuse since P1 (room.py), said for the files saved before and for the layouts of
+    areas drawn over each other. Two modules in one place are counted twice: a fault, with «Lay again automatically»
+    for a sub-field laid by hand."""
+    from meridiana.core.layout import room
+    found = room.lying(project, results)
+    if not found:
+        return []
+    detail = _("Two modules cannot stand in one place: the layout counts both, and the energy and the strings with "
+               "them. Move the modules or take them out, or lay the sub-field again.")
+    source = _("Geometry of the modules laid")
+    items = []
+    for sf in project.subfields:
+        if sf.id not in found:
+            continue
+        own, others = found[sf.id]
+        name = names.subfield(sf)
+        fix, label = (("action", "relayout", "subfield", sf.id), _("Lay again automatically")) if sf.manual else ((), "")
+        if own:
+            items.append(Item("fail", "layout", ngettext("{name}: {n} module lies on another module",
+                                                         "{name}: {n} modules lie on other modules", own).format(
+                name=name, n=own), source, ("subfield", sf.id), fix, label, detail=detail))
+        for oid, n in others.items():
+            other = next(o for o in project.subfields if o.id == oid)
+            items.append(Item("fail", "layout", ngettext("{name}: {n} module lies on the modules of «{other}»",
+                                                         "{name}: {n} modules lie on the modules of «{other}»", n).format(
+                name=name, n=n, other=names.subfield(other) or other.id), source, ("subfield", sf.id),
+                detail=detail))
+    return items
+
+
+def _rows_too_close(project, sf) -> tuple[int, float, float]:
+    """The rows by hand of `sf` closer than the rule of its pitch (layout.spacing), behind one another (overlapping
+    along the rows): (how many, the rule's pitch, the nearest found); the gap is from front edge to front edge, on the
+    plan for tilted rows and along the slope for flush ones."""
+    from meridiana.core.layout import layout, manual
+    rows = [r for r in sf.hand_rows() if r.places]
+    if len(rows) < 2:
+        return 0, 0.0, 0.0
+    grouped, size = manual._lines(project, sf, rows)
+    p = project.fill_params(sf)
+    close, rule, nearest = 0, 0.0, math.inf
+    for (azimuth, turned), lines in grouped.items():
+        pitch = layout.spacing(size, p, azimuth, project.site.lat, project.site.lon)[1]
+        along = size.across if turned else size.along
+        spans = [(v, min(u for u, _r, _p in entries), max(u for u, _r, _p in entries) + along) for v, entries in lines]
+        for k, (v, a0, a1) in enumerate(spans):
+            behind = [w for w, b0, b1 in spans[k + 1:] if b0 < a1 - layout.DISTANCE_TOLERANCE
+                      and b1 > a0 + layout.DISTANCE_TOLERANCE]
+            if behind and min(behind) - v < pitch - layout.DISTANCE_TOLERANCE:
+                close += 1
+                rule, nearest = pitch, min(nearest, min(behind) - v)
+    return close, rule, nearest
+
+
 def manual_items(project, sf, result, shade=None, names=None) -> list[Item]:
     """The checks of a sub-field laid by hand (task 16c, step 6; study 16, C.5): what the automatic layout makes sure
     of by building it, said on the rows as they are, as Aurora flags errors in colour without blocking (study 05):
@@ -392,9 +450,29 @@ def manual_items(project, sf, result, shade=None, names=None) -> list[Item]:
     polys = shapely.polygons(np.array([m.corners for m in placed], dtype=float))
 
     def touching(zone) -> int:
-        return int(np.count_nonzero(shapely.area(shapely.intersection(polys, zone)) > 1e-4))
+        return int(np.count_nonzero(layout.into(polys, zone)))
     items += registry.for_project(project).fire_group_items(
         placed, p, frame, size, result, sf, here, fix, label, name=name)
+    from meridiana.i18n import ngettext             # local further down too: this function's own name for it
+    if sf.flush and len(sf.ring) >= 3:
+        # PIANO_POSA_R00 P4: the outline of a sub-field drawn as modules follows them (manual.refresh_outline); a
+        # change of the module or of the mounting before P2 left it behind (Daniel 27/11/2026, R764)
+        n = int(np.count_nonzero(layout.off(polys, Polygon([tuple(map(float, q)) for q in sf.ring]).buffer(0))))
+        if n:
+            items.append(Item("info", "layout", ngettext("{name}: {n} module beyond its outline",
+                                                         "{name}: {n} modules beyond its outline", n).format(
+                name=name, n=n), _("Geometry of the modules laid"), here, detail=_(
+                "The outline of a sub-field drawn as modules follows its modules: this one stayed behind after a "
+                "change of the module or of the mounting. Drag one of its sides, and the outline comes back onto "
+                "them.")))
+    close, rule, nearest = _rows_too_close(project, sf)
+    if close:
+        items.append(Item("warn", "layout", ngettext("{name}: {n} row closer than the pitch of {m} m",
+                                                     "{name}: {n} rows closer than the pitch of {m} m", close).format(
+            name=name, n=close, m=number(rule, 2)), _("Row pitch of the sub-field"), here, fix, label, detail=_(
+            "Rows by hand closer than the pitch of the sub-field's rule: the nearest are {got} m apart. Tilted rows "
+            "shade each other on the design day, flush ones leave no room for the clamps. Move them apart, or lay "
+            "the sub-field again.").format(got=number(nearest, 2))))
     names, numbers = model.exclusion_names(profile_id=project.regulatory_profile), project.exclusion_numbers()
     for e in project.exclusions:
         if e.building != sf.building or len(e.ring) < 3:
@@ -418,8 +496,7 @@ def manual_items(project, sf, result, shade=None, names=None) -> list[Item]:
         if sf.flush and host is not None and (host.part_of or project.parts_of(host.id)):
             # the bodies of one building (R440): the band runs on the edge of them together, not between them
             inner = Polygon([tuple(map(float, q)) for q in base]).buffer(0).intersection(project.fire_inner(host, edge))
-        inner = inner.buffer(layout.DISTANCE_TOLERANCE)
-        n = int(np.count_nonzero(shapely.area(shapely.difference(polys, inner)) > 1e-4))
+        n = int(np.count_nonzero(layout.off(polys, inner)))
         if n:
             from meridiana.i18n import ngettext
             items.append(Item("warn", "layout", ngettext("{name}: {n} module beyond the edge band of {m} m",

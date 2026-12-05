@@ -342,6 +342,9 @@ class Free(unittest.TestCase):
         try:
             catalog = self.named(dialog, 'catalogList')
             self.assertIsNotNone(catalog)
+            backend = self.host.parts.controllers['catalog']
+            self.assertTrue(_setup.wait_for(lambda: not backend.busy and self.named(dialog, 'catalogWork') is None, 10000))
+            self.pump()
             before = catalog.height()
             self.drag(self.centre(self.grip(dialog, 'Bottom')), 0, 30)
             self.drag(self.centre(self.grip(dialog, 'Top')), 0, -30)
@@ -399,7 +402,7 @@ class Free(unittest.TestCase):
 
     def meridio_over(self, which, chat, fake, layer, avatar):
         dialog = self.open(which)
-        self.assertTrue(dialog.property('modal'))
+        self.assertEqual(dialog.property('modal'), which != 'catalog')
         self.assertTrue(shown(avatar), 'his figure over the window')
         self.assertGreater(avatar.mapToScene(QPointF(0, 0)).y(), 0)
         # a click on him opens his bubble, over the window

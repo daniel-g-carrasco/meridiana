@@ -7,6 +7,8 @@ T.MenuItem {
     property string iconName: ""
     property string shortcutText: text.indexOf("\t") >= 0 ? text.split("\t")[1] : action && action.shortcut ? action.shortcut.toString() : ""
     property string tip: ""
+    property int textElide: Text.ElideRight
+    readonly property bool textCut: word.truncated
     // R564: what an entry made from data can be besides a command (MenuEntry), drawn here once for every menu: a rule
     // between groups (MenuSeparator's look), a title over the commands that follow (R533, the «label» text of the
     // sections), a command that deletes everything (the last of its menu, apart under a rule and in red)
@@ -73,7 +75,7 @@ T.MenuItem {
         Label { id: word; objectName: "menuText"; x: root.markerWidth + root.markerGap
             width: Math.max(0, parent.width-x-(keys.text ? keys.implicitWidth+ControlMetrics.menuColumnGap : 0)-root.arrowRoom)
             visible: !root.rule; text: root.caption; textStyle: root.heading ? "label" : "body"
-            color: root.heading ? Theme.colors.muted : root.ink; height: parent.height; elide: Text.ElideRight }
+            color: root.heading ? Theme.colors.muted : root.ink; height: parent.height; elide: root.textElide }
         Label { id: keys; objectName: "menuKeys"; anchors.right: parent.right; anchors.rightMargin: root.arrowRoom; height: parent.height; text: root.rule || root.heading ? "" : root.shortcutText; enabled: root.enabled }
     }
     // R592: a submenu opens a list of choices: the full arrow (M.Arrow); R662: as wide as its ink, at the right padding

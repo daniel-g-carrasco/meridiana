@@ -26,6 +26,17 @@ Item {
         id: page
         objectName: "plant-page"
         anchors.fill: parent
+        contextTitle: plantPanels.heading
+        // R629: the products of the project first, a section that opens and closes by itself, beside the one of the
+        // three below that is open
+        M.Section {
+            objectName: "plant-products-section"
+            width: parent.width
+            title: root.backend.tr("Products")
+            headName: "plant-section-products"
+            density: "form"
+            PlantProducts { width: parent.width; products: productsBackend; actions: root.actions }
+        }
         Repeater {
             model: [{key: "panels", text: qsTr("Modules"), help: ""},
                     {key: "inverter", text: qsTr("Inverter"), help: "plant.inverters"},
@@ -60,14 +71,6 @@ Item {
         id: panels
         Column {
             spacing: Theme.space.S
-            // R523: what the form below changes, said first: the defaults of the next sub-fields when no sub-field
-            // is selected, else the sub-field in hand
-            M.ReadableText {
-                objectName: "plant-panels-heading"
-                width: parent.width
-                text: plantPanels.heading
-                wrapMode: Text.Wrap; textStyle: "strong"; bottomPadding: Theme.space.S
-            }
             // One form for each shape the panels backend has shown, built once and kept, as PropertiesPage does: a
             // selection changes the values of fields already built (06/11/2026, R465: the form of the sub-field was
             // made again at every selection anywhere in the program, 0.2-0.5 s each time).
@@ -132,5 +135,6 @@ Item {
             PlantCommand { width: parent.width; command: "battery_catalog"; actions: root.actions; onClicked: root.actions.open("storage") }
         }
     }
+    PropertyConfirmation { backend: plantPanels }
     PlantDialogs { backend: root.backend; actions: root.actions }
 }

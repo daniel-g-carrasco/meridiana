@@ -90,7 +90,8 @@ class PropertiesTest(unittest.TestCase):
         self.assertTrue(self.backend.commit('automatic', False))
         self.assertTrue(self.backend.commit('params.azimuth', '22°'))
         self.assertEqual(sf.params['azimuth'], 22)
-        self.assertTrue(self.backend.commit('params.mounting', 'ground'))
+        self.assertFalse(self.backend.commit('params.mounting', 'ground'))     # D5: not on a roof
+        self.assertTrue(self.backend.commit('params.mounting', 'tilted_ballasted'))
         self.assertTrue(self.backend.commit('params.pitch_mode', 'sun'))
         self.assertTrue(self.backend.commit('window.day', '15'))
         self.assertEqual(sf.params['window']['day'], 15)

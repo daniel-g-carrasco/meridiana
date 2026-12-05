@@ -9,6 +9,7 @@ from functools import lru_cache
 import numpy as np
 
 from meridiana.i18n import _
+from .year_progress import QUIET
 from meridiana.core.compute import resources
 from . import electrical as iv
 from . import nearshade, optimizers
@@ -421,7 +422,7 @@ class _Chunk:
     notes: list = field(default_factory=list)
 
 
-def solve(first, plant, progress=None, workers: int | None = None) -> Network:
+def solve(first, plant, progress=None, workers: int | None = None, *, detail=QUIET) -> Network:
     """Return electrical stages and DC by inverter; disconnected or invalid references never generate.
     `progress(share)` is called before each chunk of hours with the share already done (0 to 1); it may raise to
     stop the computation there. The chunks of hours are independent: on a plant large enough they are computed
@@ -452,7 +453,7 @@ def solve(first, plant, progress=None, workers: int | None = None) -> Network:
     if not first.losses.electrical_shading or first.losses.electrical_fraction != 100:
         out.notes.append(_("The electrical-shading setting attenuates irradiance contrasts toward the array's "
                            "mean irradiance before recombining I/V curves; it is not a linear fraction of lost energy."))
-    if any(ap.a.rows > 1 and ap.near is not None for ap in first.per_array):
+    if any(ap.row_share is not None and ap.a.rows > 1 and ap.near is not None for ap in first.per_array):
         out.notes.append(_("Row shadows and obstacle shadows overlap statistically at cell level; their exact joint "
                            "shadow geometry is not available in the row approximation."))
     for ap in first.per_array:
@@ -482,9 +483,8 @@ def solve(first, plant, progress=None, workers: int | None = None) -> Network:
     # (light, shade, temperature, the module): the same mark, the same part of each chunk (R478)
     import time
     started = time.perf_counter()
-    marks = _group_marks(job)
+    keys = _part_keys(job, takes)
     _STATS['marks_s'] += time.perf_counter() - started
-    keys = [{number: resources.fingerprint(take.tobytes(), mark) for number, mark in marks.items()} for take in takes]
     found = [{} for _take in takes]
     todo = []
     for t, take_keys in enumerate(keys):
@@ -503,6 +503,8 @@ def solve(first, plant, progress=None, workers: int | None = None) -> Network:
         workers = resources.workers_for(len(todo), weight=weight)
     if progress is not None:
         progress(0.0)
+    label = _("Electrical network (blocks of hours)")
+    detail.report(label, 0, len(takes))
     made = _parts_in_order(job, takes, list(todo), max(1, workers))
     waiting = {t for t, _missing in todo}
     try:
@@ -530,6 +532,7 @@ def solve(first, plant, progress=None, workers: int | None = None) -> Network:
             for note in chunk.notes:
                 if note not in out.notes:
                     out.notes.append(note)
+            detail.report(label, count, len(takes))
     finally:
         made.close()
     return out
@@ -538,31 +541,98 @@ def solve(first, plant, progress=None, workers: int | None = None) -> Network:
 _STATS = {'kept': 0, 'made': 0, 'marks_s': 0.0, 'parts_s': 0.0, 'merge_s': 0.0, 'job_s': 0.0, 'job_mb': 0.0}          # parts of chunks found kept, and made, since the process started (R478)
 
 
-def _group_marks(job: _Job) -> dict:
-    """group index -> what that group's part of a chunk is made of, as a digest: the hours of the year (sun,
-    losses), the inverter, the group's runs, their modules found in the arrays, and those arrays' whole first pass
-    (their light, shade, cohorts' tables, temperatures, module, placement). A change of one sub-field changes the
-    marks of the strings with modules on it, not the others'; a change of an inverter, the marks of its strings."""
-    first = job.first
-    # the language too: the notes of a part are in the language of when it was made
-    year = resources.fingerprint(_MARK_VERSION, _("{name}: hourly limits unavailable: {fields}; those limits are not "
-                                                  "enforced."), first.sun_az, first.sun_el, first.losses, first.hours)
-    digests = {}
-    marks = {}
-    for index, (number, kind, indices) in enumerate(job.groups):
-        runs = [job.runs[i] for i in indices]
-        refs = [[tuple(ref[:2]) for ref in run.modules if tuple(ref[:2]) in job.location] for run in runs]
-        touched = sorted({job.location[k][0].a.key for r in refs for k in r})
-        for key in touched:
-            if key not in digests:
-                ap = next(ap for ap in first.per_array if ap.a.key == key)
-                digests[key] = resources.fingerprint(ap, job.front.get(key))
-        marks[index] = resources.fingerprint(year, job.units[number], kind, runs, refs,
-                                             [(key, digests[key]) for key in touched])
+def _diffuse_inputs(ap, index):
+    sky = getattr(ap.near, 'module_sky', None)
+    return (sky[index] if sky is not None and index is not None else None,
+            index if getattr(ap, 'module_ground_eff', None) is not None else None)
+
+
+def _shade_strength(losses):
+    return np.clip(losses.electrical_fraction / 100, 0, 1) if losses.electrical_shading else 0
+
+
+def _circuit_inputs(job, group, policy):
+    """Fixed wiring and component data, followed by the hourly series and angular tables it reads."""
+    number, kind, indices = group
+    runs = [job.runs[i] for i in indices]
+    by_array = defaultdict(list)
+    for ref in sorted({tuple(ref[:2]) for run in runs for ref in run.modules}):
+        if ref in job.location:
+            ap, pm = job.location[ref]
+            by_array[ap.a.key].append((ap, pm))
+
+    fixed, series, tables = [], [], []
+    losses = job.first.losses
+    for key, receivers in sorted(by_array.items()):
+        ap = receivers[0][0]
+        a, near = ap.a, ap.near
+        series.extend((ap.beam_clear, ap.diffuse_eff, ap.t_cell))
+        if _shade_strength(losses) < 1:
+            series.append(ap.g_eff)
+        receiver_data = []
+        use_row = use_sky = False
+        for _array, pm in receivers:
+            level = _row_key(ap, pm, job.front[key])
+            use_row |= level is not None
+            index = job.indices.get(key, {}).get(pm.key)
+            sky, ground_index = _diffuse_inputs(ap, index)
+            use_sky |= sky is not None
+            if ground_index is not None:
+                series.append(ap.module_ground_eff[ground_index])
+            shade = None
+            if index is not None:
+                hist = near.cell_histograms.get(index)
+                if hist is not None:
+                    shade = ('cells', near.per_module)
+                    tables.append(hist)
+                elif not near.cell_resolved and near.block_fractions is not None:
+                    shade = ('blocks', near.per_module)
+                    tables.append(near.block_fractions[index].reshape(near.per_module, -1))
+            receiver_data.append((pm.key, level, sky, ground_index, shade))
+        if use_row:
+            series.append(ap.row_share)
+        use_sky = use_sky and getattr(ap, 'sky_eff_clear', None) is not None
+        if use_sky:
+            series.append(ap.sky_eff_clear)
+        fixed.append((key, a.module, a.stack, a.upright, ap.layout, ap.lid,
+                      near.sky if use_sky else None, receiver_data))
+    return resources.fingerprint(policy, job.units[number], kind, runs, fixed), series, tables
+
+
+def _sample_marks(arrays, indices, memo):
+    """Streams one array at a time; arrays shared by multiple MPPTs are hashed once per chunk."""
+    marks = []
+    for array in arrays:
+        identity = id(array)
+        if identity not in memo:
+            memo[identity] = resources.fingerprint(array[..., indices])
+        marks.append(memo[identity])
     return marks
 
 
-_MARK_VERSION = 'r478-2'        # changed with the computation of a part, so that nothing kept before answers
+def _part_keys(job, takes):
+    first = job.first
+    loss = first.losses
+    policy = resources.fingerprint('circuit-hours-3', _("{name}: hourly limits unavailable: {fields}; those limits are not "
+                                  "enforced."), loss.quality, loss.mismatch, loss.dc_wiring,
+                                  loss.electrical_shading, loss.electrical_fraction)
+    inputs = [_circuit_inputs(job, group, policy) for group in job.groups]
+    needs_angles = any(tables for _, _, tables in inputs)
+    keys = []
+    for take in takes:
+        resources.checkpoint()
+        sky = cells = None
+        if needs_angles:
+            az, el = first.sun_az[take], first.sun_el[take]
+            sky = resources.fingerprint(az, el)
+            cells = np.unique(nearshade.corner_cells(*nearshade._corners(az, el)[:4]))
+        time_marks, angular_marks, chunk = {}, {}, {}
+        for index, (fixed, series, tables) in enumerate(inputs):
+            chunk[index] = resources.fingerprint(
+                fixed, take, _sample_marks(series, take, time_marks), sky if tables else None,
+                _sample_marks(tables, cells, angular_marks))
+        keys.append(chunk)
+    return keys
 
 
 def _part_bytes(part) -> int:
@@ -573,7 +643,7 @@ def _part_bytes(part) -> int:
     return total
 
 
-_PARTS = resources.Cache(lambda: resources.cache_limit("network"), _part_bytes)
+_PARTS = resources.cache("network", _part_bytes)
 
 
 def _parts_in_order(job: _Job, takes: list, todo: list, workers: int):
@@ -732,18 +802,26 @@ def _part(job: _Job, take, group, memo: _Memo, t_at25) -> _Part:
             fractions = _cohorts(ap, pm, take, first, job.front[a.key], job.indices.get(a.key))
             shapes[shape] = fractions, fractions.tobytes()
         fractions, raw = shapes[shape]
-        signature = (a.key, optimized_single, raw)
-        named = (a.key, optimized_single, hashlib.blake2b(raw, digest_size=16).digest())
+        index = job.indices.get(a.key, {}).get(pm.key)
+        sky, ground_key = _diffuse_inputs(ap, index)
+        signature = (a.key, optimized_single, sky, ground_key, raw)
+        named = (a.key, optimized_single, sky, ground_key, hashlib.blake2b(raw, digest_size=16).digest())
         if signature not in cache:
             shade = np.linspace(0, 1, fractions.shape[2])
             beam, diffuse = ap.beam_clear[take], ap.diffuse_eff[take]
+            if ground_key is not None:
+                diffuse = diffuse + ap.module_ground_eff[ground_key,take]
+            if sky is not None and getattr(ap, "sky_eff_clear", None) is not None:
+                diffuse = diffuse + (sky - ap.near.sky) * ap.sky_eff_clear[take]
             irradiance = np.broadcast_to(diffuse[:, None, None] + beam[:, None, None] * (1 - shade),
                                          fractions.shape)
             # The comparison switch attenuates contrast toward the legacy array-mean irradiance.
-            strength = np.clip(losses.electrical_fraction / 100, 0, 1) if losses.electrical_shading else 0
+            strength = _shade_strength(losses)
             if strength < 1:
                 irradiance = strength * irradiance + (1 - strength) * ap.g_eff[take, None, None]
-            curve = _module_curve(a, irradiance, ap.t_cell[take], ap.layout, fractions, known)
+            # Equal cell shadows can still receive different diffuse sky or reflected ground light.
+            curve = _module_curve(a, irradiance, ap.t_cell[take], ap.layout, fractions,
+                                  known.setdefault((sky, ground_key), {}))
             mean = (irradiance * fractions).sum(axis=2).mean(axis=1)
             independent = iv.mpp(curve).power
             uniform_cells = np.all((fractions == 0) | (np.abs(irradiance - mean[:, None, None]) < 1e-10))

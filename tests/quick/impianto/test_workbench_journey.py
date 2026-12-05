@@ -96,6 +96,7 @@ class WorkbenchJourney(unittest.TestCase):
                 host.shell.trigger('phase_plant')
                 settle()
                 pump(500)
+                actions.openSection('inverter')
                 press('tool_inverter_catalog')
                 self.assertEqual(actions.dialog, 'catalog')
                 wait_for(lambda: not actions.catalog.busy, 60)
@@ -174,6 +175,11 @@ class WorkbenchJourney(unittest.TestCase):
                 self.assertGreater(scroll.property('contentWidth'), scroll.width())
                 for column in (1, 2, 3):
                     self.assertFalse(item(win, f'string-cell-0-{column}').property('truncated'), column)
+                for _attempt in range(30):
+                    y = scroll.mapToItem(inspector, QPointF(0, 65)).y()
+                    if held.property('topInset') + 2 < y < inspector.height() - held.property('bottomInset') - 2:
+                        break
+                    wheel(app, win, point(inspector), notches=1, dy=-120 if y > inspector.height()/2 else 120)
                 start = point(scroll, scroll.width()-25, 65)
                 drag(app, win, start, start-QPointF(180, 0), steps=15)
                 pump(250)

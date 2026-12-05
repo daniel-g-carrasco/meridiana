@@ -203,17 +203,20 @@ Rectangle {
                 Item {
                     id: lead
                     anchors { fill: parent; leftMargin: row.topItem ? 0 : M.ControlMetrics.treeArrow + Theme.space.XXS }
+                    // the row's sign on the painted middle of its words' first line, as a check box's (R753: a drawing whose
+                    // weight is not in the middle of its square, Phosphor's warehouse, stood above a name with descenders)
+                    readonly property real signY: textRow.y + M.ControlMetrics.firstLineMiddle(name.visible ? name : tail) - 8
                     M.Icon {
                         id: kindIcon
                         visible: !row.modelData.group && row.modelData.kind !== "fold" && row.modelData.state !== "error"
-                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        x: 0; y: lead.signY
                         width: 16; height: 16
                         iconName: row.modelData.icon
                         color: Theme.colors.kind[row.modelData.tint] || Theme.colors.text      // a model as a building (R604)
                     }
                     M.Icon {
                         visible: row.modelData.state === "error"
-                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        x: 0; y: lead.signY
                         width: 16; height: 16
                         // R464: the icon provider draws it at the pixels it covers (a data-URL SVG came out blurred)
                         name: visible ? "symbol:stop" : ""; color: "black"; dimDisabled: false

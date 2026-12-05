@@ -7,7 +7,7 @@ import math
 from dataclasses import replace
 
 from PySide6.QtCore import QTimer, QObject, Property, QLocale, Signal, Slot, Qt
-from PySide6.QtGui import QFont, QFontMetrics, QGuiApplication
+from PySide6.QtGui import QGuiApplication
 
 from meridiana.core.layout import manual
 from meridiana.core.geometry import props, roofs, sides
@@ -15,90 +15,11 @@ from meridiana.app.interface import layout_commands, quantity
 from meridiana.core.rules import registry as profiles
 from meridiana.app.interface.fields import field_label
 from meridiana.i18n import _, language, number
+from meridiana.app.interface import laying_panel as laying
+from meridiana.gui.backend.property_field import PropertyField
 from meridiana.gui.backend.properties_schema import build_schema, common_schema, support_now, support_reference
 
 MAX_WARM_FIELDS = 200           # warmForms makes no form ahead with more fields than this
-
-
-class PropertyField(QObject):
-    """One persistent field. Value updates never destroy the editor or its draft."""
-    changed = Signal()
-    outlineChanged = Signal()
-
-    # what the form's layout reads of a field (PropertyForm.qml: the label column, the companion beside it): told
-    # apart from the value, so that a value changed lays out only its own editor, not every field of its section
-    # (R598: 5-26 ms for one note changed, at every layout that comes)
-    OUTLINE = ('id', 'label', 'kind', 'inlineWith', 'minimum', 'maximum', 'decimals', 'unit', 'special')
-
-    def __init__(self, data, parent):
-        super().__init__(parent)
-        self._data = data
-        self._outline = self._outline_of(data)
-
-    @classmethod
-    def _outline_of(cls, data):
-        return {key: data.get(key) for key in cls.OUTLINE if key in data}
-
-    @Property('QVariantMap', notify=changed)
-    def data(self):
-        return self._data
-
-    @Property('QVariantMap', notify=outlineChanged)
-    def outline(self):
-        return self._outline
-
-    def update(self, data):
-        if self._data != data:
-            self._data = data
-            outline = self._outline_of(data)
-            if outline != self._outline:
-                self._outline = outline
-                self.outlineChanged.emit()
-            self.changed.emit()
-
-    @Slot(QFont, result='QVariantMap')
-    def labelHint(self, font):
-        """QLabel's plain-text size hint, without constructing a QWidget.
-
-        Qt's QLabelPrivate::sizeForWidth tries 80, 40, then 20 average
-        characters for a wrapped label. ui/style.py wraps labels over 28.
-        This keeps QFormLayout's label column without guessing a fixed width.
-        """
-        text, metrics = self._data['label'], QFontMetrics(font)
-        wrapped = len(text) > 28
-        flags = Qt.TextFlag.TextWordWrap if wrapped else Qt.TextFlag.TextSingleLine
-        width = metrics.averageCharWidth() * 80 if wrapped else 2000
-        rect = metrics.boundingRect(0, 0, width, 2000, flags, text)
-        if wrapped and rect.height() < 4 * metrics.lineSpacing() and rect.width() > width / 2:
-            rect = metrics.boundingRect(0, 0, width // 2, 2000, flags, text)
-        if wrapped and rect.height() < 2 * metrics.lineSpacing() and rect.width() > width / 4:
-            rect = metrics.boundingRect(0, 0, width // 4, 2000, flags, text)
-        return dict(width=rect.width(), height=rect.height(), wrapped=wrapped)
-
-    @Slot(QFont, result=int)
-    def editorMinimum(self, font):
-        """Qt's range-dependent minimum, with Meridiana's control style.
-
-        QAbstractSpinBox measures both range ends, not the current value.
-        Its two cursor pixels and our styled frame/buttons add 59 px.
-        The eight-character combo includes the icon and styled arrow (60 px).
-        Differential tests compare these dimensions with the actual Widgets.
-        """
-        data, metrics = self._data, QFontMetrics(font)
-        if data['kind'] == 'choice':
-            return 8 * metrics.horizontalAdvance('X') + 60
-        if data['kind'] != 'number':
-            return 80
-        texts = []
-        for value in (data['minimum'], data['maximum']):
-            unit = data['unit']
-            if unit in ('m', '°'):
-                text = number(value, data['decimals']) + ('' if unit == '°' else ' ') + unit
-            else:
-                text = QLocale().toString(float(value), 'f', data['decimals'])
-            texts.append(text[:18] + ' ')
-        texts.append(data.get('special', ''))
-        return max(metrics.horizontalAdvance(text) for text in texts) + 59
 
 
 class PropertiesBackend(QObject):
@@ -110,6 +31,7 @@ class PropertiesBackend(QObject):
     confirmationChanged = Signal()
     actionRequested = Signal(str, str, str)
     errorOccurred = Signal(str)
+    notice = Signal(str)            # a short sentence for the status bar (R487): what a change took out (D3)
 
     def __init__(self, session, parent=None, defaults=False):
         super().__init__(parent)
@@ -177,22 +99,13 @@ class PropertiesBackend(QObject):
     def kind(self):
         return self._kind
 
+    @Property('QVariantList', notify=changed)
+    def moduleTargets(self):
+        return list(self._many or [self._oid]) if self._kind == 'subfield' else []
+
     @Property(str, notify=changed)
     def objectId(self):
         return self._oid
-
-    @Property(str, notify=changed)
-    def heading(self):
-        """What the form changes, said above it (R523): the defaults of the next sub-fields, or the sub-field."""
-        if self._kind == 'defaults':
-            return _('Defaults for the next sub-fields')
-        if self._many:
-            return _('{n} sub-fields selected').format(n=len(self._many))
-        target = self._target()
-        if self._kind != 'subfield' or not target:
-            return ''
-        from meridiana.core.model import imported
-        return _('Sub-field «{name}»').format(name=imported.subfield_name(self.session.project, target))
 
     @Property(str, notify=changed)
     def error(self):
@@ -367,6 +280,9 @@ class PropertiesBackend(QObject):
         p = self.session.project
         return p.building(oid) if kind == 'building' else self.session.subfield(oid)
 
+    def _edit_counting(self, label, change):
+        laying.edit_counting(self.session, self.notice.emit, label, change)
+
     def _refuse(self, why):
         self._error = _('Not changed: {why}').format(why=why)
         self.changed.emit()
@@ -418,12 +334,54 @@ class PropertiesBackend(QObject):
             return value
         return str(value).strip()
 
+    @Slot(str, 'QVariantMap', result=bool)
+    def commitProduct(self, key, record):
+        return self.set_modules(self.moduleTargets, key, record)
+
+    def set_modules(self, targets, key, record):
+        from copy import copy
+        from meridiana.data import catalog
+        from .products import module_key
+
+        p = self.session.project
+        mid = p.default_module() if key == 'project' else key or module_key(record)
+        module = p.modules.get(mid) or (catalog.for_project(record) if record else None)
+        if not targets or not module or not set(targets) <= {sf.id for sf in p.subfields}:
+            return False
+        preview = copy(p)
+        preview.modules = {**p.modules, mid: module}
+        operation = (tuple(targets), mid, module, key != 'project')
+        if any(manual.needs_asking(preview, sid, mid) for sid in targets):
+            self._ask('module', operation, _('A module of other sizes'),
+                      _('The new module differs by more than 2 cm from the one the rows by hand were drawn with. '
+                        'Adapt the rows (the same places and modules, the gaps kept), or lay the sub-field again automatically?'))
+        else:
+            self._apply_modules(operation, True)
+        return True
+
+    def _apply_modules(self, operation, adapt):
+        targets, mid, module, override = operation
+
+        def apply(p):
+            p.modules.setdefault(mid, module)
+            gone = 0
+            for sf in p.subfields:
+                if sf.id in targets:
+                    if sf.module != mid:
+                        gone += manual.change_module(p, sf.id, mid, adapt)(p) or 0
+                    sf.module_override = override
+            return gone
+
+        self._edit_counting(_('Choose a module'), apply)
+
     @Slot(str, 'QVariant', result=bool)
     @Slot(str, 'QVariant', int, result=bool)
     def commit(self, key, value, epoch=-1):
         field = self.field(key)
         if epoch >= 0 and epoch != self._epoch:
             return False
+        if key == 'module' and field and field.data['kind'] == 'product':
+            return self.commitProduct(value, {})
         if field is None or not field.data['enabled'] or field.data['kind'] not in ('text', 'number', 'choice', 'check'):
             return False
         try:
@@ -542,14 +500,35 @@ class PropertiesBackend(QObject):
             if key == 'params.alignment' and target.removed and not target.manual:
                 return {key: value, 'removed': manual.removed_on_alignment(
                     p, target, value, self.session.results.get(target.id))}
+            if key in ('params.gap', 'params.flush_row_gap') and target.manual and target.rows:
+                # Daniel 27/11/2026, point 8: on modules laid by hand the distance moves them (manual.respace), those
+                # picked in the plan or all; refused with the reason when there is no room, nothing changed
+                keys = [k for s, k in getattr(self.session, 'picked_modules', []) if s == target.id]
+                chosen = self.session.selected_module
+                if not keys and chosen and chosen[0] == target.id:
+                    keys = [chosen[1]]
+                spacing = {'gap': value} if key == 'params.gap' else {'row_gap': value}
+                self.session.edit(_('Change {what}').format(what=field_label(key, 'subfield')),
+                                  manual.respace(p, target.id, keys=keys, result=self.session.results.get(target.id),
+                                                 **spacing))
+                return None
+            if key == 'params.mounting' and value != p.fill_params(target).mounting:
+                question = laying.mounting_question(p, target, value, self.session.results.get(target.id))
+                if question:
+                    self._ask('convert', value, _('Another mounting'), question)
+                    return None
+            if laying.retunes(target, key):
+                self._edit_counting(_('Change {what}').format(what=field_label(key, 'subfield')),
+                                    laying.retune(p, target, key, value, self.session.results.get(target.id)))
+                return None
             if key == 'module' and target.manual and value != target.module:
                 if manual.needs_asking(p, self._oid, value):
                     self._ask('module', value, _('A module of other sizes'),
                               _('The new module differs by more than 2 cm from the one the rows by hand were drawn with. '
                                 'Adapt the rows (the same places and modules, the gaps kept), or lay the sub-field again automatically?'))
                 else:
-                    self.session.edit(_('Change {what}').format(what=field_label('module', 'subfield')),
-                                      manual.change_module(p, self._oid, value))
+                    self._edit_counting(_('Change {what}').format(what=field_label('module', 'subfield')),
+                                        manual.change_module(p, self._oid, value))
                 return None
         if self._kind == 'prop':
             if key == 'kind':
@@ -561,6 +540,14 @@ class PropertiesBackend(QObject):
             if key == 'rotation':
                 return {key: value % 360.}
         return {key: value}
+
+    def _replace_defaults(self, label, values):
+        def apply(p):
+            mid = values.get('module', 'generic-450')
+            if mid != p.default_module():
+                manual.project_module(p, mid, p.modules[mid])
+            p.layout_defaults = values
+        self.session.edit(label, apply)
 
     def _commit_default(self, key, value):
         """A field of the defaults of the next sub-fields changed (R523): one undo step on the project's
@@ -575,6 +562,8 @@ class PropertiesBackend(QObject):
             defaults['module'] = value
         elif key == 'fire_bands':
             defaults['fire_bands'] = value
+        elif key in laying.SLOPES:
+            laying.slope_default(defaults, key, value)
         elif key == 'automatic':
             if value:
                 params.pop('azimuth', None)
@@ -608,7 +597,7 @@ class PropertiesBackend(QObject):
         def apply(project):
             project.layout_defaults = defaults
         numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
-        what = (_('fire-brigade bands') if key == 'fire_bands' else field_label(
+        what = (_('fire-brigade bands') if key == 'fire_bands' else laying.slope_label(key) or field_label(
             'params.window' if key.startswith('window.') else 'params.azimuth' if key == 'automatic' else key))
         self.session.edit(_('Change the defaults: {what}').format(what=what), apply,
                           ('field', 'defaults', '', key) if numeric else None)
@@ -635,21 +624,32 @@ class PropertiesBackend(QObject):
                         raise ValueError(_('{name} has rows by hand of another size: change its module on its own').format(
                             name=target.name))
                     plans.append(manual.change_module(p, oid, value))
+                elif key == 'params.mounting' and target.manual and target.rows and value != target.params.get('mounting'):
+                    raise ValueError(_('{name} is laid by hand: change its mounting on its own, to see what it '
+                                       'becomes').format(name=target.name))
+                elif laying.retunes(target, key):
+                    plans.append(laying.retune(p, target, key, value, self.session.results.get(oid)))
                 else:
                     plans.append((target, dict(sorted(self._changes(key, value).items()))))
         finally:
             self._oid = keep
 
         def apply(p):
+            gone = 0
             for plan in plans:
                 if callable(plan):
-                    plan(p)
+                    out = plan(p)
+                    gone += out if isinstance(out, int) else 0
                 else:
                     self._write(p, *plan)
+            return gone
         paths = sorted({path for plan in plans if not callable(plan) for path in plan[1]}) or [key]
         numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
-        self.session.edit(_('Change {what}').format(what=', '.join(field_label(k, self._kind) for k in paths)), apply,
-                          ('field', self._kind, tuple(self._many), key) if numeric else None)
+        label = _('Change {what}').format(what=', '.join(field_label(k, self._kind) for k in paths))
+        if any(callable(plan) for plan in plans):
+            self._edit_counting(label, apply)
+        else:
+            self.session.edit(label, apply, ('field', self._kind, tuple(self._many), key) if numeric else None)
 
     def _write(self, p, target, changes):
         for path, value in changes.items():
@@ -699,9 +699,14 @@ class PropertiesBackend(QObject):
         action, value, kind, oid, state = pending
         if (kind, oid) != (self._kind, self._oid) or state != self.session.state_key():
             return self._refuse(_('The project changed; review the operation again.'))
-        if action == 'module' and choice in ('adapt', 'again'):
-            self.session.edit(_('Change {what}').format(what=field_label('module', 'subfield')),
-                              manual.change_module(self.session.project, oid, value, choice == 'adapt'))
+        if action == 'module' and isinstance(value, tuple) and choice in ('adapt', 'again'):
+            self._apply_modules(value, choice == 'adapt')
+        elif action == 'module' and choice in ('adapt', 'again'):
+            self._edit_counting(_('Change {what}').format(what=field_label('module', 'subfield')),
+                                manual.change_module(self.session.project, oid, value, choice == 'adapt'))
+        elif action == 'convert' and choice == 'accept':
+            change, _before, _after = manual.conversion(self.session.project, oid, value, self.session.results.get(oid))
+            self.session.edit(_('Change {what}').format(what=field_label('params.mounting', 'subfield')), change)
         elif action == 'relayout' and choice == 'accept':
             self.session.edit(_('Lay again automatically'), manual.relayout(self.session.project, oid))
         else:
@@ -745,19 +750,17 @@ class PropertiesBackend(QObject):
             # R564: one change and one name for each, as the bar's and the menus' (layout_commands)
             self.session.edit(layout_commands.text(action), manual.fill(self.session.project, self._oid, action == 'fill'))
         elif action == 'defaults_reset':
-            self.session.edit(_("Defaults back to the program's"), lambda p: setattr(p, 'layout_defaults', {}))
+            self._replace_defaults(_("Defaults back to the program's"), {})
         elif action == 'defaults_take':
             values = self.session.project.defaults_of(self._target())
-            self.session.edit(_('Use as defaults'), lambda p: setattr(p, 'layout_defaults', values))
+            self._replace_defaults(_('Use as defaults'), values)
         elif action == 'defaults_apply':
             try:
                 self.session.edit(_('Apply the defaults'), manual.apply_defaults(self.session.project, self._oid))
             except ValueError as error:
                 self._refuse(str(error))
         elif action == 'relayout':
-            self._ask(action, None, _('Lay again automatically'),
-                      _('The rows by hand give way to the automatic layout, and the modules taken out by hand come back. '
-                        'Undo brings them back. Go on?'))
+            self._ask(action, None, _('Lay again automatically'), layout_commands.relayout_question())
         else:
             self.actionRequested.emit(action, self._kind, self._oid)
 

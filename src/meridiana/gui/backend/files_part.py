@@ -8,7 +8,7 @@ from PySide6.QtQml import QQmlComponent
 from meridiana.app.platform import config
 from meridiana.app.report import reports
 from meridiana.app import updates
-from meridiana.core.model import model
+from meridiana.core.model import canopies, model
 from meridiana.core.geometry import templates
 import subprocess
 from meridiana.i18n import _
@@ -53,21 +53,25 @@ class FilePart(QObject):
             self.cfg.extra['quick_appearance_initialized'] = True
         host.cfg, host.paths = self.cfg, self.paths
         self.actions = FileActions(self)
-        self.catalog = BrowseCatalog(session, self)
+        work = getattr(host, 'work', None)
+        self.catalog = BrowseCatalog(session, self, center=getattr(work, 'center', None), work_slot="file_catalog")
+        self.catalog.chosen.connect(self._preview_module_chosen)
         self.registry = Registry(self.paths.data / 'registry.sqlite3')
         # R151: the index of the registered projects, scanned again at the start, after an open, a save and a change
         # in Clients and jobs (the Widgets window did it in MainWindow._refresh_index)
         self.index = IndexRefresh(self.registry, lambda text: self.host.shell.show_notice(text), self)
         self.files = FilesBackend(session, self.cfg, self.paths, registry=self.registry)
+        self.index.updated.connect(self.files.refreshCatalogue)
         if getattr(host, 'bridge', None) is not None:
             self.files.weather_cache = host.bridge.cache
         self.settings = SettingsBackend(self.cfg, self.paths.config_file, host.theme)
         self.settings.setDataDirectory(self.paths.data)
         # R598: the IFC reading and the report on the window's jobs' center, shown by its one bar
-        work = getattr(host, 'work', None)
+        self.settings.center = getattr(work, 'center', None)     # R731 (11): Meridio's services' rows
         bridge = getattr(host, 'bridge', None)
         self.report = ReportBackend(session, self.cfg, self.paths, center=getattr(work, 'center', None),
-                                    year_cache=getattr(bridge, 'cache', None))
+                                    year_cache=getattr(bridge, 'cache', None),
+                                    sun_map=getattr(getattr(host, 'sun_map', None), 'sun', None))
         self.dialogs = DialogsBackend(session, self.cfg, self.paths, center=getattr(work, 'center', None))
         self.dialogs.set_registry(self.registry)
         self.dialogs.created.connect(self.files.createProject)
@@ -84,9 +88,9 @@ class FilePart(QObject):
         self.files.opened.connect(self.index.refresh)
         self.files.saved.connect(self.index.refresh)
         self.dialogs.registryChanged.connect(self.index.refresh)
+        self.dialogs.registryChanged.connect(self.files.refreshCatalogue)
         # R537: the saves and the opens of the window on a thread of their own, told in the status bar
         self.files.background = True
-        self._work_token = None
         self.files.workStarted.connect(self.work_started)
         self.files.workEnded.connect(self.work_ended)
         self.files.saved.connect(self.work_saved)
@@ -103,10 +107,28 @@ class FilePart(QObject):
 
     dialogVisible = Property(bool, lambda self: self._dialog_visible, notify=changed)
     catalogVisible = Property(bool, lambda self: self._catalog_visible, notify=changed)
+    catalogChoosing = Property(bool, lambda self: self.catalog.choosing, notify=changed)
+
+    @Slot()
+    def choosePreviewModule(self):
+        if not self._dialog_visible or self.dialogs.kind not in ('canopy', 'fixed-rack'):
+            return
+        self.catalog.choosing = True
+        self.catalog.setContext('modules', {}, self.dialogs.state['module'])
+        self._catalog_visible = True
+        self.changed.emit()
+
+    def _preview_module_chosen(self, kind, record):
+        if self.catalog.choosing and kind == 'modules':
+            self.dialogs.select_module(record)
+            self.closeCatalog()
 
     @Slot()
     def closeCatalog(self):
+        if not self._catalog_visible:
+            return
         self._catalog_visible = False
+        self.catalog.choosing = False
         self.changed.emit()
 
     def bind(self, root):
@@ -139,6 +161,7 @@ class FilePart(QObject):
     def show_file(self, section='open'):
         self.files.selectSection(section)
         self.files.refresh()
+        self.files.refreshCatalogue()
         if self.root is not None:
             self.host.shell.fileOpenRequested.emit(True)
 
@@ -156,22 +179,24 @@ class FilePart(QObject):
             self.dialogs.open(section)
 
     # R537 (Daniel 07/11/2026: «da rendere più chiara l'esecuzione del salvataggio quando premo Ctrl+S»), study 38:
-    # as Office and Blender, in the status bar. Past 300 ms «Saving name…» (a quick save does not flash), at the end
-    # «Saved at 02:41» for a few seconds, fading; an error stays, with the reason and what to do, until closed.
-    WAIT_MS = 300
+    # as Office and Blender, in the status bar: «Saving name…» is the row of the one bar (R731: the sign of every job,
+    # past Theme.motion.SIGN), at the end «Saved at 02:41» for a few seconds, fading; an error stays, with the reason and
+    # what to do, until closed.
     DONE_MS = 4000
 
     def work_started(self, kind, name):
-        token = self._work_token = object()
         text = (_('Saving {file}…') if kind == 'save' else _('Opening {file}…')).format(file=name)
+        work = getattr(getattr(self.host, 'bridge', None), 'work', None)
+        self._end_row()
+        self._row = work.center.adopt(text, slot='file') if work is not None else None
 
-        def say():
-            if self._work_token is token and self.files.busy:
-                self.host.shell.show_notice(text, 0, 'busy')
-        QTimer.singleShot(self.WAIT_MS, self, say)
+    def _end_row(self):
+        row, self._row = getattr(self, '_row', None), None
+        if row is not None:
+            row.end()
 
     def work_ended(self, kind, name, reason):
-        self._work_token = None
+        self._end_row()
         shell = self.host.shell
         if reason and kind == 'save':
             shell.show_notice(_('{file} is not saved: {reason}. Save it elsewhere with «Save as…» or free the folder '
@@ -180,12 +205,10 @@ class FilePart(QObject):
             shell.show_notice(_('{file} could not be opened: {error}').format(file=name, error=reason), 0, 'error-open')
         elif kind == 'open':
             shell.show_notice(_('Opened: {name}').format(name=name), self.DONE_MS, 'done')
-        elif shell.noticeKind == 'busy':
-            shell.show_notice('', 1, '')
 
     def work_saved(self, path):
         """Every save of the window ends here, in the background or not (the confirmation before quitting)."""
-        self._work_token = None
+        self._end_row()
         self.host.shell.show_notice(_('Saved at {time}: {file}').format(
             time=datetime.now().strftime('%H:%M'), file=Path(path).name), self.DONE_MS, 'done')
 
@@ -208,7 +231,7 @@ class FilePart(QObject):
             # R23 F6 (docs/studio/39): asked of the window with the shell's signals (Workbench.qml applies them); Meridio's
             # settings reach him through assistant_part (layerSettings: the old `layer` here was gone since r21-f6c)
             if key == 'toolbar':
-                self.host.shell.toolbarModeRequested.emit({'text': 'under', 'beside': 'beside', 'icons': 'icons'}.get(self.cfg.toolbar, 'auto'))
+                self.host.shell.toolbarModeRequested.emit({'text': 'under', 'beside': 'beside', 'icons': 'icons', 'small': 'small'}.get(self.cfg.toolbar, 'auto'))
             elif key == 'toolbar_place':
                 self.host.shell.toolbarPositionRequested.emit(self.cfg.toolbar_place)
             elif key == 'menu_bar':
@@ -242,6 +265,10 @@ class FilePart(QObject):
         self.dialogs.preferred_canopy = bid
         self.openDialog('canopy-layout')
 
+    def edit_rack(self, sid):
+        self.dialogs.preferred_rack = sid
+        self.openDialog('fixed-rack')
+
     @Slot()
     def dismissDialog(self):
         self._dialog_visible = False
@@ -261,6 +288,7 @@ class FilePart(QObject):
     @Slot(str)
     def dispatch(self, command):
         kinds = {'import_ifc': 'ifc', 'import_pvsyst': 'pvsyst', 'carport': 'canopy',
+                 'fixed_rack': 'fixed-rack',
                  'canopy_layout': 'canopy-layout', 'building_template': 'template',
                  'shortcuts': 'shortcuts', 'about': 'about', 'report_bug': 'report_bug', 'check_updates': 'update', 'update': 'update', 'site': 'site'}
         if command in kinds:
@@ -285,6 +313,11 @@ class FilePart(QObject):
             self.actions.exportIfcRequested.emit()
         elif command == 'export_dxf':
             self.actions.exportDxfRequested.emit()
+        elif command == 'export_pv_variant':
+            if not self.actions.busy:
+                self.actions.exportPvVariantRequested.emit()
+        elif command == 'import_pv_connections':
+            self.actions.requestPvImport()
         elif command == 'export_report':
             self.closeFile()
             self.root.showPhase('report')
@@ -369,13 +402,16 @@ class FilePart(QObject):
             self.show_file('preferences:report')
 
     def place(self, kind, data):
-        self.root.showPhase('model')
+        self.root.showPhase('plant' if kind == 'fixed-rack' else 'model')
         plan = self.host.plan
         if plan is None:
             self.files._fail(_('The plan is not available.'))
             self.show_file('open')
-        elif kind == 'canopy':
-            plan.activateTool('canopy', {'spec': data})
+        elif kind in ('canopy', 'fixed-rack'):
+            if kind == 'canopy' and not isinstance(data, dict):
+                data = {'spec': data, 'ring': canopies.footprint(data, (0, 0))}
+            self.host.shell.trigger('view_plan')
+            plan.activateTool(kind, data)
         elif kind == 'ifc':
             if not getattr(self, '_placing_wired', False):
                 plan.modelImported.connect(self.model_imported)
@@ -411,8 +447,9 @@ class FilePart(QObject):
 def install(engine, session, cache, window):
     controller = FilePart(engine, session, cache, window)
     commands = ('new', 'open', 'save', 'save_as', 'save_revision', 'preferences', 'import_ifc', 'import_pvsyst',
-                'shortcuts', 'check_updates', 'report_profile', 'report_logo', 'carport', 'canopy_layout',
-                'building_template', 'export_report', 'about', 'report_bug', 'copy_notes', 'export_ifc', 'export_dxf')
+                'shortcuts', 'check_updates', 'report_profile', 'report_logo', 'carport', 'canopy_layout', 'fixed_rack',
+                'building_template', 'export_report', 'about', 'report_bug', 'copy_notes', 'export_ifc', 'export_dxf',
+                'export_pv_variant', 'import_pv_connections')
     return Part('files', sources={'file': QML / 'File/WorkbenchFile.qml', 'report': QML / 'Report/WorkbenchReport.qml',
                                     'reportInspector': QML / 'Report/WorkbenchReportInspector.qml',
                                     'reportContents': QML / 'Report/WorkbenchReportContents.qml'},

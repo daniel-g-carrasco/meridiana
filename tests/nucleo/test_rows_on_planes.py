@@ -118,7 +118,10 @@ class RowFollowsTheLine(unittest.TestCase):
         from _fixtures import casa_a_falde
         p = casa_a_falde()
         p.subfields[0].filled = False
-        start, end = (1.0, 1.0), (9.0, 3.0)
+        # a row stays in the area of its sub-field (manual.lies_over, 28/11/2026): the area up to the ridge, the line
+        # low enough for modules 2,278 m long on the slope (before, from (1, 1) to (9, 3), they crossed the ridge)
+        p.subfields[0].ring = [[0.5, 0.5], [11.5, 0.5], [11.5, 3.9], [0.5, 3.9]]
+        start, end = (1.2, 0.6), (6.2, 1.6)
         r = self.check_line(p, start, end)
         surface = p.surface_of(p.subfields[0])
         c = modules_corners(r.modules)
@@ -146,7 +149,11 @@ class EastWestTool(unittest.TestCase):
 
     def test_on_a_pitch_the_pairs_stand_on_it(self):
         from _fixtures import casa_a_falde
+        from meridiana.core.model import model
         p = casa_a_falde()
+        p.buildings[0].roof = model.Roof(type="gable", tilt=8.0)     # D5: pairs on a pitch up to the slope limit
+        p.subfields[0].filled = False           # D1: on one laid coplanar the East-west tool is refused, not here
+        p.subfields[0].params["portrait"] = False       # pairs 2 x 1,134 m deep: in the area of the sub-field
         manual.draw(p, "s1", (1.0, 1.0), (10.0, 1.0), east_west=True)(p)
         surface = p.surface_of(p.subfields[0])
         r = laid(p)

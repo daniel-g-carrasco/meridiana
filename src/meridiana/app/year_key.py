@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from pathlib import Path
 
 from meridiana.core.model import model
 from meridiana.core.rules import registry
@@ -23,19 +24,36 @@ def layout_keys(project: model.Project) -> dict:
     return {sf.id: project.layout_key(sf) for sf in project.subfields if sf.filled}
 
 
+def _wiring(project: model.Project, *, only_empty: bool = False) -> dict:
+    """Electrical targets of laid or assigned areas; old caches also kept the complementary empty outlines."""
+    wired = {}
+    for sf in project.subfields:
+        targets = [sf.params.get(k) for k in model.ELECTRICAL]
+        empty = not sf.filled and not any(targets)
+        if empty == only_empty:
+            wired[sf.id] = targets
+    return wired
+
+
 def inputs(project: model.Project, layouts: dict) -> dict:
     """What the year is computed from, by part: the layouts (by their keys, `layouts`), the energy, consumption and
     economics settings, the modules, the site, the regulatory profile; the inverter and the input of each sub-field
     (not in the layout's key: model.ELECTRICAL); what shades the modules."""
     p = project
-    wired = {sf.id: [sf.params.get(k) for k in model.ELECTRICAL] for sf in p.subfields}
     data = {"layouts": sorted(layouts.items()), "energy": p.energy, "regulatory": registry.identity(p),
             "consumption": p.consumption, "economics": p.economics, "modules": p.modules,
-            "site": dataclasses.asdict(p.site), "wired": wired,
+            "site": dataclasses.asdict(p.site), "wired": _wiring(p),
             # what shades the modules in the year (energy/system.obstacles_of): every building and obstacle with
             # its height; the layout's key holds them only for a sub-field kept out of the shadows, so a chimney
             # made taller left the year computed as good (found 31/10/2026)
             "shade": p.shadow_casters()}
+    if layouts:
+        data["shade"]["finite_panels"] = 1
+    if measured := p.consumption.get("measured"):
+        from meridiana.core.energy.consumption import measured_fold_version
+        if fold_version := measured_fold_version(measured, data["regulatory"][2]):
+            # Only the cache key changes; old results could have used the second reading twice.
+            data["consumption"] = {**p.consumption, "_measured_folds": fold_version}
     # R303: the walls of a roof drawn by hand stop at its lowest corner; only then, the keys of before stay
     walls = {b.id: top for b in p.buildings if (top := b.wall_top()) != b.height}
     if walls:
@@ -50,14 +68,27 @@ def inputs(project: model.Project, layouts: dict) -> dict:
     return data
 
 
-def key(project: model.Project, layouts: dict) -> str:
+def key(project: model.Project, layouts: dict, weather: tuple[str, str] | None = None) -> str:
     """The year's key on the layouts of `layouts` (id -> layout key): those in hand, or layout_keys(project)."""
-    return json.dumps(inputs(project, layouts), sort_keys=True, default=str)
+    return _dump(inputs(project, layouts), weather)
 
 
-def expected(project: model.Project) -> str:
+def _dump(data, weather):
+    if weather is not None:
+        data["weather"] = weather
+    return json.dumps(data, sort_keys=True, default=str)
+
+
+def expected(project: model.Project, weather: tuple[str, str] | None = None) -> str:
     """The year's key for the project as it is now, the layouts on their way included (layout_keys)."""
-    return key(project, layout_keys(project))
+    return key(project, layout_keys(project), weather)
+
+
+def with_weather(key: str, weather: tuple[str, str] | None) -> str:
+    """Qualify the year's structural snapshot by the climate actually read by its worker."""
+    if not key or weather is None:
+        return key
+    return _dump(json.loads(key), weather)
 
 
 def fingerprint(text: str) -> str:
@@ -65,9 +96,26 @@ def fingerprint(text: str) -> str:
     return year_store.fingerprint_of(text)
 
 
+def compatible_keys(project: model.Project, current: str):
+    """The same physical inputs, as recorded now and in older years and exported reports."""
+    yield current
+    outlines = _wiring(project, only_empty=True)
+    if outlines:
+        data = json.loads(current)
+        data["wired"] = {**outlines, **data["wired"]}
+        yield _dump(data, None)
+
+
+def stored_key(project: model.Project, current: str, cache: Path) -> str | None:
+    """Find the exact key that the year's reader must check against the file."""
+    return next((k for k in compatible_keys(project, current) if year_store.path_of(cache, fingerprint(k)).is_file()), None)
+
+
 def parts(project: model.Project, layouts: dict) -> dict:
     """The inputs of the year, each with its mark, to say what changed (the energy one by one)."""
     data = inputs(project, layouts)
+    # Laying a field changes the layout. Only an actual electrical target accounts for a wiring change.
+    data["wired"] = {sid: targets for sid, targets in data["wired"].items() if any(targets)}
     energy = data.pop("energy") or {}
     out = {f"energy.{k}": v for k, v in energy.items()}
     out.update(data)

@@ -9,8 +9,8 @@ from PySide6.QtQuick import QQuickImageProvider
 from PySide6.QtSvg import QSvgRenderer
 
 from meridiana.gui.backend.tokens import install_theme
-from meridiana.gui.style.icons import svg
-from meridiana.gui.style import symbols
+from meridiana.app.platform import log
+from meridiana.gui.style import icons, symbols
 
 
 class IconProvider(QQuickImageProvider):
@@ -42,6 +42,9 @@ class IconProvider(QQuickImageProvider):
         name = parts[0]
         color = QColor(unquote(parts[1])) if len(parts) > 1 else QColor('black')
         dimensions = requestedSize if requestedSize.isValid() else QSize(24, 24)
+        if len(parts) == 8:  # Icon.qml supplies physical pixels, including when the logical size is fractional.
+            width, height = parts[7].split('x')
+            dimensions = QSize(int(width), int(height))
         dimensions = QSize(max(1, dimensions.width()), max(1, dimensions.height()))
         if name.startswith('progress:'):
             ratio = float(parts[2])
@@ -193,11 +196,12 @@ class IconProvider(QQuickImageProvider):
                 symbols.paint(painter, rect, symbol, dark=len(parts) > 2 and parts[2] == 'dark',
                               off=len(parts) > 3 and parts[3] == 'off', round_=len(parts) > 4 and parts[4] == 'round')
         else:
-            renderer = QSvgRenderer(QByteArray(svg(name).replace(
-                b'currentColor', color.name().encode('ascii'))))
-            if renderer.isValid():
-                painter.setOpacity(color.alphaF())
-                renderer.render(painter, rect)
+            # name/stroke/theme/state/variant/second colour/weight (Icon.qml, docs/30-icone.md of the template's kit)
+            duo = QColor(unquote(parts[5])) if len(parts) > 5 else None
+            try:
+                icons.render(painter, rect, name, color, duo, parts[6] if len(parts) > 6 else 'regular')
+            except (KeyError, OSError, ValueError) as error:
+                log.complain(f"icon {name}", error)
         painter.end()
         size.setWidth(dimensions.width())
         size.setHeight(dimensions.height())
@@ -211,8 +215,14 @@ def install_controls(engine, theme=None):
         provider = IconProvider(tokens)
         engine.addImageProvider('meridiana', provider)
         engine._meridiana_icons = provider
+    from . import surface
+    surface.install()                           # Surface.qml's software compositor (R658)
     from . import report_pages
     report_pages.install(engine)                # the report's preview, drawn at the size shown (R509)
     from . import text_editing
     text_editing.install(engine)
+    from . import wheel_clock
+    wheel_clock.install(engine)                 # R752: the time of the fingers, not of the delivery
+    from . import scroll_log
+    scroll_log.install(engine)                  # R752: off unless MERIDIANA_SCROLL_LOG names a file
     return tokens

@@ -50,7 +50,7 @@ def refusal(project, network: bool) -> str:
              "Properties to fetch it.")
 
 
-def _horizon_missing(project, cache: Path) -> bool:
+def horizon_missing(project, cache: Path) -> bool:
     """The losses use the horizon and it is neither in the project nor in the cache (a damaged one counts as
     missing: fetched again)."""
     if not system.losses_of(project).use_horizon:
@@ -70,7 +70,7 @@ def run(request: dict, ctx) -> dict:
     cache = Path(request["cache"])
     site = (float(project.site.lat), float(project.site.lon))
     wants = ([] if pipeline.weather_at_hand(project, cache) else ["tmy"]) + (
-        ["horizon"] if _horizon_missing(project, cache) else [])
+        ["horizon"] if horizon_missing(project, cache) else [])
     if not wants:
         return {"site": site, "fetched": []}
     why = refusal(project, request["network"])

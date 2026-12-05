@@ -10,6 +10,9 @@ M.ScrollPage {
     id: root
     objectName: "results-scroll"
     property var pageData: ({})
+    readonly property bool productionPage: pageData.kind === "production"
+    property var productionJob: productionPage && typeof work !== "undefined" && work
+                                ? work.slots.year || work.slots.weather_auto || ({}) : ({})
     property int currentIndex: 0
     property int displayedIndex: 0
     property Item displayedPage: null
@@ -163,7 +166,8 @@ M.ScrollPage {
         }
         Copy {
             width: parent.width
-            text: root.pageData.kind === "production" && !root.pageData.empty ? "" : root.pageData.status || ""
+            // R740: an empty page with tabs says why in its charts' empty state, not twice
+            text: root.pageData.kind === "production" && !root.pageData.empty || root.pageData.empty && root.tabs.length > 0 ? "" : root.pageData.status || ""
             visible: text.length > 0
             color: Theme.colors.text2
         }
@@ -173,31 +177,34 @@ M.ScrollPage {
             text: root.pageData.action === "choose_battery" ? (services.labels.chooseBattery || services.labels.source) : services.labels.calculate
             onClicked: root.actionRequested(root.pageData.action)
         }
+        M.WorkRow {
+            id: calculation
+            objectName: "results-production-job"
+            width: parent.width
+            row: root.productionJob
+        }
         Rectangle {
           id: chartCard
           width: parent.width
-          readonly property real foot: Theme.space.M     // under the tab's body, inside the card
+          // R740 (Daniel 22/11/2026: «hanno tutti margini diversi, poco simmetrici»): the card's two lines
+          // (ControlMetrics.cardMargin from its border, the kit's edges) hold the tabs, the line under them, the charts'
+          // titles, their switches and their drawing; one step, cardMargin, above and under the line and at the foot
+          readonly property real foot: M.ControlMetrics.cardMargin
           height: chartContents.implicitHeight + chartContents.y + foot
-          visible: root.tabs.length > 0
+          visible: root.tabs.length > 0 && !(calculation.visible && root.pageData.empty)
           color: "transparent"
           border.width: 1; border.color: Theme.colors.line_soft
           radius: Theme.radius.CARD
           Column {
            id: chartContents
-           // R652 (Daniel 15/11/2026: «a questa barra con le linguette manca un po' di margine sopra, e sarebbe bello che
-           // margine sinistro, basso e alto fossero lo stesso»): the tabs ControlMetrics.cardMargin from the card's top,
-           // from its left side and from the line under them, the margin of every card (R637)
-           x: Theme.space.M; y: M.ControlMetrics.cardMargin
+           objectName: "result-card-contents"
+           x: M.ControlMetrics.cardMargin; y: x
            width: parent.width-2*x
-           spacing: Theme.space.M
-        Item {
-          width: parent.width
-          height: tabBar.height + M.ControlMetrics.cardMargin - chartContents.spacing
-          visible: root.tabs.length > 0
+           spacing: x
         M.Segments {
             id: tabBar
-            x: M.ControlMetrics.cardMargin - chartContents.x
-            width: Math.min(implicitWidth, parent.width - x)
+            objectName: "result-tabs"
+            width: Math.min(implicitWidth, parent.width)
             visible: root.tabs.length > 0
             model: root.tabs.map(tab => tab.title)
             currentIndex: root.currentIndex
@@ -212,8 +219,7 @@ M.ScrollPage {
                 }
             }
         }
-        }
-        Rectangle { width: parent.width; height: 1; color: Theme.colors.line_soft }
+        Rectangle { objectName: "result-tabs-line"; width: parent.width; height: 1; color: Theme.colors.line_soft }
         Item {
             id: tabBody
             visible: root.tabs.length > 0
@@ -271,7 +277,8 @@ M.ScrollPage {
                                     Math.floor((tabBody.availableHeight - pageContent.besides
                                         - Math.max(0, chartItems.count-1)*pageContent.spacing) / Math.max(1, chartItems.count)))
                                 wanted: wasVisible
-                                asynchronous: true
+                                // The software render loop can discard a chart during nested incubation.
+                                asynchronous: GraphicsInfo.api !== GraphicsInfo.Software
                                 onIntersectsChanged: activation.restart()
                                 Component.onCompleted: activation.restart()
                                 Timer {
@@ -282,6 +289,8 @@ M.ScrollPage {
                                 sourceComponent: Chart {
                                     objectName: "chart-" + chartLoader.modelData.id
                                     chartData: chartLoader.modelData
+                                    emptyTitle: root.productionPage && root.pageData.empty
+                                                ? root.pageData.status || chartLoader.modelData.message : ""
                                     onActionRequested: action => root.actionRequested(action)
                                 }
                             }

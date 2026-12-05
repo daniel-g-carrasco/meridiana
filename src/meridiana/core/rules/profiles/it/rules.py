@@ -363,7 +363,7 @@ RULES: list[Rule] = [
           "applies (CEI 64-8 section 712, guide CEI 82-25).")],
         lambda: _("DCPREV 14030/2025 sect. 1.2 p. 4")),
     Rule("N15", 3, lambda f: f.fire is True and "BAPV" in f.installs, lambda f: [
-        _("Modules applied above the roof (BAPV): they are grouped in sub-arrays no larger than 20 m in any "
+        _("Photovoltaic modules mounted above the roof (BAPV) are grouped in sub-arrays no larger than 20 m in any "
           "direction, separated by corridors of at least 2 m free of everything but cables, with a strip of at least "
           "1 m free from the roof edge (3.3.5.1 points 2 and 7)."),
         _("Modules, wiring, inverters and switchboards are at least 1 m from smoke vents, other openings and the "
@@ -388,8 +388,8 @@ RULES: list[Rule] = [
           "Prevention Code (building envelopes).")],
         lambda: _("DCPREV 14030/2025 sect. 4.4")),
     Rule("N18", 3, lambda f: f.fire is True and "canopy" in f.installs, lambda f: [
-        _("Modules on canopies, shelters or car-park roofs: if the modules are the only roofing element (BIPV, e.g. "
-          "glass-glass) they have a reaction-to-fire class of at least B-s2,d0 per EN 13501-1 (sect. 4.5)."),
+        _("When photovoltaic modules form the sole roof covering of a canopy, shelter or car park (BIPV, e.g. "
+          "glass-glass), they have a reaction-to-fire class of at least B-s2,d0 per EN 13501-1 (sect. 4.5)."),
         _("For BAPV modules above car-park roofs not interfering with the premises no reaction-to-fire class is "
           "required (sect. 4.5). Interfering canopies (close to the building, or with inverters and DC section within "
           "its volume) fall under the guidelines (sect. 1.2).")],

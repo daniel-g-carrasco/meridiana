@@ -11,7 +11,7 @@ from dataclasses import asdict
 
 from shapely.geometry import Point, Polygon
 
-from meridiana.core.layout import manual
+from meridiana.core.layout import manual, room
 from meridiana.core.geometry import roofs, sides
 from meridiana.core.geometry.measure import parse_length
 from meridiana.i18n import ngettext, number, pgettext
@@ -37,7 +37,7 @@ DRAWING = {"building", "pitch", "ridge", "subfield", "exclusion", "prop_line", "
 ROWS = {"row", "east_west"}
 # R375: prop places one object at a click (and stays, with `repeat`), prop_series a row of them between two clicks,
 # prop_group a small family round one click. The measuring tool is not here: app/view/measure_tool.py (study 46)
-TOOLS = DRAWING | ROWS | {"select", "prop", "canopy", "prop_group"}
+TOOLS = DRAWING | ROWS | {"select", "prop", "canopy", "fixed-rack", "prop_group"}
 PITCH_FIELDS = ("depth", "tilt", "ridge", "eave")
 # Daniel 21/11/2026: a field drawn too long by mistake (5635 modules on 1,5 km) froze the window, which drew every
 # module of the preview at every move of the pointer. Past PREVIEW_MODULES the preview is the outline and the number,
@@ -168,7 +168,7 @@ class DrawingMachine:
                       else _("Enter: apply length"))
             return action + _(" · Backspace: delete digit · Esc: clear")
         n = len(self.points)
-        if self.tool in {"prop", "canopy", "prop_group"}:
+        if self.tool in {"prop", "canopy", "fixed-rack", "prop_group"}:
             return _("Click: position · Esc: exit")
         if self.tool == "prop_series":
             return _("Click: row end · Esc: cancel") if n else _("Click: row start · Esc: exit")
@@ -232,7 +232,7 @@ class DrawingMachine:
         p = self.pointer
         if p is None or self.tool == "select":
             return []
-        if self.tool in {"prop", "canopy", "prop_group"}:
+        if self.tool in {"prop", "canopy", "fixed-rack", "prop_group"}:
             options = deepcopy(self.options)
             if self.tool == "prop":
                 command = {"type": "prop", "kind": options.get("kind", "tree"), "point": p}
@@ -241,7 +241,7 @@ class DrawingMachine:
             elif self.tool == "prop_group":
                 command = {"type": "prop_group", "kind": options.get("kind", "tree"), "point": p, "options": options}
             else:
-                command = {"type": "canopy", "point": p, "spec": deepcopy(options.get("spec", {}))}
+                command = {**options, "type": self.tool, "point": p}
             if self.tool == "prop" and options.get("repeat"):
                 return [command]            # R375 «Choose and place»: a copy at every click, Esc ends
             self.set_tool("select")
@@ -323,6 +323,8 @@ class DrawingMachine:
 
     def _end_row(self, end):
         command = {"type": "row", "tool": self.tool, "start": self.points[0], "end": end}
+        if self.options.get("new_area"):
+            command["new_area"] = True
         self._reset()
         return [command]
 
@@ -542,7 +544,22 @@ class DrawingMachine:
         from meridiana.core.model import move
         ring = move.drawn_ring(ring)            # R551: the ring the drawing keeps (plan_edit._polygon), to 0.1 mm
         shape = Polygon(ring)
-        if shape.is_valid and shape.area >= .5:
+        under = manual.landing(self.project, list(shape.representative_point().coords)[0],
+                               self.selected_subfield)[0] if shape.is_valid and shape.area >= .5 else None
+        if under is not None:
+            # where an area is, the modules go into it (manual.draw_area): the preview is that grid, or the reason
+            try:
+                lay_in, rows, fresh, first = manual.area_rows(self.project, under.id, ring, self.results.get(under.id))
+                params = self.project.fill_params(lay_in) if first is not None else None
+                quads = manual.corners(self.project, lay_in, fresh, params)
+                out = {"quads": quads if len(quads) <= PREVIEW_MODULES else [], "count": len(quads),
+                       "where": self._where(lay_in)}
+                why = manual.lies_over(self.project, lay_in, rows, fresh, params)
+                if why:
+                    out.update(bad=True, error=why)
+            except ValueError as error:
+                out["error"] = str(error)
+        elif shape.is_valid and shape.area >= .5:
             b, pitch = move.host(self.project, ring)
             # R523: the sub-field the drawing will make, with the project's defaults: the preview is the layout
             sf = self.project.new_subfield("_draft", "", ring, b.id if b else None, pitch)
@@ -551,11 +568,15 @@ class DrawingMachine:
                 out = {"quads": [], "count": guess, "estimated": True}
             else:
                 try:
-                    rows = manual.grid(self.project, sf)
+                    rows = manual.drawn_grid(self.project, sf)
                     quads = manual.corners(self.project, sf, rows)
                     out = {"quads": quads if len(quads) <= PREVIEW_MODULES else [], "count": len(quads)}
                     if quads:
                         self._grid_density = len(quads) / shape.area
+                    # PIANO_POSA_R00 P1: said before the click, as the drawing will refuse it (manual.make_flush)
+                    why = room.reason_others(self.project, room.on_others(self.project, sf, quads))
+                    if why:
+                        out.update(bad=True, error=why)
                 except ValueError as error:
                     out["error"] = str(error)
         self._grid_cache = (key, out)
@@ -577,12 +598,29 @@ class DrawingMachine:
         if self.project is None or len(points) != 2:
             return None
         start, end = points
-        key = (self.tool, tuple(start), tuple(end), self.selected_subfield)
+        new_area = self.options.get("new_area", False)
+        key = (self.tool, tuple(start), tuple(end), self.selected_subfield, new_area)
         if self._row_cache is not None and self._row_cache[0] == key:
             return self._row_cache[1]
-        sf = next((s for s in sorted(self.project.subfields, key=lambda s: s.id != self.selected_subfield)
-                   if Polygon(s.ring).buffer(1e-6).covers(Point(start))), None)
         result = {"quads": [], "bad": True, "count": 0}
+        try:            # where the click will lay it (manual.landing, Daniel 28/11/2026): the same answer
+            sf = manual.row_landing(self.project, start, end, self.tool == "east_west", self.selected_subfield,
+                                    new_area=new_area)
+        except ValueError as error:
+            result["error"] = str(error)
+            self._row_cache = (key, result)
+            return result
+        if sf is None:
+            # Daniel 27/11/2026, point 4: on a pitch with no sub-field the row is drawn as well, and its sub-field made
+            # at the click (manual.draw_free); the preview is that row, or the reason it cannot be
+            try:
+                draft, row = manual.free_row(self.project, start, end, east_west=self.tool == "east_west")
+                quads = manual.corners(self.project, draft, [row])
+                result = {"quads": quads, "count": len(quads), "bad": False, "new": True, "where": _("in a new area")}
+            except ValueError as error:
+                result["error"] = str(error)
+            self._row_cache = (key, result)
+            return result
         if sf is not None and sf.filled and not sf.manual and self.results.get(sf.id) is None:
             # The session's worker owns automatic layouts, never a pointer event.
             result["pending"] = True
@@ -592,19 +630,37 @@ class DrawingMachine:
             try:
                 if sf.id not in self._row_base:
                     self._row_base[sf.id] = manual.rows_now(self.project, sf, self.results.get(sf.id))
-                params = manual.east_west_params(self.project, sf) if self.tool == "east_west" else None
-                row = manual.line_row(self.project, sf, start, end, self._row_base[sf.id], params=params)
-                _frame, size, _p = manual.frame(self.project, sf, self._row_base[sf.id], params)
+                base = self._row_base[sf.id]
+                # what the click will do (manual.draw): the sub-field's mounting and module, or at its first drawing
+                # the defaults' (D1); an east-west row in a sub-field of another mounting refused with the reason
+                lay_in, first = manual.drawing(self.project, sf, base, self.tool == "east_west")
+                params = self.project.fill_params(lay_in) if first is not None else None
+                row = manual.line_row(self.project, lay_in, start, end, base, params=params)
+                _frame, size, _p = manual.frame(self.project, lay_in, base, params)
                 count = len(row.places) * size.stack * (2 if size.east_west else 1)
                 if count > PREVIEW_MODULES:
-                    result = self._long_row(sf, row, count, params)
+                    result = self._long_row(lay_in, row, count, params)
                 else:
-                    quads = manual.corners(self.project, sf, [row], params)
-                    result = {"quads": quads, "count": len(quads), "bad": manual.trouble(self.project, sf, [row], params)}
+                    quads = manual.corners(self.project, lay_in, [row], params)
+                    result = {"quads": quads, "count": len(quads),
+                              "bad": manual.trouble(self.project, lay_in, [row], params)}
+                    why = manual.lies_over(self.project, lay_in, base, [row], params)
+                    if why:
+                        result.update(bad=True, error=why)
+                result["where"] = self._where(lay_in)
             except ValueError as error:
                 result["error"] = str(error)
         self._row_cache = (key, result)
         return result
+
+    def _where(self, sf) -> str:
+        """Where a row drawn now lies and how (PIANO_POSA_R00 P5, Daniel 28/11/2026: «l'anteprima lo dice»): the
+        sub-field's name and its mounting."""
+        from meridiana.app.interface.fields import mounting_names
+        from meridiana.core.model import imported
+        mounting = self.project.fill_params(sf).mounting
+        return _("in «{name}», {mounting}").format(name=imported.namer(self.project).subfield(sf) or sf.name,
+                                                   mounting=mounting_names().get(mounting, mounting).lower())
 
     def _long_row(self, sf, row, count, params):
         """A row past PREVIEW_MODULES: its outline (the hull of its first and last places) and its number, red when
@@ -616,7 +672,7 @@ class DrawingMachine:
         hull = MultiPoint([tuple(map(float, c)) for c in corners]).convex_hull
         area = Polygon([tuple(map(float, q)) for q in sf.ring]).buffer(0)
         usable = layout.usable_area(area, self.project.fill_params(sf), self.project.exclusions_of(sf))
-        bad = hull.difference(usable.buffer(layout.DISTANCE_TOLERANCE)).area > 1e-4
+        bad = bool(layout.off([hull], usable).any())
         outline = [list(c) for c in hull.exterior.coords[:-1]] if hull.geom_type == "Polygon" else []
         return {"quads": [], "outline": outline, "count": count, "bad": bad}
 
@@ -663,11 +719,17 @@ class DrawingMachine:
             count = preview["row"]["count"] if preview["row"] else 0
             if not (preview["row"] or {}).get("pending"):
                 lines.append(_modules(count))
+            if (preview["row"] or {}).get("where"):
+                lines.append(preview["row"]["where"])
+            if (preview["row"] or {}).get("error"):
+                lines.append(preview["row"]["error"])
             if self.typed:
                 lines.insert(0, _("length: {value}_").format(value=self.typed))
         elif self.points and self.tool in DRAWING:
             if preview.get("modules") and preview["modules"]["count"]:
                 lines.append(_modules(preview["modules"]["count"], preview["modules"].get("estimated", False)))
+            if (preview.get("modules") or {}).get("error"):
+                lines.append(preview["modules"]["error"])
             if preview["length"]:
                 lines.append(_("{length} m").format(length=number(preview["length"])))
                 lines.append(_("direction {bearing}° from North").format(bearing=number(preview["bearing"], 1)))
@@ -680,6 +742,13 @@ class DrawingMachine:
     @property
     def preview(self):
         ring = self._preview_ring() if self.tool in DRAWING else []
+        placement = []
+        if self.tool in {"fixed-rack", "canopy"} and self.pointer:
+            x, y = self.pointer
+            ring = [[x + a, y + b] for a, b in self.options.get("ring", [])]
+            faces = self.options.get("modules", [])
+            if len(faces) <= PREVIEW_MODULES:
+                placement = [[[x + u, y + v] for u, v, _z in face] for face in faces]
         points = list(self.points)
         if self.tool in ROWS and points and self.pointer:
             points.append((self._typed_target() if self.typed else None) or self.pointer)
@@ -694,5 +763,7 @@ class DrawingMachine:
                 "ridge": self.ridge_values() if self.tool == "ridge" else None, "hint": self.hint,
                 "modules": self.grid_values(ring) if self.tool == "subfield" and len(ring) >= 3 else None,
                 "rectangle": self.rectangle, "row": self.row_values(points) if self.tool in ROWS else None}
+        if placement:
+            out["placement"] = placement
         out["card"] = self._card(out)
         return _variant(out)

@@ -202,6 +202,25 @@ class PhaseChanges(unittest.TestCase):
             pump(1200)
             self.assertFalse(popup.property('visible'), 'cannot reopen behind the new phase')
 
+    def test_object_picker_fits_the_last_tile_in_all_three_modes(self):
+        self.win.openObjects()
+        pump(100)
+        picker = item(self.win, 'objectPicker')
+        try:
+            for mode in ('place', 'line', 'group'):
+                with self.subTest(mode=mode):
+                    picker.setProperty('mode', mode)
+                    pump(30)
+                    first = item(self.win, 'objectTile_compact')
+                    flow = first.parentItem()
+                    row = [tile for tile in flow.childItems() if tile.objectName().startswith('objectTile_')
+                           and abs(tile.y() - first.y()) < 1]
+                    end = max(tile.x() + tile.width() for tile in row)
+                    self.assertEqual(len(row), 4)
+                    self.assertLessEqual(flow.width() - end, len(row), (mode, picker.property('width'), flow.width(), end))
+        finally:
+            picker.close()
+
     def test_object_picker_does_not_follow_its_old_phase(self):
         self.win.openObjects()
         pump(100)

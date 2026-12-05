@@ -44,7 +44,7 @@ def texts():
                 emptyTitle=tr('No results yet', 'Nessun risultato disponibile'),
                 emptyDescription=tr('Calculate the project to display the results.', 'Calcola il progetto per visualizzare i risultati.'),
                 compute=tr('Calculate', 'Calcola'),
-                legendTitle=tr('Loss to the shadows (%)', 'Perdita per ombre (%)'),
+                legendTitle=tr('Loss to the obstacles (%)', 'Perdita per ostacoli (%)'),
                 legendNote=tr('plane of the pitch', 'piano della falda'),
                 workRow=dict(id=0, slot='sun_map', title=tr('Sun map', 'Mappa di irraggiamento'),
                              phase=tr('preview', 'anteprima'), determinate=True, fraction=0.4, percent='40 %',

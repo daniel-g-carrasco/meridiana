@@ -58,6 +58,12 @@ class DialogJobsTest(unittest.TestCase):
         for index in range(1, len(prj.variants)):
             self.backend.selectVariant(index, False)
         self.backend.readVariants()
+        work = self.backend._import_work
+        self.backend.readVariants()
+        self.backend.selectVariant(0, False)
+        self.assertIs(self.backend._import_work, work)
+        self.assertEqual(self.backend.state["selectedVariants"], [0])
+        self.assertFalse(self.backend.accept())
         wait(lambda: not self.backend.busy)
         self.assertTrue(self.backend.state["valid"], self.backend.status)
         actual = self.backend._pv_result[0]

@@ -82,7 +82,8 @@ class Defaults(unittest.TestCase):
         plain = count(p)
         p.layout_defaults = {"params": {"gap": .5}}
         self.assertLess(count(p), plain)
-        self.assertEqual(len(draw(p).hand_rows()[0].places), count(p) // len(draw(p, "s2").hand_rows()))
+        rows = draw(p).hand_rows()             # one drawing: a second on the same outline is refused (P1)
+        self.assertEqual(len(rows[0].places), count(p) // len(rows))
 
     def test_the_sub_fields_drawn_do_not_change_with_the_defaults(self):
         p = project()
@@ -129,7 +130,9 @@ class FromAndToASubField(unittest.TestCase):
         self.assertEqual(sf.module, "generic-550")
         self.assertEqual((sf.params["portrait"], sf.params["gap"], sf.params["inverter"]), (False, .05, "i1"))
         self.assertTrue(sf.flush and sf.manual)
-        self.assertEqual(sf.removed, [])
+        # the module taken out by hand stays taken out: the one of the new grid in its place (Daniel 28/11/2026)
+        self.assertEqual(len(sf.removed), 1)
+        self.assertNotIn(sf.removed[0], {m.key for m in p.fill(sf).modules})
 
     def test_apply_refuses_when_no_module_fits(self):
         p = project()

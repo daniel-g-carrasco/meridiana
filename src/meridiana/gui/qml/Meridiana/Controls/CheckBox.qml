@@ -3,14 +3,18 @@ import QtQuick.Templates as T
 import Meridiana.Theme
 T.CheckBox {
     id: root
-    implicitWidth: contentItem.implicitWidth
+    implicitWidth: text.length ? contentItem.implicitWidth : indicator.width
     implicitHeight: Math.max(Theme.size.CONTROL, contentItem.implicitHeight)
     spacing: Theme.space.M
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
+    Accessible.name: text
+    Accessible.checkable: checkable
+    Accessible.checked: checked
     indicator: Item {
         width: Theme.icon.CONTROL + Theme.space.S; height: width
-        y: ControlMetrics.firstLineMiddle(root.contentItem) - height / 2
+        x: root.text.length ? 0 : (root.width - width) / 2
+        y: (root.text.length ? ControlMetrics.firstLineMiddle(root.contentItem) : root.height / 2) - height / 2
         Rectangle {
             anchors.centerIn: parent; width: Theme.icon.CONTROL; height: width
             radius: Theme.radius.INNER

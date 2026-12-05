@@ -4,6 +4,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import _setup
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -18,11 +20,5 @@ class Imports(unittest.TestCase):
                                        'print("PySide6" in sys.modules)'), 'False')
 
     def test_the_core_still_imports_without_qt_when_both_interfaces_are_excluded(self):
-        code = '''import pkgutil, importlib, meridiana
-skip = ('meridiana.gui', 'meridiana.gui.startup', 'meridiana.gui.single_instance', 'meridiana.__main__')
-for module in pkgutil.walk_packages(meridiana.__path__, 'meridiana.'):
-    if not module.name.startswith(skip):
-        importlib.import_module(module.name)
-print('PySide6' in sys.modules)
-'''
-        self.assertEqual(self.run_fresh(code), 'False')
+        skip = ('meridiana.gui', 'meridiana.gui.startup', 'meridiana.gui.single_instance', 'meridiana.__main__')
+        self.assertEqual(_setup.modules_loading_qt(skip), '[]')

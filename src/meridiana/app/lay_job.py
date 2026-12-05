@@ -28,7 +28,7 @@ def lay(project, ring) -> dict:
     b, pitch = move.host(project, ring)
     sf = project.new_subfield("_lay", "", ring, b.id if b else None, pitch)
     project.add_subfield(sf)
-    manual.make_flush(project, sf)
+    manual.make_flush(project, sf, drawn=True)
     return {"rows": sf.rows, "ring": sf.ring, "drawn": ring}
 
 

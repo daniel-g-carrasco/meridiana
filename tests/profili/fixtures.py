@@ -16,6 +16,18 @@ class FixedDate(date):
         return cls(2026, 11, 11)
 
 
+# The report prints the program's version under its title («Report made by Meridiana 0.2.1»): the references hold the
+# one of the day they were recorded, and the program's goes on with every release.
+REPORT_VERSION = "0.2.1"
+
+
+def fixed_report(compose):
+    """The report composed as on the references' day: its date and the version it prints. `compose` is the module
+    meridiana.app.report.compose; what is computed and written in the report is the program's of today."""
+    from unittest.mock import patch
+    return patch.multiple(compose, date=FixedDate, __version__=REPORT_VERSION)
+
+
 def fixed(project):
     project.name = "Synthetic plant"
     project.bim_id = "00000000-0000-4000-8000-000000000001"

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from meridiana.core.model import model
 from meridiana.app.project import recovery
-from meridiana.app import year_key
+from meridiana.app import year_key, year_weather
 from meridiana.i18n import _
 
 UNDO_LIMIT = 200                # steps kept: at 0,2 MB a step on a large project, 40 MB at most
@@ -74,7 +74,7 @@ def topics_of(before: dict, after: dict) -> set[str]:
     if before.get("site") != after.get("site") or before.get("sun_window") != after.get("sun_window"):
         topics.add("project:site")
     old, new = design_of(before), design_of(after)
-    if (before.get("consumption") != after.get("consumption")
+    if (before.get("consumption") != after.get("consumption") or before.get("climate") != after.get("climate")
             or any(old.get(k) != new.get(k) for k in ("energy", "economics", "modules"))):
         topics.add("project:energy")
     if before.get("rules") != after.get("rules") or before.get("network") != after.get("network"):
@@ -284,9 +284,11 @@ class ProjectSession:
     or redo the topics of what differs; "file" when another project took the place of this one; "layout:<id>"
     and "energy" when a result comes back; "selection"."""
 
-    def __init__(self, project: model.Project | None = None, path: Path | None = None, undo_limit: int = UNDO_LIMIT):
+    def __init__(self, project: model.Project | None = None, path: Path | None = None, undo_limit: int = UNDO_LIMIT,
+                 *, weather_cache: Path | None = None):
         self.project = project if project is not None else model.Project()
         self.path: Path | None = path
+        self.revision = 0              # monotonic in this session, including undo and reopening the same file
         self.results: dict = {}
         self.layout_keys: dict = {}
         self.energy: dict = {}
@@ -296,7 +298,9 @@ class ProjectSession:
         self.energy_key_asked = ""      # the inputs of the energy year asked for last, and of the one in hand
         self.energy_key_computed = ""
         self._year_parts_computed: dict = {}
-        self._weather_computed = ""
+        self._weather_cache = weather_cache
+        self._weather = year_weather.Weather()
+        self._weather_computed = None
         self.selection = ("site", "")
         self.selected_module = ("", "")
         self.many = []                  # R439: ids of one kind selected together; the selection is one of them
@@ -557,6 +561,7 @@ class ProjectSession:
         topics = topics_of(now, data)
         keys_before = self._keys_for_answer()
         self.project = model.Project.from_json(copy.deepcopy(data), check=False)
+        self.revision += 1
         self._keep_photo(data)
         self._answer_first(keys_before)
         self.changed("restored", *topics)
@@ -592,8 +597,11 @@ class ProjectSession:
             self._changing -= 1
         after = self.snapshot()
         self._keep_photo(after)
+        changed = before != after
+        if changed:
+            self.revision += 1
         self._invalidate_regulatory_jobs(before, after)
-        topics = topics_of(before, after) if before != after else set()
+        topics = topics_of(before, after) if changed else set()
         if topics:
             self.undo.push(Step(text, before, after, merge))
             if spreading:
@@ -623,11 +631,14 @@ class ProjectSession:
             self._changing -= 1
         after = self.snapshot()
         self._keep_photo(after)
+        changed = before != after
+        if changed:
+            self.revision += 1
         self._invalidate_regulatory_jobs(before, after)
-        topics = topics_of(before, after) if before != after else set()
+        topics = topics_of(before, after) if changed else set()
         # still saved whatever changed, even a part no view follows by topic (the site's weather, R196: opening a
         # saved project and closing it asked to save, 30/10/2026)
-        if clean and before != after:
+        if clean and changed:
             self.saved_state = self.state_key()
         if topics:
             self.changed(*topics)
@@ -755,11 +766,11 @@ class ProjectSession:
     def energy_key(self, layout_keys: dict | None = None) -> str:
         """Everything the energy year is computed from, as one string (app/year_key.py): on the layouts in hand (by
         their keys), or on the keys given."""
-        return year_key.key(self.project, self.layout_keys if layout_keys is None else layout_keys)
+        return year_key.key(self.project, self.layout_keys if layout_keys is None else layout_keys, self.weather_mark())
 
     def expected_key(self) -> str:
         """The year's key for the project as it is now, the layouts on their way included (expected_layout_keys)."""
-        return year_key.expected(self.project)
+        return year_key.expected(self.project, self.weather_mark())
 
     def layouts_answer(self) -> bool:
         """Whether the layouts in hand are those of the project as it is (no layout to wait for): a change that moves
@@ -770,25 +781,19 @@ class ProjectSession:
         """The key each filled sub-field will have: from the change itself, not from when its layout comes back."""
         return year_key.layout_keys(self.project)
 
-    def weather_mark(self) -> str:
-        """When the typical year inside the project was fetched: the same weather whether it is only in the cache or, after
-        a save, in the file too; empty when the project holds none."""
-        climate = self.project.climate or (getattr(self.project, "resources", {}) or {}).get("weather") or {}
-        tmy = climate.get("tmy") if isinstance(climate, dict) else None
-        return str(tmy.get("fetched", "")) if isinstance(tmy, dict) else ""
+    def weather_mark(self) -> tuple[str, str] | None:
+        """The climate inputs available to an offline year now."""
+        mark = year_weather.mark(*self._weather.inputs(self.project, self._weather_cache))
+        return mark if self._weather_cache is not None or any(mark) else None
 
     def year_fingerprint(self) -> str:
         """The inputs of the year as they are now, in one short mark (R437): modules, strings, inverters, site, losses,
-        what shades. The same as a year's: that year answers for this project. The weather is a site's, and it counts
-        apart (year_outdated), since it enters the file only when it is saved."""
+        what shades, and the available weather. The same as a year's: that year answers for this project."""
         return year_key.fingerprint(self.expected_key())
 
     def year_outdated(self) -> bool:
         """Whether the year in hand no longer answers for the project: its inputs, or a weather fetched since."""
-        if self.energy_outdated():
-            return True
-        now, was = self.weather_mark(), self._weather_computed
-        return bool(self.energy and now and was and now != was)
+        return self.energy_outdated()
 
     def _year_parts(self, layout_keys: dict | None = None) -> dict:
         """The inputs of the year, each with a mark, to say what changed (the layouts: as the project will lay them
@@ -805,7 +810,7 @@ class ProjectSession:
                  "energy.losses": _("the losses"), "energy.inverters": _("the inverters")}
         now, was = self._year_parts(), self._year_parts_computed
         changed = [name for name in sorted(set(now) | set(was)) if now.get(name) != was.get(name)]
-        said: list[str] = [_("the weather")] if self.weather_mark() and self._weather_computed and self.weather_mark() != self._weather_computed else []
+        said: list[str] = [_("the weather")] if self.weather_mark() != self._weather_computed else []
         for name in changed:
             word = words.get(name) or (_("the inverters") if "inverter" in name else _("the settings of the plant"))
             if word not in said:
@@ -827,7 +832,8 @@ class ProjectSession:
         changed (R437)."""
         self.energy_generation += 1
         keys = self.layout_keys if layout_keys is None else layout_keys
-        self.energy_key_asked = self.energy_key(keys)
+        self.energy_key_asked = year_key.key(self.project, keys)
+        self._weather_asked = self.weather_mark()
         self._energy_layout_keys_asked = dict(keys)
         self._year_parts_asked = self._year_parts(keys)
         return self.energy_generation
@@ -835,13 +841,13 @@ class ProjectSession:
     def energy_done(self, generation: int, out: dict, pieces: bool = False) -> bool:
         """The year asked for came: taken if it is the one awaited and of the inputs it was asked on, and told as
         "energy". `pieces`: the views told a piece each on the window's turns (R598), after those still waiting."""
-        if generation != self.energy_generation or (self.energy_key_asked and self.energy_key_asked != self.energy_key(
-                getattr(self, "_energy_layout_keys_asked", self.layout_keys))):
+        if generation != self.energy_generation or (self.energy_key_asked and self.energy_key_asked != year_key.key(
+                self.project, getattr(self, "_energy_layout_keys_asked", self.layout_keys))):
             return False
         self.energy = out
-        self.energy_key_computed = self.energy_key_asked
+        self._weather_computed = out.get("weather_key", getattr(self, "_weather_asked", None))
+        self.energy_key_computed = year_key.with_weather(self.energy_key_asked, self._weather_computed)
         self._year_parts_computed = getattr(self, "_year_parts_asked", None) or self._year_parts()
-        self._weather_computed = self.weather_mark()
         with self.held(pieces):
             self.changed("energy", "checks")
         return True
@@ -925,8 +931,10 @@ class ProjectSession:
         photo_of(project), made where the project was read (a thread), so that the first heavy job does not make
         it on the window's thread (20 ms on model A)."""
         self.project, self.path = project, path
+        self.revision += 1
         self._photo, self._photo_of = (photo, project) if photo is not None else (None, None)
         self.results, self.layout_keys, self.energy = {}, {}, {}
+        self.energy_generation += 1
         self.energy_key_asked = self.energy_key_computed = ""
         self.selection, self.selected_module = ("site", ""), ("", "")
         self.many = []

@@ -1,6 +1,7 @@
 """Load every dialog page with the shared controls and exercise real Quick events."""
 
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from PySide6.QtCore import QObject, Qt
@@ -9,6 +10,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
 from meridiana.app.platform.config import Config
 from meridiana import i18n
+from meridiana.core.model.model import Project
 from meridiana.app.session import ProjectSession
 from meridiana.gui.backend.controls import install_controls
 from meridiana.gui.backend.dialogs import DialogsBackend
@@ -101,6 +103,8 @@ Window { width:1100; height:800; visible:true; color:Theme.colors.window
             QTest.keyClick(window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
             for char in text:
                 QTest.keyClick(window, char)
+            if not text:
+                QTest.keyClick(window, Qt.Key.Key_Backspace)
             QTest.keyClick(window, Qt.Key.Key_Return)
             QTest.qWait(30)
 
@@ -111,8 +115,34 @@ Window { width:1100; height:800; visible:true; color:Theme.colors.window
         QTest.qWait(50)
         type_text("site_query", "45.52, 9.03")
         type_text("site_latitude", "45.5226; 9.0300")
+        voltage = find("dialog_voltage_v")
+        available = find("dialog_available_kw")
+        requested = find("dialog_requested_kw")
+        self.assertIsNotNone(voltage)
+        for field in (voltage, available, requested):
+            self.assertTrue(field.property("visible"))
+            self.assertFalse(field.property("enabled"))
+            self.assertEqual(field.property("text"), i18n._("not stated"))
+        click("new_optional")
+        self.assertTrue(voltage.property("enabled"))
+        type_text("dialog_voltage_v", "400")
+        type_text("dialog_voltage_v", "0")
+        self.assertEqual(voltage.property("text"), i18n._("not stated"))
+        type_text("dialog_available_kw", "15")
+        type_text("dialog_available_kw", "")
+        self.assertEqual(available.property("text"), i18n._("not stated"))
+        type_text("dialog_requested_kw", "6")
         click("dialog_accept")
         self.assertEqual(created[0]["site"].lat, 45.5226)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "partial.meridiana"
+            Project(site=created[0]["site"], network=created[0]["network"]).save(path)
+            reopened, notice = Project.load(path)
+        self.assertIsNone(notice)
+        self.assertEqual(reopened.network.voltage_v, 0)
+        self.assertEqual(reopened.network.available_kw, 0)
+        self.assertEqual(reopened.network.requested_kw, 6)
+        self.assertEqual(reopened.network.technical_rule(), "")
         backend.open("site")
         QTest.qWait(50)
         type_text("site_query", "42.1, 12.5")

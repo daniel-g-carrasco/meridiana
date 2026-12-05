@@ -151,8 +151,47 @@ class DropDownListOnDemand(unittest.TestCase):
         p = third.mapToScene(QPointF(third.width() / 2, third.height() / 2))
         QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=QPoint(int(p.x()), int(p.y())))
         self.assertEqual(combo.property('currentIndex'), 2)
+        self.assertEqual(combo.property('currentValue'), 'Third')
         self.assertEqual(combo.property('activations'), 1)
         self.assertTrue(_setup.wait_for(lambda: not popup.property('visible'), 3000))
+
+    def test_model_replacement_tracks_the_saved_value_without_choosing(self):
+        combo, window = self.scene('''M.ComboBox {
+            objectName: "combo"; width: 180
+            value: "west"; emptyText: "No match"; property int revision: 0
+            property int choices: 0
+            options: revision === 0 ? [{value: "east", label: "East"}]
+                   : revision === 1 ? [{value: "north", label: "North"}, {value: "east", label: "East"}]
+                   : [{value: "north", label: "North"}, {value: "west", label: "West"}]
+            onChosen: v => { value = v; choices++ }
+        }''')
+        self.assertEqual(combo.property('currentIndex'), -1)
+        combo.setProperty('revision', 1)
+        self.assertEqual(combo.property('currentIndex'), -1)
+        self.assertEqual(combo.property('value'), 'west')
+        self.assertEqual(combo.property('displayText'), 'No match')
+        self.assertEqual(lists_of(combo), [])
+        combo.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        QTest.keyClick(window, Qt.Key.Key_Down, Qt.KeyboardModifier.AltModifier)
+        popup = lists_of(combo)[0]
+        self.assertTrue(_setup.wait_for(lambda: popup.property('visible') and len(entries(popup)) == 2, 3000))
+        self.assertEqual(entries(popup), [('North', False, True), ('East', False, True)])
+        QTest.keyClick(window, Qt.Key.Key_Escape)
+        self.assertTrue(_setup.wait_for(lambda: not popup.property('visible'), 3000))
+        combo.setProperty('revision', 2)
+        self.assertEqual(combo.property('currentIndex'), 1)
+        self.assertEqual(combo.property('displayText'), 'West')
+        combo.setProperty('revision', 1)
+        self.assertEqual(combo.property('currentIndex'), -1)
+        self.assertEqual(combo.property('displayText'), 'No match')
+        combo.setProperty('revision', 2)
+        self.assertEqual(combo.property('currentIndex'), 1)
+        self.assertEqual(combo.property('choices'), 0)
+        combo.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        QTest.keyClick(window, Qt.Key.Key_Up)
+        self.assertEqual(combo.property('value'), 'north')
+        self.assertEqual(combo.property('currentIndex'), 0)
+        self.assertEqual(combo.property('choices'), 1)
 
 
 if __name__ == '__main__':

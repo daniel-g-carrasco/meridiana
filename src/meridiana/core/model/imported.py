@@ -7,6 +7,7 @@ model (`Project.model_names`, format 33).
 The one place for both questions:
 - `models(project)`: one `Model` for each import of several bodies, with its name, the bodies shown in its node of
   the project's tree and the ones gathered in one row;
+- `aside(project)`: the bodies nobody would lay on (the row of the tree; the sun map leaves their roofs out, R772);
 - `namer(project)`: the name shown for a sub-field the import made. The import saves «<the file with its whole
   path>: #<the element's number>», the same text for every plane read from one element; shown it is «<model> ·
   surface <n>», short and different for each. The saved name stays in the project (the properties show it), and a
@@ -147,18 +148,47 @@ def fitting(project, bodies) -> dict:
     return out
 
 
-def models(project) -> list[Model]:
-    """The imported models of the project, in the order of their first body. A model is two bodies or more that came
-    in together (`Building.group`); a body imported alone, or left alone, is a building as any other."""
-    tops, parts = _tops(project)
+def _grouped(project) -> dict:
+    """{Building.group: its bodies}, in the project's order."""
     grouped: dict = {}
     for b in project.buildings:
         if b.group:
             grouped.setdefault(b.group, []).append(b)
-    ref = _reference(project)
-    anchor = (ref.get("anchor") or {}).get("building")
+    return grouped
+
+
+def _aside(project, tops, parts, grouped) -> set:
     with_fields = {sf.building for sf in project.subfields if sf.building and own_field(sf)}
     fit = fitting(project, [b for bodies in grouped.values() if len(bodies) > 1 for b in bodies])
+    out = set()
+    for b in tops:
+        if len(grouped.get(b.group, ())) < 2:
+            continue                                # alone, or left alone: a building as any other
+        mine = parts.get(b.id, [])
+        if b.id in with_fields or any(x.id in with_fields for x in mine) or fit.get(b.id, 0) >= ROOF_LEAST:
+            continue
+        out.add(b.id)
+        out.update(x.id for x in mine)
+    return out
+
+
+def aside(project) -> set:
+    """The ids of the bodies of the imported models nobody would lay on (R604, the rule of the module's text): a body
+    of a model of two or more that holds no sub-field of the designer's (nor does a part of it) and where fewer than
+    ROOF_LEAST modules fit, with its parts. The tree gathers them in «Other bodies» (`models`); the sun map leaves
+    their roofs out (R772, core/energy/irradiance_map.surfaces_of)."""
+    tops, parts = _tops(project)
+    return _aside(project, tops, parts, _grouped(project))
+
+
+def models(project) -> list[Model]:
+    """The imported models of the project, in the order of their first body. A model is two bodies or more that came
+    in together (`Building.group`); a body imported alone, or left alone, is a building as any other."""
+    tops, parts = _tops(project)
+    grouped = _grouped(project)
+    ref = _reference(project)
+    anchor = (ref.get("anchor") or {}).get("building")
+    left = _aside(project, tops, parts, grouped)
     own = getattr(project, "model_names", None) or {}           # format 33: the name the designer gave it
     out = []
     for key, bodies in grouped.items():
@@ -174,9 +204,7 @@ def models(project) -> list[Model]:
             name = (_("Imported model {n}").format(n=number) if number not in ("", "1") else _("Imported model"))
         shown, others = [], []
         for b in mine:
-            useful = (b.id in with_fields or any(x.id in with_fields for x in parts.get(b.id, []))
-                      or fit.get(b.id, 0) >= ROOF_LEAST)
-            (shown if useful else others).append(b.id)
+            (others if b.id in left else shown).append(b.id)
         if not shown or len(others) < OTHERS_LEAST:
             shown, others = [b.id for b in mine], []
         out.append(Model(key, name, file, tuple(b.id for b in bodies), tuple(shown), tuple(others)))

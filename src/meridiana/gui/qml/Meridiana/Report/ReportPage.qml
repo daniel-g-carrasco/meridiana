@@ -12,6 +12,7 @@ Item {
     // The phase toolbar supplies these commands when embedded in the main shell.
     property bool showCommands: true
     property bool showInspector: true
+    property real contentMargin: Theme.space.L - Theme.space.XXS
     readonly property var words: backend ? backend.labels : ({})
     // the contents in a card of the page (the page alone, the tests); in the workbench they are a card of their own
     // (Workbench.qml, «contents», Daniel 21/11/2026)
@@ -33,15 +34,14 @@ Item {
     function restoreLocation() {
         const saved = savedLocation
         savedLocation = null
-        if (backend) backend.setReplacingPages(false)
         if (pageModel.count === 0) {
             scrollMove.stop(); preview.contentItem.contentY = 0; preview.currentPage = 1
-            return
-        }
-        if (saved) {
+        } else if (saved) {
             const node = outlineNodes.find(n => n.key === saved.key) || outlineNodes.find(n => n.key === saved.parentKey)
             goToPage(node ? node.page : saved.page, false)
         }
+        // The index follows only the restored location, after the new layout has settled.
+        if (backend) backend.setReplacingPages(false)
     }
     // `animate` for the keys of the preview; a chapter chosen in the contents goes there at once, in one frame: the
     // scroll animated through the pages between drew each page it swept and lit every chapter on its way
@@ -155,7 +155,7 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: Theme.space.L - Theme.space.XXS
+        anchors.margins: root.contentMargin
         spacing: Theme.space.M
         GridLayout {
             columns: root.width < 700 ? 1 : 5
@@ -166,18 +166,59 @@ Item {
                 text: root.backend ? (root.backend.error || (root.backend.ready ? root.backend.status : "")) : ""
                 color: root.backend && root.backend.error ? Theme.colors.danger : Theme.colors.muted
                 textStyle: "secondary"
+                visible: text !== ""
                 Layout.maximumWidth: root.width * 0.6
                 elide: Text.ElideRight
             }
+        // R510: the page's number and the zoom in a bar that stays put, never in a tip that rides on the page;
+        // R743 (Daniel 22/11/2026): on the title's row, at its right, so that the pages have the room
+        RowLayout {
+            id: previewBar
+            objectName: "reportPreviewBar"
+            Layout.fillWidth: true
+            visible: pageModel.count > 0
+            spacing: Theme.space.XS
+            M.CopyLabel {
+                objectName: "reportPageNumber"
+                textStyle: "secondary"; color: Theme.colors.muted; elide: Text.ElideRight
+                text: pageModel.count > 0 ? (root.words.pageOf || "").replace("{n}", preview.currentPage).replace("{total}", root.backend && root.backend.pageCount ? root.backend.pageCount : pageModel.count) : ""
+            }
+            M.TextField {
+                id: pageEntry; objectName: "reportGoToPage"
+                Layout.preferredWidth: Math.ceil(Theme.measureText(String(pageModel.count), "body").width) + 2 * Theme.space.L
+                Accessible.name: root.words.goToPage || ""
+                text: String(preview.currentPage)
+                validator: IntValidator { bottom: 1; top: Math.max(1, pageModel.count) }
+                onAccepted: {
+                    if (acceptableInput) root.goToPage(Number(text), false)
+                    preview.forceActiveFocus(Qt.OtherFocusReason)
+                }
+                onActiveFocusChanged: if (!activeFocus) text = String(preview.currentPage)
+                Connections {
+                    target: preview
+                    function onCurrentPageChanged() { if (!pageEntry.activeFocus) pageEntry.text = String(preview.currentPage) }
+                }
+            }
+            M.ToolButton { objectName: "reportZoomOut"; mode: "icons"; iconName: "zoom_out"; Accessible.name: text; text: root.words.zoomOut || ""; enabled: preview.zoom > preview.minZoom + 0.001; onClicked: preview.zoomBy(1 / 1.25) }
+            M.CopyLabel {
+                objectName: "reportZoom"
+                Layout.preferredWidth: Math.ceil(Theme.measureText("300 %", "secondary").width) + Theme.space.S
+                horizontalAlignment: Text.AlignHCenter; textStyle: "secondary"; font.features: {"tnum": 1}
+                text: Math.round(preview.zoom * 100) + " %"
+                TapHandler { onTapped: preview.zoomTo(1) }
+            }
+            M.ToolButton { objectName: "reportZoomIn"; mode: "icons"; iconName: "zoom_in"; Accessible.name: text; text: root.words.zoomIn || ""; enabled: preview.zoom < preview.maxZoom - 0.001; onClicked: preview.zoomBy(1.25) }
+        }
             M.Button { visible: root.showCommands; text: root.words.preview || ""; enabled: root.backend && root.backend.ready && !root.backend.busy; onClicked: root.backend.requestPreview() }
             M.Button { visible: root.showCommands; text: root.words.export || ""; enabled: root.backend && root.backend.ready && !root.backend.busy; onClicked: exportDialog.open() }
         }
         // R437: the numbers and the report exported last, against the project as it is now.
         M.CopyLabel {
             objectName: "reportYearState"; Layout.fillWidth: true; textStyle: "secondary"; elide: Text.ElideRight
-            visible: root.backend && root.backend.exportState !== undefined
-            text: visible ? [root.backend.exportState.numbers, root.backend.exportState.exported].filter(t => t).join("  ·  ") : ""
-            color: visible && (root.backend.exportState.stale || root.backend.exportState.behind) ? Theme.colors.danger : Theme.colors.muted
+            readonly property var exported: root.backend ? root.backend.exportState : undefined
+            text: exported ? [exported.numbers, exported.exported].filter(t => t).join("  ·  ") : ""
+            visible: text !== ""
+            color: exported && (exported.stale || exported.behind) ? Theme.colors.danger : Theme.colors.muted
         }
         // R598: the report's job in the one row of the jobs (its phase, bar, time left and Cancel), as in the status bar
         M.WorkRow {
@@ -214,52 +255,23 @@ Item {
                     visible: root.showContents && root.backend && !root.backend.outlineOpen
                     onClicked: root.backend.setOutlineOpen(true)
                 }
-            // R510: the page's number and the zoom in a bar of the preview that stays put, never in a tip that rides
-            // on the page (it did not follow the pointer and went past the card).
-            RowLayout {
-                id: previewBar
-                objectName: "reportPreviewBar"
+            // Keep the empty state a sibling of the viewport, outside the scrollable paper. The frame is a Surface of
+            // the kit: it clips the shadow at the ends of the pages (EdgeFades) in its rounded corners.
+            M.Surface {
+                objectName: "reportPreviewFrame"
                 Layout.fillWidth: true
-                visible: pageModel.count > 0
-                spacing: Theme.space.XS
-                M.CopyLabel {
-                    objectName: "reportPageNumber"
-                    Layout.fillWidth: true
-                    textStyle: "secondary"; color: Theme.colors.muted; elide: Text.ElideRight
-                    text: pageModel.count > 0 ? (root.words.pageOf || "").replace("{n}", preview.currentPage).replace("{total}", root.backend && root.backend.pageCount ? root.backend.pageCount : pageModel.count) : ""
-                }
-                M.TextField {
-                    id: pageEntry; objectName: "reportGoToPage"
-                    Layout.preferredWidth: Math.ceil(Theme.measureText(String(pageModel.count), "body").width) + 2 * Theme.space.L
-                    Accessible.name: root.words.goToPage || ""
-                    text: String(preview.currentPage)
-                    validator: IntValidator { bottom: 1; top: Math.max(1, pageModel.count) }
-                    onAccepted: {
-                        if (acceptableInput) root.goToPage(Number(text), false)
-                        preview.forceActiveFocus(Qt.OtherFocusReason)
-                    }
-                    onActiveFocusChanged: if (!activeFocus) text = String(preview.currentPage)
-                    Connections {
-                        target: preview
-                        function onCurrentPageChanged() { if (!pageEntry.activeFocus) pageEntry.text = String(preview.currentPage) }
-                    }
-                }
-                M.ToolButton { objectName: "reportZoomOut"; mode: "icons"; iconName: "zoom_out"; Accessible.name: text; text: root.words.zoomOut || ""; enabled: preview.zoom > preview.minZoom + 0.001; onClicked: preview.zoomBy(1 / 1.25) }
-                M.CopyLabel {
-                    objectName: "reportZoom"
-                    Layout.preferredWidth: Math.ceil(Theme.measureText("300 %", "secondary").width) + Theme.space.S
-                    horizontalAlignment: Text.AlignHCenter; textStyle: "secondary"; font.features: {"tnum": 1}
-                    text: Math.round(preview.zoom * 100) + " %"
-                    TapHandler { onTapped: preview.zoomTo(1) }
-                }
-                M.ToolButton { objectName: "reportZoomIn"; mode: "icons"; iconName: "zoom_in"; Accessible.name: text; text: root.words.zoomIn || ""; enabled: preview.zoom < preview.maxZoom - 0.001; onClicked: preview.zoomBy(1.25) }
-            }
+                Layout.fillHeight: true
+                surfaceKind: "control"
+                borderColor: Theme.colors.card_line
             C.ScrollView {
                 id: preview
                 objectName: "reportPreview"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+                anchors.fill: parent
                 clip: true
+                // R743 (Daniel 22/11/2026): the pages scroll in a frame of their own inside the card, as a table of the
+                // kit, with the shadow at its ends (M.ScrollBar framed)
+                padding: 1
+                background: null
                 activeFocusOnTab: true
                 Keys.onPressed: event => {
                     if (event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) return
@@ -307,9 +319,11 @@ Item {
                     function onContentYChanged() { preview.updatePage() }
                     function onMovementStarted() { scrollMove.stop() }
                 }
+                Connections { target: previewScroll.scrolling; function onScrolled() { scrollMove.stop() } }     // R741
                 contentWidth: Math.max(availableWidth, pageWidth + 2 * Theme.space.XL)
                 C.ScrollBar.horizontal.policy: pageWidth + 2 * Theme.space.XL > availableWidth ? C.ScrollBar.AsNeeded : C.ScrollBar.AlwaysOff
-                C.ScrollBar.vertical: M.ScrollBar { parent: preview; x: preview.width - width; height: preview.height }
+                C.ScrollBar.vertical: M.ScrollBar { id: previewScroll; framed: true; parent: preview
+                    x: preview.width - width - 1; y: 1; height: preview.height - 2 }
                 Column {
                     id: pages
                     width: preview.contentWidth - Theme.space.XL
@@ -386,17 +400,20 @@ Item {
                             }
                         }
                     }
-                    // the kit's empty state: its sign, the reason and the command that fills the preview
-                    M.EmptyState {
-                        objectName: "reportEmpty"
-                        visible: !root.backend || !root.backend.ready
-                        width: parent.width
-                        height: visible ? Math.max(implicitHeight, preview.availableHeight - pages.topPadding - pages.bottomPadding - 1) : 0
-                        iconName: "file-text"
-                        title: root.words.empty || ""
-                        actionText: root.words.compute || ""
-                        onTriggered: root.backend.command("compute")
-                    }
+                }
+            }
+                M.EmptyState {
+                    objectName: "reportEmpty"
+                    anchors.centerIn: preview
+                    width: preview.availableWidth
+                    visible: !root.backend || !root.backend.ready
+                    iconName: "file-text"
+                    title: root.words.emptyTitle || ""
+                    description: root.backend && root.backend.problem ? root.backend.problem : root.words.empty || ""
+                    actionText: root.words.compute || ""
+                    busyText: root.words.computing || ""
+                    job: typeof work !== "undefined" && work !== null ? work.slots.year || ({}) : ({})
+                    onTriggered: root.backend.command("compute")
                 }
             }
             }

@@ -55,6 +55,7 @@ class IntegratedSceneTest(unittest.TestCase):
         from quick.gestures import click, item, point, pump
         from ._fidelity_support import js
         win = self.host.window
+        win.resize(1400, 900)
         win.setProperty('viewMode', '3d')
         pump(500)
         cube = item(win, 'viewCube')
@@ -63,10 +64,12 @@ class IntegratedSceneTest(unittest.TestCase):
         fit = QSignalSpy(cube.fitRequested)
         set_home = QSignalSpy(cube.setHomeRequested)
         buttons = [item(win, name) for name in ('sceneHome', 'sceneParallel', 'sceneFit', 'sceneSetHome')]
-        self.assertEqual([b.property('iconName') for b in buttons], ['house', '3d', 'fit', 'pin'])
+        self.assertEqual([b.property('iconName') for b in buttons], ['house', 'parallel', 'fit', 'pin'])
         self.assertEqual([b.x() for b in buttons], sorted(b.x() for b in buttons))
         self.assertIn('(Home)', buttons[0].property('tip'))
         self.assertIn('(F)', buttons[2].property('tip'))
+        scroll = item(win, 'sceneToolbarScroll')
+        self.assertLessEqual(scroll.property('contentWidth'), scroll.width())
         for index in (3, 0, 2):
             click(self.app, win, point(buttons[index]))
             pump(30)
@@ -86,36 +89,65 @@ class IntegratedSceneTest(unittest.TestCase):
         self.assertFalse(buttons[1].property('checked'))
 
     def test_cube_toolbar_moves_below_cube_in_a_narrow_view(self):
-        from quick.gestures import click, item, point, pump
-        from ._fidelity_support import js
-        win = self.host.window
-        win.setProperty('viewMode', '3d')
-        pump(500)
-        toolbar = item(win, 'sceneToolbar')
-        cube = item(win, 'viewCube')
-        js(self.view, "width = 250")
-        pump(500)
-        self.assertGreaterEqual(toolbar.y(), cube.y() + cube.height())
-        self.assertLessEqual(toolbar.x() + toolbar.width(), self.view.width())
-        # As the phase toolbar, the row scrolls when even its own width does not fit.
-        js(self.view, "width = 140")
-        pump(100)
-        scroll = item(win, 'sceneToolbarScroll')
-        self.assertGreater(scroll.property('contentWidth'), scroll.width())
         from PySide6.QtCore import QPoint
         from PySide6.QtGui import QWheelEvent
-        pos = scroll.mapToScene(QPointF(scroll.width()/2, scroll.height()/2))
-        for _ in range(1):
-            QCoreApplication.sendEvent(win, QWheelEvent(pos, pos, QPoint(), QPoint(-120, 0),
-                Qt.NoButton, Qt.NoModifier, Qt.ScrollPhase.NoScrollPhase, False))
-            pump(100)
-        self.assertGreater(scroll.property('contentX'), 0)
-        js(scroll, "contentX = contentWidth - width")
-        pump(80)
-        before = data(self.view, 'cameraState')
-        click(self.app, win, point(item(win, 'sceneZoomOut')))
-        pump(80)
-        self.assertNotEqual(data(self.view, 'cameraState'), before)
+        from PySide6.QtTest import QSignalSpy
+        from quick.gestures import click, drag, item, point, pump, wait_for
+
+        win = self.host.window
+        win.resize(1440, 730)
+        win.setProperty('viewMode', 'both')
+        wait_for(lambda: win.property('viewsArrangement') == 'side' and self.view.isVisible())
+        pump(500)
+        pane = item(win, 'view3dHost')
+        plan = item(win, 'plan')
+        toolbar = item(win, 'sceneToolbar')
+        cube = item(win, 'viewCube')
+        north = item(win, 'sceneNorth')
+        scroll = item(win, 'sceneToolbarScroll')
+        threshold = round(toolbar.x() + toolbar.implicitWidth() + self.view.width() - cube.x())
+
+        def resize_pane(width):
+            # Move the real SplitView handle. The host owns the viewport's width.
+            pane_left = pane.mapToScene(QPointF(0, pane.height() / 2))
+            plan_right = plan.mapToScene(QPointF(plan.width(), 0)).x()
+            start = QPointF((pane_left.x() + plan_right) / 2, pane_left.y())
+            drag(self.app, win, start, start + QPointF(pane.width() - width, 0), steps=8)
+            wait_for(lambda: abs(self.view.width() - width) <= 1 and self.view.width() == pane.width())
+
+        for width in (530, threshold + 2, threshold - 2, 250, 140, 250, threshold + 2, 530):
+            resize_pane(width)
+            self.assertLessEqual(toolbar.x() + toolbar.width(), self.view.width())
+            if width >= threshold:
+                self.assertLess(toolbar.y(), cube.y() + cube.height())
+                self.assertLessEqual(toolbar.x() + toolbar.width(), cube.x())
+                self.assertEqual(scroll.property('contentX'), 0)
+            else:
+                self.assertGreaterEqual(toolbar.y(), cube.y() + cube.height())
+                self.assertFalse(toolbar.boundingRect().intersects(north.mapRectToItem(toolbar, north.boundingRect())))
+            if width in (250, 140):
+                bar = item(win, 'sceneToolbarHorizontalBar')
+                end = scroll.property('contentWidth') - scroll.width()
+                self.assertGreater(end, 0)
+                self.assertTrue(bar.isVisible())
+                self.assertLess(bar.property('size'), 1)
+                self.assertGreaterEqual(bar.y(), item(win, 'sceneHome').height())
+                pos = point(scroll)
+                for _ in range(5):
+                    QCoreApplication.sendEvent(win, QWheelEvent(pos, pos, QPoint(), QPoint(-120, 0),
+                        Qt.NoButton, Qt.NoModifier, Qt.ScrollPhase.NoScrollPhase, False))
+                    pump(100)
+                wait_for(lambda: not scroll.property('moving'), seconds=2)
+                self.assertAlmostEqual(scroll.property('contentX'), end, delta=1)
+                before = data(self.view, 'cameraState')
+                button = item(win, 'sceneZoomOut')
+                clicked = QSignalSpy(button.clicked)
+                zoom_out = point(button)
+                self.assertTrue(scroll.contains(scroll.mapFromScene(zoom_out)))
+                click(self.app, win, zoom_out)
+                pump(80)
+                self.assertEqual(clicked.count(), 1)
+                self.assertNotEqual(data(self.view, 'cameraState'), before)
 
     def test_move_and_select_stay_synchronised_with_plan(self):
         self.host.plan.setTool('move')

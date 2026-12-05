@@ -30,8 +30,8 @@ jobs:
           ruff check --isolated --no-fix --no-cache --output-format github
           --target-version py312 --extension spec:python
           --select S102,S108,S201,S202,S301,S302,S303,S304,S305,S306,S307,S312,S313,S315,S316,S317,S318,S319,S321,S323,S501,S502,S503,S506,S507,S508,S509,S602,S604,S605,S606,S609
-          src data bin po docs/manuale bin/meridiana build-aux
-          tools/compile_po.py tools/make_ico.py
+          src data bin po docs/manuale bin/meridiana setup.py build-aux
+          tools/compile_po.py tools/make_ico.py tools/package_notices.py
 
   secrets:
     name: Secrets in PR commits

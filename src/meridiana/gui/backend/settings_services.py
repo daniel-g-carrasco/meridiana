@@ -70,8 +70,21 @@ class SettingsServices(QObject):
         self._download_status = ''
         self._download_fraction = 0.0
         self._stop_download = Event()
+        self._rows = {}                     # R731 (11): the row of each job in the window's jobs' bar, by its name
         self.downloadProgress.connect(self._progress)
         backend.changed.connect(self._settings_changed)
+
+    def _row(self, name, title, cancel=None):
+        """R731 (11): the job's row in the window's one bar (form B), with Cancel when it has one: the window's jobs'
+        center (`backend.center`, set by the File part); none for a page on its own."""
+        center = getattr(self.backend, 'center', None)
+        if center is not None:
+            self._rows[name] = center.adopt(title, cancel=cancel, slot='assistant_' + name)
+
+    def _end(self, name):
+        row = self._rows.pop(name, None)
+        if row is not None:
+            row.end()
 
     @Property(bool, notify=changed)
     def testBusy(self):
@@ -229,6 +242,7 @@ class SettingsServices(QObject):
         self._survey = job
         job.signals.finished.connect(self._local_finished)
         self._local_status = _('Looking for the local models on this PC…')
+        self._row('survey', self._local_status)
         self.changed.emit()
         QThreadPool.globalInstance().start(job)
         return True
@@ -236,6 +250,7 @@ class SettingsServices(QObject):
     @Slot(object, str)
     def _local_finished(self, survey, error):
         self._survey = None
+        self._end('survey')
         if self._closed:
             return
         self._models = []
@@ -290,6 +305,7 @@ class SettingsServices(QObject):
         self._testing_model = provider.model or _('the one the server serves')
         self._test_status = _('Trying {model}… The first time the server loads it from the disk: it can take a minute.').format(model=self._testing_model)
         job.signals.finished.connect(self._test_finished)
+        self._row('test', _('Trying the local model'), self.cancelTest)
         self.changed.emit()
         QThreadPool.globalInstance().start(job)
         return True
@@ -304,6 +320,7 @@ class SettingsServices(QObject):
         from meridiana.app.assistant import local
         self._test = None
         self._provider = None
+        self._end('test')
         if self._closed:
             return
         self._test_status = error or local.said(result, self._testing_model)
@@ -336,6 +353,7 @@ class SettingsServices(QObject):
         self._download_status = _('Downloading the natural voice…')
         self._download_fraction = 0.0
         job.signals.finished.connect(self._download_finished)
+        self._row('download', self._download_status, self.cancelDownload)
         self.changed.emit()
         QThreadPool.globalInstance().start(job)
         return True
@@ -349,12 +367,16 @@ class SettingsServices(QObject):
         if self._closed:
             return
         self._download_fraction = done / max(1, total)
+        row = self._rows.get('download')
+        if row is not None:
+            row.progress(done, max(1, total))
         self._download_status = _('Downloading the natural voice: {done} of {total} MB').format(done=done // 1_000_000, total=total // 1_000_000)
         self.changed.emit()
 
     @Slot(object, str)
     def _download_finished(self, result, error):
         self._download = None
+        self._end('download')
         if self._closed:
             return
         self._download_status = error or (_('Natural voice: the model is in {folder}.').format(folder=self.backend.cfg.assistant_kokoro_dir)
@@ -368,6 +390,8 @@ class SettingsServices(QObject):
         self._closed = True
         self.cancelTest()
         self.cancelDownload()
+        for name in list(self._rows):
+            self._end(name)
         if self._reply is not None:
             self._reply.abort()
         for job, receiver in ((self._survey, self._local_finished), (self._test, self._test_finished),

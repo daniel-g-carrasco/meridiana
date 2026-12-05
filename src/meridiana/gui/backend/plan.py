@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, QPointF, Property, Signal, Slot
 from shapely.geometry import Polygon
 
 from meridiana.app.platform import config
+from meridiana.app.interface import layout_commands
 from meridiana.app.interface import navigation, theme_colors, view_colours
 from meridiana.app.view import plan_wiring
 from meridiana.gui.style.design import Highlight
@@ -31,6 +32,7 @@ from .plan_tools import CONFIRM_MODULES, DrawingMachine
 from .measure import MeasureBridge
 from .plan_measure import PlanMeasure
 from .plan_shadow_job import ShadowScheduler
+from .rows import RowsModel
 
 EDIT_TOOLS = {'select', 'move', 'rotate', 'string', 'draw_string', 'square', 'erase_string', 'erase_inverter_strings', 'erase_inverter',
               'paste', 'side'}
@@ -60,7 +62,13 @@ def qml_objects(items):
 
 SCALE_SETTLE_MS = 300        # the strings' layers made again this long after the last zoom step (R541)
 MOVING_REST_MS = 2000       # after the plan's view has come to rest, Python's collector may run again (viewMoving)
+ELSEWHERE_MODULES = 600     # R732: past so many modules laid, the strings' scene after a command is made off the window
 KEPT_TRIM_MS = 15000         # the strings' scenes kept are measured against the memory budget this often (R706)
+
+# the plan's view bar (viewTools): its groups of commands, and the icon of those whose id is not one (gui/style/icons)
+VIEW_TOOLS = (('view_plan', 'view_3d', 'view_both'), ('fit', 'zoom_in', 'zoom_out'),
+              ('view_align',), ('snaps', 'ortho'), ('background',))
+VIEW_ICONS = {'view_plan': 'plan', 'view_3d': '3d', 'view_both': 'both'}
 
 class PlanController(QObject):
     sceneChanged = Signal()             # the project or its layouts drawn again (its bounds; objects and modules have theirs)
@@ -141,6 +149,8 @@ class PlanController(QObject):
         # R598: the large layers of the strings (plan_wiring.JOINED) as the joined paths the plan draws, and their
         # objects made QML rows only when someone reads them (the tests: the plan draws the paths)
         self._wiring_paths = {name: [] for name in plan_wiring.JOINED}
+        self._wire_models = {name: RowsModel(self._row_index, self) for name in ('wires', 'wireFills', 'wireMarks')}
+        self._pill_model = RowsModel(self._row_index, self)
         self._wiring_rows = {}
         self._draft_wires, self._draft_quads, self._draft_dots, self._draft_labels = [], [], [], []
         self._string_labels, self._band, self._draft_colour = [], [], ''
@@ -161,7 +171,7 @@ class PlanController(QObject):
         self._menu = None                   # the entries of the right click's menu last shown
         self._marks = []
         self._shadows = []
-        self.shadow_scheduler = ShadowScheduler(self.session, self)
+        self.shadow_scheduler = ShadowScheduler(self.session, self, center=self._center)
         self.shadow_scheduler.ready.connect(self._shadows_ready)
         self.shadow_scheduler.failed.connect(self._layout_error)
         self._move_snapper = Snapper()
@@ -325,12 +335,36 @@ class PlanController(QObject):
 
     @Property('QVariantList', notify=linesChanged)
     def wirePaths(self):
-        """The strings' lines, arrows and jumps joined in the paths the plan draws (R598)."""
+        """The strings' lines and jumps joined in the paths the plan draws (R598)."""
         return self._wiring_paths['wires']
 
     @Property('QVariantList', notify=fillsChanged)
     def wireFillPaths(self):
         return self._wiring_paths['wireFills']
+
+    @staticmethod
+    def _row_index(row):
+        return row['index']
+
+    @Slot(str, result=QObject)
+    def wireRows(self, name):
+        return self._wire_models[name]
+
+    stringPills = Property(QObject, lambda self: self._pill_model, constant=True)
+
+    @Slot('QVariantList')
+    def placeStringPills(self, boxes):
+        self._draw_rows(self._pill_model, boxes, 'pills')
+
+    def _draw_rows(self, row_model, rows, name):
+        if self._closed:
+            return
+        rows = [dict(row, index=i) for i, row in enumerate(rows)]
+        piece = self.session.pieces
+        if piece is None or len(self._scene['modules']) < ELSEWHERE_MODULES:
+            row_model.show(rows)
+        else:
+            row_model.show_in_pieces(rows, piece, f'plan.overlays.{name}')
 
     @Property('QVariantMap', notify=siteChanged)
     def site(self):
@@ -379,7 +413,7 @@ class PlanController(QObject):
 
     @Property('QVariantList', notify=marksChanged)
     def wireMarkPaths(self):
-        """What follows the scale among the strings' lines (plan_wiring, R706): arrowheads, jumps with a lane."""
+        """What follows the scale among the strings' lines (plan_wiring, R706): face changes, jumps with a lane."""
         return self._wiring_paths['wireMarks']
 
     @Property('QVariantList', notify=unwiredChanged)
@@ -452,7 +486,12 @@ class PlanController(QObject):
     @Slot(str, str, result=str)
     def moduleTip(self, sfid, key):
         """What the tooltip says of a module (R425): asked when the module under the pointer changes, not at each step."""
-        return self._module_tips.get((sfid, key), self._module_tip_default)
+        from .plant_summary import loose_module_words, module_identity
+        identity = module_identity(self.session.project, sfid)
+        if not identity or not key:
+            return ''
+        wiring = self._module_tips.get((sfid, key)) or loose_module_words(key, self._module_tip_default)
+        return f'{identity}\n{wiring}'
 
     def set_string_details(self, tips, default, fitted, states=None, partial=None):
         """From the plant, when it is built: the words of each module, the optimizers per inverter, the state of
@@ -467,6 +506,7 @@ class PlanController(QObject):
         partial = dict(partial or {})
         if fitted != self.editor.string_optimizers or partial != getattr(self.editor, 'string_partial', {}):
             self.editor.string_optimizers, self.editor.string_partial = fitted, partial
+            self._scene_elsewhere()
             self._overlays()
         elif restated and not self._closed and hasattr(self, '_scene'):
             # R598: the states alone change the strings' names, nothing else of the overlays (plan_wiring._restate)
@@ -770,14 +810,11 @@ class PlanController(QObject):
     def viewTools(self):
         from meridiana.app.interface.shortcuts import commands
         known = {c.id: c for c in commands()}
-        groups = [('view_plan', 'view_3d', 'view_both'), ('fit', 'zoom_in', 'zoom_out'),
-                  ('view_align',), ('snaps', 'ortho'), ('background',), ('sun_map',)]
-        own = {'background': _('Background'), 'sun_map': _('Sun map')}      # not commands of the catalogue
-        return [dict(command=key, icon={'view_plan': 'plan', 'view_3d': '3d', 'view_both': 'both',
-                                        'sun_map': 'sun'}.get(key, key), group=i,
+        own = {'background': _('Background')}      # not a command of the catalogue
+        return [dict(command=key, icon=VIEW_ICONS.get(key, key), group=i,
                      tip=(own[key] if key in own else known[key].text.replace('&', '')
                           + (' ('+known[key].keys[0]+')' if known[key].keys else '')))
-                for i, group in enumerate(groups) for key in group]
+                for i, group in enumerate(VIEW_TOOLS) for key in group]
 
     @Property('QVariant', notify=mapChanged)
     def mapChoices(self):
@@ -887,6 +924,7 @@ class PlanController(QObject):
     def pointerScale(self, mpp, bearing):
         self._mpp = mpp
         self._view_bearing = bearing
+        self.editor.view_bearing = bearing
         self.editor.pick_reach = 6*mpp
         self.drawing.metres_per_pixel = mpp
 
@@ -895,9 +933,7 @@ class PlanController(QObject):
         kind, oid = self.editor.selection
         if name == 'relayout' and kind == 'subfield' and self.session.subfield(oid).manual:
             self._relayout_target = oid
-            self.relayoutRequested.emit(_('Lay again automatically'),
-                _('The rows by hand give way to the automatic layout, and the modules taken '
-                  'out by hand come back. Undo brings them back. Go on?'))
+            self.relayoutRequested.emit(_('Lay again automatically'), layout_commands.relayout_question())
         elif name in ('append', 'explode', 'turn') and kind == 'row':
             self._run(lambda: self.editor.apply_command(dict(type='row_'+name, oid=oid)))
         elif name == 'duplicate':
@@ -1036,13 +1072,21 @@ class PlanController(QObject):
             return
         if 'file' in topics:
             self.measuring.project_replaced()
+            self._module_tips = {}
         if any(t.startswith('layout:') for t in topics) or topics & {
                 'project:geometry', 'project:subfields', 'project:site', 'project:underlays', 'project:variants', 'restored', 'file'}:
             self.refresh(overlays=not self._answering())
             if self.shadow_scheduler.options is not None and topics & {'project:geometry', 'restored', 'file'}:
                 self.shadow_scheduler.request(self.shadow_scheduler.options)
         elif not (self._running and topics == {'selection'}):      # _run draws them once at its end
+            if 'project:energy' in topics:
+                # R732: the strings changed by a command (a proposal, «Choose automatically», an undo): their scene is
+                # made off the window as a new scale's (R706); the plan keeps the one it has until it comes
+                self._scene_elsewhere()
             self._overlays()
+        if topics & {'project:text', 'project:subfields', 'project:energy', 'file'}:
+            self._module_tips_revision += 1
+            self.tipsChanged.emit()
         if 'project:text' in topics:
             self._site_mark()                                   # a rename: the site's mark says the new name
 
@@ -1075,10 +1119,10 @@ class PlanController(QObject):
             # R598: told of a layout in a piece of the window's turns, the overlays are a piece of their own
             pieces = getattr(self.session, 'pieces', None)
             if pieces is not None and getattr(self.session, 'spreading', False):
-                pieces('plan.overlays', lambda: None if self._closed else self._overlays())
+                pieces('plan.overlays', self._show_overlays)
                 return True
             return False
-        self.session.later(lambda: None if self._closed else self._overlays())
+        self.session.later(self._show_overlays)
         return True
 
     def refresh(self, overlays=True):
@@ -1868,6 +1912,19 @@ class PlanController(QObject):
             self._overlays()
             return
         # R706: the scene of the new scale is made off the window's thread; the plan keeps the one it has meanwhile
+        self._scene_elsewhere(options)
+
+    def _scene_elsewhere(self, options=None):
+        """The strings' scene made off the window's thread (WiringScheduler); `_scene_made` draws it. Nothing while the
+        hand draws a string (no options: its scene follows it here) or while the strings are not shown."""
+        if options is None:
+            options = self._wiring_options()
+            # (R483: the strings' layers are built whatever the phase, so hidden strings are made off the window too)
+            if (options is None or len(getattr(self, '_scene', {}).get('modules', ())) < ELSEWHERE_MODULES
+                    or self.editor.wiring_kept(self._mpp, self._string_states)):
+                # the hand draws, a small plant (made here at once, a few ms), or the scene
+                # in hand is still the one
+                return
         if self._wiring_jobs is None:
             from PySide6.QtCore import QTimer
             from .plan_jobs import WiringScheduler
@@ -1883,7 +1940,15 @@ class PlanController(QObject):
 
     def _scene_made(self):
         self.editor.scene_coming = False
-        if not self._closed and self.stringsVisible:
+        if self._closed or not self.stringsVisible:
+            return
+        if self.session.pieces is None:
+            self._overlays()
+        else:
+            self.session.pieces('plan.overlays', self._show_overlays)
+
+    def _show_overlays(self):
+        if not self._closed:
             self._overlays()
 
     def _selected_ring(self):
@@ -1986,7 +2051,12 @@ class PlanController(QObject):
         rings = []
         if self._tool in EDIT_TOOLS:
             rings.extend((r, True) for r in preview.get('rings', []))
+        elif self._tool in ('canopy', 'fixed-rack') and preview.get('ring'):
+            rings.append((preview['ring'], True))
         colours = view_colours.PHOTO
+        for quad in preview.get('placement', []):
+            self._draft.append(dict(kind='ghost', oid='', points=[[x, -y] for x, y in quad],
+                                    stroke=colours['sel'], fill='transparent', width=1, dashed=False, closed=True))
         for index, (points, closed) in enumerate(rings):
             width = widths['draw'] if index == 0 else 1.2
             path = dict(kind='draft', oid='', points=[[x, -y] for x, y in points],
@@ -2046,6 +2116,7 @@ class PlanController(QObject):
                              ('wireMarks', self.marksChanged)):
             if name in told:
                 signal.emit()
+                self._draw_rows(self._wire_models[name], self._wiring_paths[name], name)
 
     def _split_wiring(self, wiring):
         """The wiring scene into the plan's layers: the finished strings (lines, fills, dots, names, optimizers), the
@@ -2119,6 +2190,8 @@ class PlanController(QObject):
 
     def close(self):
         self._closed = True
+        for rows in (*self._wire_models.values(), self._pill_model):
+            rows.cancel_pending()
         self.shadow_scheduler.close()
         if self._source_editor:
             self._source_editor.close()

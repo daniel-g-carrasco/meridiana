@@ -126,6 +126,30 @@ class FileCommandsTest(unittest.TestCase):
         self.backend.refresh()
         self.assertEqual(8, len(self.backend.recent))
 
+    def test_catalogue_merges_indexed_and_linked_files_by_job(self):
+        from meridiana.data.registry import Registry
+
+        registry = Registry(Path(self.tmp.name) / "registry.sqlite3")
+        self.addCleanup(registry.close)
+        self.backend.registry = registry
+        client = registry.create_client("Cliente Nord")
+        job = registry.create_job("88101", "Commessa Nord", client["id"])
+        path = Path(self.tmp.name) / "nord_R01.mer"
+        linked = registry.link_project(job["id"], path, "Edificio Nord")
+        registry.replace_index([
+            dict(path=linked["path"], name="nord_R01", job_id=job["id"], revision="R01", address="Tiglio Nord"),
+            dict(path=str(path.with_name("nord_R02.mer")), name="nord_R02", job_id=job["id"], revision="R02"),
+        ])
+        group, = self.backend.catalogue
+        self.assertEqual(group["name"], client["name"])
+        listed, = group["jobs"]
+        self.assertEqual(listed["code"], job["code"])
+        self.assertEqual([row["revision"] for row in listed["files"]], ["R01", "R02"])
+        self.assertEqual(listed["files"][0]["address"], "Tiglio Nord")
+        registry.update_job(job["id"], name="Commessa nuova")
+        self.backend.refreshCatalogue()
+        self.assertEqual(self.backend.catalogue[0]["jobs"][0]["name"], "Commessa nuova")
+
     def test_file_actions_match_widgets_sections(self):
         from unittest.mock import patch
         from meridiana.gui.backend.files import page_sections

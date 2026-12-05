@@ -29,6 +29,28 @@ STATUS = {"warning": "#fab219", "critical": "#d03b3b", "good": "#0ca30c"}
 NEAR = 0.15                     # the least OKLab distance from a status colour (study 13, 12.3)
 BACKGROUNDS = ("meridiana", "tinted", "grey")
 
+# The second colour of the Phosphor Duotone icons (the template's kit, docs/30-icone.md; Daniel 22/11/2026): "neutral"
+# (the default, Daniel's values of 22/11/2026 night: a warm grey on the light theme, a neutral grey on the dark one),
+# "warm", an ochre that goes with the cream backgrounds. One colour and one opacity for every icon: the layer stands at
+# 1.2:1 or more from the backgrounds, the stroke at 4.5:1 or more over it.
+ICON_DUO = {"neutral": {"light": "#b0a99e", "dark": "#626262"}, "warm": {"light": "#c4793a", "dark": "#c8945f"}}
+ICON_DUO_OPACITY = 0.3
+# The stroke of the icons (Daniel 22/11/2026, «portare il colore primario su tinte un po' più soft»): "soft", a tone
+# towards the second colour (the default), or "full", the text's. Soft stands at 4.5:1 or more on every background and
+# at 2.5:1 or more from the disabled grey.
+ICON_INK = {"neutral": {"light": "#544f48", "dark": "#c9c9c9"}, "warm": {"light": "#5a4636", "dark": "#dfcdb8"}}
+ICON_INKS = ("soft", "full")
+
+
+def icon_duo(choice: str, dark: bool) -> str:
+    """The icons' second colour, its opacity as the alpha (#rrggbbaa)."""
+    return ICON_DUO[choice]["dark" if dark else "light"] + bytes([round(ICON_DUO_OPACITY * 255)]).hex()
+
+
+def icon_ink(ink: str, duo: str, dark: bool, text: str) -> str:
+    """The icons' stroke: the soft tone of the second colour `duo`, or the `text` when `ink` is "full"."""
+    return text if ink == "full" else ICON_INK[duo]["dark" if dark else "light"]
+
 # The ready-made colours of section 12.1, besides the system's own. Bronze is the one the program starts with.
 PRESETS = {
     "bronze": "#8b5a12", "terracotta": "#a4482b", "olive": "#5f6b1f", "forest": "#2f6b4f", "petrol": "#1f6a7a",
@@ -450,7 +472,7 @@ def derive(seed: str, dark: bool, backgrounds: str = "meridiana", base: dict | N
     t["hot"], t["gizmo"] = dict(HOT), dict(GIZMO)
     t["sun_map"] = dict(SUN_MAP)
     t.update(warning_ink=STATUS["warning"] if dark else WARNING_INK, popup_shadow="#00000030",
-             assistant_line="#24211d")
+             assistant_line="#24211d", undershoot="#00000640" if dark else "#00000612")
     report = Report(
         on_accent=contrast(acc, fg), on_view=contrast(acc, t["view"]), on_window=contrast(acc, t["window"]),
         near=near if moved else "", status_distance=nearest_status(acc)[1],

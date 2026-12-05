@@ -30,89 +30,6 @@ SAMPLE = ROOT / 'tests' / 'data' / 'ifc' / 'r575-sintetico.ifc'
 SIZE = 640
 NO_RHI = 3                      # the exit code of the picture process where Qt Quick has no RHI
 SHARES = (.2, .45, .7)          # where the lawn is read, as shares of the shadow's length past the body's edge
-SOURCE = b'''import QtQuick
-import Meridiana.View3D
-Item {
-    property Item view: viewport
-    Viewport { id: viewport; anchors.fill: parent; sceneBackend: sceneBackendObject; showTools: false }
-}'''
-
-
-class Offscreen:
-    """The 3D view of a session drawn into a texture by a QQuickRenderControl and read back."""
-
-    def __init__(self, session, cache: Path):
-        from PySide6.QtCore import QSize, QUrl
-        from PySide6.QtGui import QRhiColorAttachment, QRhiRenderBuffer, QRhiTexture, QRhiTextureRenderTargetDescription
-        from PySide6.QtQml import QQmlComponent, QQmlEngine
-        from PySide6.QtQuick import QQuickRenderControl, QQuickRenderTarget, QQuickWindow
-        from meridiana.gui.backend.scene_host import QML_ROOT, install
-        from meridiana.gui.backend.scene_jobs import SceneLayouts
-        from meridiana.gui.backend.tokens import install_theme
-        self.control = QQuickRenderControl()
-        self.window = QQuickWindow(self.control)
-        self.engine = QQmlEngine()
-        self.warnings = []
-        self.engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
-        self.backend = install(self.engine, session, cache)
-        self.layouts = SceneLayouts(session, self.backend)
-        self.layouts.begin()
-        self.theme = install_theme(self.engine, {'theme': 'light'})
-        self.component = QQmlComponent(self.engine)
-        self.component.setData(SOURCE, QUrl.fromLocalFile(str(QML_ROOT / 'SceneHost.qml')))
-        self.root = self.component.create()
-        if self.root is None:
-            raise RuntimeError('\n'.join(e.toString() for e in self.component.errors()))
-        self.root.setParentItem(self.window.contentItem())
-        self.view = self.root.property('view')
-        self.rhi = self.control.rhi() if self.control.initialize() else None
-        if self.rhi is None:
-            return
-        self.texture = self.rhi.newTexture(QRhiTexture.Format.RGBA8, QSize(SIZE, SIZE), 1,
-                                           QRhiTexture.Flag.RenderTarget | QRhiTexture.Flag.UsedAsTransferSource)
-        self.depth = self.rhi.newRenderBuffer(QRhiRenderBuffer.Type.DepthStencil, QSize(SIZE, SIZE), 1)
-        self.texture.create()
-        self.depth.create()
-        self.target = self.rhi.newTextureRenderTarget(
-            QRhiTextureRenderTargetDescription(QRhiColorAttachment(self.texture), self.depth))
-        self.passes = self.target.newCompatibleRenderPassDescriptor()
-        self.target.setRenderPassDescriptor(self.passes)
-        self.target.create()
-        target = QQuickRenderTarget.fromRhiRenderTarget(self.target)
-        target.setDevicePixelRatio(1.0)
-        self.window.setRenderTarget(target)
-        self.window.resize(SIZE, SIZE)
-        self.root.setWidth(SIZE)
-        self.root.setHeight(SIZE)
-
-    def grab(self):
-        from PySide6.QtGui import QImage, QRhiReadbackDescription, QRhiReadbackResult
-        self.control.polishItems()
-        self.control.beginFrame()
-        self.control.sync()
-        self.control.render()
-        result = QRhiReadbackResult()
-        batch = self.rhi.nextResourceUpdateBatch()
-        batch.readBackTexture(QRhiReadbackDescription(self.texture), result)
-        self.control.commandBuffer().resourceUpdate(batch)
-        self.control.endFrame()
-        size = result.pixelSize
-        image = QImage(bytes(result.data), size.width(), size.height(), QImage.Format.Format_RGBA8888_Premultiplied)
-        return image.mirrored() if self.rhi.isYUpInFramebuffer() else image.copy()
-
-    def close(self):
-        """Everything let go in Qt's order, as gui/paper/report_3d.py does: the target and its texture before the
-        render control that holds the RHI, the scene and the window before the render control, the engine last."""
-        import shiboken6
-        from PySide6.QtQuick import QQuickRenderTarget
-        self.layouts.close()
-        self.backend.close()
-        self.window.setRenderTarget(QQuickRenderTarget())
-        self.root.setParentItem(None)
-        for thing in (self.target, self.passes, self.depth, self.texture, self.root, self.window, self.control,
-                      self.component, self.engine):
-            if shiboken6.isValid(thing):
-                shiboken6.delete(thing)
 
 
 def along(sun: dict, ring: np.ndarray, sign: float, beyond: float) -> tuple[float, float]:
@@ -123,20 +40,6 @@ def along(sun: dict, ring: np.ndarray, sign: float, beyond: float) -> tuple[floa
     hx, hy = np.ptp(ring[:, 0]) / 2, np.ptp(ring[:, 1]) / 2
     edge = min(hx / abs(dx) if abs(dx) > 1e-9 else math.inf, hy / abs(dy) if abs(dy) > 1e-9 else math.inf)
     return cx + dx * (edge + beyond), cy + dy * (edge + beyond)
-
-
-def old_opengl(rhi) -> bool:
-    """Whether the RHI is an OpenGL below 3.3 (Qt's offscreen OpenGL without a graphics card, the CI's Linux): Qt
-    Quick 3D has no shaders for it and draws the sky alone, no model and no shadow (22/11/2026, Mesa llvmpipe in the
-    WSL). Its default surface format cannot be raised there: the application then stops at its start."""
-    from PySide6.QtGui import QOpenGLContext, QRhi
-    if rhi.backend() != QRhi.Implementation.OpenGLES2:
-        return False
-    context = QOpenGLContext.currentContext()
-    if context is None or context.isOpenGLES():
-        return False
-    version = context.format().version()
-    return tuple(version) < (3, 3)
 
 
 def render(out: Path) -> int:
@@ -150,6 +53,7 @@ def render(out: Path) -> int:
     from meridiana.app.exchange import ifc_import, ifc_worker
     from meridiana.app.session import ProjectSession
     from meridiana.core.model import model
+    from quick.aiuti.scene_render import BARE_VIEWPORT, Offscreen, old_opengl
     from quick.vista3d._fidelity_support import data, settle
     app = QApplication.instance() or QApplication([])
     i18n.setup('it')
@@ -169,7 +73,7 @@ def render(out: Path) -> int:
     session = ProjectSession(project)
     results, keys, _ = jobs.layout_of(project, {})
     session.layout_done(session.generation, results, keys)
-    host = Offscreen(session, out / 'scene')
+    host = Offscreen(session, out / 'scene', BARE_VIEWPORT, (SIZE, SIZE))
     if host.rhi is None or old_opengl(host.rhi):
         return NO_RHI
     view, backend = host.view, host.backend

@@ -1,0 +1,4 @@
+module Scene3D
+SectionBox 1.0 SectionBox.qml
+SectionHandles 1.0 SectionHandles.qml
+SectionMaterial 1.0 SectionMaterial.qml

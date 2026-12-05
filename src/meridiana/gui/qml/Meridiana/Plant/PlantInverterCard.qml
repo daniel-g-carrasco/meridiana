@@ -4,8 +4,8 @@ import Meridiana.Controls as M
 import Meridiana.Theme
 
 // ui/plant_page.InverterCard (R297, study 23, A2): its disc with the number as the handle, its name (F2 or a double
-// click to rename, the menu too), the model, its strings, the first reason to look at; the menu «⋯» at the right. The
-// card of the inverter the Strings show is filled as a row chosen (R340). The optimizers on their row (task 22).
+// click to rename, the menu too), its figures as name and value (R754), the menu «⋯» at the right. The card of the
+// inverter the Strings show is filled as a row chosen (R340). The optimizers' commands under the figures (task 22).
 Rectangle {
     id: unit
     objectName: "inverter-card-" + modelData.number
@@ -15,7 +15,11 @@ Rectangle {
     required property var actions
     required property var list
     signal datasheet(var record)
+    // R754: a frame of its own for the bounds check (tests/quick/confini.py): nothing of it stands past its border
+    readonly property bool cardFrame: true
     readonly property bool current: backend.working === modelData.number
+    // R731, action 14 (form B): this inverter's optimizers are being changed, until the plant made again is in hand
+    readonly property bool optimizing: backend.optimizing === modelData.entry
     readonly property bool failed: modelData.level === "fail"
     // Local view state only. Selecting another inverter restores the default folds.
     property int foldOverride: -1
@@ -82,8 +86,10 @@ Rectangle {
         Accessible.expandable: true
         Accessible.expanded: unit.expanded
         TapHandler { onTapped: { unit.takeFocus(); unit.toggle() } onDoubleTapped: unit.rename() }
+        // R754: up to the summary of a closed card, or to the state's mark of an open one
         M.CopyLabel {
-            x: disc.x + disc.width + Theme.space.S; width: compact.x - Theme.space.S - x
+            objectName: "inverter-title-" + unit.modelData.number
+            x: disc.x + disc.width + Theme.space.S; width: (compact.visible ? compact.x : stateMark.x) - Theme.space.S - x
             height: parent.height; text: unit.modelData.name; textStyle: "strong"; elide: Text.ElideRight
             visible: !unit.renaming
         }
@@ -162,6 +168,10 @@ Rectangle {
         M.ToolTip { pressed: discMouse.pressed; visible: discMouse.containsMouse; text: qsTr("Drag to change the order of the inverters (Alt+Up and Alt+Down too). The number is the inverter's place: the strings are named after it.") }
     }
 
+    // R754 (Daniel 22/11/2026: in a narrow panel the optimizers' commands went out of the card, the words ran in a
+    // column between the disc and the menu): the body takes the card's whole width, from the disc's left line to the
+    // menu's right one; the figures as name and value (M.Facts, the words of plant_presenter.unit_facts), the commands
+    // a row of buttons alike that wraps, each never wider than the row.
     M.FoldBody {
         id: body
         y: header.height; width: parent.width
@@ -169,48 +179,64 @@ Rectangle {
         contentHeight: column.implicitHeight + Theme.space.M
     Column {
         id: column
-        x: disc.x + disc.width + Theme.space.M
-        width: more.x - Theme.space.M - x
-        spacing: Theme.space.XXS
+        x: disc.x
+        width: unit.width - 2 * x
+        spacing: Theme.space.S
         M.TextField {
             id: nameEdit; objectName: "inverter-name-" + unit.modelData.number; width: parent.width; visible: unit.renaming
             placeholderText: qsTr("Name of the inverter")
             onCommitRequested: unit.saveName()
             Keys.onEscapePressed: { text = unit.modelData.name; unit.saveName() }
         }
-        Repeater {
-            model: unit.modelData.lines || []
-            M.ReadableText { required property string modelData; width: parent.width; visible: text !== ""; text: modelData; wrapMode: Text.Wrap; textStyle: "secondary" }
+        M.Facts {
+            objectName: "inverter-facts-" + unit.modelData.number
+            width: parent.width
+            rows: unit.modelData.facts || []
+            toneColors: unit.backend.statusColors
+            fields: ({per: perChoice})
         }
-        // The power optimizers of an inverter at a fixed string voltage: which, how many modules on each.
-        Column {
-            visible: unit.modelData.optimized === true
-            width: parent.width; spacing: Theme.space.XXS
-            M.ReadableText { width: parent.width; text: unit.modelData.optimizerText || ""; wrapMode: Text.Wrap; textStyle: "secondary"
-                HoverHandler { id: optimizerHover }
-                M.ToolTip { visible: optimizerHover.hovered; text: unit.modelData.optimizerText || "" } }
-            Row {
-                spacing: Theme.space.XS
-                M.Button { text: qsTr("Optimizers…"); tip: qsTr("Choose the power optimizers of this inverter in the catalogue")
-                    onClicked: unit.backend.catalogRequested("optimizers", unit.modelData.entry) }
-                M.ComboBox {
-                    width: 150; visible: !!unit.modelData.optimizer.model
-                    value: unit.modelData.per; enabled: (unit.modelData.optimizer.modules_per_unit || 1) > 1
-                    tip: qsTr("Maximum modules on each optimizer. Its model determines series or parallel wiring; edit individual groups from the string menu.")
-                    options: [{key: 1, label: qsTr("one module each")}].concat((unit.modelData.optimizer.modules_per_unit || 1) > 1 ? [{key: 2, label: qsTr("two modules each")}] : [])
-                    onChosen: value => unit.backend.setOptimizerPer(unit.modelData.entry, value)
-                }
-                M.Button { visible: !!unit.modelData.optimizer.model; flat: true; iconName: "symbol:back"; width: Theme.size.CONTROL; height: Theme.size.CONTROL; padding: 0
-                    tip: qsTr("Back to the optimizers Meridiana proposes for the module")
-                    onClicked: unit.backend.setOptimizer(unit.modelData.entry, {}, 1) }
+        Component {
+            id: perChoice
+            M.ComboBox {
+                readonly property var fact: parent ? parent.fact : ({})
+                objectName: "optimizer-per-" + unit.modelData.number
+                width: Math.min(parent ? parent.room : 0, Math.ceil(Theme.measureText(fact.value || "", "body").width) + leftPadding + rightPadding)
+                value: unit.modelData.per
+                enabled: !unit.optimizing && (fact.options || []).length > 1
+                tip: qsTr("Maximum modules on each optimizer. Its model determines series or parallel wiring; edit individual groups from the string menu.")
+                options: fact.options || []
+                onChosen: value => unit.backend.setOptimizerPer(unit.modelData.entry, value)
             }
+        }
+        // The power optimizers of an inverter at a fixed string voltage: choose them, their datasheet, back to
+        // Meridiana's proposal once the designer chose others.
+        Flow {
+            id: commands
+            objectName: "optimizer-commands-" + unit.modelData.number
+            visible: unit.modelData.optimized === true
+            width: parent.width; spacing: Theme.space.XS
+            M.Button { objectName: "optimizers-" + unit.modelData.number; enabled: !unit.optimizing
+                width: Math.min(implicitWidth, commands.width); text: qsTr("Optimizers…")
+                tip: qsTr("Choose the power optimizers of this inverter in the catalogue")
+                onClicked: unit.backend.catalogRequested("optimizers", unit.modelData.entry) }
             M.Button {
                 objectName: "optimizer-sheet-" + unit.modelData.number
                 visible: !!unit.modelData.optimizer.model
-                text: qsTr("Optimizer datasheet…")
+                width: Math.min(implicitWidth, commands.width)
+                text: qsTr("Datasheet…"); tip: qsTr("The optimizer's datasheet")
                 onClicked: unit.datasheet(unit.modelData.optimizer)
             }
+            M.Button { objectName: "optimizers-back-" + unit.modelData.number
+                visible: unit.modelData.optimizerChosen === true || unit.optimizing        // its ring while the job runs
+                iconName: "symbol:back"; width: Theme.size.CONTROL; height: Theme.size.CONTROL; padding: 0
+                tip: qsTr("Back to the optimizers Meridiana proposes for the module")
+                busyTip: unit.optimizing ? qsTr("Changing the optimizers: the plant is being made again") : ""
+                onClicked: unit.backend.setOptimizer(unit.modelData.entry, {}, 1) }
         }
+        // R731, form B: the job's row under the commands that started it, and in the status bar
+        M.WorkRow { objectName: "optimizers-row-" + unit.modelData.number; width: parent.width
+            visible: unit.optimizing && typeof work !== "undefined" && work !== null && !!work.slots.plant_optimizers
+            row: visible ? work.slots.plant_optimizers : ({}) }
     }
     }
 

@@ -62,8 +62,17 @@ def scan(root: Path = SOURCE) -> list[dict]:
             calendar_calls = set()
             compatibility_fields = set()
             empty_calendars = set()
+            shortcut_literals = {}
             if tree:
                 for node in ast.walk(tree):
+                    if (rel == "gui/backend/shell_actions.py" and isinstance(node, ast.Call)
+                            and isinstance(node.func, ast.Attribute) and node.func.attr == "toggle_aid"
+                            and isinstance(node.func.value, ast.Name) and node.func.value.id == "self"
+                            and len(node.args) == 1 and isinstance(node.args[0], ast.Constant)
+                            and node.args[0].value == "F3" and not node.keywords
+                            and node.args[0].lineno == node.args[0].end_lineno):
+                        arg = node.args[0]
+                        shortcut_literals.setdefault(arg.lineno, []).append((arg.col_offset, arg.end_col_offset))
                     if (isinstance(node, ast.FunctionDef) and node.name == "holidays"
                             and len(node.body) == 1 and isinstance(node.body[0], ast.Return)
                             and isinstance(node.body[0].value, ast.Call)
@@ -92,7 +101,14 @@ def scan(root: Path = SOURCE) -> list[dict]:
                                     and method.body[0].value.value is Ellipsis):
                                 neutral_declarations.add(method.lineno)
             for line_no, line in enumerate(text.splitlines(), 1):
-                matches = list(PATTERN.finditer(line))
+                scanned = line
+                if line_no in shortcut_literals:
+                    # AST columns are UTF-8 byte offsets. Mask only the key passed to the keyboard handler.
+                    raw = line.encode("utf-8")
+                    for start, end in shortcut_literals[line_no]:
+                        raw = raw[:start] + b" " * (end - start) + raw[end:]
+                    scanned = raw.decode("utf-8")
+                matches = list(PATTERN.finditer(scanned))
                 if line_no in calendar_calls:
                     matches = [m for m in matches if m.group().lower() != "holidays"]
                 if line_no in empty_calendars:

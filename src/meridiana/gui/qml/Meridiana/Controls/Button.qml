@@ -19,6 +19,13 @@ T.Button {
         onTapped: eventPoint => root.openDescriptionMenu(eventPoint.position.x, eventPoint.position.y) }
     Keys.onMenuPressed: event => { root.openDescriptionMenu(0, root.height); event.accepted = true }
     property string iconName: ""
+    // R731, sketch S1 (Daniel 22/11/2026, «da fare bene esteticamente [...] considerando contesto, scheda, spazi»): the job
+    // this button started is in progress, `busyTip` its tooltip then (how to stop it). A button of its sign only wears
+    // the job's ring round the sign (M.BusyRing, the size of the sign and its air, never more than the button), inside
+    // the button, over nothing else, moving nothing; its sign is greyed and a click does not start the job again.
+    property string busyTip: ""
+    readonly property bool busy: busyTip !== ""
+    readonly property bool ringed: busy && text === "" && iconName !== ""
     // Compact icon actions share the same square and all button states.
     property bool compact: false
     // R592: a button that opens a list of choices shows the full arrow (M.Arrow) after its text
@@ -73,10 +80,14 @@ T.Button {
         implicitHeight: children[0].implicitHeight
         Row { anchors.centerIn: parent; spacing: Theme.space.S
             Icon { visible: root.iconName !== ""; name: root.iconName; anchors.verticalCenter: parent.verticalCenter
-                color: root.enabled ? Theme.colors.text : Theme.disabledText }
+                color: root.enabled && !root.busy ? Theme.colors.icon_ink : Theme.disabledText }
             Label { text: root.text; visible: text !== ""; font: root.font; enabled: root.enabled; anchors.verticalCenter: parent.verticalCenter }
             Arrow { visible: root.menuArrow; anchors.verticalCenter: parent.verticalCenter; active: root.hovered || root.menuShown }
         }
+        // made only while the job runs (R598: most buttons never have one)
+        Loader { active: root.ringed; anchors.centerIn: parent
+            sourceComponent: BusyRing { objectName: "buttonRing"
+                width: Math.min(Theme.icon.CONTROL + 2 * Theme.space.XS, root.width, root.height); height: width } }
     }
     background: Rectangle {
         radius: Theme.radius.CONTROL
@@ -90,8 +101,11 @@ T.Button {
     // own without the text; textCut: true when that face cuts the text).
     property bool textShown: true
     property bool textCut: false
-    readonly property string shownTip: ControlMetrics.tipAdds(tip, textShown ? text : "", textCut) ? tip : ""
+    property bool ownToolTip: true
+    readonly property string shownTip: busy ? busyTip : ControlMetrics.tipAdds(tip, textShown ? text : "", textCut) ? tip : ""
+    // a click while the job runs does not reach the button's own handlers: the job is not started twice
+    MouseArea { anchors.fill: parent; visible: root.busy; acceptedButtons: Qt.LeftButton }
     // R598: made only for a button that has a tooltip to show (most have none: a section's head, a number's steps)
-    Loader { active: root.shownTip !== ""
+    Loader { active: root.ownToolTip && root.shownTip !== ""
         sourceComponent: Item { ToolTip { objectName: "controlTip"; parent: root; text: root.shownTip; visible: root.hovered && root.shownTip !== "" && !root.menuShown } } }
 }

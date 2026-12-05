@@ -362,5 +362,46 @@ class HelpMarkColours(unittest.TestCase):
                         self.assertNotIn("help_edge", t)
 
 
+
+def over(fg: str, bg: str, alpha: float) -> str:
+    """The colour of `fg` at `alpha` over `bg`."""
+    a, b = tc._rgb(fg), tc._rgb(bg)
+    return "#" + "".join(f"{round(255 * (alpha * x + (1 - alpha) * y)):02x}" for x, y in zip(a, b, strict=True))
+
+
+class IconColours(unittest.TestCase):
+    """The icons' second colour and stroke (gui/style/icons.py, the template's kit, Daniel 22/11/2026): the layer
+    stands apart from every background and stays soft, the stroke stays readable on them and over its layer."""
+
+    def test_both_second_colours_are_soft_and_keep_the_stroke_readable(self):
+        for backgrounds in tc.BACKGROUNDS:
+            for dark in (False, True):
+                t = tc.derive(tc.seed_for("indigo"), dark, backgrounds).tokens
+                for choice, tones in tc.ICON_DUO.items():
+                    self.assertEqual(tc.icon_duo(choice, dark), tones["dark" if dark else "light"] + "4c")   # 0,3
+                    for surface in ("window", "panel", "view", "card"):
+                        layer = over(tones["dark" if dark else "light"], t[surface], tc.ICON_DUO_OPACITY)
+                        with self.subTest(backgrounds=backgrounds, dark=dark, choice=choice, surface=surface):
+                            # 1.2: Daniel's default of 22/11/2026, night (the light theme's warm grey at 1.21-1.26)
+                            self.assertGreaterEqual(tc.contrast(layer, t[surface]), 1.2)
+                            self.assertLess(tc.contrast(layer, t[surface]), 2.0, "soft, not a second ink")
+                            self.assertGreaterEqual(tc.contrast(t["text"], layer), 4.5)
+
+    def test_the_soft_stroke_is_readable_and_apart_from_the_disabled_grey(self):
+        self.assertEqual(tc.ICON_INKS[0], "soft")
+        for backgrounds in tc.BACKGROUNDS:
+            for dark in (False, True):
+                t = tc.derive(tc.seed_for("indigo"), dark, backgrounds).tokens
+                for choice in tc.ICON_DUO:
+                    self.assertEqual(tc.icon_ink("full", choice, dark, t["text"]), t["text"])
+                    ink = tc.icon_ink("soft", choice, dark, t["text"])
+                    duo = tc.ICON_DUO[choice]["dark" if dark else "light"]
+                    for surface in ("window", "panel", "view", "card"):
+                        with self.subTest(backgrounds=backgrounds, dark=dark, choice=choice, surface=surface):
+                            self.assertGreaterEqual(tc.contrast(ink, t[surface]), 4.5)
+                            self.assertGreaterEqual(tc.contrast(ink, over(duo, t[surface], tc.ICON_DUO_OPACITY)), 4.5)
+                    self.assertGreaterEqual(tc.contrast(ink, tc.faded_text(t)), 2.5)
+
+
 if __name__ == "__main__":
     unittest.main()

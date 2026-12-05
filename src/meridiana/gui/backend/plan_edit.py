@@ -14,8 +14,8 @@ import numpy as np
 import shapely
 from shapely.geometry import Point, Polygon
 
-from meridiana.core.model import canopies, clipboard, model, move
-from meridiana.core.layout import layout, manual
+from meridiana.core.model import canopies, clipboard, fixed_tables, model, move
+from meridiana.core.layout import layout, manual, room
 from meridiana.core.geometry import props, roof_vertices, roofs, sides, squaring, sweep
 from meridiana.core.energy import plant
 from meridiana.i18n import ngettext, number
@@ -50,7 +50,7 @@ class PlanEditor:
         self.results = {}
         self.phase = "modelling"
         self.tool = "select"
-        self.swept = []
+        self._swept = []
         self.swept_things = []
         self.string_optimizers = {}         # inverter's number -> modules on each optimizer (R424)
         self.string_partial = {}            # inverter's number -> the modules with an optimizer, on some only (R456)
@@ -65,6 +65,7 @@ class PlanEditor:
         self.draft_target = None
         self.snaps_on = True
         self.pick_reach = 0.0  # The event adapter sets six logical pixels in world metres.
+        self.view_bearing = 0.0  # the plan's turn, degrees (Plan.qml's bearing): the arrows move along the screen
         self.notice = ""       # what the last command has to say, in place of the hint until the next gesture
         self.clip = None       # what Ctrl+C or Ctrl+X took (R432)
         self.side = None       # a side being dragged parallel to itself (R473, R445 phase B): see start_side
@@ -75,6 +76,17 @@ class PlanEditor:
     @property
     def project(self):
         return self.session.project
+
+    @property
+    def swept(self):
+        """The modules picked (Shift, Ctrl, a window): also the session's `picked_modules`, so that the panel's
+        distances act on them (Daniel 27/11/2026, point 8)."""
+        return self._swept
+
+    @swept.setter
+    def swept(self, value):
+        self._swept = value
+        self.session.picked_modules = list(value)
 
     @property
     def selection(self):
@@ -532,6 +544,8 @@ class PlanEditor:
         # R529, the rule of the selection (docs/quick/regole.md, Daniel 07/11/2026 sera): a plain click starts the
         # selection again, Shift+click adds, Ctrl+click adds or takes away (toggles); the windows the same
         # (select_area), Ctrl there takes away
+        if self.phase == "plant" and mods & {"ctrl", "shift"} and self._subfield_level(kind, oid):
+            return self._toggle_subfield(oid, "ctrl" in mods)
         if self.phase == "plant" and self.swept and not mods & {"ctrl", "shift"}:
             self.swept = []
         elif self.phase == "plant" and mods & {"ctrl", "shift"} and kind == "module":
@@ -560,6 +574,35 @@ class PlanEditor:
             self.select(kind, oid)
         if kind == "site":
             self._say_other_phase(point)
+        return []
+
+    def _subfield_level(self, kind, oid):
+        """Whether a Ctrl or Shift click on (`kind`, `oid`) in Plant works on whole sub-fields (Daniel 27/11/2026,
+        point 6): a click on a sub-field outside its modules, or on a module of another sub-field while the selection is
+        one or more whole sub-fields (a sub-field drawn as modules is all modules: its click lands on one). With a
+        module selected or modules swept, the click goes on collecting modules (R529)."""
+        if not oid or kind not in ("subfield", "module") or self.swept or self.selected_module[0]:
+            return False
+        if kind == "subfield":
+            return True
+        chosen, here = self.selection
+        return chosen == "subfield" and bool(here) and (oid != here or bool(self.session.selected_many()))
+
+    def _toggle_subfield(self, sfid, toggle):
+        """Shift+click adds the sub-field to those selected, Ctrl+click adds it or takes it away (R529's rule)."""
+        kind, oid = self.selection
+        many = self.session.selected_many() or ([oid] if kind == "subfield" and oid else [])
+        if sfid in many:
+            many = [x for x in many if x != sfid] if toggle else many
+        else:
+            many = many + [sfid]
+        self.gesture = None
+        self.preview = {}
+        if many:
+            self.session.select_many("subfield", many)
+        else:
+            self.session.select("site", "")
+        self._hint()
         return []
 
     def _say_other_phase(self, point):
@@ -768,7 +811,7 @@ class PlanEditor:
         if self.tool not in ("move", "rotate"):
             return []
         if key.lower() in ("left", "right", "up", "down") and self._movable():
-            dx, dy = move.nudge(key.lower(), mods)
+            dx, dy = move.nudge(key.lower(), mods, self.view_bearing)
             kind, oid = self._target()
             return self.apply_command({"type": "transform", "kind": kind, "oid": oid,
                                        "mode": "move", "dx": dx, "dy": dy, "nudge": True})
@@ -941,12 +984,31 @@ class PlanEditor:
         elif typ == "canopy":
             spec = c["spec"] if isinstance(c["spec"], canopies.Spec) else canopies.Spec(**c["spec"])
             made = []
-            self._edit(_("Parking canopy"), lambda p: made.append(canopies.add(p, spec, c["point"])))
+            def put_canopy(p):
+                bid = canopies.add(p, spec, c["point"])
+                if c.get("grid") is not None:
+                    if c.get("record") is not None:
+                        p.modules[c["mid"]] = c["record"]
+                    canopies.lay_grid(p, bid, c["mid"], *c["grid"])
+                made.append(bid)
+            self._edit(_("Parking canopy"), put_canopy)
             self.select("building", made[0])
+        elif typ == "fixed-rack":
+            made = []
+            self._edit(_("Fixed ground racks"), lambda p: made.append(
+                fixed_tables.put(p, c["spec"], c["point"], c["mid"], c.get("record"))))
+            self.select("subfield", made[0])
         elif typ == "row":
-            sf = self._subfield_at(c["start"])
+            # Daniel 28/11/2026: where the row ends up, one rule for every gesture that lays modules (manual.landing)
+            sf = manual.row_landing(self.project, c["start"], c["end"], c.get("tool") == "east_west", self.selection[1],
+                                    new_area=c.get("new_area", False))
             if sf is None:
-                raise ValueError(_("A row is drawn in a sub-field: start it inside one."))
+                # Daniel 27/11/2026, point 4: on a free pitch the row makes its sub-field, in one undoable change
+                made = []
+                change = manual.draw_free(self.project, c["start"], c["end"], east_west=c.get("tool") == "east_west")
+                self._edit(_("Draw a row"), lambda p: made.append(change(p)))
+                self.select("subfield", made[0])
+                return [{"type": "changed", "command": typ}]
             change = manual.draw(self.project, sf.id, c["start"], c["end"], self.results.get(sf.id),
                                  east_west=c.get("tool") == "east_west")
             self._edit(_("Draw a row"), change)
@@ -997,10 +1059,6 @@ class PlanEditor:
             raise ValueError("Unknown plan command: " + typ)
         return [{"type": "changed", "command": typ}]
 
-    def _subfield_at(self, point):
-        return next((sf for sf in sorted(self.project.subfields, key=lambda s: s.id != self.selection[1])
-                     if Polygon(sf.ring).buffer(1e-6).covers(Point(*point))), None)
-
     def _polygon(self, tool, ring, spec):
         ring = move.drawn_ring(ring)
         shape = Polygon(ring)
@@ -1020,6 +1078,13 @@ class PlanEditor:
             else:
                 self._edit(_("Draw a building"), lambda p: p.buildings.append(model.Building(
                     id=oid, name=_("Building {n}").format(n=n), footprint=ring, height=6.0)))
+        elif tool == "subfield" and spec.get("fill", "modules") != "area" and not spec.get("laid") and manual.landing(
+                self.project, list(shape.representative_point().coords)[0], self.selection[1])[0] is not None:
+            # Daniel 28/11/2026: drawn as modules where an area is (or beside one drawn as modules), the modules go into
+            # it and take its mounting and module (manual.landing, draw_area)
+            under = manual.landing(self.project, list(shape.representative_point().coords)[0], self.selection[1])[0]
+            self._edit(_("Draw modules"), manual.draw_area(self.project, under.id, ring, self.results.get(under.id)))
+            oid = under.id
         elif tool == "subfield":
             oid = self.project.new_id("s")
             n = len(self.project.subfields) + 1
@@ -1034,8 +1099,9 @@ class PlanEditor:
                     sf.flush, sf.removed, sf.kept = True, [], []
                     sf.rows, sf.manual, sf.filled = [dict(r) for r in laid["rows"]], True, True
                     sf.ring = [list(q) for q in laid["ring"]]
+                    room.refuse_others(p, sf)       # as manual.make_flush: not on another sub-field's modules
                 elif as_modules:                # R445: the sub-field is its modules, from the first click
-                    manual.make_flush(p, sf)
+                    manual.make_flush(p, sf, drawn=True)
             self._edit(_("Draw a sub-field"), draw)
         elif tool == "exclusion":
             oid = self.project.new_id("e")
@@ -1126,22 +1192,47 @@ class PlanEditor:
     # copy, cut, paste (R432), in the phase's rule
 
     def clip_target(self):
-        """What Ctrl+C and Ctrl+X take: the whole object selected, in what the phase can take; or None."""
+        """What Ctrl+C and Ctrl+X take: the whole object selected, in what the phase can take; or None. In Plant also
+        the modules picked (one, or swept) and several sub-fields together (Daniel 27/11/2026, point 7)."""
         kind, oid = self.selection
-        if self.selected_module[0] or self.session.selected_many() or kind not in ("subfield", "building", "exclusion", "prop"):
+        if self.phase == "plant" and (self.swept or self.selected_module[0]):
+            return ("modules", "")
+        many = self.session.selected_many()
+        if many:
+            return ("subfields", "") if kind == "subfield" and kind in self.selectable() else None
+        if kind not in ("subfield", "building", "exclusion", "prop"):
             return None
         return (kind, oid) if kind in self.selectable() else None
 
+    def _clip_now(self, target):
+        """The clip of what `target` (clip_target) names. Modules of a sub-field selected whole go with it, once."""
+        kind, oid = target
+        if kind == "modules":
+            refs = list(self.swept) or [tuple(self.selected_module)]
+            whole = set(self.session.selected_many())
+            refs = [r for r in refs if r[0] not in whole]
+            if whole and refs:
+                raise ValueError(_("Copy the sub-fields and the modules of other sub-fields one at a time."))
+            if whole:
+                return clipboard.take_many(self.project, list(whole))
+            return clipboard.take_modules(self.project, self.results, refs)
+        if kind == "subfields":
+            return clipboard.take_many(self.project, self.session.selected_many())
+        return clipboard.take(self.project, kind, oid)
+
     def can_paste(self):
-        return self.clip is not None and self.clip.kind in self.selectable()
+        if self.clip is None:
+            return False
+        return (self.clip.kind if self.clip.kind != "modules" else "module") in self.selectable()
 
     def _take(self, cut):
         target = self.clip_target()
         if target is None:
             raise ValueError(_("Select a whole sub-field, building, exclusion or 3D object first (Esc goes up to it)."))
-        clip = clipboard.take(self.project, *target)
+        clip = self._clip_now(target)
         if cut:
-            self._edit(_("Cut"), clipboard.cut(clip))
+            self._edit(_("Cut"), clipboard.cut(clip, self.results))
+            self.swept = []
             undo = self.session.undo
             clip.cut_step = undo.steps[undo.index - 1] if undo.index else None
             self.select("site", "")
@@ -1153,7 +1244,7 @@ class PlanEditor:
         if self.clip is None:
             raise ValueError(_("Nothing to paste: Ctrl+C or Ctrl+X something first."))
         if not self.can_paste():
-            raise ValueError(_("Sub-fields are pasted in Plant.") if self.clip.kind == "subfield" else
+            raise ValueError(_("Sub-fields are pasted in Plant.") if self.clip.kind in ("subfield", "modules") else
                              _("Buildings, exclusions and 3D objects are pasted in Modelling."))
         self.set_tool("paste")
         self._paste_preview()
@@ -1162,7 +1253,7 @@ class PlanEditor:
     def _paste_preview(self):
         clip = self.clip
         self.preview = {"type": "paste", "rings": clipboard.rings(clip, self.pointer),
-                        "refused": clipboard.refused(self.project, clip, self.pointer),
+                        "refused": clipboard.refused(self.project, clip, self.pointer, self.results),
                         "where": clipboard.where(self.project, clip, self.pointer)}
         self._hint()
 
@@ -1171,7 +1262,7 @@ class PlanEditor:
         if not self.can_paste():
             raise ValueError(_("Nothing to paste: Ctrl+C or Ctrl+X something first."))
         where = clipboard.where(self.project, clip, point)
-        change = clipboard.paste(self.project, clip, point)     # refused with the reason: the tool stays in hand
+        change = clipboard.paste(self.project, clip, point, self.results)   # refused with the reason: the tool stays
         made = []
         self._edit(_("Paste"), lambda p: made.extend(change(p)))
         undo = self.session.undo
@@ -1180,7 +1271,16 @@ class PlanEditor:
         clip.cut_step = None
         self.tool = "select"
         self.preview = {}
+        if clip.kind == "modules":
+            self.select("subfield", made[0])
+            self.notice = ngettext("{n} module pasted {where}; it is in no string.",
+                                   "{n} modules pasted {where}; they are in no string.",
+                                   len(clip.items)).format(n=len(clip.items), where=where)
+            return [{"type": "changed", "command": "paste"}]
         self.select(clip.kind, made[0])
+        apart = {(self.session.subfield(m).group if self.session.subfield(m) else "") or m for m in made}
+        if len(apart) > 1 and clip.kind == "subfield":
+            self.session.select_many("subfield", made)      # several sub-fields pasted: all of them selected
         self.notice = self._pasted_note(clip, made, where)
         return [{"type": "changed", "command": "paste"}]
 
@@ -1190,7 +1290,12 @@ class PlanEditor:
         filled = any(s.filled for s in clip.subfields)
         if clip.kind == "building":
             return _("Pasted with what stands on it; its modules are in no string.") if filled else _("Pasted.")
-        said = _("Pasted {where}; its modules are laid again, in no string.") if filled else _("Pasted {where}.")
+        if not filled:
+            said = _("Pasted {where}.")
+        elif clipboard.kept_layout(clip):
+            said = _("Pasted {where} with its rows by hand; its modules are in no string.")
+        else:
+            said = _("Pasted {where}; its modules are laid again, in no string.")
         note = said.format(where=where)
         lying = self._astride_note(made[0])
         return f"{note} {lying}" if lying else note

@@ -27,6 +27,8 @@ if ($LASTEXITCODE) { throw 'compile_po failed' }
 if ($LASTEXITCODE) { throw 'make_ico failed' }
 & $Python -m PyInstaller --noconfirm --distpath dist --workpath build\pyinstaller build-aux\windows\meridiana.spec
 if ($LASTEXITCODE) { throw 'PyInstaller failed' }
+& $Python tools\package_notices.py dist\Meridiana\_internal\share
+if ($LASTEXITCODE) { throw 'The bundle notices are missing or differ from the source' }
 if (-not $SkipCheck) {
     # the package checked from end to end, offscreen and with a profile of its own (meridiana.gui.package_check): the
     # project opened, its year computed by the computation's process, every phase shown, the report written

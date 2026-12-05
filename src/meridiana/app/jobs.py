@@ -8,6 +8,7 @@ from meridiana.app import year_key
 from meridiana.app.platform import log
 from meridiana.core.geometry import mesh
 from meridiana.core.energy import system
+from meridiana.core.layout import room
 
 
 def layout_of(project, known: dict | None = None) -> tuple[dict, dict, list]:
@@ -31,6 +32,8 @@ def layout_of(project, known: dict | None = None) -> tuple[dict, dict, list]:
         laid.append(sf.id)
         try:
             results[sf.id] = prepared(project, sf, project.fill(sf, shade=system.shadow_exclusions))
+            if not sf.manual:           # a gesture beside it finds its modules without laying it again
+                room.remember(key, results[sf.id])
         except ValueError as error:
             results[sf.id] = error
         except Exception as error:      # noqa: BLE001 (a thread's boundary: said out loud, not lost)

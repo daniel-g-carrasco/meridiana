@@ -9,20 +9,29 @@ import Meridiana.Theme
 QtObject {
     id: root
     property Item item: null
-    property real reveal: 1
+    property int duration: ControlMetrics.menuReveal
+    // Qt can show a modal dimmer just before aboutToShow. Its closed progress is clear.
+    property real closedProgress: 1
+    property real reveal: closedProgress
     readonly property real shown: 1 - Math.pow(1 - reveal, 3)
     readonly property real slide: -ControlMetrics.menuSlide * (1 - shown)
     property bool waitingFrame: false
     property bool revealing: false
     property real lastFrame: 0
     function start() { revealing = false; reveal = Theme.reducedMotion ? 1 : 0; waitingFrame = !Theme.reducedMotion }
-    function stop() { waitingFrame = false; revealing = false; reveal = 1 }
+    function stop(at = closedProgress) { waitingFrame = false; revealing = false; reveal = at }
+    property Connections motion: Connections {
+        target: Theme
+        function onReducedMotionChanged() {
+            if (Theme.reducedMotion && (root.waitingFrame || root.revealing)) root.stop(1)
+        }
+    }
     property Connections frames: Connections {
         target: (root.waitingFrame || root.revealing) && root.item ? root.item.Window.window : null
         function onFrameSwapped() {
             const now = Date.now()
             if (root.waitingFrame) { root.waitingFrame = false; root.revealing = true; root.lastFrame = now - 16 }
-            const step = Math.min((now - root.lastFrame) / ControlMetrics.menuReveal, ControlMetrics.menuStepMax)
+            const step = Math.min((now - root.lastFrame) / root.duration, ControlMetrics.menuStepMax)
             root.lastFrame = now
             root.reveal = Math.min(1, root.reveal + Math.max(step, .02))
             if (root.reveal >= 1) root.revealing = false

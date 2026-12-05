@@ -10,7 +10,7 @@ from quick.impianto.catalog_fixtures import module, required_values, settle
 from meridiana.data import catalog
 from meridiana.app import catalog_compat as compat
 from meridiana.data.catalog import schema
-from meridiana.i18n import number
+from meridiana.i18n import _, number
 from meridiana.gui.backend.catalog import CatalogBackend
 
 
@@ -277,14 +277,26 @@ Dimensions 1762x1134x30 mm
         self.assertEqual((finished.at(0)[0], finished.at(0)[1]), ('card-1', False))
 
 
-class OptimizerLine(unittest.TestCase):
-    def test_every_inverter_with_optimizers_says_which(self):
+class OptimizerFacts(unittest.TestCase):
+    def test_every_inverter_with_optimizers_says_which_as_a_figure(self):
+        # R754: the optimizers as name and value on the card; what Meridiana proposed in the tooltip, not in the words
         from types import SimpleNamespace as NS
-        from meridiana.gui.backend.plant_presenter import optimizer_line
-        choice = NS(optimizer=NS(name='SolarEdge S1400'), per=2, suggested=True)
-        self.assertIn('S1400', optimizer_line(NS(optimized=True, choice=choice)))
-        self.assertTrue(optimizer_line(NS(optimized=True, choice=None)))
-        self.assertEqual(optimizer_line(NS(optimized=False, choice=None)), '')
+        from meridiana.gui.backend.plant_presenter import unit_facts
+        state = NS(strings=[], inputs={})
+        spec = NS(manufacturer='SolarEdge', model='SE50K', pac=50000.0, mppt_count=2)
+        def facts(choice, optimized=True):
+            unit = NS(number=1, name='SolarEdge SE50K', spec=spec, fixed=NS(v_string=750.0), optimized=optimized,
+                      choice=choice)
+            return {f['label']: f for f in unit_facts(state, unit)}
+        choice = NS(optimizer=NS(name='SolarEdge S1400'), per=2, suggested=True, record={'modules_per_unit': 2},
+                    rules=object())
+        got = facts(choice)
+        self.assertEqual(got[_('Optimizers')]['value'], 'SolarEdge S1400')
+        self.assertTrue(got[_('Optimizers')]['tip'])
+        self.assertEqual([o['key'] for o in got[_('On each optimizer')]['options']], [1, 2])
+        self.assertEqual(facts(None)[_('Optimizers')]['tone'], 'fail')
+        self.assertNotIn(_('Optimizers'), facts(None, optimized=False))
+        self.assertNotIn(_('Model'), got)                               # the name says it already
 
 
 class Names(unittest.TestCase):

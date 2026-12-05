@@ -22,6 +22,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from quick.aiuti.caratteri import glyph
+
 ROOT = Path(__file__).resolve().parents[3]
 
 CHILD = r'''
@@ -186,6 +188,9 @@ try:
         top = next(y for y in range(y0 + edge, y1) if any(inked(x, y) for x in cols[::2])) - y0
         bottom = y1 - next(y for y in range(y1 - edge, y0, -1) if any(inked(x, y) for x in cols[::2]))
         found = dict(left=left, right=right, top=top, bottom=bottom, width=round(r[2]))
+        titles = [o for o in walk(frame.parentItem()) if o.objectName() == 'dialogTitle' and shown(o)]
+        if titles:
+            found['title'] = titles[0].property('text') or ''
         buttons = [o for o in walk(frame.parentItem()) if o.objectName() == 'dialogButtons' and shown(o)]
         if buttons:
             b = rect(buttons[0])
@@ -314,7 +319,10 @@ try:
         p, e = rect(popup_item), rect(entry)
         veil = over(raw['hover'], raw['card'])
         cy = int(e[1] + e[3] / 2)
-        xs = [x for x in range(int(p[0]), int(p[0] + p[2])) if dist(rgb(x, cy), veil) <= 6]
+        # within the entry: what stands behind the popup's clear margin (a button of the panel, of the hover's grey,
+        # R754) is not the entry's hover
+        xs = [x for x in range(max(int(p[0]), int(e[0])), min(int(p[0] + p[2]), int(e[0] + e[2])))
+              if dist(rgb(x, cy), veil) <= 6]
         ys = [y for y in range(int(p[1]), int(p[1] + p[3])) if dist(rgb(xs[0] + 6 * dpr, y), veil) <= 6] if xs else []
         found = dict(found=bool(xs))
         if xs and ys:
@@ -394,6 +402,15 @@ def spread(values):
     return max(values) - min(values) if values else 0
 
 
+# Glyphs that rise above the capitals: the ink of a title that has one starts higher than the others', by a part of
+# a logical pixel that the screen's scale rounds to one or two of its own («Export the PV variant (JSON)»)
+RISING = set('()[]{}|/')
+
+
+def rising(dialog) -> bool:
+    return bool(RISING & set(dialog.get('title', '')))
+
+
 class Windows(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -408,16 +425,27 @@ class Windows(unittest.TestCase):
                 self.assertGreaterEqual(len(dialogs), 8)
                 self.assertGreater(m.get('compare_rows', 0), 3, 'the comparison of the variants with its table')
                 for side in ('left', 'top', 'buttons_right', 'buttons_bottom'):
-                    values = [v[side] for v in dialogs.values() if side in v]
+                    # the top margin is read on the title's ink: among the titles whose ink starts at the capitals
+                    values = [v[side] for v in dialogs.values() if side in v and not (side == 'top' and rising(v))]
                     # the left margin is read on the first letter's ink, whose side bearing differs from a letter to
                     # another («F», «C», «I»): up to 1.5 logical pixels more at 2
                     room = (1 if side != 'left' else 1 + scale) + (1 if scale == 1.5 else 0)      # 1.5: text between pixels
                     self.assertLessEqual(spread(values), room, (side, {k: v.get(side) for k, v in dialogs.items()}))
+                # a title with a glyph that rises above the capitals: its ink at most a logical pixel higher than the
+                # others' (and the pixel of the margin's own room), never lower: the margin is the same
+                tops = [v['top'] for v in dialogs.values() if 'top' in v and not rising(v)]
+                self.assertGreaterEqual(len(tops), 8)
+                for name, v in dialogs.items():
+                    if 'top' in v and rising(v):
+                        self.assertTrue(min(tops) - scale - 1 <= v['top'] <= max(tops), (name, v['top'], sorted(set(tops))))
                 # nothing beyond the margin: no ink nearer the frame than the buttons on the right and at the bottom, nor
                 # than the title on the left
                 for name, v in dialogs.items():
                     if 'buttons_right' in v:
-                        self.assertGreaterEqual(v['right'], v['buttons_right'] - 1, (name, v))
+                        # the last ink on the right is of a text that fills its line (the words of «Export the PV
+                        # variant»): drawn by the font, a pixel further out with FreeType at scale 2 (GLYPH_PX outside
+                        # Windows, quick/aiuti/caratteri.py); on Windows the pixel of before
+                        self.assertGreaterEqual(v['right'], v['buttons_right'] - glyph(1), (name, v))
                         self.assertGreaterEqual(v['bottom'], v['buttons_bottom'] - 1, (name, v))
 
     def test_r519_the_hover_of_a_tab_is_as_far_from_the_open_tab_on_both_sides(self):

@@ -186,7 +186,8 @@ def _link(text: str) -> CoordinateReading:
         parts = url.path.split("@", 1)[1].split(",")
         if len(parts) >= 2:
             candidate = ",".join(parts[:2])
-    if not candidate and "openstreetmap.org" in host and url.fragment.startswith("map="):
+    osm = host == "openstreetmap.org" or host.endswith(".openstreetmap.org")
+    if not candidate and osm and url.fragment.startswith("map="):
         parts = unquote(url.fragment[4:]).split("/")
         if len(parts) == 3:
             candidate = parts[1] + "," + parts[2]

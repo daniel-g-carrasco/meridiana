@@ -59,7 +59,7 @@ class ChartServices(QObject):
     @Property("QVariantMap", constant=True)
     def labels(self):
         return {key: _(value) for key, value in dict(graph="Chart", table="Table", svg="Save SVG…",
-                png="Save PNG…", all="Show all", total="Total", calculate="Compute", empty="Nothing computed yet.",
+                png="Save PNG…", all="Show all", total="Total", calculate="Compute", fetch_pvgis="Fetch the weather", empty="Nothing computed yet.",
                 source="Source", reference="Reference", symbol="Symbol", quantity="Quantity", value="Value and unit",
                 how="How it is computed", preparing="Preparing…", chooseBattery="Choose battery…",
                 where="where:", withValues="With the values:", result="result").items()}

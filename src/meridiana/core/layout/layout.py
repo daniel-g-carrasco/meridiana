@@ -52,6 +52,16 @@ TARGET_FROM = ("best", "front", "back")
 EPS = 1e-6
 LINE_TOLERANCE = 0.01           # m: rows whose front edges are this close stand on one line
 DISTANCE_TOLERANCE = 0.001      # m: a distance this much short of a rule's is the rule's (rows kept to 0,1 mm)
+# The one tolerance of the room of the modules (room.py, PIANO_POSA_R00 P1) is DISTANCE_TOLERANCE: a module this much
+# over the edge of its room is in it, two modules sharing this much depth only touch (the clamps' slack, the 0,1 mm of
+# the outlines, the arithmetic). Before, each check had its own area: 1e-3, 1e-4 and 0,01 m2.
+AREA_NOISE = 1e-9               # m2: what the arithmetic of the shapes leaves of nothing (the arcs of a buffer)
+# m: how far a module of a grid anchored to a side may cross the edge of its free room, along or across the row
+# (half of DISTANCE_TOLERANCE); the automatic layouts keep none.
+# The outlines are kept to 0,1 mm (move.DECIMALS), so a side drawn at an angle moves by up to some tenths of a
+# millimetre from the corner it starts at: the first column of a sub-field drawn as modules (R729, anchored at that
+# corner) was lost for 3 um (Daniel 27/11/2026, a corner of 90 degrees).
+GRID_TOLERANCE = 5e-4
 
 
 @dataclass
@@ -71,6 +81,12 @@ class Surface:
     z0: float = 0.0
     x0: float = 0.0
     y0: float = 0.0
+
+    def normal(self) -> np.ndarray:
+        """Unit normal pointing above the support, in plan coordinates and height."""
+        fx, fy = geo.facing_vector(self.azimuth)
+        tilt = math.radians(self.tilt)
+        return np.array([math.sin(tilt) * fx, math.sin(tilt) * fy, math.cos(tilt)])
 
     def z(self, x: float, y: float) -> float:
         if self.tilt == 0:
@@ -106,6 +122,7 @@ class Params:
     ew_ridge_gap: float = 0.05        # between the two halves of an east-west ridge
     ew_aisle: float = 0.3             # between east-west ridges
     edge: float = 0.5                 # free band along the outline of the area
+    setback: float = 0.0              # m from the perimeter of the roof, for every gesture (Daniel 28/11/2026, D4)
     fire_rules: bool = False
     fire_edge: float = field(default_factory=lambda: registry.legacy_default("layout", "fire_edge"))
     fire_group: float = field(default_factory=lambda: registry.legacy_default("layout", "fire_group"))
@@ -287,6 +304,17 @@ def auto_azimuth(area: Polygon, east_west: bool = False) -> float:
     return round(best[1], 2)
 
 
+def side_azimuth(a, b, east_west: bool = False) -> float:
+    """The azimuth of rows that run along the side from `a` to `b` (plan points): of its two normals the one closest
+    to South, for east-west pairs the one closest to East, as auto_azimuth chooses (R729: an area drawn as modules
+    lays its rows along the first side drawn)."""
+    ax = math.atan2(float(b[1]) - float(a[1]), float(b[0]) - float(a[0]))
+    nx, ny = -math.sin(ax), math.cos(ax)
+    if (east_west and nx < 0) or (not east_west and ny > 0):
+        nx, ny = -nx, -ny
+    return round(geo.bearing_to_azimuth(geo.bearing(nx, ny)), 4)
+
+
 def _intervals_free(strip: Polygon, usable, u0: float, u1: float) -> list[tuple[float, float]]:
     """The u-ranges of the strip where a module spanning its whole depth stays inside `usable`: whatever
     of the strip is not usable forbids its u-projection."""
@@ -450,14 +478,17 @@ def row_frame(azimuth: float, size: Sizes) -> Frame:
 def compute(area_ring, surface: Surface | None = None, module: Module | None = None, params: Params | None = None,
             exclusions: list[Exclusion] = (), lat: float = 45.0, lon: float = 9.0,
             removed: set[str] = frozenset(), rows: list[Row] | None = None, shaded=(),
-            host=None, kept: set[str] = frozenset(), *, ballast_warning: str | None = None) -> Result:
+            host=None, kept: set[str] = frozenset(), *, ballast_warning: str | None = None,
+            anchor: tuple | None = None) -> Result:
     """Fill the area (a plan ring, local metres) with modules. `lat`, `lon` place the sun for the pitch;
     `removed` are module keys the designer took out by hand. With `rows` (a sub-field laid by hand, task 16c) the
     modules are those of the rows given, wherever they are: nothing is made again, and the fire-brigade groups
     are found from the modules (`clusters`) rather than made. `shaded`, (weight, exclusions) pairs, are the areas in
     shadow that the places for a power asked keep away from (`_fit_target`). With `host` (a plan ring: the roof the
     sub-field lies on, R445) the modules of the rows that lie on an exclusion with its clearance or off the host are set
-    aside in `Result.blocked`, drawn red, unless their key is in `kept`: the designer's call."""
+    aside in `Result.blocked`, drawn red, unless their key is in `kept`: the designer's call. With `anchor` (two plan
+    points, the first side of an area drawn as modules, R729) the grid of an arranged layout is fixed by that side: the
+    rows stand against it and the columns start at its first point, whatever the rest of the outline."""
     surface = surface or Surface()
     module = module or Module()
     p = params or Params()
@@ -491,28 +522,17 @@ def compute(area_ring, surface: Surface | None = None, module: Module | None = N
         return affinity.scale(g, 1.0, 1.0 / slope, origin=(0, 0)) if slope != 1.0 else g
 
     usable = usable_area(area, p, exclusions)
-    depth, rise = size.depth, size.rise
-    if size.flush:
-        clearance = p.flush_row_gap
-    elif size.east_west:
-        clearance = p.ew_aisle
-    elif p.pitch_mode == "value":
-        clearance = max(0.0, p.pitch - depth)
-    elif p.pitch_mode == "gcr":
-        table_across = size.stack * size.across + (size.stack - 1) * p.stack_gap
-        clearance = max(0.0, table_across / max(p.gcr, 0.05) - depth)
-    else:
-        clearance = sun.row_clearance(rise, geo.azimuth_to_bearing(alpha), p.window.positions(lat, lon))
-    pitch = depth + clearance
-    limit = round(sun.limit_angle(rise, clearance), 2) if rise > 0 else 90.0
+    clearance, pitch, limit = spacing(size, p, alpha, lat, lon)
     manual = rows is not None
     if not manual:
-        if usable.is_empty:
+        grid_area = (_room_for_raised_pairs(usable, surface, p.stand_off, size.rise)
+                     if size.east_west and frame.m is not None else usable)
+        if grid_area.is_empty:
             return Result([], [], [], alpha, tilt, 0.0, 0.0, 90.0, round(area.area, 2),
                           notes + [N_("no room left inside the margins")], corners=np.zeros((0, 4, 2)), keys=[])
-        usable_w = to_work(usable)
+        usable_w = to_work(grid_area)
         rows, group_of = (_auto_rows(usable_w, frame, size, p, pitch) if p.alignment == LEGACY_ALIGNMENT else
-                          _arranged_rows(usable_w, frame, size, p, pitch))
+                          _arranged_rows(usable_w, frame, size, p, pitch, anchor))
     else:
         group_of = {}
     whole = rows
@@ -557,6 +577,27 @@ def compute(area_ring, surface: Surface | None = None, module: Module | None = N
                   capacity=capacity or len(placed), target_missing=missing, blocked=blocked_out)
 
 
+def spacing(size: Sizes, p: Params, azimuth: float, lat: float = 45.0, lon: float = 9.0) -> tuple[float, float, float]:
+    """The rule of the distance between the rows of a sub-field, the one place it is written (PIANO_POSA_R00, P1):
+    (the free distance behind a row on the plan, or along the slope for flush rows; the pitch, front edge to front
+    edge; the limit angle of that gap, Result.limit_angle). Flush rows keep the clamps' gap, east-west
+    ridges their aisle; tilted rows the pitch written, the ground cover ratio, or the sun of the design window."""
+    depth, rise = size.depth, size.rise
+    if size.flush:
+        clearance = p.flush_row_gap
+    elif size.east_west:
+        clearance = p.ew_aisle
+    elif p.pitch_mode == "value":
+        clearance = max(0.0, p.pitch - depth)
+    elif p.pitch_mode == "gcr":
+        table_across = size.stack * size.across + (size.stack - 1) * p.stack_gap
+        clearance = max(0.0, table_across / max(p.gcr, 0.05) - depth)
+    else:
+        clearance = sun.row_clearance(rise, geo.azimuth_to_bearing(azimuth), p.window.positions(lat, lon))
+    limit = round(sun.limit_angle(rise, clearance), 2) if rise > 0 else 90.0
+    return clearance, depth + clearance, limit
+
+
 def blocked_zones(p: Params, exclusions: list[Exclusion] = ()) -> list[Polygon]:
     """The exclusions with their clearances (1 m more for vents, openings and plant under the fire-brigade rules)."""
     return [Polygon(e.ring, e.holes or None).buffer(e.clearance + (p.fire_edge if p.fire_rules and e.kind in ("vent", "opening", "plant") else 0.0),
@@ -574,6 +615,25 @@ def usable_area(area: Polygon, p: Params, exclusions: list[Exclusion] = ()):
     return usable
 
 
+def _room_for_raised_pairs(usable, surface: Surface, stand_off: float, rise: float):
+    """Where the grid on the supporting plane can stand with the feet and ridge inside the plan outline.
+
+    Raising a point along the normal moves it downslope in plan. Translate the room back to account for the feet.
+    Remove the strips swept by its boundaries between foot and ridge height, including the edges of openings.
+    """
+    normal_xy = surface.normal()[:2]
+    feet = affinity.translate(usable, *(-stand_off * normal_xy))
+    shift = -rise * normal_xy
+    strips = []
+    for polygon in _polys(feet):
+        for ring in (polygon.exterior, *polygon.interiors):
+            points = np.asarray(ring.coords)
+            a, b = points[:-1], points[1:]
+            faces = shapely.convex_hull(shapely.multipoints(np.stack([a, b, b + shift, a + shift], axis=1)))
+            strips.extend(faces[shapely.area(faces) > 0])
+    return feet.difference(unary_union(strips)) if strips else feet
+
+
 def set_aside(placed: list[PlacedModule], host, p: Params, exclusions: list[Exclusion] = (),
               kept: set[str] = frozenset()) -> tuple[list[PlacedModule], list[PlacedModule]]:
     """The modules that may stay and those set aside (R445, decision 3): a module on an exclusion with its clearance
@@ -583,12 +643,89 @@ def set_aside(placed: list[PlacedModule], host, p: Params, exclusions: list[Excl
     blocked = blocked_zones(p, exclusions)
     if blocked:
         zone = zone.difference(unary_union(blocked))
-    polys = shapely.polygons(np.array([pm.corners for pm in placed], dtype=float))
-    off = shapely.area(shapely.difference(polys, zone.buffer(DISTANCE_TOLERANCE))) > 1e-4
+    out = off(footprints([pm.corners for pm in placed]), zone).tolist()
+    if p.mounting == "east_west":
+        # a pair stands or goes whole: half of one left laid would show its high edge (Daniel 28/11/2026, «a capanna»);
+        # half pairs come only from the designer's hand (SubField.removed)
+        pairs = {(pm.rid, pm.slot // 2) for pm, gone in zip(placed, out, strict=True) if gone and pm.key not in kept}
+        out = [gone or (pm.rid, pm.slot // 2) in pairs for pm, gone in zip(placed, out, strict=True)]
     stay, aside = [], []
-    for pm, out in zip(placed, off.tolist(), strict=True):
-        (aside if out and pm.key not in kept else stay).append(pm)
+    for pm, gone in zip(placed, out, strict=True):
+        (aside if gone and pm.key not in kept else stay).append(pm)
     return stay, aside
+
+
+# The predicates of the room of the modules (PIANO_POSA_R00, P1): plan footprints against a zone and against each
+# other, with the one tolerance (DISTANCE_TOLERANCE). room.py says which zone and which modules; the layout, the
+# gestures by hand and the checks ask these.
+
+def footprints(corners) -> np.ndarray:
+    """The plan polygons of modules given by their corners, (N, 4, 2) or a list of four points each."""
+    corners = np.asarray(corners, dtype=float).reshape(-1, 4, 2)
+    return shapely.polygons(corners) if len(corners) else np.empty(0, dtype=object)
+
+
+def off(polys, zone) -> np.ndarray:
+    """Which footprints go out of `zone` by more than DISTANCE_TOLERANCE (all in when `zone` is None)."""
+    polys = np.asarray(polys)
+    if zone is None or not len(polys):
+        return np.zeros(len(polys), dtype=bool)
+    return shapely.area(shapely.difference(polys, zone.buffer(DISTANCE_TOLERANCE))) > AREA_NOISE
+
+
+def out_area(polys, zone, tolerance: float = DISTANCE_TOLERANCE) -> float:
+    """How much of the footprints lies out of `zone` grown by `tolerance` (m2)."""
+    polys = np.asarray(polys)
+    if zone is None or not len(polys):
+        return 0.0
+    grown = zone.buffer(tolerance) if tolerance > 0 else zone
+    return float(shapely.area(shapely.difference(polys, grown)).sum())
+
+
+def into(polys, zone) -> np.ndarray:
+    """Which footprints come into `zone` deeper than DISTANCE_TOLERANCE (an obstacle with its clearance, another
+    sub-field's area)."""
+    polys = np.asarray(polys)
+    if zone is None or zone.is_empty or not len(polys):
+        return np.zeros(len(polys), dtype=bool)
+    inner = zone.buffer(-DISTANCE_TOLERANCE, join_style="mitre")
+    if inner.is_empty:
+        return np.zeros(len(polys), dtype=bool)
+    return shapely.area(shapely.intersection(polys, inner)) > AREA_NOISE
+
+
+def overlapping(a, b=None, touch: float = DISTANCE_TOLERANCE) -> np.ndarray:
+    """The pairs (i, j) of module footprints, corners (N, 4, 2), that lie on each other: `a` against `b`, or `a`
+    against itself (each pair once, i < j) when `b` is None. Two convex quads lie on each other when the least push
+    that would part them, along the normals of their sides (the separating axes), is more than `touch`: modules side by
+    side only touch. The candidates come from their boxes, so a sub-field of thousands of modules costs milliseconds."""
+    a = np.asarray(a, dtype=float).reshape(-1, 4, 2)
+    same = b is None
+    b = a if same else np.asarray(b, dtype=float).reshape(-1, 4, 2)
+    none = np.zeros((0, 2), dtype=int)
+    if not len(a) or not len(b):
+        return none
+
+    def boxes(c):
+        return shapely.box(c[:, :, 0].min(axis=1), c[:, :, 1].min(axis=1), c[:, :, 0].max(axis=1),
+                           c[:, :, 1].max(axis=1))
+    i, j = shapely.STRtree(boxes(b)).query(boxes(a), predicate="intersects")
+    if same:
+        keep = i < j
+        i, j = i[keep], j[keep]
+    if not len(i):
+        return none
+    first, second = a[i], b[j]
+    sides = np.concatenate([np.roll(first, -1, axis=1) - first, np.roll(second, -1, axis=1) - second], axis=1)
+    normals = np.stack([-sides[..., 1], sides[..., 0]], axis=-1)
+    length = np.linalg.norm(normals, axis=-1, keepdims=True)
+    normals = normals / np.where(length > 0, length, 1.0)
+    on_first = np.einsum("mkd,mpd->mkp", normals, first)
+    on_second = np.einsum("mkd,mpd->mkp", normals, second)
+    shared = np.minimum(on_first.max(-1), on_second.max(-1)) - np.maximum(on_first.min(-1), on_second.min(-1))
+    shared = np.where(length[..., 0] > 0, shared, np.inf)        # a side of no length parts nothing
+    deep = shared.min(axis=-1) > touch
+    return np.stack([i[deep], j[deep]], axis=1)
 
 
 def _row_lines(start: float, maxv: float, depth: float, pitch: float, p: Params) -> list[tuple[float, int]]:
@@ -691,8 +828,8 @@ def _row_seeds(usable_w, minv: float, pitch: float, depth: float) -> list[float]
 class _Strips:
     """What is free along the rows at each front edge, each edge computed once, all at a time in GEOS."""
 
-    def __init__(self, usable_w, depth: float, cells: list[tuple[float, float]]):
-        self.usable, self.depth, self.cells = usable_w, depth, cells
+    def __init__(self, usable_w, depth: float, cells: list[tuple[float, float]], tolerance: float = EPS):
+        self.usable, self.depth, self.cells, self.tolerance = usable_w, depth, cells, tolerance
         self.minu, self.maxu = usable_w.bounds[0], usable_w.bounds[2]
         self.free: dict[float, list[list[tuple[float, float]]]] = {}
 
@@ -701,7 +838,11 @@ class _Strips:
         if not todo:
             return
         at = np.array(todo, dtype=float)
-        strips = shapely.box(self.minu - 1, at + EPS, self.maxu + 1, at + self.depth - EPS)
+        # `tolerance` GRID_TOLERANCE for a grid anchored to a side: that side, tilted by the rounding of the outline
+        # (some micrometres over its length) along the front or back edge of a row, cut a sliver off the strip, which
+        # took out the places over it (R729)
+        t = self.tolerance
+        strips = shapely.box(self.minu - 1, at + t, self.maxu + 1, at + self.depth - t)
         parts, owner = shapely.get_parts(shapely.difference(strips, self.usable), return_index=True)
         keep = (shapely.get_type_id(parts) == 3) & (shapely.area(parts) > EPS)
         cuts: list[list[tuple[float, float]]] = [[] for _ in todo]
@@ -748,11 +889,12 @@ class _Unit:
         return int((hi - lo + self.step - self.length) // self.step + EPS)
 
 
-def _grid_counts(a: np.ndarray, b: np.ndarray, origins: np.ndarray, unit: _Unit) -> tuple:
+def _grid_counts(a: np.ndarray, b: np.ndarray, origins: np.ndarray, unit: _Unit, tolerance: float = 0.0) -> tuple:
     """How many units of the grids of the origins given fit in each free stretch, a unit at origin + k * step: the
-    counts and the k of the first and of the last, (origins, stretches) arrays."""
-    first = np.ceil((a[None, :] - origins[:, None]) / unit.step - 1e-9)
-    last = np.floor((b[None, :] - unit.length - origins[:, None]) / unit.step + 1e-9)
+    counts and the k of the first and of the last, (origins, stretches) arrays. `tolerance` (m): GRID_TOLERANCE for
+    a grid anchored to a side, whose origin is a corner of the outline."""
+    first = np.ceil((a[None, :] - origins[:, None] - tolerance) / unit.step - 1e-9)
+    last = np.floor((b[None, :] - unit.length - origins[:, None] + tolerance) / unit.step + 1e-9)
     return np.maximum(last - first + 1.0, 0.0), first, last
 
 
@@ -835,7 +977,22 @@ def _free_lines(strips: _Strips, seeds: list[float], minv: float, maxv: float, d
     return out
 
 
-def _arranged_rows(usable_w, frame: Frame, size: Sizes, p: Params, pitch: float) -> tuple[list[Row], dict]:
+def _anchored(usable_w, frame: Frame, size: Sizes, unit: "_Unit", anchor, minv: float, pitch: float) -> tuple:
+    """The grid an anchor fixes (R729): where the rows start from the front edge (within a pitch) and the origin of
+    the columns. The rows stand against the side, in front of it or behind it as the area lies; the columns start at
+    its first point and go towards the second, a unit ending at the first point when the side runs back along u."""
+    u0, v0 = frame.to_work(float(anchor[0]), float(anchor[1]))
+    u1, v1 = frame.to_work(float(anchor[2]), float(anchor[3]))
+    line = (v0 + v1) / 2
+    front = line if usable_w.centroid.y >= line else line - size.depth
+    seed = (front - minv) % pitch
+    if seed > pitch - 1e-6:
+        seed = 0.0
+    return seed, (u0 if u1 >= u0 else u0 - unit.length)
+
+
+def _arranged_rows(usable_w, frame: Frame, size: Sizes, p: Params, pitch: float,
+                   anchor=None) -> tuple[list[Row], dict]:
     """The rows of a sub-field that says how its places stand (ALIGNMENTS, R418), as `_auto_rows` gives them:
     - aligned: one grid, the columns straight whatever the outline, its origin along and across the rows the one that
       lays most;
@@ -843,15 +1000,21 @@ def _arranged_rows(usable_w, frame: Frame, size: Sizes, p: Params, pitch: float)
       row before when they hold as many: a row moves from the next by half a module or not at all (two such moves are
       a whole place, so nothing but these two grids can come out);
     - free: each row takes all its room, a row stands on the columns of the grid where that room lets it, and without
-      fire-brigade groups the rows may stand further than the pitch where that lays more."""
+      fire-brigade groups the rows may stand further than the pitch where that lays more.
+    With `anchor` (compute) the rows and the columns are where the side fixes them, nothing tried."""
     depth = size.depth
     minu, minv, maxu, maxv = usable_w.bounds
     cells = _fire_cells(minu, maxu, p)
     unit = _Unit.of(size, p)
-    strips = _Strips(usable_w, depth, cells)
+    tolerance = GRID_TOLERANCE if anchor else 0.0
+    strips = _Strips(usable_w, depth, cells, tolerance or EPS)
     seeds = _row_seeds(usable_w, minv, pitch, depth)
     mode = p.alignment
-    if mode == "free" and not p.fire_rules:
+    fixed = _anchored(usable_w, frame, size, unit, anchor, minv, pitch) if anchor else None
+    if fixed is not None:
+        lines_v = _row_lines(minv + fixed[0], maxv, depth, pitch, p)
+        strips.load([v for v, _gv in lines_v])
+    elif mode == "free" and not p.fire_rules:
         lines_v = _free_lines(strips, seeds, minv, maxv, depth, pitch, unit, p)
     else:
         runs = [_row_lines(minv + seed, maxv, depth, pitch, p) for seed in seeds]
@@ -871,16 +1034,16 @@ def _arranged_rows(usable_w, frame: Frame, size: Sizes, p: Params, pitch: float)
         a, b, owners = strips.stretches(lines_v, ci)
         if not len(a):
             continue
-        origin, _count = _best_grid(a, b, owners, unit, mode == "staggered", span)
+        origin = fixed[1] if fixed is not None else _best_grid(a, b, owners, unit, mode == "staggered", span)[0]
         if mode == "free":
             for r, lo, hi in zip(owners.tolist(), a.tolist(), b.tolist(), strict=True):
                 n, start = _free_start(lo, hi, unit, origin)
                 for k in range(n):
                     found[r] += [(u, ci) for u in unit.places(start + k * unit.step)]
             continue
-        grids = [(origin, _grid_counts(a, b, np.array([origin]), unit))]
+        grids = [(origin, _grid_counts(a, b, np.array([origin]), unit, tolerance))]
         if mode == "staggered":
-            grids.append((origin + unit.half, _grid_counts(a, b, np.array([origin + unit.half]), unit)))
+            grids.append((origin + unit.half, _grid_counts(a, b, np.array([origin + unit.half]), unit, tolerance)))
         on = 0
         for r in np.unique(owners).tolist():
             mine = np.flatnonzero(owners == r)
@@ -1270,9 +1433,7 @@ def _place_on_plane(pending: list[tuple], along: float, frame: Frame, surface: S
     a, b, c, d = frame.m
     det = a * d - b * c
     x, y = (d * us - b * vs) / det, (a * vs - c * us) / det
-    fx, fy = geo.facing_vector(surface.azimuth)
-    beta = math.radians(surface.tilt)
-    n = np.array([math.sin(beta) * fx, math.sin(beta) * fy, math.cos(beta)])
+    n = surface.normal()
     pts = np.stack([x, y, surface.z_of(x, y) + (stand_off if flush else 0.0)], axis=2) + hs[..., None] * n
     out = []
     for i, entry in enumerate(pending):

@@ -15,10 +15,11 @@ requests>=2.31
 pvlib==0.16.1
 scipy>=1.15
 matplotlib>=3.9
-pypdf>=6.0
+pypdf>=6.21.4
 typst==0.15.0
 # odfpy, python-docx, lxml, latex2mathml (R460): pinned in ../flatpak-quick/python3-report-editable.json, not here
 anthropic>=2.3
+opentelemetry-api>=1.45.2,<2
 keyring>=25.7
 ifcopenshell>=0.9.0.post1
 

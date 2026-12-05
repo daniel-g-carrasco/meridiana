@@ -57,5 +57,30 @@ class WorkedMoney(unittest.TestCase):
         self.assertIn("^{25}", line)
 
 
+
+class WorkedEnergyBalance(unittest.TestCase):
+    def test_operating_steps_use_first_year_hours_and_community_totals(self):
+        index = pd.date_range("2026-01-01", periods=3, freq="h", tz="Europe/Rome")
+        production = pd.Series([0., 8., 0.], index=index)
+        load = pd.Series([1., 2., 3.], index=index)
+        settings = Settings.from_dict({"years": 1, "battery": {
+            "usable_energy_kwh": 4., "max_charge_power_w": 2500., "max_discharge_power_w": 2000.,
+            "round_trip_efficiency_pct": 81.}, "export_limit_kw": 2., "community": True,
+            "zone": "north", "pz": 95., "shared_pct": 50., "grant_pct": 20., "trase": 0.0123})
+        result = economics.evaluate(production, load, 6., 5., settings)
+        for key, outputs in {"balance": ("self", "export", "import"), "battery": ("soc",),
+                             "export_limit": ("export", "curtailed")}.items():
+            step = result.record.find(key)
+            self.assertIn("standard time", step.example)
+            self.assertEqual(len(step.worked), len(outputs))
+            self.assertEqual(len(step.proof), len(outputs))
+            for proof, output in zip(step.proof, outputs, strict=True):
+                self.assertAlmostEqual(proof["shown"], result.hourly.iloc[proof["hour"]][output], places=3)
+                self.assertAlmostEqual(worked.evaluate(proof["expr"], proof["env"]), proof["shown"], places=3)
+        community = result.record.find("community")
+        self.assertEqual(len(community.worked), 3)
+        self.assertAlmostEqual(community.result.value, result.kpi["tip"])
+        self.assertAlmostEqual(community.proof[-1]["shown"], result.kpi["incentive_1"], places=2)
+
 if __name__ == "__main__":
     unittest.main()

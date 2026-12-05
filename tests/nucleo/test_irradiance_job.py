@@ -169,7 +169,7 @@ class TheJob(Base):
         modules = next(d for k, d in events if k == ij.MODULES)
         self.assertEqual(modules["key"], plan["modules"])
         arrays = system.arrays_of(p, results)
-        first = _first_pass(m, arrays, None, replace(system.losses_of(p), use_near=False), None)
+        first = _first_pass(m, arrays, None, system.losses_of(p), None, map_only=True)
         for ap, a in zip(first.per_array, modules["arrays"], strict=True):
             values = im.module_values(light, ap)
             self.assertEqual(a["keys"], [str(k) for k in values.keys])
@@ -186,6 +186,23 @@ class TheJob(Base):
         self.assertEqual((counts["cast"], counts["read"], counts["stored"], counts["modules"]), (0, 0, 3, 2))
         stored = [d for k, d in got2["events"] if k in ids]
         self.assertTrue(all(d["fine"] and d["stored"] for d in stored))
+        # A fresh worker can replay these exact levels and the module table without rebuilding solar geometry.
+        from meridiana.app.work.job import Context
+        messages = []
+        with (mock.patch.object(ij, "_parts", side_effect=AssertionError("unnecessary geometry preparation")),
+              mock.patch.object(ij.sun_map_image, "raster", side_effect=AssertionError("unnecessary rasterization"))):
+            replay = ij.run(self.request(p), Context(1, (0, 1), {}, messages.append))
+        self.assertEqual(replay, counts)
+        original = {key: level for key, level in got2["events"] if key in ids}
+        self.assertEqual({m[2] for m in messages if m[0] == "partial"}, set(ids) | {ij.PLAN, ij.MODULES})
+        for message in messages:
+            if message[0] == "partial" and message[2] in ids:
+                level = message[3]
+                self.assertEqual(level["shape"], original[message[2]]["shape"])
+                for field in ("year", "loss", "hours", "inside", "under"):
+                    np.testing.assert_array_equal(level[field], original[message[2]][field])
+                for field in ("clear", "lines", "edge", "alpha"):
+                    np.testing.assert_array_equal(level["raster"][field], original[message[2]]["raster"][field])
         # and the keys the window has are not even sent
         third, got3 = self.submit(self.request(p, have={s["key"] for s in plan["surfaces"]} | {plan["modules"]}))
         self.assertTrue(self.until(lambda: got3["done"]))
@@ -198,9 +215,8 @@ class TheJob(Base):
             self.assertTrue(self.until(lambda: got["done"] or got["failed"]), got["failed"])
         counts = got["done"][0]
         self.assertEqual(len(counts), 2, "a result for each process")
-        self.assertTrue(all(c["read"] > 0 for c in counts), counts)
-        self.assertEqual(sum(c["read"] for c in counts), 3)
-        self.assertEqual(sum(c["modules"] for c in counts), 2)
+        # R777: with modules laid the last process gives their figures alone, the other one the surfaces
+        self.assertEqual([(c["read"], c["modules"]) for c in counts], [(3, 0), (0, 2)], counts)
         fine = [k for k, d in got["events"] if isinstance(d, dict) and d.get("fine")]
         self.assertEqual(sorted(fine), ["b1:0", "b9:0", "b9:2"], "each surface once")
 
@@ -246,7 +262,11 @@ class TheJob(Base):
 class TheMap(Base):
     def setUp(self):
         super().setUp()
-        self.session = ProjectSession(project())
+        sample = project()
+        if self._testMethodName == "test_a_change_keeps_what_it_did_not_touch_and_marks_what_it_did":
+            # Isolate direct-shadow reach. With reflection a second surface may illuminate the receiver.
+            sample.energy.setdefault("losses", {})["albedo"] = 0.0
+        self.session = ProjectSession(sample)
         jobs_results, keys, _laid = jobs.layout_of(self.session.project)
         self.session.layout_done(self.session.generation, jobs_results, keys)
         self.session.subscribe(self.center.changed)
@@ -270,6 +290,10 @@ class TheMap(Base):
         keys = {sid: s.key for sid, s in sm.surfaces.items()}
         # the quantity, the colours, the classes: nothing computed
         handle = sm.handle
+        sm.set_on(False)
+        sm.set_on(True)
+        self.assertIs(sm.handle, handle, "showing the complete map submits no job")
+        self.assertFalse(sm.busy)
         classes = sm.classes_of("b1:0")
         self.assertEqual(classes.dtype, np.uint8)
         self.assertEqual(classes.shape, sm.level_of("b1:0")["shape"])
@@ -529,6 +553,55 @@ class TheWeather(Base):
         p.network_consent = {"pvgis": "2026-11-14"}
         self.assertEqual(weather_job.refusal(p, True), "")
         self.assertEqual(weather_job.refusal(p, False), off)
+
+
+class MemoryQuota(Base):
+    """R777 (Daniel 28/11/2026: on his IFC project the map stopped, «needed more memory than allowed»): each process of
+    the job kept the shadows of all its surfaces for the fine pass (85 of them, 1,1-1,3 GB against a quota of 716 MB).
+    The shadows are kept while there is room in the process's quota; past it a surface is finished at once and its
+    shadows let go; a surface that does not fit at all is left out and said, the others finished. The memory is
+    simulated here: what the process holds is a base and a weight for each shadow kept."""
+
+    def run_with(self, quota, base, per_cast):
+        from meridiana.app.work.job import Context
+        messages, kept, most = [], {}, {"casts": 0}
+
+        def held():
+            casts = len(kept.get("casts", {}))
+            most["casts"] = max(most["casts"], casts)
+            return base + per_cast * casts
+        with mock.patch.object(ij, "_held", held):
+            result = ij.run(ij.request_of(project().to_json(), self.weather, None), Context(1, (0, 1), kept,
+                                                                                          messages.append, memory=quota))
+        fine = {m[2] for m in messages if m[0] == "partial" and isinstance(m[3], dict) and m[3].get("fine")}
+        plan = next(m[3] for m in messages if m[0] == "partial" and m[2] == ij.PLAN)
+        return result, fine, {s["id"] for s in plan["surfaces"]}, most["casts"]
+
+    def test_the_shadows_kept_stay_within_the_quota_and_every_surface_comes(self):
+        result, fine, surfaces, most = self.run_with(quota=1000, base=500, per_cast=150)
+        self.assertGreater(len(surfaces), 2)
+        self.assertEqual(fine, surfaces, "every surface at its finest step")
+        self.assertLessEqual(most, 2, "a shadow kept only while the process is under its share of the quota")
+        self.assertEqual(result.get(ij.LEFT_OUT, []), [])
+
+    def test_without_room_the_surfaces_are_left_out_and_said_not_the_job_stopped(self):
+        result, fine, surfaces, _most = self.run_with(quota=1000, base=950, per_cast=10)
+        self.assertEqual(fine, set())
+        self.assertEqual(sorted(result[ij.LEFT_OUT]), sorted(surfaces))
+        told = []
+        sm = SunMap(SimpleNamespace(tell=told.append, submit=lambda *a, **k: None, cancel=lambda h: None),
+                    ProjectSession(project()), self.weather)
+        self.addCleanup(sm.close)
+        sm._done([result], False)
+        self.assertTrue(sm.done)
+        self.assertEqual(len(told), 1)
+        self.assertIn(str(len(surfaces)), told[0])
+
+    def test_without_a_quota_everything_is_kept_as_before(self):
+        from meridiana.app.work.job import Context
+        kept = {}
+        ij.run(ij.request_of(project().to_json(), self.weather, None), Context(1, (0, 1), kept, lambda _m: None))
+        self.assertEqual(len(kept["casts"]), len(kept["parts"][1]))
 
 
 class RoundEdges(unittest.TestCase):

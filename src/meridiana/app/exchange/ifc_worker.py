@@ -28,6 +28,7 @@ def main(argv=None) -> int:
     ap.add_argument("--mode", default="direct")
     ap.add_argument("--budget", type=float, default=None, help="seconds after which the shapes left are given up")
     ap.add_argument("--context", default=None, help="folder for the true geometry of the model (ifc_mesh, the 3D)")
+    ap.add_argument("--archive-workdir", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
@@ -45,7 +46,7 @@ def main(argv=None) -> int:
             last[0], last[1] = fraction, what
             say({"progress": round(float(fraction), 3), "what": what})
     try:
-        result = read(args.file, args.mode, progress, args.budget, args.context)
+        result = read(args.file, args.mode, progress, args.budget, args.context, archive_workdir=args.archive_workdir)
     except ifc_read.IfcError as error:
         say({"error": str(error), "kind": "file"})
         return 2
@@ -164,9 +165,7 @@ def compact(e) -> dict:
             **({"grating": True} if e.grating else {})}
 
 
-MESH_VERSION = 6       # R575 D5: the faces closed in their plane; D9: openings and clippings cut; R608 (4): each item
-#                       in its own colour; R608 (5): the gratings named (ifc_grating); (6) the gratings opaque, so that
-#                       they cast their shadow in the 3D. A geometry written before is made again on import
+MESH_VERSION = 8       # Invalid contours are omitted. Existing projects keep the mesh they name.
 
 
 def context_file(folder: str, path: str) -> str:
@@ -188,10 +187,20 @@ def context(scanned, path: str, folder: str, progress) -> dict:
     target = context_file(folder, path)
     if not os.path.exists(target):
         mesh = ifc_mesh.build(scanned, lambda f: progress(f, "context"))
+        if not len(mesh["faces"]):
+            return {}
         os.makedirs(folder, exist_ok=True)
-        part = target + ".part.npz"
-        ifc_mesh.save(part, mesh)
-        os.replace(part, target)
+        import tempfile
+        from meridiana_ifc.inspection import encode
+        mesh["inspection"] = encode(scanned)
+        fd, part = tempfile.mkstemp(dir=folder, suffix=".npz")
+        os.close(fd)
+        try:
+            ifc_mesh.save(part, mesh)
+            os.replace(part, target)
+        finally:
+            if os.path.exists(part):
+                os.unlink(part)
         info = {"triangles": int(len(mesh["faces"])), "vertices": int(len(mesh["vertices"])),
                 "seconds": round(float(mesh["seconds"]), 3), "pieces": int(len(mesh["pieces"]))}
         del mesh
@@ -208,11 +217,13 @@ def result_file(folder: str, path: str) -> str:
     each file, size, date and version of the code that reads it."""
     import hashlib
     from pathlib import Path
+    import meridiana_ifc
+
     src = Path(__file__).parent
-    code = hashlib.sha1(b"".join((src / name).read_bytes() for name in ("ifc_scan.py", "ifc_mesh.py", "ifc_worker.py",
-                                                                         "ifc_terrain.py", "ifc_ground.py",
-                                                                         "ifc_grating.py"))
-                        ).hexdigest()[:8]
+    app_modules = ("ifc_scan.py", "ifc_mesh.py", "ifc_worker.py", "ifc_terrain.py", "ifc_ground.py", "ifc_grating.py")
+    engine = Path(meridiana_ifc.__file__).parent
+    sources = [src / name for name in app_modules] + sorted(engine.glob("*.py"))
+    code = hashlib.sha1(b"".join(source.read_bytes() for source in sources)).hexdigest()[:8]
     return context_file(folder, path).replace(".npz", f".read-{code}.json")
 
 
@@ -289,8 +300,7 @@ def site_ground(result: dict, scanned) -> dict | None:
     ground floor."""
     from . import ifc_ground
     try:
-        # the scan's triangles are in the file's units (ifc_scan.Model.element_triangles)
-        terrain = [scanned.triangles(e.id) * scanned.unit_m for e in scanned.elements if e.terrain]
+        terrain = [scanned.triangles(e.id) for e in scanned.elements if e.terrain]
         out = ifc_ground.zero(float(result["solids_ground"]), result.get("buildings") or [],
                               result.get("solids") or [], terrain) or {}
         outline = ifc_ground.terrain_outline(terrain)       # where the lawn opens when the terrain is drawn
@@ -306,7 +316,7 @@ def site_ground(result: dict, scanned) -> dict | None:
 
 
 def read(path: str, mode: str, progress, budget: float | None, context_folder: str | None = None,
-         checkpoint=None) -> dict:
+         checkpoint=None, *, archive_workdir: str | None = None) -> dict:
     """R400: first the fast scan (ifc_scan, several processes, the bytes read as the progress), then, when the model
     has roofs, slabs or walls and its whole reading fits the memory (`fits`), ifc_read through IfcOpenShell as before,
     with the points of the scan (R34: the walls and what is placed below the roofs are not read again through
@@ -328,6 +338,7 @@ def read(path: str, mode: str, progress, budget: float | None, context_folder: s
         return kept
     scanned = None
     failed = ""
+    detailed_error = ""
     fit, need, allowed = True, 0, 0
     if not str(path).lower().endswith(".ifczip"):
         try:
@@ -359,11 +370,16 @@ def read(path: str, mode: str, progress, budget: float | None, context_folder: s
         try:
             result = ifc_read.read(path, mode=mode, progress=lambda f, w: progress(0.3 + 0.7 * f, w), budget_s=left,
                                    points=scanned.points if scanned is not None else None,
-                                   checkpoint=guard.checkpoint(check) if guard is not None else check)
+                                   checkpoint=guard.checkpoint(check) if guard is not None else check,
+                                   archive_workdir=archive_workdir)
         except Leave as stop:
             why = {"roofs_stopped": stop.why, "stopped_s": round(time.perf_counter() - t0, 1),
                    "memory_peak_gb": round(guard.peak / GIB, 1), "memory_limit_gb": round(guard.limit / GIB, 1)}
             result = None
+        except ifc_read.IfcError as error:
+            if scanned is None or not scanned.missing_geometry_references:
+                raise
+            detailed_error = str(error)
         finally:
             if guard is not None:
                 guard.stop()
@@ -398,6 +414,8 @@ def read(path: str, mode: str, progress, budget: float | None, context_folder: s
             result["times"]["context"] = round(time.perf_counter() - t, 3)
     if failed:
         result.setdefault("errors", []).append(f"scan: {failed}")
+    if detailed_error:
+        result["errors"].append(f"detailed reading: {detailed_error}")
     result.setdefault("times", {})["worker"] = round(time.perf_counter() - t0, 3)
     keep_result(result, path, context_folder)
     progress(1.0, "done")

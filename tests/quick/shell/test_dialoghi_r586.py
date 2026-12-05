@@ -8,8 +8,8 @@ ma lasciano non scurita la barra del titolo». Measured on the program's own win
   the window drawn outside its frame (what is cut by the body's view is not drawn); the title and the buttons inside;
 - a window dragged by its title far beyond the main window stops with a strip of its head inside (R628: it stopped
   whole at dialogEdge from the sides before), and opens again in the middle;
-- the veil of a modal window reaches the theme, which gives the title bar the veiled colours (Windows 11's DWM and
-  Qt's own decoration on Wayland: backend/window_frame.py).
+- the veil of a modal window reaches the theme, which gives the owner's Windows 11 frame the veiled colours.
+  Qt's decoration on Wayland keeps the application's theme palette (backend/window_frame.py).
 
     python -m unittest quick.shell.test_dialoghi_r586
     python tests/quick/shell/test_dialoghi_r586.py shot <folder> <label> [root]   (pictures for the comparison)
@@ -251,9 +251,9 @@ def drag_round():
     every = [o for r in host.engine.rootObjects() for o in r.findChildren(QObject)]
     small = next(o for o in every if safe_name(o) == 'relayoutConfirmation')
     big = next(o for o in every if safe_name(o) == 'fileDialogOverlay')
+    from meridiana.app.interface import layout_commands
     cases = [('relayout', small, lambda: plan_backend.relayoutRequested.emit(_('Lay again automatically'),
-                  _('The rows by hand give way to the automatic layout, and the modules taken out by hand come back. '
-                    'Undo brings them back. Go on?')),
+                  layout_commands.relayout_question()),
               lambda: QMetaObject.invokeMethod(small, 'close')),
              ('file-ifc',) + next((d, o, c) for n, d, o, c in file_dialogs() if n == 'file-ifc')]
     for name, dialog, opening, closing in cases:
@@ -441,57 +441,68 @@ class Sources(unittest.TestCase):
 
 
 class TitleBarVeil(unittest.TestCase):
-    """R586 (c): the veil of a modal window shown tells the theme; the frame's colours are then veiled."""
+    """The application palette and an owner's DWM colours have different scopes."""
 
     def setUp(self):
         self.app = _setup.qt_or_skip()
 
-    def test_r586_a_modal_window_veils_the_title_bar_where_the_program_colours_it(self):
-        from PySide6.QtCore import QMetaObject, QObject
-        from PySide6.QtGui import QColor, QGuiApplication, QPalette
-        from PySide6.QtQml import QQmlApplicationEngine
+    def test_wayland_keeps_the_theme_palette_while_the_owner_has_a_veil(self):
+        from PySide6.QtCore import QObject
+        from PySide6.QtGui import QColor, QGuiApplication, QPalette, QWindow
         from meridiana.gui.backend import window_frame
-        from meridiana.gui.backend.controls import install_controls
-        engine = QQmlApplicationEngine()
-        theme = install_controls(engine, {'theme': 'light'})
-        engine.loadData(b'''import QtQuick
-import Meridiana.Controls as M
-Window { width: 600; height: 400; visible: true
-    M.Dialog { objectName: "probe"; title: "Titolo"; acceptText: "OK"; M.Label { text: "Testo" } } }''')
-        window = engine.rootObjects()[0]
-        dialog = window.findChild(QObject, 'probe')
-        keeper = window_frame.FrameTheme(theme)
-        plain = keeper.colours()
+        from meridiana.gui.backend.tokens import ThemeTokens
+
+        owner, peer, source = QWindow(), QWindow(), QObject()
+        theme = ThemeTokens({'theme': 'light'})
         before = QGuiApplication.palette()
-        sent = []
         try:
-            with mock.patch.object(window_frame, 'draws_own_frame', return_value=True), \
-                    mock.patch.object(window_frame, 'set_frame_colours', side_effect=lambda w, c: sent.append(c)), \
-\
-                    mock.patch.object(window_frame, 'set_dark_frame', return_value=True):
-                self.assertIsNone(theme.veil_colour())
-                QMetaObject.invokeMethod(dialog, 'open')
-                _setup.wait_for(lambda: theme.veil_colour() is not None, 3000)
-                veil = theme.veil_colour()
-                self.assertIsNotNone(veil)
-                self.assertGreater(veil.alpha(), 0)
-                veiled = keeper.colours()
-                self.assertEqual(veiled['ground'].name(), window_frame.veiled(plain['ground'], veil).name())
-                self.assertNotEqual(veiled['ground'].name(), plain['ground'].name())
-                # Wayland, Qt's own decoration: the application palette's Window (what it paints) is the veiled one
-                self.assertEqual(QGuiApplication.palette().color(QPalette.ColorRole.Window).name(), veiled['ground'].name())
-                # Windows 11: the colours sent to DWM for every window of the program
-                keeper.frame(window)
-                self.assertEqual(sent[-1]['ground'].name(), veiled['ground'].name())
-                QMetaObject.invokeMethod(dialog, 'close')
-                _setup.wait_for(lambda: theme.veil_colour() is None, 3000)
-                self.assertIsNone(theme.veil_colour())
-                self.assertEqual(QGuiApplication.palette().color(QPalette.ColorRole.Window).name(), plain['ground'].name())
-                self.assertEqual(QColor(sent[-1]['ground']).name(), plain['ground'].name())
+            with (mock.patch.object(window_frame, 'draws_own_frame', return_value=True),
+                  mock.patch.object(window_frame, 'set_frame_colours'),
+                  mock.patch.object(window_frame, 'set_dark_frame')):
+                keeper = window_frame.FrameTheme(theme)
+                plain = keeper.colours()
+                shade = QColor(theme.colors['press'])
+                theme.veil(owner, source, shade)
+                self.assertEqual(QGuiApplication.palette().color(QPalette.ColorRole.Window), plain['ground'])
+                self.assertEqual(keeper.colours(peer), plain)
+                self.assertEqual(keeper.colours(owner), window_frame.frame_colours(theme.colors, shade))
+                theme.veil(owner, source, QColor('transparent'))
+                self.assertEqual(keeper.colours(owner), plain)
         finally:
             QGuiApplication.setPalette(before)
-            window.close()
-            engine.deleteLater()
+
+    def test_dwm_receives_the_progress_of_only_the_decorated_owner(self):
+        from types import SimpleNamespace
+
+        from PySide6.QtCore import QObject, Qt
+        from PySide6.QtGui import QColor, QGuiApplication, QWindow
+        from meridiana.gui.backend import window_frame
+        from meridiana.gui.backend.tokens import ThemeTokens
+
+        owner, frameless, source = QWindow(), QWindow(), QObject()
+        frameless.setFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+        theme = ThemeTokens({'theme': 'light'})
+        half = QColor(theme.colors['press'])
+        half.setAlphaF(half.alphaF() / 2)
+        version = SimpleNamespace(build=22000)
+        with (mock.patch.object(window_frame, 'set_frame_colours') as send,
+              mock.patch.object(window_frame, 'set_dark_frame'),
+              mock.patch.object(window_frame.sys, 'platform', 'win32'),
+              mock.patch.object(window_frame.sys, 'getwindowsversion', return_value=version, create=True),
+              mock.patch.object(QGuiApplication, 'platformName', return_value='windows')):
+            keeper = window_frame.FrameTheme(theme)
+            send.reset_mock()
+            theme.veil(owner, source, half)
+            theme.veil(frameless, source, half)
+            theme.veil(owner, source, QColor('transparent'))
+            self.assertEqual(send.call_args_list, [
+                mock.call(owner, window_frame.frame_colours(theme.colors, half)),
+                mock.call(owner, keeper.colours()),
+            ])
+            send.reset_mock()
+            version.build = 19045
+            theme.veil(owner, source, half)
+            send.assert_not_called()
 
 
 def shots(folder, label, root=ROOT):

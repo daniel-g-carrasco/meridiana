@@ -24,8 +24,9 @@ def _pages(result):
     load = result.get("load")
     profile_id = getattr(load, "profile_id", "it") if load is not None else "it"
     production_error = result.get("error_sim") or ""
+    missing = result.get("missing_sim") or ""
     pages = {
-        "production": charts_data.production(sim, result.get("pvgis"), production_error),
+        "production": charts_data.production(sim, result.get("pvgis"), production_error, missing),
         "consumption": charts_data.consumption(result.get("load"), result.get("error_load") or "", profile_id=profile_id),
         "economics": charts_data.economics(
             result.get("econ"),
@@ -35,6 +36,7 @@ def _pages(result):
             p_stc_kw=sim.p_stc_kw if sim is not None else 0,
             battery_kwh=result.get("battery_kwh") or 0,
             profile_id=profile_id,
+            missing=missing if result.get("econ") is None else "",
         ),
     }
     if result.get('basis') is not None:
@@ -220,7 +222,7 @@ class ResultsController(QObject):
                 self.update_error(self._bridge.error)
             else:
                 self.update_results(result)
-        elif topics & {"project:energy", "project:geometry", "project:subfields", "project:site", "restored"} or any(
+        elif topics & {"project:energy", "project:geometry", "project:subfields", "project:site", "restored", "weather"} or any(
             topic.startswith("layout:") for topic in topics
         ):
             if topics & {"project:energy", "restored"}:

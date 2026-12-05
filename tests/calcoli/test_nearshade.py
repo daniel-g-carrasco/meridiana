@@ -25,6 +25,57 @@ def wall(y0, y1, height=3.0, z0=0.0):
 
 
 class Shadows(unittest.TestCase):
+    def test_remote_panel_reuses_the_receiver_but_a_high_panel_can_cast_a_long_shadow(self):
+        modules = flat_modules()
+        def panel(y, z):
+            return nearshade.Solid(np.array([[-8, y, z], [8, y, z], [8, y + 3, z], [-8, y + 3, z]]), panel=True)
+        distant = panel(-100, 1)
+        own = panel(24, 0)
+        tall = panel(-38, 4)
+        scene = [own, *wall(0, .5)]
+        warm = nearshade.cached_shading(modules, scene, 0, 0)
+        self.assertIs(nearshade.cached_shading(modules, [*scene, distant], 0, 0), warm)
+        cold = nearshade.shading(modules, [*scene, distant], 0, 0)
+        np.testing.assert_array_equal(warm.block_fractions, cold.block_fractions)
+        affected = nearshade.cached_shading(modules, [own, distant, tall], 0, 0)
+        without = nearshade.cached_shading(modules, [own, distant], 0, 0)
+        self.assertFalse(np.array_equal(affected.table, without.table))
+        np.testing.assert_array_equal(affected.table, nearshade.shading(modules, [own, distant, tall], 0, 0).table)
+
+    def test_partial_shadow_progress_can_stop_and_does_not_enter_the_cache(self):
+        from unittest.mock import patch
+        from meridiana.core.compute import resources
+        from meridiana.core.energy.year_progress import Detail
+
+        self.enterContext(patch.object(nearshade, "_CACHE", resources.Cache(lambda: 16 * resources.MIB, nearshade._cache_bytes)))
+        events = []
+        modules = flat_modules(z=0.317)
+        solids = wall(0.0, 0.5) + wall(-1, -0.75)
+        needed = nearshade.needed_cells([180, 90], [28, 12])
+
+        def stop(done, total, what):
+            what = what.split(' · ')[-1]
+            events.append((done, total, what))
+            if what == 'Projecting shadows of solids' and done == 1:
+                raise resources.Stopped()
+
+        def run(callback):
+            return nearshade.cached_shading(modules, solids, 0., 0., needed, detail=Detail(callback))
+
+        with self.assertRaises(resources.Stopped):
+            run(stop)
+        self.assertIn((1, len(solids), 'Projecting shadows of solids'), events)
+        events.clear()
+
+        def record(d, t, w):
+            events.append((d, t, w.split(' · ')[-1]))
+
+        cold = run(record)
+        self.assertIn((len(solids), len(solids), 'Projecting shadows of solids'), events)
+        events.clear()
+        self.assertIs(run(record), cold)
+        self.assertFalse(any(w == 'Projecting shadows of solids' for d, t, w in events))
+
     def test_the_shadow_falls_away_from_the_sun_and_grows_as_it_sets(self):
         chimney = nearshade.prism([(0, 0), (1, 0), (1, 1), (0, 1)], 0.0, 2.0)
         s = nearshade.plan_shadow(chimney, 180.0, 45.0, 0.0)          # sun in the South at 45°

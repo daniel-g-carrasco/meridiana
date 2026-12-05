@@ -27,7 +27,7 @@ class ThePhases(unittest.TestCase):
     def test_the_groups_are_those_of_the_design_without_the_sun_and_the_background(self):
         groups = {p.id: [g.title for g in p.groups] for p in phases.phases()}
         self.assertEqual(groups["model"], ["Edit", "Draw", "Obstacles", "Precision"])         # R277
-        self.assertEqual(groups["plant"], ["Edit", "Modules", "Inverter", "Storage", "Strings"])     # R295; modules, Daniel 14/11/2026
+        self.assertEqual(groups["plant"], ["Edit", "Modules", "Products", "Inverter", "Storage", "Strings"])     # R295; modules, Daniel 14/11/2026
         self.assertEqual(groups["production"], ["Computation", "Comparison"])
         self.assertEqual(groups["consumption"], ["Data"])
         self.assertEqual(groups["economics"], ["Computation", "Comparison"])
@@ -39,7 +39,7 @@ class ThePhases(unittest.TestCase):
                 self.assertNotIn(g.title, ("Sun", "Background"))            # they stay in the views (C5)
                 # R564: the Panels of the Plant are one button, «Layout», with the others in its menu
                 minimum = {("plant", "storage"): 1, ("economics", "compute"): 1, ("model", "obstacles"): 1,
-                           ("plant", "modules"): 1}.get(
+                           ("plant", "modules"): 1, ("plant", "products"): 1, ("plant", "inverter"): 1}.get(
                     (p.id, g.id), 2)                # the obstacles come with the 3D objects (study 22, question 10)
                 # the Export of the Report six: the DXF was planned in it by the design, and came (R513)
                 most = 6 if (p.id, g.id) == ("report", "export") else 5
@@ -48,6 +48,11 @@ class ThePhases(unittest.TestCase):
             self.assertIn("new_variant", [t.command for t in phases.by_id(pid).tools()])
         self.assertNotIn("refill", [t.command for t in phases.by_id("model").tools()])
         self.assertIn("strings_clear", [t.command for t in phases.by_id("plant").tools(every=True)])
+
+    def test_small_bar_labels_the_catalogue_in_its_plant_group(self):
+        groups = phases.by_id("plant").groups
+        catalogue_group, = [g for g in groups if any(t.command == "inverter_catalog" for t in g.tools)]
+        self.assertIn("inverter_catalog", phases.small_bar(catalogue_group.id).get("labels", []))
 
     def test_every_command_cited_exists_unless_a_later_task_brings_it(self):
         known = {c.id for c in shortcuts.commands()}
@@ -64,7 +69,7 @@ class ThePhases(unittest.TestCase):
         modules = [t.command for g in plant.groups if g.id == "modules" for t in g.every()]
         # R564 (Daniel 14/11/2026): Layout (S), Row of modules (L), Area with automatic layout, Fill, Empty, in one
         # button; East-west and «On a canopy» are not on the bar (the canopy's own menu has the second)
-        self.assertEqual(modules, ["tool_subfield", "tool_row", "fill_area", "fill", "empty"])
+        self.assertEqual(modules, ["tool_subfield", "tool_row", "row_new_area", "fill_area", "fill", "empty"])
         self.assertEqual([t.command for g in plant.groups if g.id == "modules" for t in g.tools], ["tool_subfield"])
         self.assertNotIn("layout_east_west", {c.id for c in shortcuts.commands()})
         self.assertEqual([t.command for t in plant.tools(planned=True) if t.planned], [])
@@ -107,7 +112,7 @@ class ThePhases(unittest.TestCase):
         i18n.setup("it")
         model, plant = phases.by_id("model"), phases.by_id("plant")
         self.assertEqual(model.title, "Modellazione")                                   # R277, decision 1
-        self.assertEqual([g.title for g in plant.groups][:4], ["Modifica", "Moduli", "Inverter", "Accumulo"])     # R295; modules, Daniel 14/11/2026
+        self.assertEqual([g.title for g in plant.groups][:5], ["Modifica", "Moduli", "Prodotti", "Inverter", "Accumulo"])     # R295; modules, Daniel 14/11/2026
         self.assertEqual(checks.area_names()["layout"], "Posa")
         self.assertEqual(i18n._("Orientation"), "Disposizione")
         self.assertEqual(i18n._("Restore the default layout"), "Ripristina la disposizione predefinita")
@@ -135,13 +140,14 @@ class ThePhases(unittest.TestCase):
         erase = ["tool_erase_string", "tool_erase_inverter_strings", "tool_erase_inverter"]      # R299
         added += ["report_logo", "report_profile"]                       # R331: the signature, from the Report
         menu = ["measure_distance", "measure_height", "measure_clear"]   # study 46: Measure's menu
-        added += menu
+        added += menu + ["fixed_rack", "row_new_area"]
         added += erase + ["tool_select", "tool_move", "tool_rotate"]     # R295: Edit in the Plant as well
         self.assertEqual(sorted([c for cs in before.values() for c in cs] + added),
                          sorted(c for cs in now.values() for c in cs))
-        layout = ["tool_subfield", "tool_row", "fill_area", "fill", "empty"]
+        layout = ["tool_subfield", "tool_row", "row_new_area", "fill_area", "fill", "empty"]
         model = [c for c in before["model"] if c not in layout and c != "tool_exclusion"]
         model.insert(model.index("building_template") + 1, "import_ifc")      # R315: in Building's menu
+        model.insert(model.index("carport") + 1, "fixed_rack")
         model.insert(model.index("tool_pitch") + 1, "tool_ridge")
         model.insert(model.index("tool_ridge") + 1, "tool_exclusion")     # in the Obstacles group
         model.insert(model.index("tool_exclusion") + 1, "object_3d")      # R269, beside it

@@ -121,7 +121,7 @@ def areas(path) -> dict:
     s = ifc_scan.scan(path, workers=1)
     out = {}
     for e in s.elements:
-        t = s.triangles(e.id) * s.unit_m
+        t = s.triangles(e.id)
         out[e.name] = float(0.5 * np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum())
     return out, s
 

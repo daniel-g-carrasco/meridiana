@@ -65,7 +65,9 @@ Rectangle {
     function showSection(key) { backend.selectSection(key) }
     function enter() {
         applyStill()
-        entrance.restart(); forceActiveFocus()
+        if (root.Window.window && root.Window.window.visible) entrance.restart()
+        else Qt.callLater(root.compileDialogs)
+        forceActiveFocus()
     }
     Component.onCompleted: applyStill()
     Keys.onEscapePressed: root.closed()
@@ -126,6 +128,7 @@ Rectangle {
                     Repeater {
                         model: navColumn.modelData
                         delegate: M.Button {
+                            id: navEntry
                             required property string modelData
                             property bool separator: modelData.startsWith("rule")
                             property bool spacer: modelData === "stretch"
@@ -136,7 +139,7 @@ Rectangle {
                             enabled: !separator && !spacer
                             flat: true
                             text: root.backend.words[modelData] || modelData
-                            iconName: ({back:"arrow-left", settingsBack:"arrow-left", new:"file-plus", open:"folder-open", save:"save", registry:"library", export:"upload", catalogues:"library", preferences:"settings", help:"circle-question-mark", quit:"log-out", appearance:"eye", navigation:"select", keyboard:"keyboard", assistant:"wand", report:"file-text", maps:"map", performance:"zap", privacy:"info"})[modelData] || ""
+                            iconName: ({back:"arrow-left", settingsBack:"arrow-left", new:"file-plus", open:"folder-open", save:"save", registry:"library", export:"upload", catalogues:"library", preferences:"settings", help:"circle-question-mark", quit:"log-out", appearance:"eye", navigation:"select", keyboard:"keyboard", assistant:"wand", report:"file-text", maps:"map", performance:"zap", privacy:"lock"})[modelData] || ""
                             active: navColumn.settings ? root.displayedSection === "preferences:" + modelData : root.displayedSection === modelData
                             background: Rectangle {
                                 visible: !parent.separator && !parent.spacer
@@ -145,12 +148,12 @@ Rectangle {
                                 border.width: Theme.focusRing(parent) ? Theme.line.FOCUS : 0
                                 border.color: Theme.colors.focus
                             }
-                            contentItem: Item {
-                                visible: !parent.separator && !parent.spacer
-                                implicitHeight: Theme.icon.LIST
-                                M.Icon { id: navIcon; name: parent.parent.iconName; width: Theme.icon.LIST; height: width; anchors.verticalCenter: parent.verticalCenter }
-                                M.CopyLabel { anchors.left: navIcon.right; anchors.leftMargin: Theme.space.M + Theme.space.XXS; anchors.verticalCenter: parent.verticalCenter; text: parent.parent.text }
-                                M.CopyLabel { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: parent.parent.keyHint; textStyle: "secondary" }
+                            textCut: contentItem.truncated
+                            tip: textCut ? [text, keyHint].filter(Boolean).join("  ") : ""
+                            contentItem: M.ListRowContent {
+                                visible: !navEntry.separator && !navEntry.spacer
+                                title: navEntry.text; detail: navEntry.keyHint; iconName: navEntry.iconName
+                                trailingDetail: true
                             }
                             Rectangle {
                                 visible: parent.separator

@@ -1,0 +1,527 @@
+{
+  "about": "PIANO_POSA_R00, Daniel 28/11/2026: the distance from the perimeter (D4, `setback`, 0 m by default), the slope limit (D5) and the flat roof's slope in the panels; the checks of P4 on the synthetic sheds whose rows by hand stand 4 m apart: closer than the pitch of their rule, and on each other where two modules stand across (fire_shed_manual).",
+  "interface": {
+    "en": [
+      {
+        "schema": "defaults",
+        "section": 0,
+        "after": "automatic",
+        "fields": [
+          {
+            "id": "slope_limit",
+            "label": "Steepest pitch for tilted rows and east-west",
+            "value": 10.0,
+            "kind": "number",
+            "enabled": true,
+            "visible": true,
+            "unit": "°",
+            "minimum": 0,
+            "maximum": 45,
+            "decimals": 1,
+            "step": 1,
+            "options": [],
+            "help": "",
+            "tip": "A pitch steeper than this takes coplanar or integrated modules only: Daniel's choice, 10° by default (the ballasted systems of the archive ask for 5°).",
+            "side": -1,
+            "special": "",
+            "inlineWith": "",
+            "display": "10.0°"
+          },
+          {
+            "id": "flat_slope",
+            "label": "Flat roof up to",
+            "value": 5.0,
+            "kind": "number",
+            "enabled": true,
+            "visible": true,
+            "unit": "°",
+            "minimum": 0,
+            "maximum": 15,
+            "decimals": 1,
+            "step": 0.5,
+            "options": [],
+            "help": "",
+            "tip": "A pitch this gentle or less is a flat roof: tilted rows are proposed on it and the 3D view draws it grey. The energy keeps its true slope.",
+            "side": -1,
+            "special": "",
+            "inlineWith": "",
+            "display": "5.0°"
+          }
+        ]
+      },
+      {
+        "schema": "defaults",
+        "section": 1,
+        "after": "params.edge",
+        "fields": [
+          {
+            "id": "params.setback",
+            "label": "From the perimeter of the roof",
+            "value": 0,
+            "kind": "number",
+            "enabled": true,
+            "visible": true,
+            "unit": "m",
+            "minimum": 0,
+            "maximum": 20.0,
+            "decimals": 2,
+            "step": 0.1,
+            "options": [],
+            "help": "",
+            "tip": "The modules keep at least this far from the edge of the roof, whatever lays or moves them: drawing, moving, pasting, another module.",
+            "side": -1,
+            "special": "",
+            "inlineWith": "",
+            "display": "0.00 m"
+          }
+        ]
+      },
+      {
+        "schema": "subfield",
+        "section": 3,
+        "after": "params.edge",
+        "fields": [
+          {
+            "id": "params.setback",
+            "label": "From the perimeter of the roof",
+            "value": 0,
+            "kind": "number",
+            "enabled": true,
+            "visible": true,
+            "unit": "m",
+            "minimum": 0,
+            "maximum": 20.0,
+            "decimals": 2,
+            "step": 0.1,
+            "options": [],
+            "help": "",
+            "tip": "The modules keep at least this far from the edge of the roof, whatever lays or moves them: drawing, moving, pasting, another module.",
+            "side": -1,
+            "special": "",
+            "inlineWith": "",
+            "display": "0.00 m"
+          }
+        ]
+      }
+    ],
+    "it": [
+      {
+        "schema": "defaults",
+        "section": 0,
+        "after": "automatic",
+        "fields": [
+          {
+            "id": "slope_limit",
+            "label": "Falda più ripida per file inclinate ed est-ovest",
+            "value": 10.0,
+            "kind": "number",
+            "enabled": true,
+            "visible": true,
+            "unit": "°",
+            "minimum": 0,
+            "maximum": 45,
+            "decimals": 1,
+            "step": 1,
+            "options": [],
+            "help": "",
+            "tip": "Una falda più ripida di così prende solo moduli complanari o integrati: scelta di Daniel, 10° di serie (i sistemi zavorrati dell'archivio chiedono 5°).",
+            "side": -1,
+            "special": "",
+            "inlineWith": "",
+            "display": "10,0°"
+          },
+          {
+            "id": "flat_slope",
+            "label": "Tetto piano fino a",
+            "value": 5.0,
+            "kind": "number",
+            "enabled": true,
+            "visible": true,
+            "unit": "°",
+            "minimum": 0,
+            "maximum": 15,
+            "decimals": 1,
+            "step": 0.5,
+            "options": [],
+            "help": "",
+            "tip": "Una falda con questa pendenza o meno è un tetto piano: vi si propongono file inclinate e il 3D la disegna grigia. L'energia usa la sua pendenza vera.",
+            "side": -1,
+            "special": "",
+            "inlineWith": "",
+            "display": "5,0°"
+          }
+        ]
+      },
+      {
+        "schema": "defaults",
+        "section": 1,
+        "after": "params.edge",
+        "fields": [
+          {
+            "id": "params.setback",
+            "label": "Dal perimetro della copertura",
+            "value": 0,
+            "kind": "number",
+            "enabled": true,
+            "visible": true,
+            "unit": "m",
+            "minimum": 0,
+            "maximum": 20.0,
+            "decimals": 2,
+            "step": 0.1,
+            "options": [],
+            "help": "",
+            "tip": "I moduli restano almeno a questa distanza dal bordo della copertura, qualunque gesto li posi o li sposti: disegno, spostamento, incolla, un altro modulo.",
+            "side": -1,
+            "special": "",
+            "inlineWith": "",
+            "display": "0,00 m"
+          }
+        ]
+      },
+      {
+        "schema": "subfield",
+        "section": 3,
+        "after": "params.edge",
+        "fields": [
+          {
+            "id": "params.setback",
+            "label": "Dal perimetro della copertura",
+            "value": 0,
+            "kind": "number",
+            "enabled": true,
+            "visible": true,
+            "unit": "m",
+            "minimum": 0,
+            "maximum": 20.0,
+            "decimals": 2,
+            "step": 0.1,
+            "options": [],
+            "help": "",
+            "tip": "I moduli restano almeno a questa distanza dal bordo della copertura, qualunque gesto li posi o li sposti: disegno, spostamento, incolla, un altro modulo.",
+            "side": -1,
+            "special": "",
+            "inlineWith": "",
+            "display": "0,00 m"
+          }
+        ]
+      }
+    ]
+  },
+  "reports": {
+    "fire_shed_manual": {
+      "en": {
+        "badge": {
+          "k": "badge",
+          "level": "fail",
+          "t": "0 met, 1 to look at, 1 not met"
+        },
+        "rows": [
+          [
+            {
+              "mark": "fail"
+            },
+            "Sud: 4 modules lie on other modules",
+            {
+              "m": "Geometry of the modules laid"
+            }
+          ],
+          [
+            {
+              "mark": "warn"
+            },
+            "Sud: 1 row closer than the pitch of 8.09 m",
+            {
+              "m": "Row pitch of the sub-field"
+            }
+          ]
+        ]
+      },
+      "it": {
+        "badge": {
+          "k": "badge",
+          "level": "fail",
+          "t": "0 rispettate, 1 da guardare, 1 non rispettate"
+        },
+        "rows": [
+          [
+            {
+              "mark": "fail"
+            },
+            "Sud: 4 moduli sopra altri moduli",
+            {
+              "m": "Geometria dei moduli posati"
+            }
+          ],
+          [
+            {
+              "mark": "warn"
+            },
+            "Sud: 1 fila più vicina del passo di 8,09 m",
+            {
+              "m": "Passo delle file del sottocampo"
+            }
+          ]
+        ]
+      }
+    },
+    "shed_manual": {
+      "en": {
+        "badge": {
+          "k": "badge",
+          "level": "warn",
+          "t": "0 met, 1 to look at, 0 not met"
+        },
+        "rows": [
+          [
+            {
+              "mark": "warn"
+            },
+            "Sud: 1 row closer than the pitch of 4.03 m",
+            {
+              "m": "Row pitch of the sub-field"
+            }
+          ]
+        ]
+      },
+      "it": {
+        "badge": {
+          "k": "badge",
+          "level": "warn",
+          "t": "0 rispettate, 1 da guardare, 0 non rispettate"
+        },
+        "rows": [
+          [
+            {
+              "mark": "warn"
+            },
+            "Sud: 1 fila più vicina del passo di 4,03 m",
+            {
+              "m": "Passo delle file del sottocampo"
+            }
+          ]
+        ]
+      }
+    }
+  },
+  "layouts": {
+    "en": {
+      "shed_manual": {
+        "checks": [
+          {
+            "level": "warn",
+            "area": "layout",
+            "text": "Sud: 1 row closer than the pitch of 4.03 m",
+            "source": "Row pitch of the sub-field",
+            "target": [
+              "subfield",
+              "s1"
+            ],
+            "fix": [
+              "action",
+              "relayout",
+              "subfield",
+              "s1"
+            ],
+            "fix_label": "Lay again automatically",
+            "detail": "Rows by hand closer than the pitch of the sub-field's rule: the nearest are 4.00 m apart. Tilted rows shade each other on the design day, flush ones leave no room for the clamps. Move them apart, or lay the sub-field again.",
+            "window_only": false
+          }
+        ],
+        "manual": [
+          {
+            "level": "warn",
+            "area": "layout",
+            "text": "Sud: 1 row closer than the pitch of 4.03 m",
+            "source": "Row pitch of the sub-field",
+            "target": [
+              "subfield",
+              "s1"
+            ],
+            "fix": [
+              "action",
+              "relayout",
+              "subfield",
+              "s1"
+            ],
+            "fix_label": "Lay again automatically",
+            "detail": "Rows by hand closer than the pitch of the sub-field's rule: the nearest are 4.00 m apart. Tilted rows shade each other on the design day, flush ones leave no room for the clamps. Move them apart, or lay the sub-field again.",
+            "window_only": false
+          }
+        ]
+      },
+      "fire_shed_manual": {
+        "checks": [
+          {
+            "level": "fail",
+            "area": "layout",
+            "text": "Sud: 4 modules lie on other modules",
+            "source": "Geometry of the modules laid",
+            "target": [
+              "subfield",
+              "s1"
+            ],
+            "fix": [
+              "action",
+              "relayout",
+              "subfield",
+              "s1"
+            ],
+            "fix_label": "Lay again automatically",
+            "detail": "Two modules cannot stand in one place: the layout counts both, and the energy and the strings with them. Move the modules or take them out, or lay the sub-field again.",
+            "window_only": false
+          },
+          {
+            "level": "warn",
+            "area": "layout",
+            "text": "Sud: 1 row closer than the pitch of 8.09 m",
+            "source": "Row pitch of the sub-field",
+            "target": [
+              "subfield",
+              "s1"
+            ],
+            "fix": [
+              "action",
+              "relayout",
+              "subfield",
+              "s1"
+            ],
+            "fix_label": "Lay again automatically",
+            "detail": "Rows by hand closer than the pitch of the sub-field's rule: the nearest are 4.00 m apart. Tilted rows shade each other on the design day, flush ones leave no room for the clamps. Move them apart, or lay the sub-field again.",
+            "window_only": false
+          }
+        ],
+        "manual": [
+          {
+            "level": "warn",
+            "area": "layout",
+            "text": "Sud: 1 row closer than the pitch of 8.09 m",
+            "source": "Row pitch of the sub-field",
+            "target": [
+              "subfield",
+              "s1"
+            ],
+            "fix": [
+              "action",
+              "relayout",
+              "subfield",
+              "s1"
+            ],
+            "fix_label": "Lay again automatically",
+            "detail": "Rows by hand closer than the pitch of the sub-field's rule: the nearest are 4.00 m apart. Tilted rows shade each other on the design day, flush ones leave no room for the clamps. Move them apart, or lay the sub-field again.",
+            "window_only": false
+          }
+        ]
+      }
+    },
+    "it": {
+      "shed_manual": {
+        "checks": [
+          {
+            "level": "warn",
+            "area": "layout",
+            "text": "Sud: 1 fila più vicina del passo di 4,03 m",
+            "source": "Passo delle file del sottocampo",
+            "target": [
+              "subfield",
+              "s1"
+            ],
+            "fix": [
+              "action",
+              "relayout",
+              "subfield",
+              "s1"
+            ],
+            "fix_label": "Riposa in automatico",
+            "detail": "File a mano più vicine del passo della regola del sottocampo: le più vicine sono a 4,00 m. Le file inclinate si fanno ombra nel giorno di progetto, quelle complanari non lasciano spazio ai morsetti. Allontanale, oppure riposa il sottocampo.",
+            "window_only": false
+          }
+        ],
+        "manual": [
+          {
+            "level": "warn",
+            "area": "layout",
+            "text": "Sud: 1 fila più vicina del passo di 4,03 m",
+            "source": "Passo delle file del sottocampo",
+            "target": [
+              "subfield",
+              "s1"
+            ],
+            "fix": [
+              "action",
+              "relayout",
+              "subfield",
+              "s1"
+            ],
+            "fix_label": "Riposa in automatico",
+            "detail": "File a mano più vicine del passo della regola del sottocampo: le più vicine sono a 4,00 m. Le file inclinate si fanno ombra nel giorno di progetto, quelle complanari non lasciano spazio ai morsetti. Allontanale, oppure riposa il sottocampo.",
+            "window_only": false
+          }
+        ]
+      },
+      "fire_shed_manual": {
+        "checks": [
+          {
+            "level": "fail",
+            "area": "layout",
+            "text": "Sud: 4 moduli sopra altri moduli",
+            "source": "Geometria dei moduli posati",
+            "target": [
+              "subfield",
+              "s1"
+            ],
+            "fix": [
+              "action",
+              "relayout",
+              "subfield",
+              "s1"
+            ],
+            "fix_label": "Riposa in automatico",
+            "detail": "Due moduli non possono stare nello stesso posto: la posa li conta tutti e due, e con loro l'energia e le stringhe. Sposta i moduli o toglili, oppure riposa il sottocampo.",
+            "window_only": false
+          },
+          {
+            "level": "warn",
+            "area": "layout",
+            "text": "Sud: 1 fila più vicina del passo di 8,09 m",
+            "source": "Passo delle file del sottocampo",
+            "target": [
+              "subfield",
+              "s1"
+            ],
+            "fix": [
+              "action",
+              "relayout",
+              "subfield",
+              "s1"
+            ],
+            "fix_label": "Riposa in automatico",
+            "detail": "File a mano più vicine del passo della regola del sottocampo: le più vicine sono a 4,00 m. Le file inclinate si fanno ombra nel giorno di progetto, quelle complanari non lasciano spazio ai morsetti. Allontanale, oppure riposa il sottocampo.",
+            "window_only": false
+          }
+        ],
+        "manual": [
+          {
+            "level": "warn",
+            "area": "layout",
+            "text": "Sud: 1 fila più vicina del passo di 8,09 m",
+            "source": "Passo delle file del sottocampo",
+            "target": [
+              "subfield",
+              "s1"
+            ],
+            "fix": [
+              "action",
+              "relayout",
+              "subfield",
+              "s1"
+            ],
+            "fix_label": "Riposa in automatico",
+            "detail": "File a mano più vicine del passo della regola del sottocampo: le più vicine sono a 4,00 m. Le file inclinate si fanno ombra nel giorno di progetto, quelle complanari non lasciano spazio ai morsetti. Allontanale, oppure riposa il sottocampo.",
+            "window_only": false
+          }
+        ]
+      }
+    }
+  }
+}

@@ -61,15 +61,10 @@ Item {
             }
         }
     }
-    M.MapLegend {
+    SunMapLegend {
         id: legend
         objectName: "sunMapLegend"
-        readonly property var data: overlay.sun ? overlay.sun.legend : ({})
-        visible: !!data.visible
+        sun: overlay.sun
         x: Theme.space.M; y: overlay.legendBottom - height - Theme.space.S
-        title: data.title || ""
-        limits: data.limits || []
-        notes: data.notes || []
-        colors: (data.tones || []).map(t => Theme.colors.sun_map[data.scale + "_" + t])
     }
 }

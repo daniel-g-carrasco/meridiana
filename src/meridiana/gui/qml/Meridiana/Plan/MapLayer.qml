@@ -11,7 +11,7 @@ Item {
     property real offsetX: width / 2
     property real offsetY: height / 2
     property real viewRotation: 0
-    property string fontFamily: Qt.application.font.family
+    property string fontFamily: Theme.fontFamily     // a property: the labels are placed again when it changes
     property real textSize: 13
     property bool showOverlays: true
     readonly property var world: backend ? backend.world : ({})

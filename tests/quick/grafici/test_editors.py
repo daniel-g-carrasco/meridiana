@@ -153,6 +153,67 @@ class ResultEditorsTest(unittest.TestCase):
             session.undo.undo()
             self.assertEqual(session.project.consumption, before)
 
+    def test_curve_import_preserves_dst_instants_in_the_reopened_project(self):
+        import pandas as pd
+        from meridiana.core.energy import consumption
+
+        session, editor = self.editor('consumption')
+        variant = session.project.add_variant('Alternative')
+        site = session.project.site
+        session.project.climate = {"tmy": {"meta": {"inputs": {
+            "location": {"latitude": site.lat, "longitude": site.lon},
+            "meteo_data": {"radiation_db": "synthetic"},
+        }}}}
+        weather = session.weather_mark()
+        self.assertTrue(weather[0])
+        before = copy.deepcopy(session.project.to_json())
+        index = pd.date_range("2025-01-01", periods=8760, freq="h", tz="UTC").tz_convert("Europe/Rome")
+        readings = {"2025-10-26T02:00:00+02:00": 1.0, "2025-10-26T02:00:00+01:00": 4.0}
+        rows = [[t.isoformat(), readings.get(t.isoformat(), 0.0)] for t in index]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'curve.csv'
+            path.write_text('timestamp;kWh\n' + '\n'.join(f'{t};{v}' for t, v in rows), encoding='utf8')
+            self.assertTrue(editor.importCurve(QUrl.fromLocalFile(str(path))))
+            _setup.wait_until(self.app, lambda: not editor.busy)
+            self.assertFalse(editor.error, editor.error)
+            self.assertEqual(session.project.consumption['measured'], rows)
+            session.undo.undo()
+            self.assertEqual(session.project.to_json(), before)
+            session.undo.redo()
+            project_path = session.save(Path(folder) / 'project.mer')
+            reopened, notice = model.Project.load(project_path)
+            self.assertIsNone(notice)
+            self.assertEqual(reopened.variant, variant)
+            self.assertEqual(reopened.to_json()['variants'], before['variants'])
+            self.assertEqual(reopened.climate, before['climate'])
+            self.assertEqual(ProjectSession(reopened).weather_mark(), weather)
+            self.assertEqual(reopened.consumption['measured'], rows)
+            self.assertEqual(consumption.build(consumption.Consumption.from_dict(reopened.consumption)).annual_kwh, 5.0)
+
+    def test_power_curve_import_and_reopen_keep_energy_and_source_order(self):
+        session, editor = self.editor('consumption')
+        old_rows = [["2026-03-01T00:00:00", -1.0]]
+        with tempfile.TemporaryDirectory() as folder:
+            historical_path = Path(folder) / 'old.mer'
+            model.Project(consumption={'measured': old_rows}).save(historical_path)
+            session.open(historical_path)
+            self.assertEqual(session.project.consumption['measured'], old_rows)
+            self.assertTrue(editor.commit('curve_unit', 'kW', editor.epoch))
+            path = Path(folder) / 'curve.csv'
+            minutes = (45, 30, 15, 0)
+            path.write_text('data;potenza\n' + '\n'.join(f'01/03/2026 00:{m:02};4' for m in minutes), encoding='utf8')
+            self.assertTrue(editor.importCurve(QUrl.fromLocalFile(str(path))))
+            _setup.wait_until(self.app, lambda: not editor.busy)
+            self.assertFalse(editor.error, editor.error)
+            expected = [[f"2026-03-01T00:{m:02}:00", 1.0] for m in minutes]
+            self.assertEqual(session.project.consumption['measured'], expected)
+            session.undo.undo()
+            self.assertEqual(session.project.consumption['measured'], old_rows)
+            session.undo.redo()
+            project_path = session.save(Path(folder) / 'new.mer')
+            self.assertEqual(model.Project.load(project_path)[0].consumption['measured'], expected)
+            self.assertEqual(model.Project.load(historical_path)[0].consumption['measured'], old_rows)
+
     def test_curve_finishing_after_file_change_cannot_edit_new_project(self):
         session, editor = self.editor('consumption')
         entered, release = threading.Event(), threading.Event()

@@ -153,19 +153,22 @@ Item {
         var used=draftBoxes.map(function(b){return b.bounds || {x:b.x,y:b.y,width:b.width,height:b.height}})
         return place(labels, used, avoided, level==="far")
     }
-    // R706: a pill for each label, kept: a new layout (the zoom settled, the scene of another scale) gives each its
-    // place, or hides it, and makes none again. They were all destroyed and made anew at every settled zoom: 80
-    // names were half a second of the window near the modules (Daniel 20/11/2026: «un blocco da mezzo secondo
-    // circa, immancabile quando faccio un paio di zoom in e zoom out»), four hundred two seconds and more.
-    // (a pill not shown keeps a pill's measures: nothing in it is ever of no size)
-    readonly property var blank: ({index:-1,direction:0,x:0,y:0,width:2*line,height:line,symbol:disc,disc:false,leaderX:0,
+    // R706: keep the delegates when the labels give way at another scale. R732: update them a few at a time.
+    property int kept: 0
+    onBoxesChanged: {
+        let count=kept
+        for (const box of boxes)
+            count=Math.max(count, box.index+1)
+        kept=count
+    }
+    readonly property var blank: ({direction:0,x:0,y:0,width:2*line,height:line,symbol:disc,disc:false,leaderX:0,
                                    leaderY:0,leader:0,angle:0,item:{kind:"",run:-1,text:" ",colour:"transparent",state:"ok"}})
     readonly property var slots: {
-        var out=[]
-        for(var i=0;i<labels.length;++i) out.push(blank)
-        for(var k=0;k<boxes.length;++k) out[boxes[k].index]=boxes[k]
+        var out=Array(kept).fill(blank)
+        for(const box of boxes) out[box.index]=box
         return out
     }
+    onSlotsChanged: backend.placeStringPills(slots)
     // R707: below the strings' scale one pill for each inverter, in the middle of the modules of its strings (the
     // backend's inverterCentres; its first string's name where it has none): how many strings it has, or how many
     // are to check, and the worst of their states; from far its name and the state alone
@@ -201,6 +204,7 @@ Item {
 
     component PillAnchor: Item {
         required property var modelData
+        visible: modelData.item.kind!==""
         x: modelData.x+modelData.width/2
         y: modelData.y+modelData.height/2
         transform: followInk
@@ -231,22 +235,14 @@ Item {
             visible: pill.end>0; size: pill.end; round: true
             x: pill.endX; y: (pill.height-height)/2
             name: root.stateSign(modelData.item.state)
-            shapes: backend.statusSymbols; fontFamily: Theme.fontFamily
+            shapes: backend.statusSymbols
         }
         // No MouseArea: a label lies over the modules and the click belongs to the module under it, as in the
         // Widgets plan (06/11/2026). The string is chosen from the Plant panel or by clicking its modules.
     }
     Item {
         transform: Scale { xScale: root.follow; yScale: root.follow }
-        Repeater {
-            model: root.labels.length
-            delegate: Item {
-                required property int index
-                readonly property var box: root.slots[index] || root.blank
-                visible: box!==root.blank
-                PillAnchor { modelData: parent.box }
-            }
-        }
+        Repeater { model: backend.stringPills; delegate: PillAnchor {} }
         Repeater { model: root.draftBoxes; delegate: PillAnchor {} }
         Repeater { model: root.notices; delegate: PillAnchor {} }
     }
@@ -278,6 +274,6 @@ Item {
         end: root.disc
         PlanSymbol { visible: root.hovered!==null; size: hoverPill.end; round: true; x: hoverPill.endX; y: (hoverPill.height-height)/2
             name: root.stateSign(root.hovered ? root.hovered.item.state : "")
-            shapes: backend.statusSymbols; fontFamily: Theme.fontFamily }
+            shapes: backend.statusSymbols }
     }
 }

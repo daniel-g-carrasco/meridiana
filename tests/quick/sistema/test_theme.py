@@ -20,11 +20,15 @@ class ThemeTest(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication(['theme-test'])
 
-    def assert_colors(self, actual, expected):
+    def assert_colors(self, actual, expected, top=True):
+        if top:     # the icons' two colours (gui/style/icons.py) are the theme's too, from the icons' choices
+            for key in ('icon_duo', 'icon_ink'):
+                self.assertTrue(QColor(actual[key]).isValid(), key)
+            actual = {k: v for k, v in actual.items() if k not in ('icon_duo', 'icon_ink')}
         self.assertEqual(set(actual), set(expected))
         for key, value in expected.items():
             if isinstance(value, dict):
-                self.assert_colors(actual[key], value)
+                self.assert_colors(actual[key], value, top=False)
             elif isinstance(value, str) and value.startswith('#'):
                 color = QColor(actual[key])
                 self.assertTrue(color.isValid(), key)
@@ -98,7 +102,10 @@ class ThemeTest(unittest.TestCase):
                 expected = {k: v for k, v in vars(getattr(design, name)).items() if k.isupper()}
                 if name == 'Motion':    # the curves are names in design, the Quick's Easing.* numbers in Theme (F4)
                     from PySide6.QtCore import QEasingCurve
-                    expected |= {k: QEasingCurve.Type[expected[k]].value for k in ('EASE', 'EASE_IN', 'EASE_SWING')}
+                    expected |= {k: QEasingCurve.Type[expected[k]].value for k in ('EASE', 'EASE_IN', 'EASE_SWING', 'EASE_COAST')}
+                if name == 'Icon':      # the icons' stroke chosen in Appearance (gui/style/icons.py)
+                    from meridiana.gui.style import icons
+                    expected |= {'STROKE': 'light', 'LIGHT_FROM': icons.LIGHT_FROM}
                 self.assertEqual(getattr(tokens, name.lower()), expected)
             for style in design.Text.ALL:
                 self.assertEqual(tokens.text[style.name], dict(size=style.size, weight=style.weight,

@@ -357,16 +357,16 @@ msgstr ""
 "Meridio potrebbe non riuscire a leggere il progetto. Un modello dell'elenco "
 "qui sopra chiama meglio gli strumenti."
 
-#: src/meridiana/app/assistant/privacy.py:121
+#: src/meridiana/app/assistant/privacy.py:150
 #, python-brace-format
 msgid ""
-"To {who}, model {model}: your questions and what Meridio reads to answer "
-"them (the checks, a summary of the project, the results), never the project "
-"file."
+"{who}, model {model}, receives the conversation and data Meridio reads to "
+"answer, such as summaries, checks and results. Meridio sends this content "
+"without uploading the project file."
 msgstr ""
-"A {who}, modello {model}: le tue domande e ciò che Meridio legge per "
-"rispondere (le verifiche, un riassunto del progetto, i risultati), mai il "
-"file del progetto."
+"{who}, modello {model}, riceve la conversazione e i dati che Meridio legge "
+"per rispondere, come riepiloghi, verifiche e risultati. Meridio invia questi "
+"contenuti senza caricare il file del progetto."
 
 #: src/meridiana/app/assistant/privacy.py:125
 msgid ""
@@ -378,13 +378,18 @@ msgstr ""
 "cancella entro 30 giorni (i suoi termini commerciali, letti il 22/10/2026). "
 "I server possono essere fuori dall'UE."
 
-#: src/meridiana/app/assistant/privacy.py:127
+#: src/meridiana/app/assistant/privacy.py:157
+#: src/meridiana/gui/backend/assistant_chat.py:1024
 msgid ""
-"A project marked reserved never leaves the PC: its questions go to the local "
-"model."
+"Meridio uses the local model for reserved projects. MCP clients can read "
+"project summaries, including building names and the site address, if the "
+"project is on the access list and the MCP privacy settings allow it. The "
+"client can forward the data to external services, including cloud services."
 msgstr ""
-"Un progetto segnato come riservato non esce mai dal PC: le sue domande vanno "
-"al modello locale."
+"Meridio usa il modello locale per i progetti riservati. I client MCP possono "
+"leggere i riepiloghi, compresi i nomi degli edifici e l'indirizzo del sito, "
+"se il progetto è nell'elenco di accesso e le impostazioni di privacy MCP lo "
+"consentono. Il client può inoltrare i dati a servizi esterni, anche nel cloud."
 
 #: src/meridiana/app/assistant/speech.py:37
 msgid "Nicola, a man's voice"
@@ -1428,6 +1433,21 @@ msgid ""
 msgstr ""
 "Le file hanno lasciato fra loro uno spazio più stretto di un corridoio: i "
 "gruppi ai due lati contano come uno solo. Allargalo a {corridor} m."
+
+#: src/meridiana/app/sun_map.py:524
+#, python-brace-format
+msgid ""
+"The sun map left {n} surface without colours: it does not fit in the memory "
+"the map may use."
+msgid_plural ""
+"The sun map left {n} surfaces without colours: they do not fit in the memory "
+"the map may use."
+msgstr[0] ""
+"La mappa di irraggiamento ha lasciato senza colori {n} superficie: non sta "
+"nella memoria che la mappa può usare."
+msgstr[1] ""
+"La mappa di irraggiamento ha lasciato senza colori {n} superfici: non stanno "
+"nella memoria che la mappa può usare."
 
 #: src/meridiana/core/rules/checks.py:460
 #, python-brace-format
@@ -2673,8 +2693,11 @@ msgstr ""
 "Non ancora scaricato: PVGIS dà gratis l'anno tipo del sito, con la rete."
 
 #: src/meridiana/app/pipeline.py:79
-msgid "Fetch the weather of the site first (button above)."
-msgstr "Scarica prima il meteo del sito (pulsante qui sopra)."
+msgid "The weather of the site has not been fetched yet: the production is computed on it."
+msgstr "Il meteo del sito non è ancora stato scaricato: la produzione si calcola su quello."
+
+msgid "Fetch the weather"
+msgstr "Scarica il meteo"
 
 #: src/meridiana/app/pipeline.py:81 src/meridiana/ui/window.py:3214
 msgid "the typical year"
@@ -7509,8 +7532,8 @@ msgid "DCPREV 14030/2025 sect. 1.2 p. 4"
 msgstr "DCPREV 14030/2025 par. 1.2 pag. 4"
 
 #: src/meridiana/core/rules/rules.py:386
-msgid "Modules applied above the roof (BAPV): they are grouped in sub-arrays no larger than 20 m in any direction, separated by corridors of at least 2 m free of everything but cables, with a strip of at least 1 m free from the roof edge (3.3.5.1 points 2 and 7)."
-msgstr "Moduli applicati sopra la copertura (BAPV): sono raggruppati in sottoinsiemi non più grandi di 20 m in ogni direzione, separati da corridoi di almeno 2 m liberi da tutto tranne i cavi, con una fascia di almeno 1 m libera dal bordo della copertura (3.3.5.1 punti 2 e 7)."
+msgid "Photovoltaic modules mounted above the roof (BAPV) are grouped in sub-arrays no larger than 20 m in any direction, separated by corridors of at least 2 m free of everything but cables, with a strip of at least 1 m free from the roof edge (3.3.5.1 points 2 and 7)."
+msgstr "I moduli fotovoltaici applicati sopra la copertura (BAPV) sono raggruppati in sottoinsiemi non più grandi di 20 m in ogni direzione, separati da corridoi di almeno 2 m liberi da tutto tranne i cavi, con una fascia di almeno 1 m libera dal bordo della copertura (3.3.5.1 punti 2 e 7)."
 
 #: src/meridiana/core/rules/rules.py:389
 msgid "Modules, wiring, inverters and switchboards are at least 1 m from smoke vents, other openings and the plant on the roof (point 3), in horizontal projection on pitched roofs (point 4), and 1 m from the fire compartment walls below, except on fire-resistant roofs (point 5)."
@@ -7560,8 +7583,8 @@ msgid "DCPREV 14030/2025 sect. 4.4"
 msgstr "DCPREV 14030/2025 par. 4.4"
 
 #: src/meridiana/core/rules/rules.py:411
-msgid "Modules on canopies, shelters or car-park roofs: if the modules are the only roofing element (BIPV, e.g. glass-glass) they have a reaction-to-fire class of at least B-s2,d0 per EN 13501-1 (sect. 4.5)."
-msgstr "Moduli su pensiline, tettoie o coperture di parcheggi: se i moduli sono l'unico elemento di copertura (BIPV, ad esempio vetro-vetro) hanno classe di reazione al fuoco almeno B-s2,d0 secondo la EN 13501-1 (par. 4.5)."
+msgid "When photovoltaic modules form the sole roof covering of a canopy, shelter or car park (BIPV, e.g. glass-glass), they have a reaction-to-fire class of at least B-s2,d0 per EN 13501-1 (sect. 4.5)."
+msgstr "Quando i moduli fotovoltaici costituiscono l'unico elemento di copertura di una pensilina, di una tettoia o di un parcheggio (BIPV, ad esempio vetro-vetro), hanno classe di reazione al fuoco almeno B-s2,d0 secondo la EN 13501-1 (par. 4.5)."
 
 #: src/meridiana/core/rules/rules.py:413
 msgid "For BAPV modules above car-park roofs not interfering with the premises no reaction-to-fire class is required (sect. 4.5). Interfering canopies (close to the building, or with inverters and DC section within its volume) fall under the guidelines (sect. 1.2)."
@@ -8157,10 +8180,6 @@ msgstr "&Calcola"
 msgid "Fetch the weather from &PVGIS"
 msgstr "Scarica il meteo da &PVGIS"
 
-#: src/meridiana/app/interface/shortcuts.py:120
-msgid "Add an &inverter from the catalogue…"
-msgstr "Aggiungi un &inverter dal catalogo…"
-
 #: src/meridiana/app/interface/shortcuts.py:125
 msgid "Co&mplete the strings"
 msgstr "Co&mpleta le stringhe"
@@ -8640,6 +8659,58 @@ msgstr "Dimensione del testo"
 #: src/meridiana/gui/backend/settings_schema.py
 msgid "Density of the lists"
 msgstr "Densità degli elenchi"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Stroke of the icons"
+msgstr "Tratto delle icone"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Colour of the icons"
+msgstr "Colore delle icone"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Second colour of the icons"
+msgstr "Secondo colore delle icone"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Thin"
+msgstr "Sottile"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Automatic: thin from 24 px"
+msgstr "Automatico: sottile da 24 px"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Soft"
+msgstr "Morbido"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Full, as the text"
+msgstr "Pieno, come il testo"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Neutral"
+msgstr "Neutro"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Warm"
+msgstr "Caldo"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "The line of the icons: Normal, Thin, or thin only on the larger icons (from 24 px)."
+msgstr "La linea delle icone: normale, sottile, oppure sottile solo nelle icone più grandi (da 24 px)."
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Soft draws the icons in a tone a little lighter than the text; Full in the text's own colour."
+msgstr "Morbido disegna le icone in un tono un po' più leggero del testo; Pieno nel colore del testo."
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "The colour of the soft second layer of every icon: Neutral, a slate grey, or Warm, an ochre."
+msgstr "Il colore del secondo strato tenue di ogni icona: Neutro, un grigio ardesia, o Caldo, un ocra."
+
+#: src/meridiana/gui/backend/settings.py
+msgid "Icons"
+msgstr "Icone"
 
 #: src/meridiana/ui/appearance.py:132
 msgid "Bar of the phase"
@@ -9227,11 +9298,6 @@ msgid_plural "{n} batteries"
 msgstr[0] "{n} batteria"
 msgstr[1] "{n} batterie"
 
-#: src/meridiana/ui/catalog_dialog.py:207
-#, python-brace-format
-msgid "Catalogue: {what}"
-msgstr "Catalogo: {what}"
-
 #: src/meridiana/ui/catalog_dialog.py:211
 msgid "Maker, model, series: every word must appear"
 msgstr "Costruttore, modello, serie: devono comparire tutte le parole"
@@ -9485,10 +9551,9 @@ msgstr "La correzione «{fix}»: la applico?"
 msgid "Cancel"
 msgstr "Annulla"
 
-#: src/meridiana/ui/checks_page.py:1033
-msgid ""
-"The notes for the report are in the clipboard: paste them into the document."
-msgstr "Le note per la relazione sono negli appunti: incollale nel documento."
+#: src/meridiana/gui/backend/properties_part.py
+msgid "Notes copied"
+msgstr "Note copiate"
 
 #: src/meridiana/ui/energy_pages.py:30 src/meridiana/ui/report_chapters.py:119
 msgid "Jan"
@@ -9665,9 +9730,9 @@ msgstr "{n} moduli · {kwp} kWp · inclinazione {tilt}° · azimut {az}°"
 msgid "Whole numbers separated by ; are expected, one per input: 2; 2; 1"
 msgstr "Servono numeri interi separati da ; uno per ingresso: 2; 2; 1"
 
-#: src/meridiana/ui/energy_pages.py:497
-msgid "Nothing to compute yet."
-msgstr "Ancora niente da calcolare."
+#: src/meridiana/gui/backend/charts_data.py
+msgid "Calculate the annual production of the modules connected to the inverters."
+msgstr "Calcola la producibilità annua dei moduli collegati agli inverter."
 
 #: src/meridiana/ui/energy_pages.py:501
 msgid "typical year"
@@ -10314,8 +10379,11 @@ msgid "Quit"
 msgstr "Esci"
 
 #: src/meridiana/ui/file_page.py:263
-msgid "A Meridiana project from a file, or one of the last ones."
-msgstr "Un progetto di Meridiana da un file, o uno degli ultimi aperti."
+msgid "Choose a file, a recent project or a project in the registry."
+msgstr "Scegli un file, un progetto recente o un progetto nel registro."
+
+msgid "Imports"
+msgstr "Importazioni"
 
 #: src/meridiana/ui/file_page.py:264
 msgid "A project"
@@ -10544,6 +10612,15 @@ msgstr "Lasciato fuori"
 #: src/meridiana/ui/ifc_import.py:354
 msgid "Nothing to add."
 msgstr "Niente da aggiungere."
+
+msgid "IFC geometry"
+msgstr "Geometria IFC"
+
+msgid "Some IFC geometry was omitted because references are missing."
+msgstr "Alcune parti della geometria IFC sono state omesse perché mancano riferimenti."
+
+msgid "No IFC geometry can be displayed because geometric references are missing."
+msgstr "Impossibile visualizzare la geometria IFC perché mancano riferimenti geometrici."
 
 #: src/meridiana/ui/inspector.py:34 src/meridiana/ui/report.py:71
 msgid "Variant"
@@ -10819,11 +10896,11 @@ msgstr "Cerca"
 
 #: src/meridiana/ui/new_project.py:113
 msgid ""
-"Suggestions while you type come only from ISTAT and your recent projects. "
-"OpenStreetMap Nominatim is asked only by Search."
+"Suggestions come from ISTAT, the registry and recent projects. "
+"Search sends the address to OpenStreetMap Nominatim."
 msgstr ""
-"Mentre scrivi, i suggerimenti vengono solo da ISTAT e dai progetti recenti. "
-"Nominatim di OpenStreetMap viene interrogato solo con Cerca."
+"I suggerimenti vengono da ISTAT, dal registro e dai progetti recenti. "
+"Cerca invia l’indirizzo a Nominatim di OpenStreetMap."
 
 #: src/meridiana/ui/new_project.py:126
 msgid "Optional project data"
@@ -11243,28 +11320,9 @@ msgstr "Scegliere nel catalogo gli ottimizzatori di potenza di questo inverter"
 msgid "one module each"
 msgstr "un modulo ciascuno"
 
-#: src/meridiana/ui/plant_page.py:591
-msgid "two modules each"
-msgstr "due moduli ciascuno"
-
 #: src/meridiana/ui/plant_page.py:602
 msgid "Back to the optimizers Meridiana proposes for the module"
 msgstr "Torna agli ottimizzatori che Meridiana propone per il modulo"
-
-#: src/meridiana/ui/plant_page.py:617
-msgid ""
-"Optimizers: none of SolarEdge's in the catalogue takes this module; choose "
-"one"
-msgstr ""
-"Ottimizzatori: nessuno di SolarEdge nel catalogo accetta questo modulo; "
-"sceglierne uno"
-
-#: src/meridiana/ui/plant_page.py:619
-#, python-brace-format
-msgid "Optimizers: {name}, {n} module each"
-msgid_plural "Optimizers: {name}, {n} modules each"
-msgstr[0] "Ottimizzatori: {name}, {n} modulo ciascuno"
-msgstr[1] "Ottimizzatori: {name}, {n} moduli ciascuno"
 
 #: src/meridiana/ui/plant_page.py:648 src/meridiana/ui/plant_page.py:915
 #, python-brace-format
@@ -11673,17 +11731,19 @@ msgstr "Latitudine"
 msgid "Longitude"
 msgstr "Longitudine"
 
-#: src/meridiana/ui/properties.py:415
-msgid "Reserved: never sent to a cloud model"
-msgstr "Riservato: mai inviato a un modello nel cloud"
+#: src/meridiana/gui/backend/properties_schema.py:168
+msgid "Reserved"
+msgstr "Riservato"
 
-#: src/meridiana/ui/properties.py:417
+#: src/meridiana/gui/backend/properties_schema.py:170
 msgid ""
-"Meridio answers about this project only with the local model, whatever his "
-"settings say"
+"Meridio uses only the local model. MCP access requires the project to be on the "
+"allowlist and permitted by Privacy settings. Authorized clients may send data "
+"to external services, including the cloud."
 msgstr ""
-"Meridio risponde su questo progetto solo con il modello locale, qualunque "
-"cosa dicano le sue impostazioni"
+"Meridio usa solo il modello locale. L’accesso MCP richiede che il progetto sia "
+"nell’elenco e che le impostazioni di privacy lo consentano. I client autorizzati "
+"possono inviare i dati a servizi esterni, anche nel cloud."
 
 #: src/meridiana/ui/properties.py:421
 msgid "Allow online maps: the area shown leaves this PC"
@@ -11893,10 +11953,6 @@ msgstr ""
 msgid "Catalogue…"
 msgstr "Catalogo…"
 
-#: src/meridiana/ui/properties.py:764
-msgid "Choose the module among the datasheets and the CEC list"
-msgstr "Scegli il modulo tra le schede tecniche e la lista CEC"
-
 #: src/meridiana/ui/properties.py:771 src/meridiana/ui/report_chapters.py:762
 msgid "Module"
 msgstr "Modulo"
@@ -11920,6 +11976,15 @@ msgstr "Azimut (da Sud, + verso Ovest)"
 #: src/meridiana/ui/properties.py:809
 msgid "Between modules"
 msgstr "Tra i moduli"
+
+msgid "Gap along the slope"
+msgstr "Giunto lungo la pendenza"
+
+msgid "gap along the slope"
+msgstr "giunto lungo la pendenza"
+
+msgid "Distance between consecutive modules on the same tilted table, measured on the module plane."
+msgstr "Distanza tra due moduli consecutivi della stessa tavola, misurata sul piano dei moduli."
 
 #: src/meridiana/ui/properties.py:823
 msgid "continuous rows"
@@ -12700,11 +12765,6 @@ msgid ""
 msgstr ""
 "Calcola la producibilità per vedere la relazione: i suoi capitoli sono fatti "
 "dei risultati."
-
-#: src/meridiana/ui/report_page.py:206
-#, python-brace-format
-msgid "{n} pages, as the PDF will have them"
-msgstr "{n} pagine, come le avrà il PDF"
 
 #: src/meridiana/ui/report_page.py:247
 msgid "Profiles…"
@@ -13514,11 +13574,6 @@ msgid ""
 "The typical year and the horizon of the site from PVGIS, then the computation"
 msgstr "L'anno tipo e l'orizzonte del sito da PVGIS, poi il calcolo"
 
-#: src/meridiana/ui/window.py:987
-msgid ""
-"An inverter from the catalogue added to the plant of the variant in hand"
-msgstr "Un inverter dal catalogo aggiunto all'impianto della variante in mano"
-
 #: src/meridiana/ui/window.py:1013
 msgid ""
 "Meridiana's strings for the modules in no string only, on the inputs without "
@@ -13820,21 +13875,19 @@ msgstr "Elimina un'esclusione"
 msgid "Not changed: {why}"
 msgstr "Non modificato: {why}"
 
-#: src/meridiana/ui/window.py:2451
-msgid "A row is drawn in a sub-field: start it inside one."
-msgstr "Una fila si disegna in un sottocampo: cominciala dentro un sottocampo."
-
 #: src/meridiana/ui/window.py:2453
 msgid "Draw a row"
 msgstr "Disegna una fila"
 
 #: src/meridiana/ui/window.py:2504
 msgid ""
-"The rows by hand give way to the automatic layout, and the modules taken out "
-"by hand come back. Undo brings them back. Go on?"
+"The rows by hand give way to the automatic layout; the modules taken out by "
+"hand stay out where a module of the new layout stands in their place. Undo "
+"brings the rows back. Go on?"
 msgstr ""
-"Le file a mano lasciano il posto alla posa automatica, e i moduli tolti a "
-"mano tornano. Annulla le riporta. Procedo?"
+"Le file a mano lasciano il posto alla posa automatica; i moduli tolti a mano "
+"restano tolti dove un modulo della nuova posa sta al loro posto. Annulla "
+"riporta le file. Procedo?"
 
 #: src/meridiana/ui/window.py:2522
 msgid "Select the row"
@@ -14453,15 +14506,16 @@ msgstr "perimetro {p} m"
 msgid "area {a} m²"
 msgstr "area {a} m²"
 
-#: src/meridiana/app/assistant/privacy.py:145
+#: src/meridiana/app/assistant/privacy.py:153
+#: src/meridiana/gui/backend/assistant_chat.py:1022
 msgid ""
-"Names, paths and job codes from the project and its archive are replaced by "
-"aliases; reserved projects and archive rows are never sent. Coordinates are "
-"rounded to about 1 km."
+"Meridio replaces recognized identifiers, such as project names, addresses, "
+"paths and job codes, with aliases. Site coordinates in the project summary "
+"are rounded to about 1 km."
 msgstr ""
-"Nomi, percorsi e codici commessa del progetto e dell'archivio sono "
-"sostituiti da alias; i progetti riservati e le righe riservate dell'archivio "
-"non sono mai inviati. Le coordinate sono arrotondate a circa 1 km."
+"Meridio sostituisce con alias gli identificativi riconosciuti, come nomi di "
+"progetto, indirizzi, percorsi e codici commessa. Nel riepilogo del progetto le "
+"coordinate del sito sono arrotondate a circa 1 km."
 
 #: src/meridiana/app/assistant/tools.py:970
 msgid "Searched the local project index"
@@ -14893,8 +14947,6 @@ msgstr "{n} ottimizzatori per {m} moduli"
 msgid "An optimizer cannot take more than {n} modules."
 msgstr "Un ottimizzatore non può ricevere più di {n} moduli."
 
-msgid "Assigning strings to the available inputs…"
-msgstr "Assegnazione delle stringhe agli ingressi disponibili…"
 
 msgid "Wait for the current module layout before proposing strings."
 msgstr "Attendi che la posa dei moduli sia aggiornata prima di proporre le stringhe."
@@ -15500,9 +15552,6 @@ msgstr "Modello configurato. Invia la tua domanda quando vuoi."
 msgid "No API key for this provider in the system keyring. Set up a model below."
 msgstr "Nel portachiavi di sistema manca la chiave API di questo fornitore. Configura un modello qui sotto."
 
-msgid "Names and paths are replaced by aliases. Reserved projects stay on this PC."
-msgstr "Nomi e percorsi vengono sostituiti con alias. I progetti riservati rimangono su questo PC."
-
 msgid "The provider's account terms govern billing, retention and data location. Review them before sending."
 msgstr "Le condizioni del fornitore regolano costi, conservazione e ubicazione dei dati. Leggile prima di inviare."
 
@@ -15515,8 +15564,16 @@ msgstr "Inviare questa domanda a {provider}?"
 msgid "Waiting for the language model: {seconds} s. The first request may load its weights and read the instructions. You can stop at any time. Speech synthesis starts after text arrives."
 msgstr "In attesa del modello linguistico: {seconds} s. Alla prima richiesta può dover caricare i pesi e leggere le istruzioni. Puoi interrompere quando vuoi. La sintesi vocale inizia dopo l'arrivo del testo."
 
-msgid "Your questions and project summaries go to {provider}, model {model}, at {endpoint}."
-msgstr "Le tue domande e i riepiloghi del progetto vengono inviati a {provider}, modello {model}, all'indirizzo {endpoint}."
+#: src/meridiana/gui/backend/assistant_chat.py:1018
+#, python-brace-format
+msgid ""
+"The API at {endpoint} receives the conversation and data Meridio reads to "
+"answer, such as summaries, checks and results, for {provider}, model {model}. "
+"Meridio sends this content without uploading the project file."
+msgstr ""
+"L'API all'indirizzo {endpoint} riceve la conversazione e i dati che Meridio "
+"legge per rispondere, come riepiloghi, verifiche e risultati, per {provider}, "
+"modello {model}. Meridio invia questi contenuti senza caricare il file del progetto."
 
 msgid "The model did not answer within {seconds} seconds. Request cancelled in Meridio; try a smaller local model or check the provider connection."
 msgstr "Il modello non ha risposto entro {seconds} secondi. Richiesta annullata in Meridio; prova un modello locale più piccolo o controlla il collegamento al fornitore."
@@ -16326,10 +16383,6 @@ msgstr "{n}, proposti"
 msgid "{n} spaces · {width} × {depth} m · {columns} columns"
 msgstr "{n} posti · {width} × {depth} m · {columns} pilastri"
 
-#: src/meridiana/gui/backend/dialogs.py:366
-msgid "Draws the structure only: columns, beams and the roof. The modules are laid on it afterwards, in Plant, with the right click on the canopy: «Modules on a canopy…». Indicative sizes, not a structural design."
-msgstr "Disegna solo la struttura: pilastri, travi e copertura. I moduli si posano dopo, in Impianto, con il clic destro sulla pensilina: «Moduli su pensilina…». Misure indicative, non un progetto strutturale."
-
 #: src/meridiana/ui/canopy_dialog.py:159 src/meridiana/ui/window.py:2105
 msgid "Modules on a canopy"
 msgstr "Moduli su pensilina"
@@ -16357,10 +16410,6 @@ msgstr "Bordo libero"
 #: src/meridiana/ui/canopy_dialog.py:182
 msgid "There is no canopy yet: place one in Modelling with «Parking canopy…»."
 msgstr "Non c'è ancora una pensilina: mettine una in Modellazione con «Pensilina per parcheggio…»."
-
-#: src/meridiana/ui/window.py:892
-msgid "Place a canopy's structure: columns, beams and roof, no module"
-msgstr "Mette la struttura di una pensilina: pilastri, travi e copertura, nessun modulo"
 
 #: src/meridiana/ui/window.py:894
 msgid "The modules laid on a canopy: a sub-field on each slope, flush with its roof"
@@ -17591,9 +17640,6 @@ msgstr "le perdite"
 msgid "the settings of the plant"
 msgstr "le impostazioni dell'impianto"
 
-msgid "Up to date: the numbers answer for the plant as it is now."
-msgstr "Aggiornati: i numeri corrispondono all'impianto com'è ora."
-
 msgid "Not up to date: {what} changed after this computation. The numbers are those of before."
 msgstr "Non aggiornati: dopo questo calcolo sono cambiati {what}. I numeri sono quelli di prima."
 
@@ -17609,14 +17655,11 @@ msgstr "Niente ancora di calcolato: alla relazione serve la producibilità."
 msgid "Numbers not up to date: compute before exporting."
 msgstr "Numeri non aggiornati: calcola prima di esportare."
 
-msgid "Numbers up to date."
-msgstr "Numeri aggiornati."
-
 msgid "Report exported on {date}: it no longer answers for the project."
 msgstr "Relazione esportata il {date}: non corrisponde più al progetto."
 
-msgid "Report exported on {date}: it answers for the project."
-msgstr "Relazione esportata il {date}: corrisponde al progetto."
+msgid "Report exported on {date}."
+msgstr "Relazione esportata il {date}."
 
 msgid "Numbers not up to date"
 msgstr "Numeri non aggiornati"
@@ -19061,10 +19104,6 @@ msgid "Language"
 msgstr "Lingua"
 
 #: src/meridiana/gui
-msgid "Map under the plan: the area in view goes to the server of the source in use."
-msgstr "Mappa sotto la pianta: la zona in vista viene inviata al server della fonte in uso."
-
-#: src/meridiana/gui
 msgid "No custom map source yet."
 msgstr "Non hai ancora aggiunto fonti cartografiche."
 
@@ -19645,10 +19684,6 @@ msgstr "Modifica i consumi"
 msgid "Change energy settings"
 msgstr "Modifica le impostazioni dell'energia"
 
-#: src/meridiana/gui
-msgid "(proposed by Meridiana)"
-msgstr "(proposta da Meridiana)"
-
 #: r20-sottocampo (R445, R473)
 msgid "Free band (DCPREV 14030)"
 msgstr "Fascia libera (DCPREV 14030)"
@@ -19886,10 +19921,6 @@ msgstr "inverter"
 #: src/meridiana/gui/backend/catalog.py
 msgid "optimizer"
 msgstr "ottimizzatore"
-
-#: src/meridiana/gui/backend/catalog.py
-msgid "Reading {file}…"
-msgstr "Lettura di {file}…"
 
 #: src/meridiana/gui/backend/catalog.py
 msgid "Read from {file}: check every value against the sheet."
@@ -20342,10 +20373,6 @@ msgstr "nessun modulo delle predefinite sta in questo sottocampo"
 #: src/meridiana/gui/backend/plant_part.py
 msgid "Kept in the profile: a new project starts from these defaults."
 msgstr "Tenute nel profilo: un progetto nuovo parte da queste predefinite."
-
-#: src/meridiana/gui/backend/properties_schema.py
-msgid "Mounting and module"
-msgstr "Posa e modulo"
 
 #: src/meridiana/gui/qml/Meridiana/Plant/PlantDialogs.qml
 msgid "Only the module in no string"
@@ -21177,10 +21204,6 @@ msgstr "Continua"
 #: src/meridiana/gui/qml/Meridiana/Plant/PlantDialogs.qml
 msgid "The existing strings will be replaced. Undo restores the previous wiring."
 msgstr "Le stringhe di ora vengono sostituite. Annulla riporta i collegamenti di prima."
-
-#: src/meridiana/gui/qml/Meridiana/Plant/PlantInverterCard.qml
-msgid "Optimizer datasheet…"
-msgstr "Scheda tecnica dell'ottimizzatore…"
 
 #: src/meridiana/gui/qml/Meridiana/Plant/PlantPage.qml
 msgid "Choose automatically…"
@@ -22450,8 +22473,8 @@ msgid "the answer came incomplete"
 msgstr "la risposta è arrivata incompleta"
 
 #: src/meridiana/app/sun_map.py:299
-msgid "Loss to the shadows"
-msgstr "Perdita per ombre"
+msgid "Loss to the obstacles"
+msgstr "Perdita per ostacoli"
 
 #: src/meridiana/app/sun_map.py:299
 msgid "Irradiance in the year"
@@ -22484,8 +22507,8 @@ msgid "to be updated"
 msgstr "da aggiornare"
 
 #: src/meridiana/gui/backend/plan_map.py:260
-msgid "Sun map: the loss to the shadows on the roofs and on the modules"
-msgstr "Mappa di irraggiamento: la perdita per ombre sulle coperture e sui moduli"
+msgid "Sun map: the loss to the obstacles on the roofs and on the modules"
+msgstr "Mappa di irraggiamento: la perdita per ostacoli sulle coperture e sui moduli"
 
 #: src/meridiana/gui/backend/plan_map.py:261
 msgid "Loss %"
@@ -22524,8 +22547,8 @@ msgid "modules ({tilt}°): {value} kWh/m² a year"
 msgstr "moduli ({tilt}°): {value} kWh/m² all'anno"
 
 #: src/meridiana/gui/gallery.py:47
-msgid "Loss to the shadows (%)"
-msgstr "Perdita per ombre (%)"
+msgid "Loss to the obstacles (%)"
+msgstr "Perdita per ostacoli (%)"
 
 #: src/meridiana/app/interface/phases.py:112 src/meridiana/app/interface/shortcuts.py:84
 msgctxt "measure"
@@ -23867,3 +23890,1064 @@ msgstr "Lo spazio sopra e sotto ogni riga degli alberi e degli elenchi: Sintetic
 #: src/meridiana/gui/backend/settings_schema.py
 msgid "Off, the new phase shows at once. On, the tab slides and the pages fade in and out; never with Reduce motion."
 msgstr "Spente, la fase nuova compare subito. Accese, la linguetta scorre e le pagine entrano ed escono in dissolvenza; mai con Riduci il movimento."
+
+msgid "Choice of the inverters"
+msgstr "Scelta degli inverter"
+
+msgid "Proposal of the strings"
+msgstr "Proposta delle stringhe"
+
+msgid "Choice of the inverters for the modules in no string"
+msgstr "Scelta degli inverter per i moduli senza stringa"
+
+msgid "Choosing the inverters…"
+msgstr "Scelta degli inverter in corso…"
+
+msgid "Proposing the strings…"
+msgstr "Proposta delle stringhe in corso…"
+
+msgid "No report yet"
+msgstr "Nessuna relazione ancora"
+
+msgid "Computing the production…"
+msgstr "Calcolo della producibilità in corso…"
+
+msgid "{job} in progress: Cancel in the status bar"
+msgstr "{job} in corso: Annulla nella barra di stato"
+
+msgid "Export of the IFC model"
+msgstr "Esportazione del modello IFC"
+
+msgid "Export of the DXF plan"
+msgstr "Esportazione della pianta DXF"
+
+msgid "Reading the catalogue"
+msgstr "Lettura del catalogo"
+
+msgid "Checking the products of the catalogue"
+msgstr "Verifica dei prodotti del catalogo"
+
+msgid "Searching the catalogue"
+msgstr "Ricerca nel catalogo"
+
+msgid "Reading the datasheet"
+msgstr "Lettura della scheda tecnica"
+
+msgid "Reading the PVsyst product"
+msgstr "Lettura del prodotto PVsyst"
+
+msgid "Drawing report pages"
+msgstr "Disegno delle pagine della relazione"
+
+msgid "Reading the PVsyst project"
+msgstr "Lettura del progetto PVsyst"
+
+msgid "Bringing in the PVsyst project"
+msgstr "Importazione del progetto PVsyst"
+
+msgid "Placing the IFC model"
+msgstr "Posizionamento del modello IFC"
+
+msgid "Downloading the update"
+msgstr "Scaricamento dell'aggiornamento"
+
+msgid "Try again"
+msgstr "Riprova"
+
+msgid "Shadows on the plan"
+msgstr "Ombre sulla pianta"
+
+msgid "Trying the local model"
+msgstr "Prova del modello locale"
+
+#, python-brace-format
+msgid "{kw} kW"
+msgstr "{kw} kW"
+
+#, python-brace-format
+msgid "{v} V"
+msgstr "{v} V"
+
+msgid "DC voltage"
+msgstr "Tensione DC"
+
+#, python-brace-format
+msgid "{n} on {k} input"
+msgid_plural "{n} on {k} inputs"
+msgstr[0] "{n} su {k} ingresso"
+msgstr[1] "{n} su {k} ingressi"
+
+#, python-brace-format
+msgid "{n} · {kwp} kWp"
+msgstr "{n} · {kwp} kWp"
+
+msgid "none takes the module"
+msgstr "nessuno adatto al modulo"
+
+msgid "None of SolarEdge's optimizers in the catalogue takes this module"
+msgstr "Nessun ottimizzatore SolarEdge del catalogo è adatto a questo modulo"
+
+msgid "Proposed by Meridiana for the module"
+msgstr "Proposto da Meridiana per il modulo"
+
+msgid "On each optimizer"
+msgstr "Per ottimizzatore"
+
+msgid "The optimizer's datasheet"
+msgstr "La scheda tecnica dell'ottimizzatore"
+
+#: src/meridiana/gui/backend/plant.py
+msgid "Inverter {n}. {what}"
+msgstr "Inverter {n}. {what}"
+
+#: src/meridiana/gui/backend/plant.py
+msgid "Optimizers changed"
+msgstr "Ottimizzatori cambiati"
+
+#: src/meridiana/gui/qml/Meridiana/Plant/PlantInverterCard.qml
+msgid "Changing the optimizers: the plant is being made again"
+msgstr "Cambio degli ottimizzatori: l'impianto si sta rifacendo"
+
+#: src/meridiana/app/interface/shortcuts.py src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
+msgid "Section box"
+msgstr "Riquadro di sezione"
+
+#: src/meridiana/app/interface/shortcuts.py src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
+msgid "Reset section box"
+msgstr "Ripristina riquadro di sezione"
+
+#: src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
+msgid "Rotate section box by dragging in the view"
+msgstr "Ruota il riquadro di sezione trascinando nella vista"
+
+#: src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
+msgid "Align section box to an IFC face"
+msgstr "Allinea il riquadro di sezione a una faccia IFC"
+
+msgid "Include the sun map"
+msgstr "Includi la mappa del sole"
+
+msgid "The sun map is missing or out of date. Update it in the design view to include it."
+msgstr "La mappa del sole è assente o da aggiornare. Aggiornala nella vista di progetto per includerla."
+
+msgid "Annual irradiation loss from nearby obstacles, on the plane of the modules. The typical weather year and the shading model are those of the energy yield, with solar positions sampled every 4° in elevation and 5° in azimuth. The baseline is the irradiation after row shading."
+msgstr "Perdita annua di irraggiamento per gli ostacoli vicini, sul piano dei moduli. L'anno meteorologico tipo e il modello delle ombre sono quelli della producibilità, con posizioni del sole campionate ogni 4° in altezza e 5° in azimut. Il riferimento è l'irraggiamento al netto delle ombre tra le file."
+
+msgid "{name}: all modules are in the first loss class (below 2 %)."
+msgstr "{name}. Tutti i moduli sono nella prima classe di perdita (meno del 2 %)."
+
+msgid "{name}: annual irradiation loss from nearby obstacles (%)."
+msgstr "{name}. Perdita annua di irraggiamento per gli ostacoli vicini (%)."
+
+msgid "Analysis"
+msgstr "Analisi"
+
+msgid "Fill in the data you have. Zero or blank means not stated for voltage and power."
+msgstr "Compila i dati che conosci. Per tensione e potenze, zero o vuoto significa non indicato."
+
+msgid "Used to determine the technical rule for the grid connection."
+msgstr "Serve a determinare la regola tecnica per la connessione alla rete."
+
+msgid "Power available at the existing connection."
+msgstr "Potenza disponibile sulla fornitura esistente."
+
+msgid "Power requested from the distributor for the new plant."
+msgstr "Potenza richiesta al distributore per il nuovo impianto."
+
+msgid "Identifies the project in the window and the report."
+msgstr "Identifica il progetto nella finestra e nella relazione."
+
+msgid "Links the project to a client in the registry."
+msgstr "Collega il progetto a un cliente del registro."
+
+msgid "Links the project file and its revisions to a job."
+msgstr "Collega il file di progetto e le sue revisioni a una commessa."
+
+msgid "Use Meridio's local model and keep address searches offline."
+msgstr "Usa il modello locale di Meridio e cerca gli indirizzi solo offline."
+
+msgid ""
+"Meridio uses its local model, including for attachments. Online address search is disabled. "
+"Map tiles and PVGIS require separate project permissions. Authorized MCP clients may send data "
+"externally. Updates are independent, and you review what a problem report shares."
+msgstr ""
+"Meridio usa il modello locale anche per gli allegati. La ricerca online degli indirizzi è disattivata. "
+"Le tessere e PVGIS richiedono permessi distinti per il progetto. I client MCP autorizzati possono inviare "
+"dati all’esterno. Gli aggiornamenti sono indipendenti e puoi verificare cosa condividi in una segnalazione."
+
+msgid "The map provider receives the area shown at the current zoom."
+msgstr "Il fornitore della mappa riceve l’area inquadrata e lo zoom."
+
+msgid ""
+"OpenStreetMap supplies the site preview. Offline it shows a plain map, while the plan can show cached tiles. "
+"Settings control online tiles for all projects. Reserved projects also need consent. "
+"Address searches (Nominatim) and weather (PVGIS) have separate settings."
+msgstr ""
+"L’anteprima usa OpenStreetMap e offline mostra la mappa di base. La pianta può usare le tessere in cache. "
+"Le Impostazioni valgono per tutti i progetti. Per i riservati serve anche il consenso. "
+"Indirizzi (Nominatim) e meteo (PVGIS) hanno impostazioni distinte."
+
+msgid "Search by client, job or project"
+msgstr "Cerca per cliente, commessa o progetto"
+
+msgid "No projects found."
+msgstr "Nessun progetto trovato."
+
+msgid "Names the grid operator for the connection."
+msgstr "Indica il gestore della rete a cui si collega l'impianto."
+
+msgid "Identifies the electricity supply point."
+msgstr "Identifica il punto di fornitura elettrica."
+
+msgid "Indicates the number of supply phases."
+msgstr "Indica il numero di fasi della fornitura."
+
+msgid "Records the grid voltage level."
+msgstr "Indica il livello di tensione della rete."
+
+msgid "Records whether the connection exists or needs a new request or modification."
+msgstr "Indica se la connessione esiste, è nuova o va modificata."
+
+msgid "Reference assigned by the distributor to the connection request."
+msgstr "Riferimento assegnato dal distributore alla richiesta di connessione."
+
+msgid "Outside a string"
+msgstr "Fuori stringa"
+
+msgid "Choose module…"
+msgstr "Scegli modulo…"
+
+msgid "Fixed ground racks"
+msgstr "Tavoli fissi a terra"
+
+msgid "Fixed ground racks…"
+msgstr "Tavoli fissi a terra…"
+
+msgid "Ground racks"
+msgstr "Tavoli a terra"
+
+msgid "Edit fixed ground racks"
+msgstr "Modifica tavoli fissi a terra"
+
+msgid "Edit fixed ground racks…"
+msgstr "Modifica tavoli fissi a terra…"
+
+msgid "Number of racks"
+msgstr "Numero di tavoli"
+
+msgid "Low edge above ground"
+msgstr "Bordo basso da terra"
+
+msgid "Module rows along the slope"
+msgstr "File di moduli lungo la pendenza"
+
+msgid "Modules per row"
+msgstr "Moduli per fila"
+
+msgid "Module orientation"
+msgstr "Orientamento del modulo"
+
+msgid "Insert modules"
+msgstr "Inserisci moduli"
+
+msgid "Table: {width} × {depth} m in plan"
+msgstr "Tavolo in pianta: {width} × {depth} m"
+
+msgid "Overall: {width} × {depth} m · low {low} m · high {high} m"
+msgstr "Ingombro: {width} × {depth} m · bordo basso {low} m · bordo alto {high} m"
+
+msgid "{n} modules"
+msgstr "{n} moduli"
+
+msgid "Drag to turn · click a height to edit it"
+msgstr "Trascina per ruotare · clicca su un’altezza per modificarla"
+
+msgid "Enter whole numbers greater than zero for the module grid."
+msgstr "Per la griglia dei moduli immetti numeri interi maggiori di zero."
+
+msgid "The module grid exceeds the preview capacity or the maximum extent of 1,000 m."
+msgstr "La griglia supera la capacità dell’anteprima o l’ingombro massimo di 1.000 m."
+
+msgid "Invalid rack dimensions"
+msgstr "Dimensioni dei tavoli non valide"
+
+msgid "The racks overlap. Increase the row pitch to at least {minimum} m."
+msgstr "I tavoli si sovrappongono. Aumenta il passo delle file ad almeno {minimum} m."
+
+msgid "The drawing shows the last valid rack."
+msgstr "Il disegno mostra l’ultima configurazione valida."
+
+msgid "The high edge must be between {low} and {high} m."
+msgstr "L’altezza del bordo alto deve essere compresa tra {low} e {high} m."
+
+msgid "The total depth exceeds 1,000 m."
+msgstr "La profondità totale supera 1.000 m."
+
+msgid "The fixed rack is no longer in this variant."
+msgstr "Il tavolo fisso non è più presente in questa variante."
+
+msgid "The module grid does not fit on the canopy roof with its free edges."
+msgstr "La griglia dei moduli non rientra nella copertura della pensilina con i margini previsti."
+
+msgid "Place a parking canopy with optional PV modules"
+msgstr "Posa una pensilina con moduli FV facoltativi"
+
+msgid "Place fixed ground racks with optional PV modules"
+msgstr "Posa tavoli fissi a terra con moduli FV facoltativi"
+
+msgid "Edit the grid in the fixed ground racks dialog."
+msgstr "Modifica la griglia nella finestra dei tavoli fissi a terra."
+
+msgid "Invalid module dimensions"
+msgstr "Dimensioni del modulo non valide"
+
+#: src/meridiana/gui/backend/products.py
+msgid "three-phase"
+msgstr "trifase"
+
+#: src/meridiana/gui/backend/products.py
+msgid "{kwh} kWh usable"
+msgstr "{kwh} kWh utili"
+
+#: src/meridiana/gui/backend/products.py
+msgid "high voltage"
+msgstr "alta tensione"
+
+#: src/meridiana/gui/backend/products.py
+msgid "low voltage"
+msgstr "bassa tensione"
+
+#: src/meridiana/gui/backend/products.py
+msgid "In the project"
+msgstr "Nel progetto"
+
+#: src/meridiana/gui/backend/products.py
+msgid "From the catalogue"
+msgstr "Dal catalogo"
+
+#: src/meridiana/gui/backend/products.py
+msgid "{n} of {all}"
+msgstr "{n} su {all}"
+
+#: src/meridiana/gui/backend/products.py
+msgid "In place of {name}"
+msgstr "Al posto di {name}"
+
+#: src/meridiana/gui/backend/products.py
+msgid "One more model"
+msgstr "Un modello in più"
+
+#: src/meridiana/gui/backend/products.py
+msgid "Add a model"
+msgstr "Aggiungi un modello"
+
+#: src/meridiana/gui/backend/products.py
+msgid "New product…"
+msgstr "Nuovo prodotto…"
+
+#: src/meridiana/gui/backend/products.py
+msgid "As the project"
+msgstr "Come il progetto"
+
+#: src/meridiana/gui/backend/products.py
+msgid "No product has these words."
+msgstr "Nessun prodotto ha queste parole."
+
+#: src/meridiana/gui/backend/products.py
+msgid "Search: maker, model, power"
+msgstr "Cerca: marca, modello, potenza"
+
+#: src/meridiana/gui/backend/products.py
+msgid "None (search)"
+msgstr "Nessuno (cerca)"
+
+#: src/meridiana/gui/backend/products.py
+msgid "Choose the module of the project"
+msgstr "Scegli il modulo del progetto"
+
+#: src/meridiana/gui/backend/products.py
+msgid "Choose the inverter"
+msgstr "Scegli l'inverter"
+
+#: src/meridiana/gui/backend/products.py
+msgid "{new} in place of {old}"
+msgstr "{new} al posto di {old}"
+
+#: src/meridiana/gui/backend/products.py
+msgid "Choose the battery"
+msgstr "Scegli la batteria"
+
+#: src/meridiana/gui/backend/products.py
+msgid "Change how many battery systems"
+msgstr "Cambia quanti sistemi batteria"
+
+#: src/meridiana/gui/qml/Meridiana/Plant/PlantSide.qml
+msgid "Products"
+msgstr "Prodotti"
+
+#: src/meridiana/gui/backend/products.py
+msgid "No battery (search)"
+msgstr "Nessuna (cerca)"
+
+msgid "Add"
+msgstr "Aggiungi"
+
+msgid "Choose a module, inverter or battery from the catalogue"
+msgstr "Scegli un modulo, un inverter o una batteria dal catalogo"
+
+msgid "Product &catalogue…"
+msgstr "&Catalogo prodotti…"
+
+msgid "Save and use"
+msgstr "Salva e usa"
+
+msgid "Recently used"
+msgstr "Usati di recente"
+
+msgid "Small buttons on two rows"
+msgstr "Pulsanti piccoli su due righe"
+
+msgid "More"
+msgstr "Altro"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "MCP access to reserved projects"
+msgstr "Accesso MCP ai progetti riservati"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Ask"
+msgstr "Chiedi"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Always block"
+msgstr "Blocca sempre"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Always allow"
+msgstr "Consenti sempre"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "With Always allow, MCP clients can read authorized reserved projects without confirmation and may send data to external services or the cloud. Every reserved reading is logged."
+msgstr "Con Consenti sempre, i client MCP possono leggere i progetti riservati autorizzati senza conferma e inviare dati a servizi esterni o nel cloud. Ogni lettura di dati riservati viene registrata."
+
+msgid "A module model has invalid dimensions or rated power."
+msgstr "Un modello di modulo ha dimensioni o potenza di targa non valide."
+
+msgid "A resolved module has an invalid centre: {key}"
+msgstr "Un modulo posato ha un centro non valido: {key}"
+
+msgid "A resolved row contains incompatible module planes: {row}"
+msgstr "Una fila posata contiene piani dei moduli incompatibili: {row}"
+
+msgid "Choose a new file with the .json extension."
+msgstr "Scegli un nuovo file con estensione .json."
+
+msgid "Choose an absolute file path."
+msgstr "Scegli un percorso assoluto per il file."
+
+msgid "Export of the PV variant"
+msgstr "Esportazione della variante FV"
+
+msgid "Export the PV variant (JSON)"
+msgstr "Esporta la variante FV (JSON)"
+
+msgid "Export the PV variant (JSON)…"
+msgstr "Esporta la variante FV (JSON)…"
+
+msgid "JSON: {file}"
+msgstr "JSON: {file}"
+
+msgid "Open PV core 0.1.0. Exports the active variant, placed modules and representable DC connections. The JSON lists omissions and limits, including other variants, structural details, unrepresentable geometry or connections, unverified polarity, results and attachments."
+msgstr "Nucleo FV aperto 0.1.0. Esporta la variante attiva, i moduli posati e i collegamenti in corrente continua rappresentabili. Il JSON elenca omissioni e limiti, tra cui le altre varianti, i dettagli delle strutture, le geometrie e i collegamenti non rappresentabili, la polarità non verificata, i risultati e gli allegati."
+
+msgid "PV variant (*.json)"
+msgstr "Variante FV (*.json)"
+
+msgid "PV variant export is available in the project window."
+msgstr "Puoi esportare la variante FV dalla finestra del progetto."
+
+msgid "PV variant export stopped."
+msgstr "Esportazione della variante FV annullata."
+
+msgid "PV variant"
+msgstr "Variante FV"
+
+msgid "Placed modules and DC connections of the active variant, with an inventory of omissions."
+msgstr "Moduli posati e collegamenti in corrente continua della variante attiva, con l’elenco delle omissioni."
+
+msgid "Resolving the DC connections"
+msgstr "Risoluzione dei collegamenti in corrente continua"
+
+msgid "Resolving the module layout"
+msgstr "Risoluzione della posa dei moduli"
+
+msgid "The destination already exists. Choose a new file name."
+msgstr "Il file di destinazione esiste già. Scegli un nuovo nome."
+
+msgid "The layout of {field} could not be resolved: {error}"
+msgstr "Impossibile risolvere la posa di {field}: {error}"
+
+msgid "The module plane has invalid angles."
+msgstr "Il piano del modulo ha angoli non validi."
+
+msgid "The resolved layout contains a duplicate module key: {key}"
+msgstr "La posa contiene una chiave modulo duplicata: {key}"
+
+msgid "The site coordinates are outside the WGS84 limits."
+msgstr "Le coordinate del sito sono fuori dai limiti WGS84."
+
+msgid "Unspecified inverter model"
+msgstr "Modello inverter non indicato"
+
+msgid "Writing the PV variant JSON"
+msgstr "Scrittura del JSON della variante FV"
+
+msgid "no result"
+msgstr "posa assente"
+
+msgid " · Series order changed"
+msgstr " · Ordine in serie modificato"
+
+msgid "A result reuses an entity identity."
+msgstr "Un risultato riutilizza l’identificativo di un oggetto."
+
+msgid "A source revision changed after the preview. Review the files again."
+msgstr "Una sorgente è cambiata dopo l’anteprima. Ripeti il confronto."
+
+msgid "A source revision changed during the preview. Review the files again."
+msgstr "Una sorgente è cambiata durante l’anteprima. Ripeti il confronto."
+
+msgid "Checking the connection proposal"
+msgstr "Verifica della proposta di collegamento"
+
+msgid "Choose a new file with the .mer extension."
+msgstr "Scegli un nuovo file con estensione .mer."
+
+msgid "Choose the PV variant JSON file."
+msgstr "Scegli il file JSON della variante FV."
+
+msgid "Existing strings: {strings} · Modules: {modules} · Omitted native strings: {omitted}"
+msgstr "Stringhe confrontabili: {strings} · Moduli: {modules} · Stringhe native escluse: {omitted}"
+
+msgid "Extension {uri} depends on {domain}, which changed since import."
+msgstr "L’estensione {uri} dipende dal dominio {domain}, modificato dopo l’importazione."
+
+msgid "Extension {uri} depends on {domain}."
+msgstr "L’estensione {uri} dipende dal dominio {domain}."
+
+msgid "Extensions and results must be JSON objects."
+msgstr "Le estensioni e i risultati devono essere oggetti JSON."
+
+msgid "Extensions to preserve: {names}"
+msgstr "Estensioni da conservare: {names}"
+
+msgid "Historical results: {names}"
+msgstr "Risultati storici: {names}"
+
+msgid "Import PV connections (JSON)"
+msgstr "Importa i collegamenti FV (JSON)"
+
+msgid "Import PV connections (JSON)…"
+msgstr "Importa i collegamenti FV (JSON)…"
+
+msgid "Import of PV connections"
+msgstr "Importazione dei collegamenti FV"
+
+msgid "Invalid extension: {uri}."
+msgstr "Estensione non valida: {uri}."
+
+msgid "Invalid result: {identifier}."
+msgstr "Risultato non valido: {identifier}."
+
+msgid "Invalid string: {identifier}."
+msgstr "Stringa non valida: {identifier}."
+
+msgid "Meridiana project (*.mer)"
+msgstr "Progetto Meridiana (*.mer)"
+
+msgid "Module {module} occurs more than once in the connections."
+msgstr "Il modulo {module} compare più volte nei collegamenti."
+
+msgid "PV connection import failed: {error}"
+msgstr "Importazione dei collegamenti FV non riuscita: {error}"
+
+msgid "PV connection import stopped."
+msgstr "Importazione dei collegamenti FV interrotta."
+
+msgid "PV connections"
+msgstr "Collegamenti FV"
+
+msgid "Project copy saved: {file}"
+msgstr "Copia del progetto salvata: {file}"
+
+msgid "Review PV connections"
+msgstr "Anteprima dei collegamenti FV"
+
+msgid "Review the proposed DC connections for the active variant and save a project copy."
+msgstr "Controlla i collegamenti DC proposti per la variante attiva e salva una copia del progetto."
+
+msgid "Save changes in the active .mer project before importing PV connections."
+msgstr "Salva le modifiche al progetto .mer attivo prima di importare i collegamenti FV."
+
+msgid "Save the active project as a .mer file before importing connections."
+msgstr "Salva il progetto attivo come file .mer prima di importare i collegamenti."
+
+msgid "Save the project copy…"
+msgstr "Salva la copia del progetto…"
+
+msgid "Scope: MPPT destinations and the series order of existing strings."
+msgstr "Modifiche ammesse: destinazioni MPPT e ordine in serie delle stringhe esistenti."
+
+msgid "String identities differ. Adding or removing strings is outside this import."
+msgstr "Gli identificativi delle stringhe differiscono. Questa importazione richiede le stesse stringhe dell’esportazione."
+
+msgid "String {identifier} changes its module membership."
+msgstr "La stringa {identifier} cambia l’insieme dei propri moduli."
+
+msgid "String {identifier} has optimizer data outside the exchange."
+msgstr "La stringa {identifier} contiene dati degli ottimizzatori fuori dallo scambio."
+
+msgid "String {identifier} points to a missing MPPT: {mppt}."
+msgstr "La stringa {identifier} punta a un MPPT mancante: {mppt}."
+
+msgid "String {identifier} points to a missing module: {module}."
+msgstr "La stringa {identifier} punta a un modulo mancante: {module}."
+
+msgid "String {string}: inverter {oldInverter}, MPPT {oldMppt} → inverter {inverter}, MPPT {mppt}"
+msgstr "Stringa {string}: inverter {oldInverter}, MPPT {oldMppt} → inverter {inverter}, MPPT {mppt}"
+
+msgid "The JSON does not match a Meridiana export of this project and variant."
+msgstr "Il JSON non corrisponde a un’esportazione Meridiana di questo progetto e di questa variante."
+
+msgid "The PV JSON exceeds the size limit."
+msgstr "Il JSON FV supera il limite di dimensione."
+
+msgid "The PV JSON is partial or has unknown fields: {fields}."
+msgstr "Il JSON FV è parziale o contiene campi sconosciuti: {fields}."
+
+msgid "The PV JSON must be an object."
+msgstr "Il JSON FV deve essere un oggetto."
+
+msgid "The active project changed after the preview. Review the proposal again."
+msgstr "Il progetto attivo è cambiato dopo l’anteprima. Ripeti il confronto."
+
+msgid "The connections would change or ambiguously reassign a native identity."
+msgstr "Le modifiche cambierebbero un’identità nativa o la riassegnerebbero in modo ambiguo."
+
+msgid "The export revision differs from the current variant. Export the active variant again."
+msgstr "La revisione esportata differisce dalla variante attuale. Esporta di nuovo la variante attiva."
+
+msgid "The project copy did not preserve the original values."
+msgstr "La copia del progetto ha alterato i valori originali."
+
+msgid "The proposal changes {domain} ({field})."
+msgstr "La proposta modifica il dominio {domain} ({field})."
+
+msgid "The proposal conflicts with preserved data for {identifier}."
+msgstr "La proposta è in conflitto con i dati conservati per {identifier}."
+
+msgid "The proposal contains no connection changes."
+msgstr "La proposta non contiene modifiche ai collegamenti."
+
+msgid "The proposal has no approved connection changes."
+msgstr "La proposta non contiene modifiche ai collegamenti approvate."
+
+msgid "The proposal would change data outside the connections."
+msgstr "La proposta modificherebbe anche dati estranei ai collegamenti."
+
+msgid "The saved project revision and the active project differ."
+msgstr "La revisione salvata su disco differisce dal progetto attivo."
+
+msgid "The string collection must be a JSON object."
+msgstr "La raccolta delle stringhe deve essere un oggetto JSON."
+
+msgid "The variant or its export identity does not match the active project."
+msgstr "La variante o il suo identificativo di esportazione non corrisponde al progetto attivo."
+
+msgid "The written JSON did not preserve the original values."
+msgstr "Il JSON scritto ha alterato i valori originali."
+
+msgid "This PV JSON version is unsupported."
+msgstr "Questa versione del JSON FV non è supportata."
+
+msgid "Unknown critical extension: {uri}."
+msgstr "Estensione critica sconosciuta: {uri}."
+
+msgid "Unknown dependencies for extension {uri}."
+msgstr "Dipendenze sconosciute per l’estensione {uri}."
+
+msgid "Writing the project copy"
+msgstr "Scrittura della copia del progetto"
+
+#: src/meridiana/gui/application.py
+msgid "Could not enable the MCP session."
+msgstr "Impossibile attivare la sessione MCP."
+
+#: src/meridiana/gui/backend/mcp_session.py
+msgid "Allow MCP access to the reserved project?"
+msgstr "Consentire l’accesso MCP al progetto riservato?"
+
+#: src/meridiana/gui/backend/mcp_session.py
+msgid "An MCP client may send reserved project data to external services, including cloud services."
+msgstr "Un client MCP può inviare dati riservati del progetto a servizi esterni, anche nel cloud."
+
+#: src/meridiana/gui/backend/mcp_session.py
+msgid "Allow"
+msgstr "Consenti"
+
+#: src/meridiana/gui/backend/mcp_session.py
+msgid "No value"
+msgstr "Nessun valore"
+
+#: src/meridiana/gui/backend/mcp_session.py
+msgid "Confirm MCP change"
+msgstr "Conferma modifica MCP"
+
+#: src/meridiana/app/report/chapters.py
+msgid "Generic modules use typical electrical data. Select the actual modules for the final design."
+msgstr "I moduli generici usano dati elettrici tipici. Scegliere i moduli effettivi per il progetto definitivo."
+
+#: src/meridiana/app/report/chapters.py
+msgid "Consumption data: {basis}."
+msgstr "Consumo: {basis}."
+
+#: src/meridiana/app/report/chapters.py
+msgid "annual consumption and hourly profile estimated from the project"
+msgstr "consumo annuo e profilo orario stimati a partire dal progetto"
+
+#: src/meridiana/app/report/chapters.py
+msgid "hourly profile estimated from {basis}"
+msgstr "profilo orario stimato. Base: {basis}"
+
+#: src/meridiana/app/report/chapters.py
+msgid "Economic results use indicative defaults for some inputs."
+msgstr "I calcoli economici usano alcuni valori predefiniti indicativi."
+
+#: src/meridiana/core/energy/economics.py
+msgid "B and D are the energy into and out of storage. The yearly totals sum the hourly results."
+msgstr "B e D sono le energie in carica e in scarica dall'accumulo. I totali annui sommano i risultati orari."
+
+#: src/meridiana/core/energy/economics.py
+msgid "The energy available for export is what remains after direct use and battery charging."
+msgstr "L'energia disponibile per l'immissione è quella che rimane dopo l'autoconsumo diretto e la carica della batteria."
+
+#: src/meridiana/core/energy/worked.py
+msgid "Example: {day} {month}, {time} (time zone unspecified); the calculation is repeated for each hour."
+msgstr "Esempio del {day} {month}, ore {time} (fuso orario non specificato). Il calcolo si ripete per ogni ora."
+
+#: src/meridiana/core/rules/profiles/it/economics.py
+msgid "The model estimates shared energy from the selected share of annual exports."
+msgstr "Il modello stima l'energia condivisa dalla quota di immissione annua impostata."
+
+msgid "Cancel IFC loading"
+msgstr "Annulla il caricamento IFC"
+
+msgid "Could not open the IFC model"
+msgstr "Impossibile aprire il modello IFC"
+
+msgid "IFC coordinates (m)"
+msgstr "Coordinate IFC (m)"
+
+msgid "IFC properties"
+msgstr "Proprietà IFC"
+
+msgid "Open IFC"
+msgstr "Apri IFC"
+
+msgid "Storey"
+msgstr "Piano"
+
+msgid "Reimport the IFC to read its properties."
+msgstr "Reimporta il file IFC per leggerne le proprietà."
+
+msgid "The row would lie over modules already laid: draw it where the sub-field is free."
+msgstr "La fila andrebbe sopra moduli già posati: disegnala dove il sottocampo è libero."
+
+msgid "Rows by hand: «Between modules» and «Between rows» move the modules laid, those picked in the plan or all; the margin and the tables act on the rows drawn from now on and when the sub-field is laid again automatically."
+msgstr "File a mano: «Tra i moduli» e «Tra le file» spostano i moduli posati, quelli scelti in pianta o tutti; il margine e le tavole valgono per le file disegnate da ora in poi e quando il sottocampo si posa di nuovo in automatico."
+
+msgid "Pasted {where} with its rows by hand; its modules are in no string."
+msgstr "Incollato {where} con le sue file a mano; i suoi moduli sono fuori stringa."
+
+msgid "Copy the sub-fields and the modules of other sub-fields one at a time."
+msgstr "Copia i sottocampi e i moduli di altri sottocampi una cosa alla volta."
+
+msgid "Select the modules first: a click, Shift+click or a window."
+msgstr "Prima scegli i moduli: un clic, Maiusc+clic o una finestra."
+
+msgid "a distance cannot be negative"
+msgstr "una distanza non può essere negativa"
+
+msgid "east-west pairs keep their spacing: change it on the sub-field laid again"
+msgstr "le coppie est-ovest tengono la loro distanza: cambiala posando di nuovo il sottocampo"
+
+msgid "into «{name}»"
+msgstr "in «{name}»"
+
+msgid "it would lie over «{name}» ({area} m²): move the pointer where the place is free"
+msgstr "andrebbe sopra «{name}» ({area} m²): sposta il puntatore dove il posto è libero"
+
+msgid "no room: the modules would leave the area of the sub-field; widen it or take modules out, then try again"
+msgstr "manca spazio: i moduli uscirebbero dall'area del sottocampo; allargala o togli moduli, poi riprova"
+
+msgid "no room: {n} module would leave the roof or come onto an obstacle with its clearance; widen the room, move what is in the way or take modules out, then try again"
+msgid_plural "no room: {n} modules would leave the roof or come onto an obstacle with its clearance; widen the room, move what is in the way or take modules out, then try again"
+msgstr[0] "manca spazio: {n} modulo uscirebbe dal tetto o andrebbe su un ostacolo con il suo distacco; allarga lo spazio, sposta ciò che ingombra o togli moduli, poi riprova"
+msgstr[1] "manca spazio: {n} moduli uscirebbero dal tetto o andrebbero su un ostacolo con il suo distacco; allarga lo spazio, sposta ciò che ingombra o togli moduli, poi riprova"
+
+msgid "the modules would lie on each other: give the rows more room"
+msgstr "i moduli andrebbero uno sull'altro: dai più spazio alle file"
+
+msgid "{n} module pasted {where}; it is in no string."
+msgid_plural "{n} modules pasted {where}; they are in no string."
+msgstr[0] "{n} modulo incollato {where}; è fuori stringa."
+msgstr[1] "{n} moduli incollati {where}; sono fuori stringa."
+
+msgid "The row would lie over another sub-field: start it inside that one, or draw it where the roof is free."
+msgstr "La fila andrebbe sopra un altro sottocampo: cominciala dentro quello, o disegnala dove il tetto è libero."
+
+msgid "{n} module of the row would leave the roof or lie on an obstacle with its clearance: draw it shorter or elsewhere"
+msgid_plural "{n} modules of the row would leave the roof or lie on an obstacle with its clearance: draw it shorter or elsewhere"
+msgstr[0] "{n} modulo della fila uscirebbe dal tetto o andrebbe su un ostacolo con il suo distacco: disegnala più corta o altrove"
+msgstr[1] "{n} moduli della fila uscirebbero dal tetto o andrebbero su un ostacolo con il suo distacco: disegnala più corta o altrove"
+
+msgid "Drawn as modules: «Between modules» and «Between rows» move the modules laid, those picked in the plan or all; its outline is its modules, so the margin does not act; the tables act when it is laid again."
+msgstr "Disegnato come moduli: «Tra i moduli» e «Tra le file» spostano i moduli posati, quelli scelti in pianta o tutti; il suo contorno sono i suoi moduli, quindi il margine non agisce; le tavole valgono quando si posa di nuovo."
+
+msgid "it would lie on the modules of «{name}»: put it where the place is free"
+msgstr "andrebbe sopra i moduli di «{name}»: mettilo dove il posto è libero"
+
+msgid "{name}: {n} module lies on another module"
+msgid_plural "{name}: {n} modules lie on other modules"
+msgstr[0] "{name}: {n} modulo sopra un altro modulo"
+msgstr[1] "{name}: {n} moduli sopra altri moduli"
+
+msgid "{name}: {n} module lies on the modules of «{other}»"
+msgid_plural "{name}: {n} modules lie on the modules of «{other}»"
+msgstr[0] "{name}: {n} modulo sopra i moduli di «{other}»"
+msgstr[1] "{name}: {n} moduli sopra i moduli di «{other}»"
+
+msgid "{name}: {n} module beyond its outline"
+msgid_plural "{name}: {n} modules beyond its outline"
+msgstr[0] "{name}: {n} modulo oltre il suo contorno"
+msgstr[1] "{name}: {n} moduli oltre il suo contorno"
+
+msgid "{name}: {n} row closer than the pitch of {m} m"
+msgid_plural "{name}: {n} rows closer than the pitch of {m} m"
+msgstr[0] "{name}: {n} fila più vicina del passo di {m} m"
+msgstr[1] "{name}: {n} file più vicine del passo di {m} m"
+
+msgid "Two modules cannot stand in one place: the layout counts both, and the energy and the strings with them. Move the modules or take them out, or lay the sub-field again."
+msgstr "Due moduli non possono stare nello stesso posto: la posa li conta tutti e due, e con loro l'energia e le stringhe. Sposta i moduli o toglili, oppure riposa il sottocampo."
+
+msgid "The outline of a sub-field drawn as modules follows its modules: this one stayed behind after a change of the module or of the mounting. Drag one of its sides, and the outline comes back onto them."
+msgstr "Il contorno di un sottocampo disegnato come moduli segue i suoi moduli: questo è rimasto indietro dopo un cambio del modulo o del montaggio. Trascina uno dei suoi lati e il contorno torna sui moduli."
+
+msgid "Rows by hand closer than the pitch of the sub-field's rule: the nearest are {got} m apart. Tilted rows shade each other on the design day, flush ones leave no room for the clamps. Move them apart, or lay the sub-field again."
+msgstr "File a mano più vicine del passo della regola del sottocampo: le più vicine sono a {got} m. Le file inclinate si fanno ombra nel giorno di progetto, quelle complanari non lasciano spazio ai morsetti. Allontanale, oppure riposa il sottocampo."
+
+msgid "Geometry of the modules laid"
+msgstr "Geometria dei moduli posati"
+
+msgid "Row pitch of the sub-field"
+msgstr "Passo delle file del sottocampo"
+
+msgid "From the perimeter of the roof"
+msgstr "Dal perimetro della copertura"
+
+msgid "The modules keep at least this far from the edge of the roof, whatever lays or moves them: drawing, moving, pasting, another module."
+msgstr "I moduli restano almeno a questa distanza dal bordo della copertura, qualunque gesto li posi o li sposti: disegno, spostamento, incolla, un altro modulo."
+
+msgid "distance from the perimeter"
+msgstr "distanza dal perimetro"
+
+msgid "no module of the new size fits in the room of the sub-field: nothing changed"
+msgstr "nessun modulo della nuova misura entra nello spazio del sottocampo: nulla è cambiato"
+
+msgid "the distance from the perimeter leaves no room in the area"
+msgstr "la distanza dal perimetro non lascia spazio nell'area"
+
+msgctxt "plan"
+msgid "in «{name}», {mounting}"
+msgstr "in «{name}», {mounting}"
+
+msgid "A pitch steeper than this takes coplanar or integrated modules only: Daniel's choice, 10° by default (the ballasted systems of the archive ask for 5°)."
+msgstr "Una falda più ripida di così prende solo moduli complanari o integrati: scelta di Daniel, 10° di serie (i sistemi zavorrati dell'archivio chiedono 5°)."
+
+msgid "Another mounting"
+msgstr "Un altro montaggio"
+
+msgid "Laid again inside its outline as {mounting}: from {before} to {after} modules, one undo. The strings stay on the modules that stand where one stood; those of the others say so."
+msgstr "Riposato dentro il suo contorno come {mounting}: da {before} a {after} moduli, un solo Annulla. Le stringhe restano sui moduli che stanno dove ne stava uno; quelle degli altri lo dicono."
+
+msgid "Steepest pitch for tilted rows and east-west"
+msgstr "Falda più ripida per file inclinate ed est-ovest"
+
+msgid "ground rows stand on the ground: on a roof choose coplanar, tilted rows or east-west pairs"
+msgstr "le file a terra stanno a terra: su un tetto scegli complanare, file inclinate o coppie est-ovest"
+
+msgid "no module of the new mounting fits inside the outline: nothing changed"
+msgstr "nessun modulo del nuovo montaggio entra nel contorno: nulla è cambiato"
+
+msgid "on the ground the modules stand on rows or pairs: coplanar or integrated need a roof"
+msgstr "a terra i moduli stanno su file o coppie: complanare e integrato vogliono un tetto"
+
+msgid "slope limit"
+msgstr "limite di pendenza"
+
+msgid "this pitch slopes {slope}°, more than the {limit}° the tilted rows and the east-west pairs stand on (the defaults): coplanar or integrated can"
+msgstr "questa falda pende {slope}°, più dei {limit}° su cui stanno file inclinate e coppie est-ovest (i predefiniti): complanare o integrato sì"
+
+msgid "{name} is laid by hand: change its mounting on its own, to see what it becomes"
+msgstr "{name} è posato a mano: cambia il suo montaggio da solo, per vedere che cosa diventa"
+
+msgid "«{name}» has modules of another mounting: convert it to east-west pairs in its panel, or draw the pairs where the roof is free"
+msgstr "«{name}» ha moduli di un altro montaggio: convertilo in coppie est-ovest dal suo pannello, oppure disegna le coppie dove il tetto è libero"
+
+msgid "{n} module taken out: it no longer fitted in the room of the sub-field"
+msgid_plural "{n} modules taken out: they no longer fitted in the room of the sub-field"
+msgstr[0] "{n} modulo tolto: non entrava più nello spazio del sottocampo"
+msgstr[1] "{n} moduli tolti: non entravano più nello spazio del sottocampo"
+
+msgid "Flat roof up to"
+msgstr "Tetto piano fino a"
+
+msgid "A pitch this gentle or less is a flat roof: tilted rows are proposed on it and the 3D view draws it grey. The energy keeps its true slope."
+msgstr "Una falda con questa pendenza o meno è un tetto piano: vi si propongono file inclinate e il 3D la disegna grigia. L'energia usa la sua pendenza vera."
+
+msgid "{n} module of the row would leave the roof: draw it shorter or elsewhere"
+msgid_plural "{n} modules of the row would leave the roof: draw it shorter or elsewhere"
+msgstr[0] "{n} modulo della fila uscirebbe dal tetto: disegnala più corta o altrove"
+msgstr[1] "{n} moduli della fila uscirebbero dal tetto: disegnala più corta o altrove"
+
+msgid "{n} module of the row would leave the area of the sub-field: draw it shorter or elsewhere"
+msgid_plural "{n} modules of the row would leave the area of the sub-field: draw it shorter or elsewhere"
+msgstr[0] "{n} modulo della fila uscirebbe dall'area del sottocampo: disegnala più corta o altrove"
+msgstr[1] "{n} moduli della fila uscirebbero dall'area del sottocampo: disegnala più corta o altrove"
+msgid "Modules are laid on a roof or in a sub-field: start on one."
+msgstr "I moduli si posano su un tetto o in un sottocampo: comincia su uno dei due."
+
+msgid "It would join «{a}» and «{b}»: areas are not merged; lay it in one of them."
+msgstr "Unirebbe «{a}» e «{b}»: le aree non si fondono; posala in una delle due."
+
+msgid "Draw the modules inside the area of the sub-field."
+msgstr "Disegna i moduli dentro l'area del sottocampo."
+
+msgid "No module fits in what was drawn: draw it larger."
+msgstr "Nessun modulo entra in ciò che hai disegnato: disegnalo più grande."
+
+msgid "in a new area"
+msgstr "in un'area nuova"
+
+msgid "Draw modules"
+msgstr "Disegna moduli"
+
+msgid "New area"
+msgstr "Nuova area"
+
+msgid "Row in a new area"
+msgstr "Fila in una nuova area"
+
+msgid "Draw a separate row beside an area using the module and mounting chosen for new areas"
+msgstr "Disegna una fila accanto a un’area usando il modulo e il montaggio scelti per le nuove aree"
+
+msgid "Start the new area on free roof space beside the existing area."
+msgstr "Inizia la nuova area su una parte libera del tetto accanto all’area esistente."
+
+#: src/meridiana/gui/backend/plant_part.py
+msgid "Next sub-fields"
+msgstr "Prossimi sottocampi"
+
+
+msgid "Shading from installed modules"
+msgstr "Ombre dei moduli posati"
+
+msgid "The projected union of all installed module faces shades the direct and circumsolar light. The isotropic sky is integrated over the visible directions."
+msgstr "L'unione delle proiezioni di tutti i moduli posati scherma la luce diretta e circumsolare. La quota di cielo isotropo si integra sulle direzioni visibili."
+
+msgid "Hidden share of the diffuse sky"
+msgstr "Quota di cielo diffuso nascosta"
+
+msgid "Irradiation reflected by visible surfaces"
+msgstr "Irradiazione riflessa dalle superfici visibili"
+
+msgid "One diffuse reflection. Terrain, roofs and obstructions use the project albedo. Module faces are opaque and absorb incident light."
+msgstr "Una riflessione diffusa. Terreno, coperture e ostacoli usano l'albedo del progetto. Le facce dei moduli sono opache e assorbono la luce incidente."
+
+msgid "Change from unobstructed ground reflection"
+msgstr "Variazione rispetto alla riflessione dal terreno libero"
+
+msgid "The memory budget for reflected light is exhausted. This array needs at least {need} MiB and {room} MiB are available."
+msgstr "La memoria disponibile per la luce riflessa è esaurita. Questo campo richiede almeno {need} MiB e ne sono disponibili {room}."
+
+msgid "Plane {n} of {total}"
+msgstr "Piano {n} di {total}"
+
+msgid "Clipping shadows to modules (batches)"
+msgstr "Intersezione delle ombre con i moduli (blocchi)"
+
+msgid "Measuring cell shadows (bypass blocks)"
+msgstr "Ombre sulle celle (blocchi di bypass)"
+
+msgid "Projecting shadows of solids"
+msgstr "Proiezione delle ombre dei solidi"
+
+msgid "Combining shadows at sun positions"
+msgstr "Unione delle ombre per posizione del sole"
+
+msgid "Reflected light on modules"
+msgstr "Luce riflessa sui moduli"
+
+msgid "Combining hourly production"
+msgstr "Riepilogo della produzione oraria"
+
+msgid "Calculating the hourly sun path"
+msgstr "Calcolo della posizione oraria del sole"
+
+msgid "Array {n} of {total}"
+msgstr "Gruppo {n} di {total}"
+
+msgid "Irradiance on the module plane"
+msgstr "Irradianza sul piano dei moduli"
+
+msgid "Preparing the reflection geometry"
+msgstr "Preparazione della geometria per le riflessioni"
+
+msgid "Looking up module shadows"
+msgstr "Verifica delle ombre dei moduli in memoria"
+
+msgid "Calculating hourly module power"
+msgstr "Calcolo della potenza oraria dei moduli"
+
+msgid "Laid modules"
+msgstr "Moduli posati"
+
+msgid "Connected modules"
+msgstr "Moduli collegati"
+
+msgid "Checking string connections"
+msgstr "Verifica dei collegamenti delle stringhe"
+
+msgid "Preparing the electrical network"
+msgstr "Preparazione della rete elettrica"
+
+msgid "Checking the connected plant"
+msgstr "Verifica dell’impianto collegato"
+
+msgid "Checking layouts outside obstacle shadows"
+msgstr "Verifica della disposizione fuori dalle ombre degli ostacoli"
+
+msgid "Electrical network (blocks of hours)"
+msgstr "Rete elettrica (blocchi di ore)"
+
+msgid "Checking for a stored PVGIS estimate"
+msgstr "Verifica della stima PVGIS archiviata"
+
+msgid "Shadows from neighbouring panels on modules"
+msgstr "Ombre dei pannelli vicini sui moduli"
+
+msgid "Tracing reflected light paths"
+msgstr "Tracciamento dei raggi riflessi"
+
+msgid "Reflected light, modules {first}–{last} of {total}"
+msgstr "Luce riflessa, moduli {first}–{last} di {total}"

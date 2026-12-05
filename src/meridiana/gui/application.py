@@ -23,7 +23,7 @@ from meridiana.gui.style.theme import _font_families
 from meridiana.gui.backend.tokens import ThemeTokens, install_theme
 from meridiana.gui.backend.shell import ShellController, labels
 from meridiana.gui.backend.shell_compute import ShellBridge
-from .sample import ROOT, SAMPLE, recorded_weather
+from .sample import ROOT, recorded_weather
 
 
 def tokens(large=False):
@@ -179,6 +179,8 @@ class QuickWindow:
                 setattr(self.cfg, key, options[key])
             self.cfg.text_size = options['textSize']
             self.cfg.density = options['density']
+            self.cfg.icon_stroke, self.cfg.icon_ink, self.cfg.icon_duo = (options['iconStroke'], options['iconInk'],
+                                                                         options['iconDuo'])
             self.cfg.extra['reduced_motion'] = options['reducedMotion']
             self.cfg.extra['phase_animations'] = options['phaseAnimations']
         self.shell = ShellController(self.bridge)
@@ -259,6 +261,9 @@ class QuickWindow:
         if os.environ.get('MERIDIANA_TRACE_GESTURES'):
             from meridiana.gui.backend.gesture_trace import install
             self.gesture_trace = install(self.window)
+        if os.environ.get('MERIDIANA_SCROLL_PHASE'):          # R752: a recording of scrolling without clicks
+            from meridiana.gui.backend.scroll_log import scene
+            scene(self.window, os.environ['MERIDIANA_SCROLL_PHASE'])
         if self.window.metaObject().indexOfMethod('altTapped()') >= 0:
             self.alt_tap.tapped.connect(lambda: QMetaObject.invokeMethod(self.window, 'altTapped'))
             self.alt_tap.pressed.connect(lambda x, y: QMetaObject.invokeMethod(
@@ -338,9 +343,9 @@ class QuickWindow:
         for phase in self.shell.phases:
             self.shell.register_command('phase_' + phase['id'], lambda pid=phase['id']: self.window.showPhase(pid))
         for command in ('tool_select', 'tool_building', 'rectangle', 'fit', 'zoom_in', 'zoom_out',
-                        'view_plan', 'view_3d', 'view_both', 'side_left', 'panel_project', 'panel_properties',
+                        'view_plan', 'view_3d', 'view_both', 'sun_map', 'side_left', 'panel_project', 'panel_properties',
                         'panel_checks', 'default_layout', 'clean_screen', 'next_phase', 'previous_phase',
-                        'preferences', 'assistant', 'context_help', 'menu_bar', 'toolbar_text', 'panel_help', 'focus_checks'):
+                        'preferences', 'assistant', 'context_help', 'menu_bar', 'toolbar_text', 'toolbar_small', 'panel_help', 'focus_checks'):
             self.shell.register_command(command, lambda cmd=command: self.window.runCommand(cmd))
         self.shell.register_command('quit', self.window.close)
         self.shell.register_command('fullscreen', self.toggle_full_screen)
@@ -537,6 +542,9 @@ def arguments_parser():
     parser.add_argument('--plan-renderer', choices=('canvas', 'shapes'), default='shapes')
     parser.add_argument('--profile', type=Path, default=ROOT / 'build/quick-runtime',
                         help='Separate Quick cache and preferences directory')
+    parser.add_argument('--mcp-session', metavar='TOKEN', help='Enable local MCP for this window')
+    parser.add_argument('--mcp-allowlist', type=Path, help='Private list of documents authorized for this session')
+    parser.add_argument('--mcp-edit', action='store_true', help='Enable locally confirmed MCP edits')
     return parser
 
 
@@ -546,6 +554,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     parser = arguments_parser()
     args, _qt = parser.parse_known_args(argv)
+    if bool(args.mcp_session) != bool(args.mcp_allowlist) or (args.mcp_edit and not args.mcp_session):
+        parser.error('--mcp-session and --mcp-allowlist must be passed together; --mcp-edit requires both')
     cache = args.profile.resolve()
     # the language of Settings ('' the desktop's), read before the application: the QML is loaded in it
     preferences = Paths(*(cache / 'quick-profile' / name for name in ('config', 'state', 'data', 'cache')))
@@ -582,17 +592,15 @@ def main(argv=None):
         from PySide6 import __version__ as qt_version
         from meridiana import __version__
         qt_cache.prepare(cache, qt_cache.key_of(__version__, qt_version), complain=log.complain)
-    # the project asked for, or the sample of the checkout when there is one; elsewhere (the Windows package) an
-    # empty project. A file that is not a project, damaged or gone, is said in the window: never a start that ends
+    # A file that is not a project, damaged or gone, is said in the window: never a start that ends
     # without one (the package has no console to say why)
     project = notice = failed = None
-    source = explicit or (SAMPLE if SAMPLE.is_file() else None)
-    if source is not None:
+    if explicit is not None:
         try:
-            project, notice = model.Project.load(source)
+            project, notice = model.Project.load(explicit)
         except Exception as error:      # noqa: BLE001  whatever the file is: said, and the window opens
-            log.complain(f'open {source}', error)
-            failed = _('{file} could not be opened: {error}').format(file=source, error=error)
+            log.complain(f'open {explicit}', error)
+            failed = _('{file} could not be opened: {error}').format(file=explicit, error=error)
             explicit = None
     if project is None:
         project = model.Project()
@@ -609,8 +617,20 @@ def main(argv=None):
     if notice:
         host.bridge._error = notice
         host.bridge.stateChanged.emit()
+    if explicit is None:
+        host.parts.controllers['filePart'].show_file('open')
     host.window.show()
     host.parts.controllers['assistant'].windowReady()
+    mcp_bridge = None
+    if args.mcp_session:
+        from meridiana.app.mcp_contracts import AccessError
+        try:
+            from meridiana.gui.backend.mcp_session import SessionBridge
+            mcp_bridge = SessionBridge(host, cache, args.mcp_allowlist, args.mcp_session, editing=args.mcp_edit)
+            host.tasks.bind_mcp(mcp_bridge)
+        except (AccessError, ImportError, OSError, ValueError) as error:
+            log.complain('start the MCP window bridge', error)
+            host.shell.show_notice(_('Could not enable the MCP session.'), 0, 'error-mcp')
     if failed:
         host.shell.show_notice(failed, 0, 'error-open')
     # a copy left by a start that stopped without saving, offered back: with a project asked for by name only its
@@ -639,6 +659,8 @@ def main(argv=None):
         QTimer.singleShot(int(float(os.environ.get(f'{ENV_PREFIX}_SCREENSHOT_DELAY', '3')) * 1000), take)
     code = app.exec()
     log.tell_with(None)
+    if mcp_bridge is not None:
+        mcp_bridge.close()
     host.close()
     copies.release()
     if receiver is not None:

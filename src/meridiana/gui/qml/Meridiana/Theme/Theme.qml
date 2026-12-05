@@ -38,9 +38,9 @@ QtObject {
         themeTokens.configure(options)
     }
 
-    // R586 (c): a modal window's veil shown or gone (Controls/ModalVeil.qml), for the title bar
-    function veil(on, colour) {
-        if (themeTokens.veil !== undefined) themeTokens.veil(on, colour)
+    // R586 (c): the current contribution of one modal to its owner's native title bar.
+    function veil(window, source, colour) {
+        if (themeTokens.veil !== undefined) themeTokens.veil(window, source, colour)
     }
 
     function tooltipLayout(text) {

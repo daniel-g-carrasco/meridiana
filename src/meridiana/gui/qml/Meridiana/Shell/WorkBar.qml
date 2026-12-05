@@ -4,7 +4,7 @@ import Meridiana.Theme
 import Meridiana.Controls as M
 
 // R598 (study 48, chapter 4): the one bar of the jobs in the status bar, where the year's progress was (ui/waiting.py
-// Progress). Past Theme.motion.PATIENCE only: the first job's row (M.WorkRow: what the job is, its phase, its bar,
+// Progress). Past Theme.motion.SIGN only (R731, 150 ms): the first job's row (M.WorkRow: what the job is, its phase, its bar,
 // the percentage, the time left once it is known, Cancel). With more jobs: the first, and a pill with the number of
 // the others that opens their list, each the same row. The rows come worded from backend/work.py. In the footer's
 // row it takes no more than its words and gives way before the counts and the buttons: the first row's phase is cut.
@@ -20,7 +20,7 @@ RowLayout {
     visible: busy && waited
     onBusyChanged: { waited = false; if (busy) wait.restart(); else wait.stop() }
     onRowsChanged: if (rows.length < 2) others.close()
-    Timer { id: wait; interval: Theme.motion.PATIENCE; onTriggered: bar.waited = true }
+    Timer { id: wait; interval: Theme.motion.SIGN; onTriggered: bar.waited = true }
 
     M.WorkRow { row: bar.rows.length ? bar.rows[0] : ({}); named: true; inline: true; Layout.fillWidth: true
         Layout.alignment: Qt.AlignVCenter }

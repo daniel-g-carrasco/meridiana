@@ -7,6 +7,8 @@ invisible)."""
 from __future__ import annotations
 
 import sys
+import os
+import stat
 import threading
 import traceback
 from collections.abc import Callable
@@ -51,9 +53,31 @@ def _write(text: str) -> None:
         pass                    # the log itself has nowhere else to complain
 
 
-def note(text: str) -> None:
+def note(text: str, *, path: Path | None = None, required: bool = False) -> bool | None:
     """Something the program did on its own that is worth finding in the log (no error)."""
+    if path is not None:
+        try:
+            path = Path(path)
+            if not path.is_absolute() or path.is_symlink() or not path.parent.is_dir():
+                return False
+            if path.exists() and (not path.is_file() or path.stat().st_nlink != 1):
+                return False
+            flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(path, flags, 0o600)
+            with os.fdopen(descriptor, "a", encoding="utf-8") as target:
+                info = os.fstat(target.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    return False
+                target.write(f"{datetime.now().isoformat(timespec='seconds')} {SLUG}: {text}\n")
+                target.flush()
+                os.fsync(target.fileno())
+            return True
+        except OSError:
+            return False
+    if required:
+        return False
     _write(f"{SLUG}: {text}")
+    return None
 
 
 def complain(where: str, error: BaseException) -> None:

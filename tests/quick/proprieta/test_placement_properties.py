@@ -92,6 +92,27 @@ class PlacementProperties(unittest.TestCase):
         self.assertTrue(Polygon(where.corners).contains(Point(chosen.centre)))
 
 
+class TableGaps(unittest.TestCase):
+    def test_the_gap_up_the_slope_flows_from_defaults_to_sub_fields_and_can_be_edited(self):
+        from meridiana.gui.backend.properties import PropertiesBackend
+
+        p = model.Project()
+        session = ProjectSession(p)
+        panel = PropertiesBackend(session, defaults=True)
+        self.addCleanup(panel.close)
+        self.assertIsNone(panel.field("params.stack_gap"))
+        self.assertTrue(panel.commit("params.stack", "2"))
+        self.assertTrue(panel.commit("params.stack_gap", "0.08"))
+        sf = p.new_subfield("s1", "S", [[0, 0], [7, 0], [7, 12], [0, 12]], None)
+        session.edit("Add sub-field", lambda project: project.add_subfield(sf))
+        self.assertEqual(sf.layout_params().stack_gap, 0.08)
+
+        session.select("subfield", sf.id)
+        self.assertTrue(panel.commit("params.stack_gap", "0.04"))
+        self.assertEqual(sf.layout_params().stack_gap, 0.04)
+        self.assertEqual(p.default_params()["stack_gap"], 0.08)
+
+
 class TakenOutAcrossRows(unittest.TestCase):
     def test_a_module_taken_out_between_new_rows_goes_to_the_nearest_one(self):
         from meridiana.core.layout import manual

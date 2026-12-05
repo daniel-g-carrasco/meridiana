@@ -14,53 +14,23 @@ import itertools
 import json
 import os
 from pathlib import Path
-import pickle
 import shutil
 import tempfile
 
-from PySide6.QtCore import QObject, Property, QRunnable, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Property, QThreadPool, QTimer, QUrl, Signal, Slot
 
 from meridiana import i18n
 from meridiana.app import report_job
+from meridiana.app.interface import report_words
 from meridiana.app.report import reports
 from meridiana.app.platform.config import Config
 # with the window, not at the first report's request on its thread (16 ms)
 from meridiana.gui.paper.report import kind_of, register_paths
-from meridiana.i18n import _, ngettext
+from meridiana.i18n import N_, _, ngettext
+from . import scroll_log
 from . import report_pages       # imported with the page: never for the first time on a delivery (30 ms)
 from .report_ahead import AheadPreview
-from .report_attachments import AttachmentRead as _AttachmentRead, AttachmentSignals as _AttachmentSignals
-
-
-class _RequestSignals(QObject):
-    written = Signal(int, str)
-
-
-class _YearWrite(QRunnable):
-    """The year in hand written into its own file off the window's thread, for the reports' job, when the store of
-    the years has not got it (a year never computed here, or a full disk); the older files of the folder taken away."""
-
-    def __init__(self, serial, path, year, signals):
-        super().__init__()
-        self.serial, self.path, self.year, self.signals = serial, path, year, signals
-
-    def run(self):
-        error = ""
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            for old in self.path.parent.glob("year-*.pickle"):
-                try:
-                    old.unlink()        # a report reading it keeps its handle on Linux; on Windows it is left
-                except OSError:
-                    continue
-            part = self.path.with_name(f"{self.path.name}.part")
-            with part.open("wb") as stream:
-                pickle.dump(self.year, stream, protocol=pickle.HIGHEST_PROTOCOL)
-            os.replace(part, self.path)
-        except Exception as problem:  # said by the page, as a report that could not be made
-            error = str(problem) or type(problem).__name__
-        self.year = None
-        self.signals.written.emit(self.serial, error)
+from .report_year import RequestSignals, YearWrite
 
 
 WORKER = "meridiana.gui.backend.report_worker"
@@ -84,13 +54,17 @@ class ReportBackend(AheadPreview, QObject):
     shownPageChanged = Signal()      # the page in the middle of the preview
     replacingChanged = Signal()      # a new preview is coming in: the contents hold their row
 
-    def __init__(self, session, cfg=None, paths=None, parent=None, center=None, year_cache=None):
+    def __init__(self, session, cfg=None, paths=None, parent=None, center=None, year_cache=None, sun_map=None):
         """`center`: the window's jobs' center (bridge.work.center); without one (a page alone, the tests) the
         backend makes its own jobs' bridge. `year_cache`: the cache of the years computed (the bridge's), where the
         report's job reads the year in hand."""
         super().__init__(parent)
         self.session, self.cfg, self.paths = session, cfg or Config(), paths
         self.year_cache = year_cache
+        self.sun_map = sun_map
+        self._sun_key = sun_map.report_key() if sun_map is not None else None
+        if sun_map is not None:
+            sun_map.subscribe(self._sun_map_changed)
         self._own_work = None
         if center is None:
             from .work import WorkBackend
@@ -123,10 +97,10 @@ class ReportBackend(AheadPreview, QObject):
         self._attachment_key = None
         self._attachment_generation = 0
         self._drawing = False
-        self._attachment_signals = _AttachmentSignals()
-        self._attachment_signals.done.connect(self._attachments_done)
+        self._draw_pending = set()
+        self._draw_row = None
         self._serial = 0
-        self._request_signals = _RequestSignals()
+        self._request_signals = RequestSignals()
         self._request_signals.written.connect(self._written)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -174,6 +148,7 @@ class ReportBackend(AheadPreview, QObject):
     def setShownPage(self, page):
         if page != self.shownPage:
             self._shown_page = page
+            scroll_log.note('page', page=page)
             self.shownPageChanged.emit()
 
     @Property(bool, notify=replacingChanged)
@@ -215,6 +190,12 @@ class ReportBackend(AheadPreview, QObject):
     def ready(self):
         return self.report_data().get("sim") is not None
 
+    @Property(str, notify=contentChanged)
+    def problem(self):
+        """R731: why the last computation gave no year, in its words ("" when it gave one or none was asked)."""
+        data = self.report_data()
+        return "" if data.get("sim") is not None else str(data.get("error_sim") or "")
+
     @Property(bool, notify=changed)
     def busy(self):
         return self._busy
@@ -235,24 +216,7 @@ class ReportBackend(AheadPreview, QObject):
 
     @Property('QVariantMap', notify=contentChanged)
     def labels(self):
-        return {key: _(text) for key, text in {
-            "title": "Technical report", "section": "Report", "template": "Template", "profile": "Signed by",
-            "clientHint": "as the cover will say it", "revisionHint": "for example Rev. 0",
-            "profiles": "Profiles…", "client": "Client", "revision": "Revision", "address": "The site's address",
-            "register": "Export the register of the calculations too", "chapters": "Chapters",
-            "attachments": "Attachments", "add": "Add PDF files…", "remove": "Remove", "up": "Move up", "down": "Move down",
-            "preview": "Preview", "export": "Technical report (PDF, ODT, DOCX)", "cancel": "Cancel",
-            "contents": "Contents", "closeContents": "Close contents",
-            "contentsEmpty": "The contents appear with the preview", "goToPage": "Go to page",
-            "compute": "Compute", "pageOf": "Page {n} of {total}", "zoomIn": "Zoom in", "zoomOut": "Zoom out",
-            "pdfFilter": "PDF (*.pdf)", "odtFilter": "OpenDocument text, editable (*.odt)",
-            "docxFilter": "Word document, editable (*.docx)", "exportAnyway": "Export with these numbers",
-            "staleTitle": "Numbers not up to date", "computeExport": "Compute and then export", "exportCancel": "Cancel",
-            "staleBody": "The project changed after this computation: the report would carry the numbers of before.",
-            "empty": "Compute the production to see the report: its chapters are made of the results.",
-            "attachmentNote": "PDF files after the last chapter, each behind a page that names it: the datasheets "
-                              "of the modules and of the inverters, the certificates.",
-        }.items()}
+        return report_words.labels()
 
     def report_data(self):
         return {**self.session.energy, "results": self.session.good_results(), **self._data}
@@ -310,12 +274,28 @@ class ReportBackend(AheadPreview, QObject):
             self._attachments = [{**a, "pages": 0, "problem": "", "title": reports.attachment_title(a)}
                                  for a in settings["attachments"]]
             if self._attachments:
-                QThreadPool.globalInstance().start(_AttachmentRead(self._attachment_generation, self.session.photo(),
-                                                                  self._attachment_signals))
+                self._read_attachments()
         self.contentChanged.emit()
         self.changed.emit()
 
-    @Slot(int, object)
+    def _read_attachments(self):
+        """R731 (12): the attachments read as a job of the center (app/report/attachment_read.py), its row in the
+        bar while it lasts; a file only Qt's PDF module reads is counted here, with it."""
+        from meridiana.app.report import attachment_read
+        from meridiana.gui.paper.report import _read
+        generation, asked = self._attachment_generation, list(self._attachments)
+
+        def done(rows, _stale):
+            for a in rows:
+                if a["pages"] == attachment_read.NEEDS_QT:
+                    a["pages"], a["protected"], a["problem"] = _read(a["path"])
+            self._attachments_done(generation, rows)
+
+        def failed(_kind, message):                 # the page says why, on every attachment
+            self._attachments_done(generation, [{**a, "pages": 0, "problem": message} for a in asked])
+        self.center.submit(attachment_read.KIND, attachment_read.request(self.session.photo()),
+                           on_done=done, on_failed=failed)
+
     def _attachments_done(self, generation, rows):
         if not self._closed and generation == self._attachment_generation:
             for a in rows:
@@ -355,6 +335,18 @@ class ReportBackend(AheadPreview, QObject):
         return (handle is not None and handle.active and handle.kind is report_job.PREVIEW
                 and (topics is None or handle.kind.follows(topics)))
 
+    def _sun_map_changed(self, _what):
+        if self._closed:
+            return
+        key = self.sun_map.report_key()
+        if key == self._sun_key:
+            return
+        self._sun_key = key
+        if self._settings["sun_map"]:
+            self._stale, self._ahead_failed = True, False
+            self._schedule(set())
+            self._plan_ahead()
+
     def _schedule(self, topics=None):
         if self._active:
             if self._busy and self._mode == "preview":
@@ -393,7 +385,7 @@ class ReportBackend(AheadPreview, QObject):
         valid = (key in self._settings and
                  (key != "template" or isinstance(value, str) and value in reports.templates()) and
                  (key != "off" or isinstance(value, list) and all(isinstance(c, str) and c in reports.chapters(profile_id=self.session.project.regulatory_profile) for c in value)) and
-                 (key not in ("address", "register") or isinstance(value, bool)) and
+                 (key not in ("address", "register", "sun_map") or isinstance(value, bool)) and
                  (key not in ("client", "revision") or isinstance(value, str)) and
                  (key != "profile" or value is None or isinstance(value, str)) and
                  (key != "attachments" or isinstance(value, list) and reports.clean_attachments(value) == value))
@@ -533,39 +525,14 @@ class ReportBackend(AheadPreview, QObject):
         return self._state
 
     def _export_state(self):
-        fingerprint = self.session.year_fingerprint() if self.session.energy else ""
-        record = self._export_record()
-        waiting = self._export_after_year
-        if not self.session.energy:
-            numbers, stale = _("Nothing computed yet: the report needs the production."), True
-        elif self.session.year_outdated():
-            numbers, stale = _("Numbers not up to date: compute before exporting."), True
-        else:
-            numbers, stale = _("Numbers up to date."), False
-        exported = ""
-        behind = False
-        if record:
-            behind = record.get("fingerprint") != fingerprint
-            exported = (_("Report exported on {date}: it no longer answers for the project.") if behind
-                        else _("Report exported on {date}: it answers for the project.")).format(date=record.get("date", ""))
-        return dict(numbers=numbers, stale=stale, exported=exported, behind=behind, waiting=waiting,
-                    file=record.get("file", "") if record else "")
+        return report_job.export_state(self.session, self._export_record(), self._export_after_year)
 
     def _exports_path(self):
         folder = self._path("state")
         return Path(folder) / "quick-report-exports.json" if folder is not None else None
 
     def _export_record(self):
-        path = self._exports_path()
-        name = str(self.session.path) if self.session.path else ""
-        if name and name in self._records:      # what the export's job wrote just now: not read again
-            return self._records[name]
-        if path is None or not name or not path.is_file():
-            return None
-        try:
-            return json.loads(path.read_text(encoding="utf-8")).get(name)
-        except (OSError, ValueError, AttributeError):
-            return None
+        return report_job.recorded(self._exports_path(), self.session.path, self._records)
 
     # the jobs
 
@@ -573,7 +540,7 @@ class ReportBackend(AheadPreview, QObject):
         """The folder of this backend's reports, under the cache: every folder of its jobs, the year written here,
         the pause of a preview made ahead; taken away when the backend closes."""
         base = self._path("cache") or Path(tempfile.gettempdir())
-        # report_job.make and _YearWrite create their folders in their workers.
+        # report_job.make and YearWrite create their folders in their workers.
         return Path(base) / self._root_name
 
     def _year_spec(self, mark=None, good=None):
@@ -592,7 +559,7 @@ class ReportBackend(AheadPreview, QObject):
             self._year_writing = path
             self._serial += 1
             year = {**mark[0], "results": self.session.good_results() if good is None else good}
-            QThreadPool.globalInstance().start(_YearWrite(self._serial, path, year, self._request_signals))
+            QThreadPool.globalInstance().start(YearWrite(self._serial, path, year, self._request_signals))
         return {"file": str(path)}
 
     def _request(self):
@@ -610,8 +577,12 @@ class ReportBackend(AheadPreview, QObject):
         remember = None
         if not preview and exports is not None and self.session.path:
             remember = {"path": str(exports), "name": str(self.session.path)}
+        extra = dict(self._data)
+        if self._settings["sun_map"] and self.sun_map is not None:
+            extra["sun_map"] = None if self.session.year_outdated() else self.sun_map.report_snapshot()
         request = {"worker": WORKER, "mode": self._mode, "photo": self.session.photo(), "year": self._year_spec(),
-                   "extra": dict(self._data), "profile": self.profile(),
+                   "year_key": self.session.energy_key_computed,
+                   "extra": extra, "profile": self.profile(),
                    "embedded": signed["source"] == "embedded" and signed["profile"] is None,
                    "language": i18n.language(), "width": 1240,
                    "kind": kind_of(self._target) if not preview else "pdf",
@@ -711,7 +682,7 @@ class ReportBackend(AheadPreview, QObject):
         if self._shown_folder and self._shown_folder != folder:
             self._drop.append(self._shown_folder)
         self._shown_folder = folder
-        self._status = _("{n} pages, as the PDF will have them").format(n=self._count)
+        self._status = ""        # the pages are there: the count is in the bar of the preview (R743)
         self._busy = False
         self.pagesChanged.emit()
         self.changed.emit()
@@ -773,14 +744,35 @@ class ReportBackend(AheadPreview, QObject):
 
     @Slot(str)
     def drawPage(self, want):
-        """A page of the preview at a width in device pixels («key/width»): drawn on the pool, then pageDrawn."""
+        """R731: one row for all the visible preview pages queued with Qt."""
+        if self._closed:
+            return
         if not self._drawing:
-            report_pages._signals().done.connect(self.pageDrawn)
+            report_pages._signals().done.connect(self._page_drawn)
+            report_pages._signals().reset.connect(self._reset_drawings)
             self._drawing = True
         if self._swap is not None:
             self._held.append(want)     # asked once the new pages are in (the drawings hold the interpreter)
             return
-        self.center.timed("report.draw", report_pages.ask, want)
+        if self.center.timed("report.draw", report_pages.ask, want):
+            self._draw_pending.add(want)
+            if self._draw_row is None:
+                # QPdfPageRenderer completes the native requests itself and has no cancel API.
+                self._draw_row = self.center.adopt(N_("Drawing report pages"), slot="report_pages")
+
+    @Slot(str)
+    def _page_drawn(self, want):
+        self._draw_pending.discard(want)
+        if not self._draw_pending:
+            self._reset_drawings()
+        self.pageDrawn.emit(want)
+
+    @Slot()
+    def _reset_drawings(self):
+        self._draw_pending.clear()
+        if self._draw_row is not None:
+            self._draw_row.end()
+            self._draw_row = None
 
     def close(self):
         self.pageTextCancelled.emit()
@@ -788,6 +780,10 @@ class ReportBackend(AheadPreview, QObject):
             return
         self.cancel()
         self._closed = True
+        if self._drawing:
+            report_pages._signals().done.disconnect(self._page_drawn)
+            report_pages._signals().reset.disconnect(self._reset_drawings)
+        self._reset_drawings()
         self._active = False
         self._timer.stop()
         self._ahead.stop()

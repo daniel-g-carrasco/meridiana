@@ -149,7 +149,8 @@ def rgb(hex_: str) -> tuple[float, float, float]:
     return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
 
 
-def building_triangles(footprint: list[Point], pitches, colours: dict | None = None, base: float = 0.0
+def building_triangles(footprint: list[Point], pitches, colours: dict | None = None, base: float = 0.0, *,
+                       flat_slope: float = 5.0
                        ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Positions, normals and colours (each N x 3, float32, Qt axes) of the walls and the roof pitches.
     `pitches` are roofs.Pitch: a wall rises from `base` (R453: the ground, or the height the body stands at) to the
@@ -169,7 +170,7 @@ def building_triangles(footprint: list[Point], pitches, colours: dict | None = N
 
     up = np.array([0.0, 1.0, 0.0])
     for p in pitches:
-        colour = flat if p.tilt == 0 else roof
+        colour = flat if p.tilt <= flat_slope + 1e-9 else roof      # a flat roof up to model.flat_slope
         ring = [tuple(map(float, q)) for q in p.ring]
         for i0, i1, i2 in triangulate(ring):
             a, b, c = ((ring[i][0], ring[i][1], p.z(*ring[i])) for i in (i0, i1, i2))
@@ -748,8 +749,9 @@ def prop_triangles(project, colours: dict | None = None, tint=None, ids: list | 
                 building = project.building(x.building)
                 surface = ((lambda px, py, b=building: model_roof_z(b, [(px, py)])[0]) if building is not None
                            else (lambda _x, _y: 0.0))
-                roof = palette.get("roof_flat" if building is not None and building.pitches()[0].tilt == 0 else "roof",
-                                   ROOF_FLAT)
+                from meridiana.core.model import model
+                gentle = building is not None and building.pitches()[0].tilt <= model.flat_slope(project) + 1e-9
+                roof = palette.get("roof_flat" if gentle else "roof", ROOF_FLAT)
                 palette["obstacle"] = tuple(max(0.0, channel - 0.08) for channel in roof)
             out.append(props.placed_mesh(x.kind, x.at, project.prop_base(x), x.rotation, x.height, x.width,
                                          x.length, palette, x.path, x.railing, surface))
@@ -773,12 +775,14 @@ def project_scene(project, results: dict, colours: dict | None = None, sides=Non
         from meridiana.app.jobs import module_sides as sides
     c = {"wall": WALL, "roof": ROOF_PITCH, "roof_flat": ROOF_FLAT, "module": MODULE, "obstacle": OBSTACLE,
          "tree": TREE, **(colours or {})}
+    from meridiana.core.model import model
+    flat_slope = model.flat_slope(project)
     parts, edges, tags = [], [], []
     for b in project.buildings:
         try:
             pitches = b.pitches()
             parts.append(building_triangles(b.footprint, pitches, {k: c[k] for k in ("wall", "roof", "roof_flat")},
-                                            b.base))
+                                            b.base, flat_slope=flat_slope))
             edges.append(building_edges(b.footprint, pitches, b.base))
         except (ValueError, IndexError):
             continue                                    # an outline the roof cannot be made of: the plan says it
@@ -787,8 +791,11 @@ def project_scene(project, results: dict, colours: dict | None = None, sides=Non
     for o in project.obstacle_prisms():
         colour = {"tree": c["tree"], "parapet": c["wall"]}.get(o["kind"], c["obstacle"])
         parts.append(prism_triangles(o["ring"], o["z0"], o["z1"], colour))
-        tags.append(("exclusion", o["id"]) if o["id"] in exclusions and o["kind"] not in ("parapet", "column", "beam")
-                    else ("building_part", o["building"] or o["id"]))
+        if o.get("subfield"):
+            tags.append(("support", o["subfield"]))
+        else:
+            tags.append(("exclusion", o["id"]) if o["id"] in exclusions and
+                        o["kind"] not in ("parapet", "column", "beam") else ("building_part", o["building"] or o["id"]))
     prop_ids = []
     parts += prop_triangles(project, {"tree": c["tree"], "obstacle": c["obstacle"]}, ids=prop_ids)       # R269
     tags += [("prop", pid) for pid in prop_ids]

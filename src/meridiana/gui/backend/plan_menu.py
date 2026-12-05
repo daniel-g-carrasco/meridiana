@@ -118,6 +118,8 @@ def entries(controller):
     if kind in ('subfield', 'row') and sf is not None:
         if not part:
             separator()
+        if sf.fixed_rack and sf.rows and not many:
+            add('edit_fixed_rack', 'Edit fixed ground racks…')
         # R564: the same entries as the bar's, the 3D view's and the tree's (layout_commands.entries); the plan's
         # «lay» and «explode_all» are its names for «fill» and «explode» (a row's «explode» is the row's)
         for entry in layout_commands.entries(sf):
@@ -310,6 +312,8 @@ def execute(controller, command):
         controller.session.edit(layout_commands.text(action), change)
     elif command == 'canopy_layout':
         controller.viewCommand.emit('canopy_layout:' + (controller._context_host or ''))   # plan_part: the window
+    elif command == 'edit_fixed_rack':
+        controller.viewCommand.emit('edit_fixed_rack:' + sfid)
     elif command in ('cut', 'copy', 'paste'):
         e.apply_command(dict(type={'cut': 'cut', 'copy': 'copy', 'paste': 'paste_start'}[command]))
         controller._tool = e.tool

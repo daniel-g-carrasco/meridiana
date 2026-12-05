@@ -1,4 +1,5 @@
 import QtQuick
+import Meridiana.Theme
 
 // R631 (Daniel 15/11/2026, the Plant panel beside Properties: «dove sarebbe l'armonizzazione e la centralizzazione
 // richiesta?»): the one body of a side panel (Properties, Plant, the data of Production, Consumption and Balance,
@@ -12,6 +13,8 @@ import QtQuick
 // R633: the heads of its sections always in view while it scrolls (HeldHeads.qml). Guards:
 // tests/quick/shell/test_testate_r633.py.
 ScrollPage {
+    id: root
+    property string contextTitle: ""
     // what the guard reads: this page is a panel's body
     readonly property bool panelBody: true
     leftMargin: 0
@@ -20,4 +23,18 @@ ScrollPage {
     barInMargin: true
     spacing: ControlMetrics.panelGap
     keepHeads: true
+
+    Loader {
+        width: parent.width
+        active: root.contextTitle !== ""
+        visible: active
+        sourceComponent: Label {
+            objectName: "panelContextTitle"
+            text: root.contextTitle
+            textStyle: "strong"
+            wrapMode: Text.Wrap
+            leftPadding: Theme.line.TEXT_INSET
+            rightPadding: leftPadding
+        }
+    }
 }

@@ -419,6 +419,9 @@ ITALIAN_WORDS = frozenset(
 NOT_TRANSLATIONS = {
     ("src/meridiana/app/assistant/persona.py", "PHRASES"):
         "the phrases Meridio's instructions quote in the language he answers in, for the model, not for the window",
+    ("src/meridiana/gui/style/icons.py", "NAMES"):
+        "the names the window asks for and the files of their drawings: the photovoltaic signs of data/icons/fv have "
+        "Italian file names (falda, colmo, stringa), never shown",
     ("src/meridiana/app/exchange/ifc_export.py", "parapet"):
         "the names of the obstacles in the IFC file, Italian like its property sets (Meridiana_Ostacolo): a text of "
         "the document, which will follow the language of the documents when that choice exists (R593, R579)",

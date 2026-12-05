@@ -21,10 +21,9 @@ seguano i colori di sfondo di Meridiana [...] Non so se si può fare la stessa c
 
 R586 (c) (Daniel 11/11/2026: «quando compaiono [le finestre] scuriscono correttamente tutto, ma lasciano non scurita
 la barra del titolo»): the title bar is the system's, not a part of the QML window, so the veil of a modal window
-(Controls/ModalVeil.qml) cannot be drawn over it. Where the program colours it, it is coloured veiled while a modal
-window is shown: the same veil laid over the bar's ground and title (`frame_colours(..., veil)`). Windows 11 and Qt's
-own decoration on Wayland, then; Windows 10 (DWM refuses the colours) and a title bar drawn by the window manager (X11,
-a Wayland compositor with server-side decorations) stay as they are.
+(Controls/ModalVeil.qml) cannot be drawn over it. Windows 11 can put the owner's veil over its own frame. The
+application palette used by Qt's Wayland decoration keeps the theme's colours across all windows. Windows 10
+keeps its light or dark title bar, and a decoration drawn by the window manager keeps its system colours.
 
 R481 (Daniel 06/11/2026: «ora voglio nascondere il menu superiore con Alt ma non funziona»): Alt was read by the Keys of
 five items of the workbench, so it did nothing with the focus in a field, the plan, the 3D view, a list, a popup or the
@@ -37,7 +36,7 @@ from __future__ import annotations
 import ctypes
 import sys
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, Signal, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QPalette, QWindow
 
 from . import activity
@@ -136,8 +135,7 @@ class FrameTheme(QObject):
         self.theme = theme
         app = QGuiApplication.instance()
         theme.changed.connect(self.apply)
-        if hasattr(theme, "veiled"):
-            theme.veiled.connect(self.apply)                                   # R586 (c)
+        theme.veiled.connect(self._veil_changed)                              # R586 (c)
         # a method of this object, not a lambda: the application outlives the window, and a lambda kept framing new
         # windows with the theme of a window already closed (its colours read as the bare Property: TypeError, r24-unita)
         app.focusWindowChanged.connect(self._focused)
@@ -147,15 +145,26 @@ class FrameTheme(QObject):
         if window is not None:
             self.frame(window)
 
+    @staticmethod
+    def _native_frame(window: QWindow) -> bool:
+        return (window.type() in (Qt.WindowType.Window, Qt.WindowType.Dialog)
+                and not window.flags() & Qt.WindowType.FramelessWindowHint)
+
+    @Slot(QObject)
+    def _veil_changed(self, window: QWindow) -> None:
+        if (sys.platform == "win32" and QGuiApplication.platformName() == "windows"
+                and sys.getwindowsversion().build >= 22000 and self._native_frame(window)):
+            set_frame_colours(window, self.colours(window))
+
     def frame(self, window: QWindow) -> None:
         if not isinstance(self.theme.colors, dict):                            # the theme's window already taken apart
             return
-        if window.type() in (Qt.WindowType.Window, Qt.WindowType.Dialog):        # not a popup, not a tooltip
+        if self._native_frame(window):
             set_dark_frame(window, bool(self.theme.dark))
-            set_frame_colours(window, self.colours())                         # R544, R586, Windows 11
+            set_frame_colours(window, self.colours(window))                   # R544, R586, Windows 11
 
-    def colours(self) -> dict[str, QColor]:
-        veil = self.theme.veil_colour() if hasattr(self.theme, "veil_colour") else None
+    def colours(self, window: QWindow | None = None) -> dict[str, QColor]:
+        veil = self.theme.veil_colour(window) if window is not None else None
         return frame_colours(self.theme.colors, veil)
 
     def apply(self) -> None:

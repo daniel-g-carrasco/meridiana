@@ -8,6 +8,7 @@ ModulePaths {
     id: batch
     property bool curves: true
     property bool sync: false       // built on the GUI thread at once: small layers that must never go blank (R496)
+    property var pathRows: null     // finished wiring: one model row per native path, published in pieces
     // the dashes follow the zoom the wheel settled on, not every step (R498): a new pattern is a new path
     property real viewScale: parent ? Math.max(.00002, Math.abs(parent.settledScale!==undefined ? parent.settledScale : parent.scale)) : 1
     // the scale the lines are built for (R706): the plan's, which follows the zoom in steps; elsewhere the pen is
@@ -24,19 +25,15 @@ ModulePaths {
     property bool shown: true
     property real line: 1
     onShownChanged: cull()
-    // what each path covers, read once when the paths change: one pass at each new view, and a path is touched
-    // only when it comes into view or leaves it (a binding for each path read its record again at every step)
-    readonly property var boxes: paths.map(function(p) { return p.bounds || null })
     function shows(b) {
         const v=view
         return shown && (!v || !b || (b[0]<v[2] && b[2]>v[0] && b[1]<v[3] && b[3]>v[1]))
     }
     function cull() {
-        const b=boxes
-        for (var i=0;i<shapes.count && i<b.length;i++) {
+        for (var i=0;i<shapes.count;i++) {
             var shape=shapes.itemAt(i)
             if (!shape) continue
-            var seen=shows(b[i])
+            var seen=shows(shape.pathBounds)
             if (shape.visible!==seen) shape.visible=seen
         }
     }
@@ -48,28 +45,32 @@ ModulePaths {
         }
     }
     // every path in view built: counted once after the changes of a turn, not at each of them
-    property bool ready: true
+    property bool built: true
+    readonly property bool ready: built && (!pathRows || !pathRows.pending)
     function count() {
-        var done=shapes.count===paths.length
+        var done=shapes.count===(pathRows ? pathRows.count : paths.length)
         for (var i=0;done && i<shapes.count;i++) {
             var shape=shapes.itemAt(i)
             if (!shape || (shape.visible && shape.status!==Shape.Ready)) done=false
         }
-        ready=done
+        built=done
     }
     function recount() { Qt.callLater(count) }
     // a path in view not built yet: said at once; one that leaves, or is built already, takes nothing back
     function pending(shape) {
-        if (shape.visible && shape.status!==Shape.Ready) ready=false
+        if (shape.visible && shape.status!==Shape.Ready) built=false
         recount()
     }
-    onPathsChanged: { ready=false; recount() }
+    onPathsChanged: { built=false; recount() }
     Repeater {
         id: shapes
-        model: batch.paths
+        model: batch.pathRows || batch.paths
+        onCountChanged: batch.recount()
         delegate: Shape {
             id: strokeShape0
             required property var modelData
+            readonly property var pathBounds: modelData.bounds || null
+            onPathBoundsChanged: visible=batch.shows(pathBounds)
             // a path written from a corner of its own (the strings' dots, plan_wiring.dot_paths) stands there
             x: modelData.x || 0; y: modelData.y || 0
             property real penScale: batch.strokeScale
@@ -79,7 +80,7 @@ ModulePaths {
             onStatusChanged: batch.pending(strokeShape0)
             Component.onCompleted: {
                 penScale=batch.strokeScale        // by hand from here on: only while in view
-                visible=batch.shows(modelData.bounds)
+                visible=batch.shows(pathBounds)
                 batch.pending(strokeShape0)
             }
             asynchronous: !batch.sync

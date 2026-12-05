@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import shiboken6
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QPointF, QUrl
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 
@@ -71,9 +71,12 @@ class WorkBar(unittest.TestCase):
     def test_one_job_shows_past_the_wait_with_what_it_does_its_bar_and_cancel(self):
         start = time.perf_counter()
         handle, _got = self.submit()
-        self.assertFalse(self.bar().isVisible(), 'not before Theme.motion.PATIENCE')
+        self.assertFalse(self.bar().isVisible(), 'not before Theme.motion.SIGN')
         self.assertTrue(_setup.wait_for(lambda: self.bar().isVisible()))
-        self.assertGreaterEqual(time.perf_counter() - start, 0.29)
+        shown = time.perf_counter() - start
+        self.assertGreaterEqual(shown, 0.14)
+        # R731: the sign within ~150 ms of the start (a turn of the pump and a frame on top of Theme.motion.SIGN)
+        self.assertLess(shown, 0.25)
         self.assertEqual(self.bar('statusProgressText').property('text'), _('Counting'))
         self.assertFalse(self.bar('statusProgressPhase').isVisible(), 'a phase that is the title is not said twice')
         self.assertTrue(_setup.wait_for(lambda: self.bar('statusProgressBar').property('value') > 0))
@@ -228,6 +231,46 @@ class WorkBar(unittest.TestCase):
         self.assertTrue(_setup.wait_for(lambda: len(at) == 8, 10000))
         gaps = sorted((b - a) * 1000 for a, b in zip(at, at[1:], strict=False))
         self.assertLess(gaps[len(gaps) // 2], work_backend.PERIOD_MS / 2, gaps)
+
+
+class WordsAndBar(unittest.TestCase):
+    """Daniel 27/11/2026 («Anteprima della relazione pagina 1 di 26», a wide gap, the bar, «81 %»: «dovrebbe essere
+    molto minore tra il testo di caricamento e la barra, come fanno altri caricamenti»): in the status bar the bar
+    stands a Theme.space.S after the words of every job, with a phase or without, short or long (then cut at
+    ControlMetrics.workPhase), with a percentage or without; a count that runs in the phase does not move it."""
+    setUpClass = classmethod(WorkBar.setUpClass.__func__)
+    tearDownClass = classmethod(WorkBar.tearDownClass.__func__)
+    setUp, tearDown, bar = WorkBar.setUp, WorkBar.tearDown, WorkBar.bar
+
+    def gap(self):
+        bar = self.bar('statusProgressBar')
+        phase = self.bar('statusProgressPhase')
+        words = phase if phase.isVisible() else self.bar('statusProgressText')
+        end = words.mapToScene(QPointF(min(words.property('contentWidth'), words.width()), 0)).x()
+        return bar.mapToScene(QPointF(0, 0)).x() - end, bar
+
+    def test_the_bar_stands_one_step_after_the_words_of_every_job(self):
+        from meridiana.gui.style.design import Space
+        handle = self.center.adopt('Report preview', cancel=lambda: None, slot='adopted')
+        self.addCleanup(handle.end)
+        handle.progress(1, 26, 'page 1 of 26')
+        self.assertTrue(_setup.wait_for(lambda: self.bar().isVisible()))
+        lefts = {}
+        for done, total, phase in ((1, 26, 'page 1 of 26'), (21, 26, 'page 21 of 26'), (3, 0, 'reading'),
+                                   (5, 26, ''), (7, 26, 'reading the file, with more processes together, then the '
+                                                         'roofs, the obstacles, the inner floors and the ground')):
+            with self.subTest(phase=phase, total=total):
+                handle.progress(done, total, phase)
+                self.assertTrue(_setup.wait_for(lambda p=phase: self.bar('statusProgressPhase').property('text') == p))
+                settled(self.win)
+                gap, bar = self.gap()
+                # the words end where their measure says; the digits of a count are kept at their widest, so the
+                # gap is a step and that reserve: within 4 px on Windows, 4,58 px on Linux with the same font
+                # (a gap of 10,58 measured there on 05/12/2026), so 5 px at most
+                self.assertGreaterEqual(gap, Space.S - 1, gap)
+                self.assertLessEqual(gap, Space.S + 5, gap)
+                lefts[phase] = round(bar.mapToScene(QPointF(0, 0)).x())
+        self.assertEqual(lefts['page 1 of 26'], lefts['page 21 of 26'], 'a count that runs does not move the bar')
 
 
 def right(part):

@@ -94,6 +94,9 @@ class SubFieldOnTheImportedRoof(unittest.TestCase):
         pitches = b.pitches()
         self.assertEqual(1, len(pitches), [round(Polygon(x.ring).area, 1) for x in pitches])
         sf = project.new_subfield("s1", "s1", [list(q) for q in pitches[0].ring], b.id, b.pitch_ref(0))
+        # coplanar on the roof's plane, the point of R575: at 0,86° the surface would propose the tilted rows of a
+        # flat roof (model.flat_slope, Daniel 28/11/2026), fewer modules for their pitch
+        sf.params["mounting"] = "coplanar"
         sf.filled = True
         project.add_subfield(sf)
         results, _keys, _laid = jobs.layout_of(project)

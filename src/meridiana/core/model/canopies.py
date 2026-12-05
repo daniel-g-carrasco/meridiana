@@ -10,7 +10,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from . import model
+from meridiana.core.layout import layout
+
+from . import fixed_tables, model
 from meridiana.i18n import _
 
 COLUMN = 0.25               # m, the side of a column's square section
@@ -233,3 +235,42 @@ def lay(project: model.Project, bid: str, portrait: bool = True, gap: float = 0.
                     "flush_row_gap": gap, "edge": edge, "stand_off": 0.1}))
         ids.append(sid)
     return ids
+
+
+def lay_grid(project, bid, mid, stack, columns, portrait, gap=0.02, edge=0.1):
+    """Lay a centered PV grid on each slope with the usual canopy stand-off and free edge."""
+    b = project.building(bid)
+    if b is None or b.canopy is None:
+        raise ValueError(_("there is no such canopy"))
+    fields = []
+    found = slopes(b)
+    for k, (ring, ref) in enumerate(found):
+        pitch = b.pitches()[b.pitch_index(ref) or 0]
+        name = b.name if len(found) == 1 else _("{name}, slope {n}").format(name=b.name, n=k + 1)
+        params = dict(mounting="canopy", portrait=portrait, tilt=pitch.tilt, stack=1, gap=gap,
+                      flush_row_gap=gap, edge=edge, stand_off=0.1)
+        sf = model.SubField("", name, ring, building=bid, pitch=ref, module=mid, filled=True,
+                            manual=True, params=params)
+        surface = project.surface_of(sf)
+        alpha = pitch.azimuth
+        if not pitch.tilt:
+            u = frame(b)[1]
+            alpha = math.degrees(math.atan2(u[1], u[0]))
+        size = layout.Sizes.of(project.module_of(sf), sf.layout_params(), pitch.tilt, surface=surface)
+        width = fixed_tables.row_grid(columns, stack, len(found), size)
+        depth = stack * size.depth + (stack - 1) * gap
+        work = layout.row_frame(alpha, size)
+        us, vs = zip(*(work.to_work(*q) for q in ring), strict=True)
+        if width + 2 * edge > max(us) - min(us) + 1e-6 or depth + 2 * edge > max(vs) - min(vs) + 1e-6:
+            raise ValueError(_("The module grid does not fit on the canopy roof with its free edges."))
+        u0 = (min(us) + max(us) - width) / 2
+        v0 = (min(vs) + max(vs) - depth) / 2
+        places = [i * (size.along + gap) for i in range(columns)]
+        for i in range(stack):
+            x, y = work.to_plan(u0, v0 + i * (size.depth + gap))
+            sf.rows.append(layout.Row(f"r{i + 1}", x, y, alpha, places).as_dict())
+        fields.append(sf)
+    for sf in fields:
+        sf.id = project.new_id("s")
+        project.subfields.append(sf)
+    return [sf.id for sf in fields]

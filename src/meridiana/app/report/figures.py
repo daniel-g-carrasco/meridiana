@@ -43,7 +43,8 @@ def plan_extent(project) -> tuple[float, float, float, float] | None:
     return min(xs), max(xs), min(ys), max(ys)
 
 
-def plan_svg(project, results: dict, plant=None, width_mm: float = 174.0, colours: dict | None = None) -> bytes:
+def plan_svg(project, results: dict, plant=None, width_mm: float = 174.0, colours: dict | None = None,
+             *, module_colours=None, legend=()) -> bytes:
     """The plan of the project: buildings, sub-fields with their names, exclusions, the modules laid; with `plant`,
     every string in a hue of its own with its path and its label. North up, the scale bar under the bottom left corner.
     In the plan's metres, so nothing is scaled twice: what must have a size on paper is given for `width_mm` wide."""
@@ -58,6 +59,8 @@ def plan_svg(project, results: dict, plant=None, width_mm: float = 174.0, colour
     bottom, top = y0 - 3.2 * pad, y1 + pad
     width, height = right - left, top - bottom
     pt = width / (width_mm * PT_PER_MM)                       # a point of the paper in metres of the plan
+    if legend:
+        height += 24 * pt
 
     def px(x: float) -> str:
         return f"{x - left:.3f}"
@@ -87,7 +90,7 @@ def plan_svg(project, results: dict, plant=None, width_mm: float = 174.0, colour
              f'width="{width_mm:.2f}mm" height="{width_mm * height / width:.2f}mm">']
     parts.append(rings([b.footprint for b in project.buildings], colours["building"], colours["building_edge"], 0.7 * pt))
     parts.append(rings([e.ring for e in project.exclusions], colours["exclusion"], colours["exclusion_edge"], 0.5 * pt))
-    hue_of: dict = {}
+    hue_of = dict(module_colours or {})
     ordered = sorted(plant.strings, key=lambda s: (s.inverter, s.mppt, s.index)) if plant is not None else []
     for n, s in enumerate(ordered):
         for sf, key, _c in s.modules:
@@ -129,6 +132,12 @@ def plan_svg(project, results: dict, plant=None, width_mm: float = 174.0, colour
     parts.append(f'<text x="{float(px(x0)) + bar + 3 * pt:.3f}" y="{float(py(by)) + 2.4 * pt:.3f}" '
                  f'font-family="IBM Plex Sans" font-size="{7 * pt:.3f}" fill="{ink}">{escape(number(bar, 0))} m</text>')
     _north(parts, float(px(x1 + 1.7 * pad)), float(py(y1)), pt)
+    for i, (text, fill) in enumerate(legend):
+        x, y = pad + i * (width - 2 * pad) / len(legend), height - 14 * pt
+        parts.append(f'<rect x="{x}" y="{y}" width="{10 * pt}" height="{8 * pt}" fill="{fill}" '
+                     f'stroke="{INK}" stroke-width="{0.35 * pt}"/>')
+        parts.append(f'<text x="{x + 13 * pt}" y="{y + 7 * pt}" font-family="IBM Plex Sans" '
+                     f'font-size="{8 * pt}" fill="{ink}">{escape(text)}</text>')
     parts.append("</svg>")
     return "".join(parts).encode("utf-8")
 

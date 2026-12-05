@@ -99,11 +99,14 @@ class Drawn(unittest.TestCase):
         p = flat_roof()
         sf = p.subfields[0]
         r = p.fill(sf)
-        manual.delete_module(p, "s1", r.modules[30].key, r)(p)       # one in the middle: the outline stays
+        key = r.modules[30].key
+        manual.delete_module(p, "s1", key, r)(p)       # one in the middle: the outline stays
         manual.relayout(p, "s1")(p)
         self.assertTrue(sf.flush and sf.manual)
-        self.assertEqual(sf.removed, [])
-        self.assertEqual(p.fill(sf).count + len(p.fill(sf).blocked), 105)
+        # the module taken out by hand stays taken out (Daniel 28/11/2026), the others are all laid again
+        self.assertEqual(sf.removed, [key])
+        self.assertEqual(p.fill(sf).count + len(p.fill(sf).blocked), 104)
+        self.assertNotIn(key, {m.key for m in p.fill(sf).modules})
 
 
 class Reshaped(unittest.TestCase):

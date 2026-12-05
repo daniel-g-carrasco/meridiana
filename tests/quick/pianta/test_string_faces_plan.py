@@ -68,14 +68,19 @@ class OverTwoFaces(unittest.TestCase):
         self.assertEqual(len(refs), 6)
 
     def test_the_3d_shows_the_string_climbing_over_the_ridge_and_the_optimizers(self):
-        from meridiana.core.geometry import mesh
         from meridiana.app.view import viewaids
+        from meridiana.app.view import string_routes
         lines, crosses = viewaids.string_segments(self.project, self.results)
         (run,) = self.project.energy["strings"]["runs"]
         n = len(run["modules"])
-        self.assertEqual(len(lines), n - 1 + 1, "one leg more: over the ridge through a point above it")
+        routes, faces = string_routes.routes(self.project, self.results)
+        (route,) = routes
+        self.assertEqual(len(route.legs), n - 1)
+        self.assertEqual(sum(route.jump), 1, "one leg over the ridge (R730: dashed)")
+        self.assertEqual(string_routes.crossings(routes, faces), 0, "and through no module")
+        self.assertGreater(len(lines), n - 1, "the jump's dashes")
         self.assertEqual(len(crosses), 2 * n, "a cross on each module with an optimizer")
-        ridge = max(z for z in (mesh.from_qt(*p)[2] if hasattr(mesh, "from_qt") else p[1] for seg in lines for p in seg))
+        ridge = max(float(p[2]) for line in route.legs for p in line)
         tops = [m.z for r in self.results.values() for m in r.modules]
         self.assertGreater(ridge, max(tops) + 0.2)
         some = [k for k in run["modules"] if k.startswith("s1/")]

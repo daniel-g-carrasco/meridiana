@@ -1,4 +1,5 @@
 import QtQuick
+import Meridiana.Theme
 
 // A phase never finishes incubation on the click. Keep the same item after it is ready;
 // the common progress thread covers its preparation, including WholeLoader's retry.
@@ -6,7 +7,15 @@ WholeLoader {
     id: root
     // The software render loop does not reliably finish nested incubation.
     // Preserve its existing completion on show; GPU windows stay asynchronous.
-    asynchronous: !shown || GraphicsInfo.api !== GraphicsInfo.Software
+    asynchronous: !forced && (!shown || GraphicsInfo.api !== GraphicsInfo.Software)
+    // R733 (2000 modules, the Plant panel on the real window): a making in slices can stay Loading for good, all its
+    // slices done and no item, never in Error, so the retry below never comes. Shown and still Loading past
+    // Theme.motion.STALL, it is finished at once: Qt completes a pending asynchronous making when `asynchronous` turns
+    // false; a failure then goes to Error and to the bounded retry.
+    property bool forced: false
+    Timer { id: stall; interval: Theme.motion.STALL
+        running: root.shown && root.status === Loader.Loading && !root.forced
+        onTriggered: if (root.shown && root.status === Loader.Loading) root.forced = true }
     readonly property bool contentReady: status === Loader.Ready && item && (item.prepared === undefined || item.prepared)
     // Qt can lose a Repeater delegate during incubation without putting its
     // enclosing Loader in Error. Check once after preparation, then recover the

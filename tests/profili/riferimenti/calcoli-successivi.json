@@ -1,0 +1,981 @@
+{
+  "calendar-en": [
+    {
+      "paths": [
+        "/money/False_north_False/result/record/steps/1/worked",
+        "/money/False_centre_False/result/record/steps/1/worked",
+        "/money/False_other_False/result/record/steps/1/worked",
+        "/money/True_north_False/result/record/steps/1/worked",
+        "/money/True_centre_False/result/record/steps/1/worked",
+        "/money/True_other_False/result/record/steps/1/worked"
+      ],
+      "expected": [
+        "R_1 = 762\\,\\mathrm{kWh}\\cdot 0.300\\,\\mathrm{€/kWh} + 147\\,\\mathrm{kWh}\\cdot 0.200\\,\\mathrm{€/kWh} + 186\\,\\mathrm{kWh}\\cdot 0.150\\,\\mathrm{€/kWh} = \\mathbf{286}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_False/result/record/steps/2/worked",
+        "/money/False_centre_False/result/record/steps/2/worked",
+        "/money/False_other_False/result/record/steps/2/worked",
+        "/money/True_north_False/result/record/steps/2/worked",
+        "/money/True_centre_False/result/record/steps/2/worked",
+        "/money/True_other_False/result/record/steps/2/worked"
+      ],
+      "expected": [
+        "V_1 = 20{,}805\\,\\mathrm{kWh}\\cdot 0.100\\,\\mathrm{€/kWh} = \\mathbf{2{,}080}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_False/result/record/steps/3/worked",
+        "/money/False_centre_False/result/record/steps/3/worked",
+        "/money/False_other_False/result/record/steps/3/worked"
+      ],
+      "expected": [
+        "VAN = -26{,}000\\,\\mathrm{€} + \\frac{3{,}266\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{1}} + \\frac{3{,}297\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{2{,}840\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{18{,}871}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_False/result/record/steps/4/worked",
+        "/money/False_centre_False/result/record/steps/4/worked",
+        "/money/False_other_False/result/record/steps/4/worked"
+      ],
+      "expected": [
+        "-26{,}000\\,\\mathrm{€} + \\frac{3{,}266\\,\\mathrm{€}}{(1 + 10.7\\,\\%)^{1}} + \\frac{3{,}297\\,\\mathrm{€}}{(1 + 10.7\\,\\%)^{2}} + \\dots + \\frac{2{,}840\\,\\mathrm{€}}{(1 + 10.7\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_False/result/record/steps/5/worked",
+        "/money/False_centre_False/result/record/steps/5/worked",
+        "/money/False_other_False/result/record/steps/5/worked",
+        "/money/True_north_False/result/record/steps/6/worked",
+        "/money/True_centre_False/result/record/steps/6/worked",
+        "/money/True_other_False/result/record/steps/6/worked"
+      ],
+      "expected": [
+        "LCOE = \\frac{26{,}000\\,\\mathrm{€} + 9{,}378\\,\\mathrm{€}}{328{,}823\\,\\mathrm{kWh}} = \\mathbf{0.108}\\,\\mathrm{€/kWh}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_True/result/record/steps/2/worked",
+        "/money/False_centre_True/result/record/steps/2/worked",
+        "/money/False_other_True/result/record/steps/2/worked",
+        "/money/True_north_True/result/record/steps/2/worked",
+        "/money/True_centre_True/result/record/steps/2/worked",
+        "/money/True_other_True/result/record/steps/2/worked"
+      ],
+      "expected": [
+        "R_1 = 1{,}397\\,\\mathrm{kWh}\\cdot 0.300\\,\\mathrm{€/kWh} + 1{,}027\\,\\mathrm{kWh}\\cdot 0.200\\,\\mathrm{€/kWh} + 1{,}951\\,\\mathrm{kWh}\\cdot 0.150\\,\\mathrm{€/kWh} = \\mathbf{917}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_True/result/record/steps/3/worked",
+        "/money/False_centre_True/result/record/steps/3/worked",
+        "/money/False_other_True/result/record/steps/3/worked",
+        "/money/True_north_True/result/record/steps/3/worked",
+        "/money/True_centre_True/result/record/steps/3/worked",
+        "/money/True_other_True/result/record/steps/3/worked"
+      ],
+      "expected": [
+        "V_1 = 17{,}154\\,\\mathrm{kWh}\\cdot 0.100\\,\\mathrm{€/kWh} = \\mathbf{1{,}715}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_True/result/record/steps/4/worked",
+        "/money/False_centre_True/result/record/steps/4/worked",
+        "/money/False_other_True/result/record/steps/4/worked"
+      ],
+      "expected": [
+        "VAN = -32{,}500\\,\\mathrm{€} + \\frac{3{,}858\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{1}} + \\frac{3{,}893\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{3{,}268\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{20{,}127}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_True/result/record/steps/5/worked",
+        "/money/False_centre_True/result/record/steps/5/worked",
+        "/money/False_other_True/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "-32{,}500\\,\\mathrm{€} + \\frac{3{,}858\\,\\mathrm{€}}{(1 + 9.8\\,\\%)^{1}} + \\frac{3{,}893\\,\\mathrm{€}}{(1 + 9.8\\,\\%)^{2}} + \\dots + \\frac{3{,}268\\,\\mathrm{€}}{(1 + 9.8\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_True/result/record/steps/6/worked",
+        "/money/False_centre_True/result/record/steps/6/worked",
+        "/money/False_other_True/result/record/steps/6/worked",
+        "/money/True_north_True/result/record/steps/7/worked",
+        "/money/True_centre_True/result/record/steps/7/worked",
+        "/money/True_other_True/result/record/steps/7/worked"
+      ],
+      "expected": [
+        "LCOE = \\frac{32{,}500\\,\\mathrm{€} + 9{,}378\\,\\mathrm{€}}{328{,}823\\,\\mathrm{kWh}} = \\mathbf{0.127}\\,\\mathrm{€/kWh}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_north_False/result/record/steps/4/worked"
+      ],
+      "expected": [
+        "VAN = -26{,}000\\,\\mathrm{€} + \\frac{4{,}608\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{1}} + \\frac{4{,}633\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{2{,}840\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{36{,}492}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_north_False/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "-26{,}000\\,\\mathrm{€} + \\frac{4{,}608\\,\\mathrm{€}}{(1 + 16.5\\,\\%)^{1}} + \\frac{4{,}633\\,\\mathrm{€}}{(1 + 16.5\\,\\%)^{2}} + \\dots + \\frac{2{,}840\\,\\mathrm{€}}{(1 + 16.5\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_north_True/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "VAN = -32{,}500\\,\\mathrm{€} + \\frac{4{,}964\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{1}} + \\frac{4{,}994\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{3{,}268\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{34{,}548}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_north_True/result/record/steps/6/worked"
+      ],
+      "expected": [
+        "-32{,}500\\,\\mathrm{€} + \\frac{4{,}964\\,\\mathrm{€}}{(1 + 13.7\\,\\%)^{1}} + \\frac{4{,}994\\,\\mathrm{€}}{(1 + 13.7\\,\\%)^{2}} + \\dots + \\frac{3{,}268\\,\\mathrm{€}}{(1 + 13.7\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_centre_False/result/record/steps/4/worked"
+      ],
+      "expected": [
+        "VAN = -26{,}000\\,\\mathrm{€} + \\frac{4{,}552\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{1}} + \\frac{4{,}577\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{2{,}840\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{35{,}754}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_centre_False/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "-26{,}000\\,\\mathrm{€} + \\frac{4{,}552\\,\\mathrm{€}}{(1 + 16.3\\,\\%)^{1}} + \\frac{4{,}577\\,\\mathrm{€}}{(1 + 16.3\\,\\%)^{2}} + \\dots + \\frac{2{,}840\\,\\mathrm{€}}{(1 + 16.3\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_centre_True/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "VAN = -32{,}500\\,\\mathrm{€} + \\frac{4{,}918\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{1}} + \\frac{4{,}948\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{3{,}268\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{33{,}944}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_centre_True/result/record/steps/6/worked"
+      ],
+      "expected": [
+        "-32{,}500\\,\\mathrm{€} + \\frac{4{,}918\\,\\mathrm{€}}{(1 + 13.6\\,\\%)^{1}} + \\frac{4{,}948\\,\\mathrm{€}}{(1 + 13.6\\,\\%)^{2}} + \\dots + \\frac{3{,}268\\,\\mathrm{€}}{(1 + 13.6\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_other_False/result/record/steps/4/worked"
+      ],
+      "expected": [
+        "VAN = -26{,}000\\,\\mathrm{€} + \\frac{4{,}515\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{1}} + \\frac{4{,}540\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{2{,}840\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{35{,}262}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_other_False/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "-26{,}000\\,\\mathrm{€} + \\frac{4{,}515\\,\\mathrm{€}}{(1 + 16.1\\,\\%)^{1}} + \\frac{4{,}540\\,\\mathrm{€}}{(1 + 16.1\\,\\%)^{2}} + \\dots + \\frac{2{,}840\\,\\mathrm{€}}{(1 + 16.1\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_other_True/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "VAN = -32{,}500\\,\\mathrm{€} + \\frac{4{,}887\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{1}} + \\frac{4{,}917\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{3{,}268\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{33{,}542}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_other_True/result/record/steps/6/worked"
+      ],
+      "expected": [
+        "-32{,}500\\,\\mathrm{€} + \\frac{4{,}887\\,\\mathrm{€}}{(1 + 13.5\\,\\%)^{1}} + \\frac{4{,}917\\,\\mathrm{€}}{(1 + 13.5\\,\\%)^{2}} + \\dots + \\frac{3{,}268\\,\\mathrm{€}}{(1 + 13.5\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    }
+  ],
+  "calendar-it": [
+    {
+      "paths": [
+        "/guesses/0/why",
+        "/guesses/1/why"
+      ],
+      "expected": "un impianto da 0,0 kWp si considera di un'abitazione: la famiglia tipo delle tabelle di prezzo ARERA, 2.700 kWh all'anno con 3 kW",
+      "historical": "un impianto da 0.0 kWp si considera di un'abitazione: la famiglia tipo delle tabelle di prezzo ARERA, 2.700 kWh all'anno con 3 kW"
+    },
+    {
+      "paths": [
+        "/guesses/2/why",
+        "/guesses/3/why",
+        "/guesses/4/why",
+        "/guesses/5/why"
+      ],
+      "expected": "un impianto da 6,0 kWp si considera di un'abitazione: la famiglia tipo delle tabelle di prezzo ARERA, 2.700 kWh all'anno con 3 kW",
+      "historical": "un impianto da 6.0 kWp si considera di un'abitazione: la famiglia tipo delle tabelle di prezzo ARERA, 2.700 kWh all'anno con 3 kW"
+    },
+    {
+      "paths": [
+        "/guesses/6/why",
+        "/guesses/8/why"
+      ],
+      "expected": "un impianto da 100,0 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)",
+      "historical": "un impianto da 100.0 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)"
+    },
+    {
+      "paths": [
+        "/guesses/7/why",
+        "/guesses/9/why"
+      ],
+      "expected": "un impianto da 100,0 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": "un impianto da 100.0 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/loads/auto/load/record/steps/0/inputs/0/source/label",
+        "/loads/annual/load/record/steps/0/inputs/0/source/label",
+        "/loads/monthly/load/record/steps/0/inputs/0/source/label",
+        "/loads/bands/load/record/steps/0/inputs/0/source/label",
+        "/loads/monthly_bands/load/record/steps/0/inputs/0/source/label"
+      ],
+      "expected": "profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 100,0 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": "profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 100.0 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/loads/auto/load/record/steps/0/inputs/1/source/label",
+        "/loads/auto/load/record/steps/0/result/source/label"
+      ],
+      "expected": "stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 100,0 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": "stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 100.0 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/money/False_north_False/result/record/steps/1/worked",
+        "/money/False_centre_False/result/record/steps/1/worked",
+        "/money/False_other_False/result/record/steps/1/worked",
+        "/money/True_north_False/result/record/steps/1/worked",
+        "/money/True_centre_False/result/record/steps/1/worked",
+        "/money/True_other_False/result/record/steps/1/worked"
+      ],
+      "expected": [
+        "R_1 = 762\\,\\mathrm{kWh}\\cdot 0{,}300\\,\\mathrm{€/kWh} + 147\\,\\mathrm{kWh}\\cdot 0{,}200\\,\\mathrm{€/kWh} + 186\\,\\mathrm{kWh}\\cdot 0{,}150\\,\\mathrm{€/kWh} = \\mathbf{286}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_False/result/record/steps/2/worked",
+        "/money/False_centre_False/result/record/steps/2/worked",
+        "/money/False_other_False/result/record/steps/2/worked",
+        "/money/True_north_False/result/record/steps/2/worked",
+        "/money/True_centre_False/result/record/steps/2/worked",
+        "/money/True_other_False/result/record/steps/2/worked"
+      ],
+      "expected": [
+        "V_1 = 20.805\\,\\mathrm{kWh}\\cdot 0{,}100\\,\\mathrm{€/kWh} = \\mathbf{2.080}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_False/result/record/steps/3/worked",
+        "/money/False_centre_False/result/record/steps/3/worked",
+        "/money/False_other_False/result/record/steps/3/worked"
+      ],
+      "expected": [
+        "VAN = -26.000\\,\\mathrm{€} + \\frac{3.266\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{3.297\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{2.840\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{18.871}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_False/result/record/steps/4/worked",
+        "/money/False_centre_False/result/record/steps/4/worked",
+        "/money/False_other_False/result/record/steps/4/worked"
+      ],
+      "expected": [
+        "-26.000\\,\\mathrm{€} + \\frac{3.266\\,\\mathrm{€}}{(1 + 10{,}7\\,\\%)^{1}} + \\frac{3.297\\,\\mathrm{€}}{(1 + 10{,}7\\,\\%)^{2}} + \\dots + \\frac{2.840\\,\\mathrm{€}}{(1 + 10{,}7\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_False/result/record/steps/5/worked",
+        "/money/False_centre_False/result/record/steps/5/worked",
+        "/money/False_other_False/result/record/steps/5/worked",
+        "/money/True_north_False/result/record/steps/6/worked",
+        "/money/True_centre_False/result/record/steps/6/worked",
+        "/money/True_other_False/result/record/steps/6/worked"
+      ],
+      "expected": [
+        "LCOE = \\frac{26.000\\,\\mathrm{€} + 9.378\\,\\mathrm{€}}{328.823\\,\\mathrm{kWh}} = \\mathbf{0{,}108}\\,\\mathrm{€/kWh}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_True/result/record/steps/2/worked",
+        "/money/False_centre_True/result/record/steps/2/worked",
+        "/money/False_other_True/result/record/steps/2/worked",
+        "/money/True_north_True/result/record/steps/2/worked",
+        "/money/True_centre_True/result/record/steps/2/worked",
+        "/money/True_other_True/result/record/steps/2/worked"
+      ],
+      "expected": [
+        "R_1 = 1.397\\,\\mathrm{kWh}\\cdot 0{,}300\\,\\mathrm{€/kWh} + 1.027\\,\\mathrm{kWh}\\cdot 0{,}200\\,\\mathrm{€/kWh} + 1.951\\,\\mathrm{kWh}\\cdot 0{,}150\\,\\mathrm{€/kWh} = \\mathbf{917}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_True/result/record/steps/3/worked",
+        "/money/False_centre_True/result/record/steps/3/worked",
+        "/money/False_other_True/result/record/steps/3/worked",
+        "/money/True_north_True/result/record/steps/3/worked",
+        "/money/True_centre_True/result/record/steps/3/worked",
+        "/money/True_other_True/result/record/steps/3/worked"
+      ],
+      "expected": [
+        "V_1 = 17.154\\,\\mathrm{kWh}\\cdot 0{,}100\\,\\mathrm{€/kWh} = \\mathbf{1.715}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_True/result/record/steps/4/worked",
+        "/money/False_centre_True/result/record/steps/4/worked",
+        "/money/False_other_True/result/record/steps/4/worked"
+      ],
+      "expected": [
+        "VAN = -32.500\\,\\mathrm{€} + \\frac{3.858\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{3.893\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{3.268\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{20.127}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_True/result/record/steps/5/worked",
+        "/money/False_centre_True/result/record/steps/5/worked",
+        "/money/False_other_True/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "-32.500\\,\\mathrm{€} + \\frac{3.858\\,\\mathrm{€}}{(1 + 9{,}8\\,\\%)^{1}} + \\frac{3.893\\,\\mathrm{€}}{(1 + 9{,}8\\,\\%)^{2}} + \\dots + \\frac{3.268\\,\\mathrm{€}}{(1 + 9{,}8\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/False_north_True/result/record/steps/6/worked",
+        "/money/False_centre_True/result/record/steps/6/worked",
+        "/money/False_other_True/result/record/steps/6/worked",
+        "/money/True_north_True/result/record/steps/7/worked",
+        "/money/True_centre_True/result/record/steps/7/worked",
+        "/money/True_other_True/result/record/steps/7/worked"
+      ],
+      "expected": [
+        "LCOE = \\frac{32.500\\,\\mathrm{€} + 9.378\\,\\mathrm{€}}{328.823\\,\\mathrm{kWh}} = \\mathbf{0{,}127}\\,\\mathrm{€/kWh}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_north_False/result/record/steps/4/worked"
+      ],
+      "expected": [
+        "VAN = -26.000\\,\\mathrm{€} + \\frac{4.608\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{4.633\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{2.840\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{36.492}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_north_False/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "-26.000\\,\\mathrm{€} + \\frac{4.608\\,\\mathrm{€}}{(1 + 16{,}5\\,\\%)^{1}} + \\frac{4.633\\,\\mathrm{€}}{(1 + 16{,}5\\,\\%)^{2}} + \\dots + \\frac{2.840\\,\\mathrm{€}}{(1 + 16{,}5\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_north_True/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "VAN = -32.500\\,\\mathrm{€} + \\frac{4.964\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{4.994\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{3.268\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{34.548}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_north_True/result/record/steps/6/worked"
+      ],
+      "expected": [
+        "-32.500\\,\\mathrm{€} + \\frac{4.964\\,\\mathrm{€}}{(1 + 13{,}7\\,\\%)^{1}} + \\frac{4.994\\,\\mathrm{€}}{(1 + 13{,}7\\,\\%)^{2}} + \\dots + \\frac{3.268\\,\\mathrm{€}}{(1 + 13{,}7\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_centre_False/result/record/steps/4/worked"
+      ],
+      "expected": [
+        "VAN = -26.000\\,\\mathrm{€} + \\frac{4.552\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{4.577\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{2.840\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{35.754}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_centre_False/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "-26.000\\,\\mathrm{€} + \\frac{4.552\\,\\mathrm{€}}{(1 + 16{,}3\\,\\%)^{1}} + \\frac{4.577\\,\\mathrm{€}}{(1 + 16{,}3\\,\\%)^{2}} + \\dots + \\frac{2.840\\,\\mathrm{€}}{(1 + 16{,}3\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_centre_True/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "VAN = -32.500\\,\\mathrm{€} + \\frac{4.918\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{4.948\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{3.268\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{33.944}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_centre_True/result/record/steps/6/worked"
+      ],
+      "expected": [
+        "-32.500\\,\\mathrm{€} + \\frac{4.918\\,\\mathrm{€}}{(1 + 13{,}6\\,\\%)^{1}} + \\frac{4.948\\,\\mathrm{€}}{(1 + 13{,}6\\,\\%)^{2}} + \\dots + \\frac{3.268\\,\\mathrm{€}}{(1 + 13{,}6\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_other_False/result/record/steps/4/worked"
+      ],
+      "expected": [
+        "VAN = -26.000\\,\\mathrm{€} + \\frac{4.515\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{4.540\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{2.840\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{35.262}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_other_False/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "-26.000\\,\\mathrm{€} + \\frac{4.515\\,\\mathrm{€}}{(1 + 16{,}1\\,\\%)^{1}} + \\frac{4.540\\,\\mathrm{€}}{(1 + 16{,}1\\,\\%)^{2}} + \\dots + \\frac{2.840\\,\\mathrm{€}}{(1 + 16{,}1\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_other_True/result/record/steps/5/worked"
+      ],
+      "expected": [
+        "VAN = -32.500\\,\\mathrm{€} + \\frac{4.887\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{4.917\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{3.268\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{33.542}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/money/True_other_True/result/record/steps/6/worked"
+      ],
+      "expected": [
+        "-32.500\\,\\mathrm{€} + \\frac{4.887\\,\\mathrm{€}}{(1 + 13{,}5\\,\\%)^{1}} + \\frac{4.917\\,\\mathrm{€}}{(1 + 13{,}5\\,\\%)^{2}} + \\dots + \\frac{3.268\\,\\mathrm{€}}{(1 + 13{,}5\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    }
+  ],
+  "charts-it": [
+    {
+      "paths": [
+        "/consumption_annual_False/1/fields/1/value",
+        "/consumption_annual_False/1/fields/1/display",
+        "/consumption_annual_True/1/fields/1/value",
+        "/consumption_annual_True/1/fields/1/display",
+        "/consumption_bands_False/1/fields/1/value",
+        "/consumption_bands_False/1/fields/1/display",
+        "/consumption_bands_True/1/fields/1/value",
+        "/consumption_bands_True/1/fields/1/display",
+        "/consumption_bills_False/1/fields/1/value",
+        "/consumption_bills_False/1/fields/1/display",
+        "/consumption_bills_True/1/fields/1/value",
+        "/consumption_bills_True/1/fields/1/display",
+        "/consumption_measured_False/1/fields/1/value",
+        "/consumption_measured_False/1/fields/1/display",
+        "/consumption_measured_True/1/fields/1/value",
+        "/consumption_measured_True/1/fields/1/display"
+      ],
+      "expected": "Ciò che è automatico è stimato dal progetto: un impianto da 0,0 kWp si considera di un'abitazione: la famiglia tipo delle tabelle di prezzo ARERA, 2.700 kWh all'anno con 3 kW. Inserisci le bollette o la curva del POD per un risultato vero.",
+      "historical": "Ciò che è automatico è stimato dal progetto: un impianto da 0.0 kWp si considera di un'abitazione: la famiglia tipo delle tabelle di prezzo ARERA, 2.700 kWh all'anno con 3 kW. Inserisci le bollette o la curva del POD per un risultato vero."
+    }
+  ],
+  "pipeline-en": [
+    {
+      "paths": [
+        "/False_False/result/econ/record/steps/1/worked",
+        "/False_False/report/complete/document/body/91/worked",
+        "/False_True/result/econ/record/steps/1/worked",
+        "/False_True/report/complete/document/body/94/worked"
+      ],
+      "expected": [
+        "R_1 = 0\\,\\mathrm{kWh}\\cdot 0.250\\,\\mathrm{€/kWh} + 0\\,\\mathrm{kWh}\\cdot 0.250\\,\\mathrm{€/kWh} + 0\\,\\mathrm{kWh}\\cdot 0.250\\,\\mathrm{€/kWh} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/False_False/result/econ/record/steps/2/worked",
+        "/False_False/report/complete/document/body/92/worked",
+        "/False_True/result/econ/record/steps/2/worked",
+        "/False_True/report/complete/document/body/95/worked"
+      ],
+      "expected": [
+        "V_1 = 0\\,\\mathrm{kWh}\\cdot 0.100\\,\\mathrm{€/kWh} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/False_False/result/econ/record/steps/3/worked",
+        "/False_False/report/complete/document/body/93/worked"
+      ],
+      "expected": [
+        "VAN = -74{,}880\\,\\mathrm{€} + \\frac{(-1{,}152\\,\\mathrm{€})}{(1 + 4.0\\,\\%)^{1}} + \\frac{(-1{,}175\\,\\mathrm{€})}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{(-1{,}853\\,\\mathrm{€})}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{-101{,}941}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/False_False/result/missing_sim",
+        "/False_True/result/missing_sim",
+        "/True_False/result/missing_sim",
+        "/True_True/result/missing_sim"
+      ],
+      "expected": ""
+    },
+    {
+      "paths": [
+        "/False_True/result/econ/record/steps/3/worked",
+        "/False_True/report/complete/document/body/96/worked"
+      ],
+      "expected": [
+        "VAN = -73{,}710\\,\\mathrm{€} + \\frac{(-1{,}134\\,\\mathrm{€})}{(1 + 4.0\\,\\%)^{1}} + \\frac{(-1{,}157\\,\\mathrm{€})}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{(-1{,}824\\,\\mathrm{€})}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{-100{,}350}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_False/result/econ/record/steps/1/worked",
+        "/True_False/report/complete/document/body/111/worked"
+      ],
+      "expected": [
+        "R_1 = 12{,}532\\,\\mathrm{kWh}\\cdot 0.250\\,\\mathrm{€/kWh} + 663\\,\\mathrm{kWh}\\cdot 0.250\\,\\mathrm{€/kWh} + 521\\,\\mathrm{kWh}\\cdot 0.250\\,\\mathrm{€/kWh} = \\mathbf{3{,}429}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_False/result/econ/record/steps/2/worked",
+        "/True_False/report/complete/document/body/112/worked"
+      ],
+      "expected": [
+        "V_1 = 10{,}162\\,\\mathrm{kWh}\\cdot 0.100\\,\\mathrm{€/kWh} = \\mathbf{1{,}016}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_True/result/econ/record/steps/2/worked",
+        "/True_True/report/complete/document/body/115/worked"
+      ],
+      "expected": [
+        "V_1 = 10{,}161\\,\\mathrm{kWh}\\cdot 0.100\\,\\mathrm{€/kWh} = \\mathbf{1{,}016}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_False/result/econ/record/steps/3/worked",
+        "/True_False/report/complete/document/body/113/worked"
+      ],
+      "expected": [
+        "VAN = -74{,}880\\,\\mathrm{€} + \\frac{3{,}293\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{1}} + \\frac{3{,}346\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{4{,}837\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{-23{,}462}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_False/result/econ/record/steps/4/worked",
+        "/True_False/report/complete/document/body/114/worked"
+      ],
+      "expected": [
+        "-74{,}880\\,\\mathrm{€} + \\frac{3{,}293\\,\\mathrm{€}}{(1 + 1.0\\,\\%)^{1}} + \\frac{3{,}346\\,\\mathrm{€}}{(1 + 1.0\\,\\%)^{2}} + \\dots + \\frac{4{,}837\\,\\mathrm{€}}{(1 + 1.0\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_False/result/econ/record/steps/5/worked",
+        "/True_False/report/complete/document/body/115/worked"
+      ],
+      "expected": [
+        "LCOE = \\frac{74{,}880\\,\\mathrm{€} + 31{,}521\\,\\mathrm{€}}{358{,}509\\,\\mathrm{kWh}} = \\mathbf{0.297}\\,\\mathrm{€/kWh}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_True/result/econ/record/steps/1/worked",
+        "/True_True/report/complete/document/body/114/worked"
+      ],
+      "expected": [
+        "R_1 = 12{,}531\\,\\mathrm{kWh}\\cdot 0.250\\,\\mathrm{€/kWh} + 662\\,\\mathrm{kWh}\\cdot 0.250\\,\\mathrm{€/kWh} + 521\\,\\mathrm{kWh}\\cdot 0.250\\,\\mathrm{€/kWh} = \\mathbf{3{,}429}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_True/result/econ/record/steps/3/worked",
+        "/True_True/report/complete/document/body/116/worked"
+      ],
+      "expected": [
+        "VAN = -73{,}710\\,\\mathrm{€} + \\frac{3{,}311\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{1}} + \\frac{3{,}365\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{2}} + \\dots + \\frac{4{,}866\\,\\mathrm{€}}{(1 + 4.0\\,\\%)^{25}} = \\mathbf{-21{,}952}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_True/result/econ/record/steps/4/worked",
+        "/True_True/report/complete/document/body/117/worked"
+      ],
+      "expected": [
+        "-73{,}710\\,\\mathrm{€} + \\frac{3{,}311\\,\\mathrm{€}}{(1 + 1.1\\,\\%)^{1}} + \\frac{3{,}365\\,\\mathrm{€}}{(1 + 1.1\\,\\%)^{2}} + \\dots + \\frac{4{,}866\\,\\mathrm{€}}{(1 + 1.1\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_True/result/econ/record/steps/5/worked",
+        "/True_True/report/complete/document/body/118/worked"
+      ],
+      "expected": [
+        "LCOE = \\frac{73{,}710\\,\\mathrm{€} + 31{,}175\\,\\mathrm{€}}{358{,}483\\,\\mathrm{kWh}} = \\mathbf{0.293}\\,\\mathrm{€/kWh}"
+      ],
+      "historical": []
+    }
+  ],
+  "pipeline-it": [
+    {
+      "paths": [
+        "/False_False/result/load/record/steps/0/inputs/0/source/label"
+      ],
+      "expected": "profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 57,6 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)",
+      "historical": "profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 57.6 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)"
+    },
+    {
+      "paths": [
+        "/False_False/result/load/record/steps/0/inputs/1/source/label",
+        "/False_False/result/load/record/steps/0/result/source/label"
+      ],
+      "expected": "stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 57,6 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)",
+      "historical": "stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 57.6 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)"
+    },
+    {
+      "paths": [
+        "/False_False/report/complete/document/body/88/inputs/0/source/1"
+      ],
+      "expected": ": profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 57,6 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)",
+      "historical": ": profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 57.6 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)"
+    },
+    {
+      "paths": [
+        "/False_False/report/complete/document/body/88/inputs/1/source/1"
+      ],
+      "expected": ": stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 57,6 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)",
+      "historical": ": stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 57.6 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)"
+    },
+    {
+      "paths": [
+        "/False_True/result/load/record/steps/0/inputs/0/source/label"
+      ],
+      "expected": "profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 56,7 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)",
+      "historical": "profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 56.7 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)"
+    },
+    {
+      "paths": [
+        "/False_True/result/load/record/steps/0/inputs/1/source/label",
+        "/False_True/result/load/record/steps/0/result/source/label"
+      ],
+      "expected": "stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 56,7 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)",
+      "historical": "stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 56.7 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)"
+    },
+    {
+      "paths": [
+        "/False_True/report/complete/document/body/91/inputs/0/source/1"
+      ],
+      "expected": ": profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 56,7 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)",
+      "historical": ": profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 56.7 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)"
+    },
+    {
+      "paths": [
+        "/False_True/report/complete/document/body/91/inputs/1/source/1"
+      ],
+      "expected": ": stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 56,7 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)",
+      "historical": ": stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 56.7 kWp si considera di un'attività su un turno, che consuma in un anno circa quanto l'impianto produrrà (1200 kWh/kWp finché la producibilità non è calcolata)"
+    },
+    {
+      "paths": [
+        "/True_False/result/load/record/steps/0/inputs/0/source/label"
+      ],
+      "expected": "profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 57,6 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": "profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 57.6 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/True_False/result/load/record/steps/0/inputs/1/source/label",
+        "/True_False/result/load/record/steps/0/result/source/label"
+      ],
+      "expected": "stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 57,6 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": "stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 57.6 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/True_False/report/complete/document/body/108/inputs/0/source/1"
+      ],
+      "expected": ": profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 57,6 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": ": profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 57.6 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/True_False/report/complete/document/body/108/inputs/1/source/1"
+      ],
+      "expected": ": stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 57,6 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": ": stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 57.6 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/True_True/result/load/record/steps/0/inputs/0/source/label"
+      ],
+      "expected": "profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 56,7 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": "profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 56.7 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/True_True/result/load/record/steps/0/inputs/1/source/label",
+        "/True_True/result/load/record/steps/0/result/source/label"
+      ],
+      "expected": "stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 56,7 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": "stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 56.7 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/True_True/report/complete/document/body/111/inputs/0/source/1"
+      ],
+      "expected": ": profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 56,7 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": ": profilo convenzionale di calcolo «Industria, un turno (da lunedì a venerdì)» (una forma disegnata a mano, da nessuna indagine o norma: le bollette o la curva del POD lo sostituiscono); stimato dal contesto: un impianto da 56.7 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/True_True/report/complete/document/body/111/inputs/1/source/1"
+      ],
+      "expected": ": stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 56,7 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce",
+      "historical": ": stimato dal contesto, da sostituire con le bollette o la curva del POD: un impianto da 56.7 kWp si considera di un'attività su un turno, che consuma in un anno quanto l'impianto produce"
+    },
+    {
+      "paths": [
+        "/False_False/result/econ/record/steps/1/worked",
+        "/False_False/report/complete/document/body/91/worked",
+        "/False_True/result/econ/record/steps/1/worked",
+        "/False_True/report/complete/document/body/94/worked"
+      ],
+      "expected": [
+        "R_1 = 0\\,\\mathrm{kWh}\\cdot 0{,}250\\,\\mathrm{€/kWh} + 0\\,\\mathrm{kWh}\\cdot 0{,}250\\,\\mathrm{€/kWh} + 0\\,\\mathrm{kWh}\\cdot 0{,}250\\,\\mathrm{€/kWh} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/False_False/result/econ/record/steps/2/worked",
+        "/False_False/report/complete/document/body/92/worked",
+        "/False_True/result/econ/record/steps/2/worked",
+        "/False_True/report/complete/document/body/95/worked"
+      ],
+      "expected": [
+        "V_1 = 0\\,\\mathrm{kWh}\\cdot 0{,}100\\,\\mathrm{€/kWh} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/False_False/result/econ/record/steps/3/worked",
+        "/False_False/report/complete/document/body/93/worked"
+      ],
+      "expected": [
+        "VAN = -74.880\\,\\mathrm{€} + \\frac{(-1.152\\,\\mathrm{€})}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{(-1.175\\,\\mathrm{€})}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{(-1.853\\,\\mathrm{€})}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{-101.941}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/False_False/result/missing_sim",
+        "/False_True/result/missing_sim",
+        "/True_False/result/missing_sim",
+        "/True_True/result/missing_sim"
+      ],
+      "expected": ""
+    },
+    {
+      "paths": [
+        "/False_True/result/econ/record/steps/3/worked",
+        "/False_True/report/complete/document/body/96/worked"
+      ],
+      "expected": [
+        "VAN = -73.710\\,\\mathrm{€} + \\frac{(-1.134\\,\\mathrm{€})}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{(-1.157\\,\\mathrm{€})}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{(-1.824\\,\\mathrm{€})}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{-100.350}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_False/result/econ/record/steps/1/worked",
+        "/True_False/report/complete/document/body/111/worked"
+      ],
+      "expected": [
+        "R_1 = 12.532\\,\\mathrm{kWh}\\cdot 0{,}250\\,\\mathrm{€/kWh} + 663\\,\\mathrm{kWh}\\cdot 0{,}250\\,\\mathrm{€/kWh} + 521\\,\\mathrm{kWh}\\cdot 0{,}250\\,\\mathrm{€/kWh} = \\mathbf{3.429}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_False/result/econ/record/steps/2/worked",
+        "/True_False/report/complete/document/body/112/worked"
+      ],
+      "expected": [
+        "V_1 = 10.162\\,\\mathrm{kWh}\\cdot 0{,}100\\,\\mathrm{€/kWh} = \\mathbf{1.016}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_True/result/econ/record/steps/2/worked",
+        "/True_True/report/complete/document/body/115/worked"
+      ],
+      "expected": [
+        "V_1 = 10.161\\,\\mathrm{kWh}\\cdot 0{,}100\\,\\mathrm{€/kWh} = \\mathbf{1.016}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_False/result/econ/record/steps/3/worked",
+        "/True_False/report/complete/document/body/113/worked"
+      ],
+      "expected": [
+        "VAN = -74.880\\,\\mathrm{€} + \\frac{3.293\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{3.346\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{4.837\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{-23.462}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_False/result/econ/record/steps/4/worked",
+        "/True_False/report/complete/document/body/114/worked"
+      ],
+      "expected": [
+        "-74.880\\,\\mathrm{€} + \\frac{3.293\\,\\mathrm{€}}{(1 + 1{,}0\\,\\%)^{1}} + \\frac{3.346\\,\\mathrm{€}}{(1 + 1{,}0\\,\\%)^{2}} + \\dots + \\frac{4.837\\,\\mathrm{€}}{(1 + 1{,}0\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_False/result/econ/record/steps/5/worked",
+        "/True_False/report/complete/document/body/115/worked"
+      ],
+      "expected": [
+        "LCOE = \\frac{74.880\\,\\mathrm{€} + 31.521\\,\\mathrm{€}}{358.509\\,\\mathrm{kWh}} = \\mathbf{0{,}297}\\,\\mathrm{€/kWh}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_True/result/econ/record/steps/1/worked",
+        "/True_True/report/complete/document/body/114/worked"
+      ],
+      "expected": [
+        "R_1 = 12.531\\,\\mathrm{kWh}\\cdot 0{,}250\\,\\mathrm{€/kWh} + 662\\,\\mathrm{kWh}\\cdot 0{,}250\\,\\mathrm{€/kWh} + 521\\,\\mathrm{kWh}\\cdot 0{,}250\\,\\mathrm{€/kWh} = \\mathbf{3.429}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_True/result/econ/record/steps/3/worked",
+        "/True_True/report/complete/document/body/116/worked"
+      ],
+      "expected": [
+        "VAN = -73.710\\,\\mathrm{€} + \\frac{3.311\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{1}} + \\frac{3.365\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{2}} + \\dots + \\frac{4.866\\,\\mathrm{€}}{(1 + 4{,}0\\,\\%)^{25}} = \\mathbf{-21.952}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_True/result/econ/record/steps/4/worked",
+        "/True_True/report/complete/document/body/117/worked"
+      ],
+      "expected": [
+        "-73.710\\,\\mathrm{€} + \\frac{3.311\\,\\mathrm{€}}{(1 + 1{,}1\\,\\%)^{1}} + \\frac{3.365\\,\\mathrm{€}}{(1 + 1{,}1\\,\\%)^{2}} + \\dots + \\frac{4.866\\,\\mathrm{€}}{(1 + 1{,}1\\,\\%)^{25}} = \\mathbf{0}\\,\\mathrm{€}"
+      ],
+      "historical": []
+    },
+    {
+      "paths": [
+        "/True_True/result/econ/record/steps/5/worked",
+        "/True_True/report/complete/document/body/118/worked"
+      ],
+      "expected": [
+        "LCOE = \\frac{73.710\\,\\mathrm{€} + 31.175\\,\\mathrm{€}}{358.483\\,\\mathrm{kWh}} = \\mathbf{0{,}293}\\,\\mathrm{€/kWh}"
+      ],
+      "historical": []
+    }
+  ]
+}

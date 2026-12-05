@@ -56,15 +56,74 @@ class TheDragTurnsTheViewOnly(unittest.TestCase):
         self.addCleanup(self.view.close)
         install_controls(self.view.engine(), dict(theme='light', reducedMotion=True))
         self.view.resize(520, 380)
-        component = QQmlComponent(self.view.engine(), QUrl.fromLocalFile(str(PREVIEW)))
+        component = QQmlComponent(self.view.engine(), self.view)
+        component.setData(b"""
+            import QtQuick
+            Flickable {
+                id: page
+                property var backend
+                contentHeight: height * 3
+                GeometryPreview {
+                    objectName: "preview"
+                    backend: page.backend
+                    width: page.width; height: page.height
+                }
+            }
+        """, QUrl.fromLocalFile(str(PREVIEW.with_name('PreviewGesture.qml'))))
         self.root = component.createWithInitialProperties({'backend': self.backend})
         self.assertIsNotNone(self.root, component.errorString())
         self.view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
         self.view.setContent(QUrl(), component, self.root)
         self.view.show()
-        self.drawing = next(c for c in self.root.childItems() if c.metaObject().className().startswith('DialogPreview'))
+        self.drawing = self.root.findChild(dialogs_preview.DialogPreview)
         self.frames = 0
         self.drawing.sourceChanged.connect(self.count)
+
+    def test_vertical_rotation_keeps_the_page_and_restores_the_cursor(self):
+        for kind in ('template', 'canopy', 'fixed-rack'):
+            with self.subTest(kind=kind):
+                self.backend.open(kind)
+                self.root.setProperty('contentY', 40)
+                pump(80)
+                start = QPoint(12, 150)
+                QTest.mouseMove(self.view, start)
+                self.assertEqual(self.drawing.cursor().shape(), Qt.CursorShape.OpenHandCursor)
+                initial_elevation = self.drawing.elevation
+                QTest.mousePress(self.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start)
+                self.assertEqual(self.drawing.cursor().shape(), Qt.CursorShape.ClosedHandCursor)
+                for dy in (10, 25, 45, 70):
+                    QTest.mouseMove(self.view, start + QPoint(0, dy))
+                    pump(10)
+                end = start + QPoint(0, 70)
+                self.assertEqual(self.root.property('contentY'), 40)
+                self.assertGreater(self.drawing.elevation, initial_elevation)
+                QTest.mouseRelease(self.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, end)
+                self.assertEqual(self.drawing.cursor().shape(), Qt.CursorShape.OpenHandCursor)
+                self.assertFalse(self.drawing.keepMouseGrab())
+                pill = next(p for p in self.drawing._pills if p.editable)
+                point = self.drawing.mapToScene(self.drawing._rects[pill.key].center()).toPoint()
+                QTest.mouseMove(self.view, point)
+                self.assertEqual(self.drawing.cursor().shape(), Qt.CursorShape.PointingHandCursor)
+                QTest.mousePress(self.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+                self.drawing.ungrabMouse()
+                self.assertFalse(self.drawing.keepMouseGrab())
+                self.assertNotEqual(self.drawing.cursor().shape(), Qt.CursorShape.ClosedHandCursor)
+                QTest.mouseRelease(self.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+                preview = self.drawing.parentItem()
+                self.assertEqual(preview.property('editingSide'), '')
+                QTest.mouseClick(self.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+                self.assertEqual(preview.property('editingSide'), str(pill.key))
+                preview.closeField()
+                # Below the drawing the same page still scrolls normally.
+                outside = QPoint(12, 365)
+                QTest.mousePress(self.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, outside)
+                for dy in (12, 30, 55, 80):
+                    QTest.mouseMove(self.view, outside - QPoint(0, dy))
+                    pump(12)
+                QTest.mouseRelease(self.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                                   outside - QPoint(0, 80))
+                self.assertGreater(self.root.property('contentY'), 40)
+                self.root.cancelFlick()
 
     def count(self):
         self.frames += 1

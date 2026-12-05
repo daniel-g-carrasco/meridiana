@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import io
 import json
 import math
 import os
@@ -24,6 +25,7 @@ import zlib
 from pathlib import Path
 
 from meridiana import APP_NAME, __version__
+from meridiana.data import pv_json
 
 MIMETYPE = b"application/x-meridiana-project+zip"
 CONTAINER_VERSION = 1
@@ -102,10 +104,12 @@ def _json(raw):
     return data
 
 
-def _json_bytes(data, limit):
+def _json_bytes(data, limit, *, exact_numbers=False):
     _depth(data)
     out = bytearray()
-    for part in json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":")).iterencode(data):
+    parts = (pv_json.encode(data) if exact_numbers
+             else json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":")).iterencode(data))
+    for part in parts:
         out.extend(part.encode("utf-8"))
         if len(out) > limit:
             raise ValueError("project JSON exceeds the size limit")
@@ -116,7 +120,7 @@ def _descriptor(data):
     return {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
-def _pack(data):
+def _pack(data, *, exact_numbers=False):
     _depth(data)
     packed = copy.deepcopy(data)
     members = {}
@@ -143,7 +147,7 @@ def _pack(data):
                 raise ValueError("project resources exceed the archive limit")
             members[name] = value
         item[key] = {"$asset": digest}
-    members["project.json"] = _json_bytes(packed, JSON_LIMIT)
+    members["project.json"] = _json_bytes(packed, JSON_LIMIT, exact_numbers=exact_numbers)
     manifest = {"format": "meridiana-project-archive", "container_version": CONTAINER_VERSION,
                 "project_version": data.get("version"),
                 "producer": {"name": APP_NAME, "version": __version__},
@@ -179,6 +183,11 @@ def _check_directory(path):
         start = max(0, size - (65535 + 22 + 20))
         source.seek(start)
         tail = source.read(65535 + 22 + 20)
+    _check_directory_tail(tail, start)
+
+
+def _check_directory_tail(tail, start):
+    """The same central-directory guard for path and single-descriptor byte readers."""
     end = tail.rfind(b"PK\x05\x06")
     if end < 0 or len(tail) - end < 22:
         raise ValueError("incomplete archive directory")
@@ -192,12 +201,16 @@ def _check_directory(path):
         raise ValueError("invalid archive directory bounds")
 
 
-def read(path: Path, *, include_assets: bool = True) -> dict:
+def read(path: Path, *, include_assets: bool = True, exact_numbers: bool = False) -> dict:
     """Read one ZIP, without backup fallback; metadata-only reads never decompress binary assets."""
     path = Path(path)
     _check_directory(path)
+    return _read_zip(path, include_assets=include_assets, exact_numbers=exact_numbers)
+
+
+def _read_zip(source, *, include_assets: bool = True, exact_numbers: bool = False) -> dict:
     try:
-        with zipfile.ZipFile(path) as archive:
+        with zipfile.ZipFile(source) as archive:
             infos = archive.infolist()
             if len(infos) > ENTRY_LIMIT or sum(i.file_size for i in infos) > TOTAL_LIMIT:
                 raise ValueError("project exceeds the archive limit")
@@ -238,7 +251,12 @@ def read(path: Path, *, include_assets: bool = True) -> dict:
                         or not _DIGEST.fullmatch(descriptor["sha256"])
                         or (name.startswith("assets/") and name[7:] != descriptor["sha256"])):
                     raise ValueError("invalid archive member descriptor")
-            data = _json(_read_member(archive, entries["project.json"], JSON_LIMIT, members["project.json"]))
+            raw = _read_member(archive, entries["project.json"], JSON_LIMIT, members["project.json"])
+            data = pv_json.loads(raw) if exact_numbers else _json(raw)
+            if exact_numbers:
+                _depth(data)
+                if not isinstance(data, dict):
+                    raise ValueError("project metadata must be an object")
             if data.get("version") != manifest.get("project_version"):
                 raise ValueError("project version does not match the manifest")
             used = set()
@@ -265,6 +283,17 @@ def read(path: Path, *, include_assets: bool = True) -> dict:
         raise ValueError(f"invalid Meridiana archive: {error}") from error
 
 
+def read_document_bytes(raw: bytes, *, include_assets: bool = True) -> dict:
+    """Read a bounded private copy from one descriptor, without reopening its path."""
+    if len(raw) > TOTAL_LIMIT:
+        raise ValueError("project exceeds the size limit")
+    if raw.startswith(b"PK"):
+        start = max(0, len(raw) - (65535 + 22 + 20))
+        _check_directory_tail(raw[start:], start)
+        return _read_zip(io.BytesIO(raw), include_assets=include_assets)
+    return _json(raw.decode("utf-8"))
+
+
 def read_document(path: Path, *, include_assets: bool = True) -> dict:
     """The shared reader for projects and their local index; JSON remains readable for historical fixtures."""
     path = Path(path)
@@ -281,9 +310,9 @@ def read_document(path: Path, *, include_assets: bool = True) -> dict:
     return _json(raw.decode("utf-8"))
 
 
-def write(path: Path, data: dict, *, keep_backup: bool = True, validate=None) -> None:
+def write(path: Path, data: dict, *, keep_backup: bool = True, validate=None, exact_numbers=False) -> None:
     """Replace a document only after its complete new archive and previous valid backup are durable."""
-    members, manifest = _pack(data)
+    members, manifest = _pack(data, exact_numbers=exact_numbers)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)

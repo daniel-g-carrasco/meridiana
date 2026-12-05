@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Property, Signal, Slot, QThreadPool, QTimer, QUrl
 
-from meridiana.app import plant_job
+from meridiana.app import plant_job, plant_search_job
 from meridiana.data import catalog
 from meridiana.core.energy import plant as core, sizing as sizing_core, system
 from meridiana.core.energy.storage import check_storage, operating_battery
@@ -16,8 +16,52 @@ from meridiana.core.model import settings as schema
 from meridiana.i18n import _, number
 from meridiana.app.session import ProjectSession, set_path
 from .plant_jobs import PlantJob
-from .plant_presenter import draft_words, present
+from .plant_presenter import draft_words, input_cards, optimizer_words, present
+from .rows import RowsModel
 
+# R731: the slot of the plant's job after a change of the optimizers (gui/backend/work.SHOWN_SLOTS)
+OPTIMIZERS_SLOT = 'plant_optimizers'
+
+class _Search:
+    """A search the designer asked for (R731): in the layout's process through the jobs' center («sizing», «proposal»,
+    app/plant_search_job.py), or on the window's side with its row adopted in the same bar («sizing_free», R522). What
+    `_done` reads of it: the kind, what it was asked on (the state key and the layouts' keys), its options."""
+
+    def __init__(self, kind, key, layout_keys, options):
+        self.kind, self.key, self.layout_keys, self.options = kind, key, dict(layout_keys), options
+        self.handle = None              # the center's: the process job, or the adopted row of a search on this side
+        self.thread = None              # the PlantJob of a search on this side
+        self.started = time.monotonic()
+
+    @property
+    def cancelled(self):
+        return self.thread.cancelled if self.thread is not None else _Flag(
+            self.handle is not None and self.handle.state == 'cancelled')
+
+    @property
+    def enough(self):
+        return self.thread.enough
+
+    def interrupt(self):
+        if self.thread is not None:
+            self.thread.interrupt()
+        if self.handle is not None and self.handle.active:
+            self.handle.cancel()
+
+    def end(self):
+        if self.handle is not None and self.handle.adopted:
+            self.handle.end()
+
+
+class _Flag:
+    def __init__(self, on):
+        self.on = on
+
+    def is_set(self):
+        return self.on
+
+
+LISTS = ('units', 'strings', 'inputs')     # the plant's lists, each its own property
 PAGE_URL = QUrl.fromLocalFile(str(Path(__file__).parents[1] / 'qml/Meridiana/Plant/PlantPage.qml'))
 
 
@@ -57,6 +101,10 @@ class PlantBackend(QObject):
         self._chosen_input, self._unit_chosen = [], False      # what the summary shows of what was clicked (R419)
         self._colours, self._draft_input, self._draft_card = {}, [], {}
         self._jobs, self._search = set(), None
+        # R732: the cards of the inverters and of the inputs of the one in hand, changed in place (rows.RowsModel)
+        self._cards = RowsModel(lambda unit: unit['number'], self)
+        self._input_cards = RowsModel(lambda row: (row['unit'], row['mppt']), self)
+        self.selectionChanged.connect(lambda: self.notify('cards'))
         self._closed = False
         # the plant after a change: a job in the layout's process (R598, app/plant_job.py), taken in pieces as before
         self._own = None
@@ -69,6 +117,7 @@ class PlantBackend(QObject):
         self._clock = QTimer(self)              # R522: the seconds of the search for the modules in no string
         self._clock.setInterval(250)
         self._clock.timeout.connect(self.searchProgressChanged)
+        self._clock.timeout.connect(self._tick_search)
         self._pending = set()
         self._notifier = QTimer(self)
         self._notifier.setSingleShot(True)
@@ -94,12 +143,19 @@ class PlantBackend(QObject):
         if self._closed or not pending:
             return
         timed = self.builds.center.timed        # each signal timed, so that the guard sees what its QML costs
+        if pending & {'cards', 'dataChanged'}:  # R732: the cards follow the data and the inverter in hand, once a turn
+            timed('plant.cards', self._follow_cards)
+        pending.discard('cards')
+        if not pending:
+            return
         for name in (*(n for n in self._FAMILIES if n in pending), 'changed'):
             timed(f'plant.signals.{name}', getattr(self, name).emit)
 
     @Property('QVariantMap', notify=dataChanged)
     def data(self):
-        return self._data
+        """The plant's words and figures without its lists (`units`, `strings`, `inputs` have their own properties):
+        R732, each reader in QML converted the whole map, the lists with it (420 kB on 2000 modules), at each change."""
+        return {key: value for key, value in self._data.items() if key not in LISTS}
 
     @Property('QVariantMap', notify=sizingChanged)
     def sizingChoice(self):
@@ -153,6 +209,8 @@ class PlantBackend(QObject):
         state = self.state
         return len(state.left) if state is not None and state.strings and state.left else 0
 
+    stringCount = Property(int, lambda self: len(self._data['strings']), notify=dataChanged)
+
     @Property('QVariantList', notify=dataChanged)
     def units(self):
         return self._data['units']
@@ -164,6 +222,20 @@ class PlantBackend(QObject):
     @Property('QVariantList', notify=dataChanged)
     def inputs(self):
         return self._data['inputs']
+
+    cards = Property(QObject, lambda self: self._cards, constant=True)
+    inputCards = Property(QObject, lambda self: self._input_cards, constant=True)
+
+    def _follow_cards(self):
+        cards = [unit for unit in self._data['units'] if unit['card']]
+        inputs = input_cards(self._data, self._working)
+        piece = self.session.pieces
+        if piece is None:
+            self._cards.show(cards)
+            self._input_cards.show(inputs)
+        else:
+            self._cards.show_in_pieces(cards, piece, 'plant.cards.inverters')
+            self._input_cards.show_in_pieces(inputs, piece, 'plant.cards.inputs')
 
     stringColours = Property('QVariantMap', lambda self: self._colours, notify=appearanceChanged)
     draftInput = Property('QVariantList', lambda self: self._draft_input, notify=appearanceChanged)
@@ -266,9 +338,22 @@ class PlantBackend(QObject):
     def busy(self):
         return self._timer.isActive() or self.builds.busy() or self._search is not None
 
+    @Property(int, notify=stateChanged)
+    def optimizing(self):
+        """R731 (form B): the entry of energy["inverters"] whose optimizers are being changed until its plant is in
+        hand (its row under the card's optimizers and in the status bar, the buttons not again), -1 otherwise."""
+        cause = self.builds.command()
+        return cause[1] if cause and cause[0] == OPTIMIZERS_SLOT else -1
+
     @Property(bool, notify=stateChanged)
     def searching(self):
         return self._search is not None
+
+    @Property(str, notify=stateChanged)
+    def searchKind(self):
+        """R731: what the search in hand is («sizing», «sizing_free», «proposal»), "" with none: the command that
+        started it shows it in progress and cannot start it twice."""
+        return self._search.kind if self._search is not None else ''
 
     @Property(bool, notify=stateChanged)
     def calculateDirty(self):
@@ -322,12 +407,16 @@ class PlantBackend(QObject):
         if self._closed:
             return
         self._closed = True
+        self._cards.cancel_pending()
+        self._input_cards.cancel_pending()
         self._timer.stop()
         self._notifier.stop()
         if self._on_change in self.session.listeners:
             self.session.listeners.remove(self._on_change)
         for job in self._jobs:
             job.interrupt()
+        if self._search is not None:
+            self._search.interrupt()
         self.builds.close()
         if self._own is not None:
             self._own.close()
@@ -354,6 +443,8 @@ class PlantBackend(QObject):
     def _schedule(self, wait=0):
         if self._closed:
             return
+        self._cards.cancel_pending()
+        self._input_cards.cancel_pending()
         if not (wait and self._timer.isActive() and self._timer.remainingTime() <= wait):
             self._timer.start(wait)
         self.notify('stateChanged')
@@ -415,6 +506,7 @@ class PlantBackend(QObject):
         if job is not self._search:
             return
         self._search = None
+        job.end()
         self._clock.stop()
         self.searchProgressChanged.emit()
         current = job.key == self.session.state_key() and job.layout_keys == self.session.layout_keys
@@ -445,7 +537,7 @@ class PlantBackend(QObject):
                     p.energy['strings'] = core.touched(p.energy.get('strings'), result.runs)
                     p.energy.pop('inverter', None)
                     p.energy.pop('inverter_count', None)
-                self.session.edit(_('Size the inverters by themselves'), put)
+                self.session.edit(_('Size the inverters by themselves'), put, spread=True)
                 self._sizing_result, self._sizing_maker = result, job.options['maker']
                 self.tell(result.why + ('\n' + '\n'.join(result.notes) if result.notes else ''))
         else:
@@ -505,7 +597,7 @@ class PlantBackend(QObject):
             s = dict(p.energy.get('strings') or {})
             s.update(extra or {})
             p.energy['strings'] = core.touched(s, runs)
-        self.session.edit(text, put)
+        return self.session.edit(text, put)
 
     def _entries(self, text, change):
         def put(p):
@@ -524,7 +616,7 @@ class PlantBackend(QObject):
             s = p.energy.get('strings') or {}
             if s.get('runs'):
                 p.energy['strings'] = {**s, 'runs': core.renumber(s['runs'], before, core.unit_keys(p.energy), moved)}
-        self.session.edit(text, put)
+        return self.session.edit(text, put)
 
     @Slot('QVariantMap')
     def addInverter(self, record):
@@ -581,7 +673,7 @@ class PlantBackend(QObject):
 
     @Slot(int, 'QVariantMap', int)
     def setOptimizer(self, entry, record, per):
-        if not 0 <= entry < len(system.inverter_entries(self.session.project.energy)):
+        if self.optimizing >= 0 or not 0 <= entry < len(system.inverter_entries(self.session.project.energy)):
             return
         def put(entries):
             if record:
@@ -589,14 +681,27 @@ class PlantBackend(QObject):
             else:
                 entries[entry].pop('optimizer', None)
                 entries[entry].pop('per_optimizer', None)
-        self._entries(_('Choose the power optimizers') if record else
-                      _('Back to the optimizers Meridiana proposes'), put)
+        if self._entries(_('Choose the power optimizers') if record else
+                         _('Back to the optimizers Meridiana proposes'), put):
+            self._optimizers_change(entry)
 
     @Slot(int, int)
     def setOptimizerPer(self, entry, per):
-        if 0 <= entry < len(system.inverter_entries(self.session.project.energy)) and per in (1, 2):
-            self._entries(_('Change the modules on each optimizer'),
-                          lambda entries: entries[entry].update(per_optimizer=per))
+        if (self.optimizing < 0 and 0 <= entry < len(system.inverter_entries(self.session.project.energy))
+                and per in (1, 2)):
+            if self._entries(_('Change the modules on each optimizer'),
+                             lambda entries: entries[entry].update(per_optimizer=per)):
+                self._optimizers_change(entry)
+
+    def _optimizers_change(self, entry):
+        """R731, action 14: a change of the optimizers is in progress until the plant made again is in hand, in the
+        common mechanism (the plant's job with its own slot, app/plant_job.Builds.expect); then one sentence."""
+        def outcome(state):
+            unit = next((u for u in state.units if u.entry == entry), None)
+            if unit is None or not unit.optimized:
+                return _('Optimizers changed')
+            return _('Inverter {n}. {what}').format(n=unit.number, what=optimizer_words(state, unit))
+        self.builds.expect(OPTIMIZERS_SLOT, entry, outcome)
 
     def _connection(self, unit, mppt):
         u = self.state.unit(unit) if self.state else None
@@ -666,7 +771,7 @@ class PlantBackend(QObject):
     @Slot(int, 'QVariantList', result=bool)
     def setOptimizerGroups(self, index, sizes):
         runs = self.runs()
-        if not 0 <= index < len(runs):
+        if self.optimizing >= 0 or not 0 <= index < len(runs):
             return False
         unit = self.state.unit(runs[index].get('inverter', 0)) if self.state else None
         # SolarEdge's optimizers, or those of an inverter with MPPT (Huawei MERC, Tigo TS4-A-2F: R456)
@@ -678,7 +783,8 @@ class PlantBackend(QObject):
             self.tell(_('The groups must contain all modules.'))
             return False
         runs[index]['optimizer_group_sizes'] = list(sizes)
-        self._put_runs(_('Change modules on each optimizer'), runs)
+        if self._put_runs(_('Change modules on each optimizer'), runs):
+            self._optimizers_change(unit.entry)
         return True
 
     @Slot(str, int, int)
@@ -761,9 +867,8 @@ class PlantBackend(QObject):
         elif options.get('unit') and keep is None:
             keep = [r for r in runs if r.get('inverter') != int(options['unit'])]
         hot, _power = self._year()
-        self._search = self._job('proposal', strategy=strategy, keep=keep, only=only, t_cell_max_year=hot)
-        self.pool.start(self._search)
-        self.tell(_('Assigning strings to the available inputs…'))
+        self._submit('proposal', plant_search_job.STRINGS, strategy=strategy, keep=keep, only=only,
+                     t_cell_max_year=hot)
         self.notify('stateChanged')
 
     @Slot('QVariantMap')
@@ -812,11 +917,17 @@ class PlantBackend(QObject):
         if not self.freeModules and not (self.state is not None and self.state.left):
             self.tell(_('Every module laid is in a string already: there are no modules in no string.'))
             return
-        self._search = self._job('sizing_free', maker=maker, candidates=copy.deepcopy(candidates), ratio=self.settings['dc_ac'],
-                                 keep=self.runs())
-        self._search.started = time.monotonic()
+        options = dict(maker=maker, candidates=copy.deepcopy(candidates), ratio=self.settings['dc_ac'], keep=self.runs())
+        search = _Search('sizing_free', self.session.state_key(), self.session.layout_keys, options)
+        search.thread = self._job('sizing_free', **options)
+        search.thread.signals.done.disconnect(self._done)
+        search.thread.signals.done.connect(lambda thread, result, s=search: (self._jobs.discard(thread), self._done(s, result)))
+        # R731: the search on this side shows in the one bar too, with its Cancel
+        search.handle = self.builds.center.adopt(plant_search_job.FREE_TITLE, cancel=self.cancelSearch,
+                                                 slot=plant_search_job.SIZING.name)
+        self._search = search
         self._clock.start()
-        self.pool.start(self._search)
+        self.pool.start(search.thread)
         self.tell(_('Searching inverter and string combinations…'))
         self.notify('stateChanged')
 
@@ -824,10 +935,42 @@ class PlantBackend(QObject):
         if self._search is not None or not self.settled() or candidates == []:
             self.tell(_('There is no inverter in the catalogue to size.'))
             return
-        self._search = self._job('sizing', maker=maker, candidates=copy.deepcopy(candidates), ratio=self.settings['dc_ac'])
-        self.pool.start(self._search)
-        self.tell(_('Searching inverter and string combinations…'))
+        self._submit('sizing', plant_search_job.SIZING, maker=maker, candidates=copy.deepcopy(candidates),
+                     ratio=self.settings['dc_ac'])
         self.notify('stateChanged')
+
+    def _submit(self, what, kind, **options):
+        """R731: a search of the designer as a job of the center, in the layout's process: the row of the one bar at
+        once, with Cancel; `_done` when it ends, as the window's own job did."""
+        search = _Search(what, self.session.state_key(), self.session.layout_keys, options)
+        center = self.builds.center
+        if not getattr(self, '_follows_rows', False):
+            center.subscribe(self._search_rows)
+            self._follows_rows = True
+        self._search = search
+        search.handle = center.submit(kind, plant_search_job.request_of(self.session, what, options),
+                                      on_done=lambda result, _stale, s=search: self._done(s, result),
+                                      on_failed=lambda _kind, text, s=search: self._search_failed(s, text))
+
+    def _tick_search(self):
+        """R731: the seconds of the search for the modules in no string on its row of the bar, out of its time limit."""
+        search = self._search
+        if search is not None and search.kind == 'sizing_free' and search.handle is not None:
+            limit = float(sizing_core.FREE_SECONDS)
+            search.handle.progress(min(limit, time.monotonic() - search.started), limit)
+
+    def _search_failed(self, search, text):
+        """The sentence is in the status bar already (Center.tell); the page says it too, and nothing is applied."""
+        if search is self._search:
+            self._search = None
+            self.tell(text)
+            self.notify('stateChanged', 'sizingChanged')
+
+    def _search_rows(self):
+        """The center's rows changed: a search cancelled from the bar ends here as the page's Cancel does."""
+        search = self._search
+        if search is not None and search.handle is not None and search.handle.state == 'cancelled':
+            self.cancelSearch()
 
     @Slot()
     def stopSearch(self):
@@ -839,8 +982,9 @@ class PlantBackend(QObject):
     @Slot()
     def cancelSearch(self):
         if self._search is not None:
-            self._search.interrupt()
-            self._search = None
+            search, self._search = self._search, None
+            search.interrupt()
+            search.end()
             self._clock.stop()
             self.searchProgressChanged.emit()
             self.tell(_('String search cancelled; the existing strings have been kept.'))

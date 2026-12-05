@@ -32,7 +32,7 @@ from . import settings
 from .underlay import Underlay
 
 FORMAT = "meridiana-project"
-FORMAT_VERSION = 33
+FORMAT_VERSION = 36
 # what a variant holds: the rest of the project (site, buildings, exclusions, consumption, rules) is shared
 DESIGN = ("subfields", "modules", "energy", "economics")
 
@@ -563,7 +563,15 @@ MIGRATIONS: dict = {30: _to_31, 1: lambda data: data, 2: lambda data: data,
                     31: lambda data: data,
                     # 33 (R604): the names the designer gave the imported models (`model_names`, by their
                     # Building.group), written only when set; a file of 32 reads as it is, every model named as before
-                    32: lambda data: data}
+                    32: lambda data: data,
+                    # 34: optional open fixed-rack frame on an ordinary ground sub-field.
+                    33: lambda data: data,
+                    34: lambda data: data,  # Explicit module overrides, absent in earlier projects.
+                    # 36 (R763, R764, PIANO_POSA_R00): a sub-field's distance from the perimeter of the roof
+                    # (`params.setback`), the slope limit of the defaults (`layout_defaults.slope_limit`) and the slope
+                    # of a flat roof (`layout_defaults.flat_slope`), written only when set; a file of 35 reads as it
+                    # is (no distance, 10 and 5 degrees)
+                    35: lambda data: data}
 # the keys of a sub-field's params that say where its strings go (task 16d): never a reason to lay it out again
 ELECTRICAL = ("inverter", "mppt")
 ROOF_TYPES = ("flat", "mono", "gable", "hip", "free", "saddles")
@@ -1094,6 +1102,11 @@ class SubField:
     # drawn red) unless the designer keeps them (`kept`, his call). Written only when set: a file without is as before.
     flush: bool = False
     kept: list = field(default_factory=list)
+    module_override: bool = False
+
+    def follows_module(self, project):
+        return not self.module_override and self.module == project.default_module()
+    fixed_rack: bool = False       # a ground sub-field with its own open supporting frame
 
     def __post_init__(self):
         if isinstance(self.support, dict):
@@ -1122,14 +1135,12 @@ def new_params(mounting: str) -> dict:
 # R523: the layout the next sub-fields start from (Project.layout_defaults): the layout.Params a designer chooses
 # before drawing. Not the power asked (of one sub-field), not where its strings go, not the fire rules (they come from
 # the building), not the 3D stand-off.
-DEFAULT_KEYS = ("mounting", "portrait", "stack", "tilt", "azimuth", "gap", "edge", "flush_row_gap", "table_modules",
+DEFAULT_KEYS = ("mounting", "portrait", "stack", "tilt", "azimuth", "gap", "stack_gap", "edge", "flush_row_gap", "table_modules",
                 "table_gap", "shade_free", "pitch_mode", "pitch", "gcr", "window", "alignment", "ew_ridge_gap",
-                "ew_aisle", "target_kwp", "target_from")
+                "ew_aisle", "target_kwp", "target_from", "setback")
 # of the DEFAULT_KEYS, those a sub-field already drawn keeps as its own: the power asked (R417) is set for the sub-fields
 # drawn from now on, never taken from one («Use as defaults») nor put on one («Apply the defaults»)
 OWN_KEYS = ("target_kwp", "target_from")
-# the mountings that lie on a surface: on the ground the surface's own mounting takes their place
-_ON_A_ROOF = ("coplanar", "integrated")
 
 
 def profile_defaults(project) -> dict:
@@ -1162,24 +1173,101 @@ def start_from_profile(project, saved) -> None:
             out["module"] = key
     if saved.get("fire_bands") is True:
         out["fire_bands"] = True
+    for key in ("slope_limit", "flat_slope"):
+        if isinstance(saved.get(key), (int, float)) and not isinstance(saved.get(key), bool):
+            out[key] = float(saved[key])
     project.layout_defaults = out
 
 
-def host_mounting(building, pitch) -> str:
-    """The mounting a sub-field drawn here gets when nothing is chosen: on the ground, rows; on a pitch that slopes,
-    coplanar; on a flat roof, tilted rows anchored (as the drawing tools did before R523)."""
-    if building is None:
+# Which mounting stands on which surface (PIANO_POSA_R00 P3; Daniel 28/11/2026, D5), the one rule of the new sub-fields,
+# «Apply the defaults», the paste, a sub-field moved onto another pitch and the panel. Tilted rows and east-west pairs
+# stand on a pitch up to the slope limit of the defaults («direi a, con un limite»; «non troppo limitante»): 10 degrees,
+# Daniel's choice. Not a threshold of a standard. The makers' sheets in the archive on 28/11/2026: Sun Ballast (ballasted,
+# east-west «Vela» included), «tetto piano con pendenza max 5°» on every sheet; none of a system fixed to the roof.
+SLOPE_LIMIT = 10.0                      # degrees, the default of layout_defaults["slope_limit"]
+# A pitch this gentle or less is a flat roof for the mounting proposed and for its colour in 3D (Daniel 28/11/2026:
+# «anche 5 gradi ci può stare»; his roof at 0,86° was proposed coplanar and drawn terracotta). The energy and the
+# geometry keep the true slope. The default of layout_defaults["flat_slope"].
+FLAT_SLOPE = 5.0
+ON_A_LEVEL = ("tilted_anchored", "tilted_ballasted", "east_west")      # on a pitch only up to the slope limit
+ON_THE_GROUND = ("ground", "tilted_anchored", "tilted_ballasted", "east_west")
+ON_A_PITCH = ("coplanar", "integrated")
+
+
+def slope_limit(project) -> float:
+    """The steepest pitch that takes tilted rows and east-west pairs (D5): the project's defaults, else SLOPE_LIMIT."""
+    value = (getattr(project, "layout_defaults", None) or {}).get("slope_limit")
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else SLOPE_LIMIT
+
+
+def flat_slope(project) -> float:
+    """The slope up to which a pitch is a flat roof (Daniel 28/11/2026): the project's defaults, else FLAT_SLOPE."""
+    value = (getattr(project, "layout_defaults", None) or {}).get("flat_slope")
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else FLAT_SLOPE
+
+
+def proposed_mounting(slope: float | None, flat: float = FLAT_SLOPE) -> str:
+    """The mounting a surface proposes when none is chosen: rows on the ground, tilted rows on a flat roof (a pitch of
+    `flat` degrees or less), coplanar on a pitch."""
+    if slope is None:
         return "ground"
-    return "coplanar" if building.pitches()[building.pitch_index(pitch) or 0].tilt > 0 else "tilted_anchored"
+    return "coplanar" if slope > flat + 1e-9 else "tilted_anchored"
 
 
-def chosen_mounting(chosen: str | None, building, pitch) -> str:
-    """The mounting of the defaults on this host: none chosen, the surface's; a coplanar or integrated one on the
-    ground, and ground rows on a roof, give way to the surface's (they cannot stand there)."""
-    own = host_mounting(building, pitch)
-    if not chosen or chosen not in layout.MOUNTINGS:
-        return own
-    if (building is None and chosen in _ON_A_ROOF) or (building is not None and chosen == "ground"):
+def mountings_for(slope: float | None, limit: float = SLOPE_LIMIT) -> tuple[str, ...]:
+    """The mountings that stand on a surface sloping `slope` degrees (None: the ground): on the ground the ground's,
+    on a roof the coplanar and the integrated ones, and the tilted rows and the east-west pairs up to `limit`."""
+    if slope is None:
+        return ON_THE_GROUND
+    return ON_A_PITCH + (ON_A_LEVEL if slope <= limit + 1e-9 else ())
+
+
+def mounting_refused(mounting: str, slope: float | None, limit: float = SLOPE_LIMIT) -> str:
+    """Why `mounting` cannot stand on a surface sloping `slope` degrees (None: the ground), in words; "" when it can."""
+    if mounting == "canopy" or mounting in mountings_for(slope, limit):
+        return ""
+    from meridiana.i18n import _, number
+    if slope is None:
+        return _("on the ground the modules stand on rows or pairs: coplanar or integrated need a roof")
+    if mounting == "ground":
+        return _("ground rows stand on the ground: on a roof choose coplanar, tilted rows or east-west pairs")
+    return _("this pitch slopes {slope}°, more than the {limit}° the tilted rows and the east-west pairs stand on "
+             "(the defaults): coplanar or integrated can").format(slope=number(slope, 1), limit=number(limit, 0))
+
+
+def fitted(mounting: str, slope: float | None, limit: float = SLOPE_LIMIT, flat: float = FLAT_SLOPE) -> str:
+    """The mounting a sub-field pasted or moved onto a surface takes (clipboard, move): its own where it stands and
+    suits the surface, else the surface's: rows on the ground (or east-west pairs), tilted rows on a flat roof (a
+    coplanar one would lie flat), coplanar on a pitch, where tilted rows and east-west pairs stay up to the slope limit
+    (D5). A canopy keeps its own."""
+    if mounting == "canopy":
+        return mounting
+    if slope is None:
+        return mounting if mounting in ("ground", "east_west") else "ground"
+    if slope > flat + 1e-9:
+        return mounting if mounting in ON_A_PITCH or (mounting in ON_A_LEVEL and slope <= limit + 1e-9) else "coplanar"
+    return mounting if mounting in ON_A_LEVEL else "tilted_anchored"
+
+
+def surface_slope(building, pitch) -> float | None:
+    """The slope of a building's pitch in degrees, None on the ground."""
+    if building is None:
+        return None
+    return float(building.pitches()[building.pitch_index(pitch) or 0].tilt)
+
+
+def host_mounting(building, pitch, flat: float = FLAT_SLOPE) -> str:
+    """The mounting a sub-field drawn here gets when nothing is chosen (proposed_mounting): on the ground, rows; on a
+    pitch steeper than `flat`, coplanar; on a flat roof, tilted rows anchored."""
+    return proposed_mounting(surface_slope(building, pitch), flat)
+
+
+def chosen_mounting(chosen: str | None, building, pitch, limit: float = SLOPE_LIMIT, flat: float = FLAT_SLOPE) -> str:
+    """The mounting of the defaults on this host: none chosen, the surface's; one that cannot stand there
+    (mountings_for: coplanar on the ground, ground rows on a roof, tilted rows or pairs on a pitch steeper than
+    `limit`) gives way to the surface's."""
+    own = host_mounting(building, pitch, flat)
+    if not chosen or chosen not in layout.MOUNTINGS or mounting_refused(chosen, surface_slope(building, pitch), limit):
         return own
     return chosen
 
@@ -1218,8 +1306,12 @@ def _subfield_json(sf: SubField) -> dict:
         del raw["group"]
     if not raw["flush"]:
         del raw["flush"]
+    if not raw["module_override"]:
+        del raw["module_override"]
     if not raw["kept"]:
         del raw["kept"]
+    if not raw["fixed_rack"]:
+        del raw["fixed_rack"]
     return raw
 
 
@@ -1340,6 +1432,8 @@ def _check_design(design: dict, path: str, ids: set[str], unknown: list[str], *,
         mine.add(raw["id"])
         _check_rows(raw.get("rows") or [], f"{where}.rows")
         _check_placement(raw.get("params") or {}, f"{where}.params")
+        if not isinstance(raw.get("module_override", False), bool):
+            raise ValueError(f"{where}.module_override: not a boolean")
         if any(k.__class__ is not str for k in raw.get("kept") or []):
             raise ValueError(f"{where}.kept: not a list of text")
         if raw.get("support") is not None:
@@ -1602,13 +1696,18 @@ def _check_project(data: dict) -> list[str]:
             raise ValueError(f"layout_defaults.module: {defaults.get('module')!r} is not text")
         if defaults.get("fire_bands", False).__class__ is not bool:
             raise ValueError(f"layout_defaults.fire_bands: {defaults.get('fire_bands')!r} is not a switch")
+        for key, default in (("slope_limit", SLOPE_LIMIT), ("flat_slope", FLAT_SLOPE)):
+            value = defaults.get(key, default)
+            if value.__class__ not in (int, float) or not 0 <= value <= 90:
+                raise ValueError(f"layout_defaults.{key}: {value!r} is not a slope in degrees")
         params = _check_dict(defaults.get("params", {}), "layout_defaults.params")
         _check_fields(layout.Params, {k: v for k, v in params.items() if k != "window"}, "layout_defaults.params",
                       unknown)
         if "window" in params:
             _check_fields(sun.DesignWindow, _check_dict(params["window"], "layout_defaults.params.window"),
                           "layout_defaults.params.window", unknown)
-        unknown.extend(f"layout_defaults.{k}" for k in defaults if k not in ("module", "params", "fire_bands"))
+        unknown.extend(f"layout_defaults.{k}" for k in defaults
+                       if k not in ("module", "params", "fire_bands", "slope_limit", "flat_slope"))
     unknown.extend(k for k in data if k not in known)
     return unknown
 
@@ -1966,6 +2065,10 @@ class Project:
                 # R281: a canopy's columns and beams, upright boxes: drawn, shading and exported as the obstacles
                 from . import canopies
                 out.extend(canopies.structure(b))
+        from . import fixed_tables
+        for sf in self.subfields:
+            if sf.fixed_rack:
+                out.extend(fixed_tables.structure(self, sf))
         return out
 
     # R523: the defaults of the next sub-fields
@@ -1987,7 +2090,7 @@ class Project:
         no defaults it is what the drawing tools made before: the surface's mounting, aligned, the generic module."""
         params = self.default_params()
         b = self.building(building)
-        mounting = chosen_mounting(params.pop("mounting", None), b, pitch)
+        mounting = chosen_mounting(params.pop("mounting", None), b, pitch, slope_limit(self), flat_slope(self))
         alignment = params.pop("alignment", layout.NEW_ALIGNMENT)
         return SubField(id=sid, name=name, ring=ring, building=building, pitch=pitch, module=self.default_module(),
                         params={"mounting": mounting, "alignment": alignment, **params})
@@ -2007,7 +2110,7 @@ class Project:
         mounting only when it is not the one its surface would have given (a coplanar sub-field on a pitch leaves the
         mounting to the surface), its alignment only when it is not the legacy one. The fire bands stay as they were."""
         params = {k: copy.deepcopy(v) for k, v in sf.params.items() if k in DEFAULT_KEYS and k not in OWN_KEYS}
-        if params.get("mounting") == host_mounting(self.building(sf.building), sf.pitch):
+        if params.get("mounting") == host_mounting(self.building(sf.building), sf.pitch, flat_slope(self)):
             params.pop("mounting")
         if params.get("alignment") == layout.LEGACY_ALIGNMENT:
             params.pop("alignment")         # a sub-field saved before R418 lays as it did; a new one is aligned
@@ -2027,6 +2130,15 @@ class Project:
             p.window = sun.DesignWindow(**self.sun_window)        # the site's, unless the sub-field has its own
         if sf.flush:
             p.edge = 0.0          # R445: no band hidden inside it; the band from the roof edge is a guide and a check
+        if not sf.flush and sf.support is not None and sf.support.enabled:
+            # R766 (Daniel 28/11/2026): an area on a placement plane of its own (an IFC placement area) is already where
+            # the modules go: no band inside it unless its panel sets one, and the grid of the sub-fields drawn since
+            # R418 unless it chose another (the import wrote none, and the layout of before R418 took the rest): on
+            # his 25 areas, coplanar 5 -> 12 modules, tilted rows 2 -> 12, east-west pairs 0 -> 10
+            if "edge" not in sf.params:
+                p.edge = 0.0
+            if "alignment" not in sf.params:
+                p.alignment = layout.NEW_ALIGNMENT
         return p
 
     def fill(self, sf: SubField, shade=None) -> layout.Result:
@@ -2035,18 +2147,23 @@ class Project:
         read the energy side); without it such a sub-field cannot be laid out, and says so. A sub-field laid by
         hand (`manual`, task 16c) is its rows as they are: nothing is laid again, and the shadows and the fire
         rules become checks (checks.manual_items)."""
+        from meridiana.core.layout import room
         p = self.fill_params(sf)
         blocked = self.exclusions_of(sf)
         ring = self._ring_on_its_part(sf)
         if sf.manual:
             return layout.compute(ring, self.surface_of(sf), self.module_of(sf), p,
                                   blocked, self.site.lat, self.site.lon, set(sf.removed), rows=sf.hand_rows(),
-                                  host=self.host_ring(sf) if sf.flush else None, kept=set(sf.kept),
+                                  host=room.host(self, sf) if sf.flush else None, kept=set(sf.kept),
                                   shaded=self._target_shadows(sf, p, shade) if sf.flush else [], ballast_warning=registry.for_project(self).fire(self, sf).ballast_warning)
         if p.shade_free:
             if shade is None:
                 raise ValueError("keeping out of the shadows needs the shadow function (energy.system.shadow_exclusions)")
             blocked = blocked + shade(self, sf, p.window)
+        ring = room.area(self, sf, ring)                # D4: the distance from the perimeter of the roof
+        if len(ring) < 3:
+            from meridiana.i18n import _
+            raise ValueError(_("the distance from the perimeter leaves no room in the area"))
         return layout.compute(ring, self.surface_of(sf), self.module_of(sf), p,
                               blocked, self.site.lat, self.site.lon, set(sf.removed),
                               shaded=self._target_shadows(sf, p, shade), ballast_warning=registry.for_project(self).fire(self, sf).ballast_warning)
@@ -2184,10 +2301,15 @@ class Project:
         """What casts the shadows, for the keys that must change with them (a layout kept out of the shadows, the
         year: app/year_key.py, the modules in the shadows: checks.in_shade): every building by its geometry and every
         obstacle with its height. The one place this brick is made."""
-        return {"buildings": [b.geometry_key() for b in self.buildings],
+        casters = {"buildings": [b.geometry_key() for b in self.buildings],
                 # format 32: the base only when raised, so the keys of a project without one stay as they were
                 "obstacles": [[e.ring, e.kind, e.height, e.building] + ([e.base] if e.raised() else [])
                               for e in self.exclusions]}
+        racks = [sf for sf in self.subfields if sf.fixed_rack]
+        if racks:
+            from . import fixed_tables
+            casters["fixed_racks"] = [fixed_tables.structure(self, sf) for sf in racks]
+        return casters
 
     def layout_state(self, sf: SubField, keys: dict, results: dict) -> str:
         """Where a sub-field's layout stands, given the keys and the results of the last layouts: "empty"
@@ -2303,15 +2425,28 @@ class Project:
         from meridiana.app.project import portability
         from meridiana.app.report import reports
         from meridiana.data import project_archive
+        path = Path(path)
         snapshot = copy.deepcopy(self)
         snapshot.modified = _now()
-        portability.embed(snapshot, Path(path), cache_dir, report_profile)
+        portability.embed(snapshot, path, cache_dir, report_profile)
         data = snapshot.to_json()
         data["report"] = reports.portable(data.get("report") or {}, Path(os.path.abspath(path)).parent)
-        if Path(path).suffix.casefold() == ".mer":
-            project_archive.write(Path(path), data, validate=self.from_json)
+        suffix = path.suffix.casefold()
+        if suffix == ".mer":
+            project_archive.write(path, data, validate=self.from_json)
+        elif suffix == ".meridiana":
+            def backup_ok(staged: Path) -> bool:
+                try:
+                    self.from_json(project_archive.read_document(staged), notes=[])
+                except project_archive.FutureVersionError:
+                    raise
+                except ValueError:
+                    return False
+                return True
+
+            atomic.write_json(path, data, backup_ok=backup_ok)
         else:
-            atomic.write_json(Path(path), data)
+            atomic.write_json(path, data)
         self.modified, self.report, self.resources = snapshot.modified, snapshot.report, snapshot.resources
 
     @classmethod

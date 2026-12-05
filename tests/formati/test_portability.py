@@ -124,7 +124,7 @@ class AutonomousProject(unittest.TestCase):
         q.site = model.Site(lat=40.0, lon=14.0)
         out = pipeline.compute(q, jobs.layout_of(q)[0], self.folder / "no-cache", fetch=False)
         self.assertIsNone(out.sim)
-        self.assertIn("Fetch the weather", out.error_sim)
+        self.assertEqual(out.error_sim, "The weather of the site has not been fetched yet: the production is computed on it.")
 
 
 if __name__ == "__main__":

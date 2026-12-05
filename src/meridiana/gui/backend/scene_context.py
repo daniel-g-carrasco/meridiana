@@ -12,6 +12,7 @@ Memory, on the large test IFC (23.8 M triangles, 11.8 M vertices): 12 bytes a ve
 docs/quick/stato/r21-ifc-vista.md has the measures."""
 from __future__ import annotations
 
+import json
 import math
 import os
 import threading
@@ -74,13 +75,19 @@ def _bytes_of(positions, faces):
     return QByteArray(p.tobytes()), QByteArray(f.tobytes()), low, high
 
 
+class PreparedInfo(dict):
+    """Public counters stay serializable. Each index shares the renderer's byte buffers."""
+
+
 def prepared(mesh: dict, skip=(), check=None) -> tuple:
     """(centre, pieces, info) of a mesh (ifc_mesh.load) without the elements in `skip` (r22-ifc: the storeys left out):
     each piece (vertices, faces, colour, low, high), in the Qt axes around the model's middle. No Qt object: it runs
     in any thread (R548: in the one that reads ahead). `check(i)` before each piece (r27: the reading ahead stops
     there when the window closes)."""
     from meridiana.app.exchange import ifc_mesh
-    pieces = []
+    from meridiana_ifc.inspection import PieceIndex
+    pieces, indices = [], []
+    data = json.loads(mesh['inspection'].tobytes()) if 'inspection' in mesh else {}
     for i in range(len(mesh['pieces'])):
         if check is not None:
             check(i)
@@ -91,8 +98,19 @@ def prepared(mesh: dict, skip=(), check=None) -> tuple:
         q[:, 0], q[:, 1], q[:, 2] = v[:, 0], v[:, 2], -v[:, 1]
         vertices, faces, low, high = _bytes_of(q, f)
         pieces.append((vertices, faces, colour, low, high))
+        index = None
+        if 'elements' in mesh and 'piece_of' in mesh:
+            rows = mesh['elements'][mesh['piece_of'] == i]
+            if len(skip):
+                rows = rows[~np.isin(rows[:, 0], skip)]
+            if len(rows):
+                index = PieceIndex(np.frombuffer(vertices, '<f4').reshape(-1, 3),
+                                   np.frombuffer(faces, '<u4').reshape(-1, 3), rows)
+        indices.append(index)
     info = {'triangles': int(len(mesh['faces'])), 'vertices': int(len(mesh['vertices'])), 'pieces': len(pieces),
             'bytes': int(mesh['vertices'].nbytes + mesh['faces'].nbytes)}
+    info = PreparedInfo(info)
+    info.catalogue, info.indices = data, indices
     return np.asarray(mesh['centre'], float), pieces, info
 
 
@@ -114,7 +132,7 @@ def _prepared_bytes(made) -> int:
 
 # ((path, size, mtime), skip) -> prepared(...), within the budget's models (study 56); what the 3D waits for is kept
 # whatever its size until it takes it
-_READY = resources.Kept(lambda: resources.cache_limit('models'), _prepared_bytes, most=1)
+_READY = resources.kept('models', _prepared_bytes, most=1)
 _LOADING: dict = {}        # ((path, size, mtime), skip) -> threading.Event set when made
 _URGENT: set = set()       # the keys the 3D is waiting for: their thread back at normal priority
 _SHOWN: set = set()        # the files (path, size, mtime) the 3D shows now (IfcContext), whatever their skip
@@ -434,17 +452,20 @@ class IfcContext:
         g = ContextGeometry()
         g.setParent(self.parent)
         g.set_bytes(vertices, faces, low, high)
+        indices = getattr(self.info, 'indices', ())
+        g.ifc_index = indices[len(self._pieces)] if indices else None
+        g.ifc_data = getattr(self.info, 'catalogue', {})
         self._pieces.append((g, colour, low, high))
 
-    def entries(self, project) -> list:
+    def entries(self, project, ref=None, prefix='ifc-context') -> list:
         """What View3D/Viewport.qml draws: for each piece its geometry, colour, position and turn (degrees about the
         vertical), and the corners of its box in the scene (for the scene's bounds). [] without a context or when the
         import's frame is lost (its anchor body removed or reshaped)."""
-        ref = reference(project)
+        ref = reference(project) if ref is None else ref
         if ref is None:
             return []
         from meridiana.app.exchange import ifc_export
-        frame, why = ifc_export.frame_of(project)
+        frame, why = ifc_export.frame_of(project, ref)
         path = ref['context'].get('mesh') or ''
         if frame is None or not Path(path).is_file():
             self.error = why or ('' if Path(path).is_file() else 'missing')
@@ -461,8 +482,13 @@ class IfcContext:
         tz = self._centre[2] - ifc_export.context_ground(ref)
         position = plain([tx, tz, -ty])
         turn = -math.degrees(phi)
+        instance = (ref.get('anchor') or {}).get('building', '')
+        return self.placed(position, turn, instance, ref.get('file', ''), prefix)
+
+    def placed(self, position, turn, instance, label, prefix):
         out = []
-        c, s = math.cos(-phi), math.sin(-phi)
+        angle = math.radians(turn)
+        c, s = math.cos(angle), math.sin(angle)
         for k, (g, colour, low, high) in enumerate(self._pieces):
             corners = np.array([[x, y, z] for x in (low[0], high[0]) for y in (low[1], high[1])
                                 for z in (low[2], high[2])])
@@ -470,6 +496,7 @@ class IfcContext:
             rx = corners[:, 0] * c + corners[:, 2] * s + position[0]
             rz = -corners[:, 0] * s + corners[:, 2] * c + position[2]
             box = np.column_stack((rx, corners[:, 1] + position[1], rz))
-            out.append(plain({'name': f'ifc-context:{k}', 'geometry': g, 'colour': list(colour),
+            out.append(plain({'name': f'{prefix}:{k}', 'instance': instance, 'file': label,
+                              'centre': self._centre, 'cache': self._file[0] if self._file else '', 'geometry': g, 'colour': list(colour),
                               'position': position, 'turn': turn, 'bounds': box}))
         return out

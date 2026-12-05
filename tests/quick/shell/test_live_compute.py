@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -65,11 +66,51 @@ class LiveCompute(unittest.TestCase):
         self.assertIsNotNone(self.bridge.session.energy.get('sim'))
         return self.bridge._calculator.process.processId()
 
+    def test_pressure_releases_the_idle_calculation_process_and_it_can_restart(self):
+        from meridiana.core.compute import resources
+        calculator = Calculator()
+        self.addCleanup(calculator.close)
+        self.assertTrue(self.wait(lambda: calculator.ready and calculator.bytes() > resources.MIB, 60))
+        pid = calculator.process.processId()
+        guard = threading.Thread(target=resources.give_back)
+        guard.start()
+        guard.join(timeout=3)
+        self.assertFalse(guard.is_alive())
+        self.assertTrue(self.wait(lambda: calculator.process is None, 5))
+        self.assertTrue(self.wait(lambda: not alive(pid), 10))
+        self.assertEqual(calculator.bytes(), 0)
+        calculator.start()
+        self.assertTrue(self.wait(lambda: calculator.ready, 60))
+        self.assertNotEqual(calculator.process.processId(), pid)
+
     def test_the_process_stays_from_one_year_to_the_next(self):
         first = self.year()
         kwh = self.bridge.session.energy['sim'].energy_kwh
         self.assertEqual(self.year(), first)
         self.assertEqual(self.bridge.session.energy['sim'].energy_kwh, kwh)
+
+    def test_cancel_during_counted_optical_work_keeps_the_calculator_and_discards_the_year(self):
+        observations = []
+        self.bridge.recompute()
+        self.assertIsInstance(self.bridge._job, LiveWorker)
+        self.bridge.progressChanged.connect(lambda: observations.append(dict(self.bridge.progress)))
+
+        def intermediate():
+            return any(0 < part.get('completed', 0) < part.get('total', 0) for part in observations)
+
+        self.assertTrue(self.wait(intermediate, 60), observations[-5:])
+        for part in observations:
+            if part.get('phase') == 3:
+                expected = part['completed'] / part['total'] if part['total'] else None
+                self.assertEqual(part['fraction'], expected)
+        self.assertTrue(any(p.get('phase') == 3 and p['fraction'] is None for p in observations))
+        calculator = self.bridge._calculator
+        pid = calculator.process.processId()
+        self.bridge.cancelCompute()
+        self.assertTrue(self.wait(lambda: calculator.current is None, 30))
+        self.assertFalse(self.bridge.busy)
+        self.assertFalse(self.bridge.session.energy.get('sim'))
+        self.assertEqual((calculator.process.processId(), calculator.restarts), (pid, 0))
 
     def test_a_cancel_keeps_the_process_and_the_next_year_comes(self):
         first = self.year()

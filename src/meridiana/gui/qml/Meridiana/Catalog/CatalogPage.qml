@@ -8,12 +8,15 @@ Rectangle {
     id: root
     property var backend: catalogBackend
     property bool embedded: false
+    property bool localEditor: true
     // R518: inside an M.Dialog that carries its buttons (windowActions, choose()): no row of buttons of its own
     property bool windowButtons: false
+    property bool showChoose: true
+    readonly property bool tracksWork: typeof work !== "undefined" && work !== null
     readonly property var windowActions: [
-        {text: backend.texts.new},
-        {text: backend.texts.copy, enabled: backend.selectedCount > 0},
-        {text: backend.texts.import, visible: ["modules", "inverters"].includes(backend.kind)},
+        {text: backend.texts.new, enabled: !backend.editing},
+        {text: backend.texts.copy, enabled: !backend.editing && backend.selectedCount > 0},
+        {text: backend.texts.import, enabled: !backend.editing && !backend.editorBusy, visible: ["modules", "inverters"].includes(backend.kind)},
         {text: comparing ? backend.texts.compareClose : backend.texts.compareButton, enabled: backend.selectedCount > 0}]
     function windowAction(index) {
         if (index === 0) backend.beginEdit(false)
@@ -56,6 +59,7 @@ Rectangle {
             }
             Item { Layout.fillWidth: true }
             M.Button { text: root.backend.texts.import; visible: ["modules", "inverters"].includes(root.backend.kind)
+                enabled: !root.backend.editorBusy
                 onClicked: root.backend.requestImport() }
             M.Button { text: root.backend.texts.new; onClicked: root.backend.beginEdit(false) }
         }
@@ -195,6 +199,11 @@ Rectangle {
                 M.Button { objectName: "catalogAnyway"; text: root.backend.texts.anyway; onClicked: root.backend.chooseAnyway() }
             }
         }
+        M.WorkRow {
+            objectName: "catalogWork"
+            Layout.fillWidth: true
+            row: root.tracksWork && !root.backend.editorBusy ? work.slots[root.backend.workSlot] : ({})
+        }
         M.ReadableText { visible: root.backend.error.length > 0 && !root.backend.editing
             text: root.backend.error; color: Theme.colors.danger; wrapMode: Text.WordWrap; Layout.fillWidth: true }
         RowLayout {
@@ -279,8 +288,7 @@ Rectangle {
                             width: catalogList.width
                             height: Math.ceil(rowMetrics.height) + 8
                             FontMetrics { id: rowMetrics; font.family: Theme.fontFamily; font.pixelSize: Theme.type.BODY }
-                            color: selected ? Theme.colors.select_bg :
-                                   rowMouse.containsMouse ? Theme.colors.hover : "transparent"
+                            color: M.ControlMetrics.rowFill(selected, rowMouse.containsMouse, true)
                             Row {
                                 anchors.fill: parent
                                 Repeater {
@@ -336,14 +344,14 @@ Rectangle {
                             width: Math.min(parent.width - 2 * Theme.space.XL, Theme.size.READING)
                             iconName: root.backend.busy ? "" : "library"
                             title: root.backend.busy ? root.backend.texts.loading : root.backend.texts.empty
-                            visible: catalogList.count === 0
+                            visible: catalogList.count === 0 && (!root.backend.busy || !root.tracksWork)
                         }
                     }
                     RowLayout {
                         Layout.fillWidth: true; Layout.margins: Theme.space.M
                         M.CopyLabel { objectName: "catalogCount"; text: root.backend.countText; textStyle: "secondary" }
                         Item { Layout.fillWidth: true }
-                        M.CopyLabel { visible: root.backend.busy && catalogList.count > 0; text: root.backend.texts.loading; textStyle: "secondary" }
+                        M.CopyLabel { visible: !root.tracksWork && root.backend.busy && catalogList.count > 0; text: root.backend.texts.loading; textStyle: "secondary" }
                     }
                 }
             }
@@ -424,7 +432,7 @@ Rectangle {
                         enabled: root.backend.selectedCount > 0; onClicked: root.compare() }
                     M.Button { visible: !root.embedded; text: root.backend.texts.copy; enabled: root.backend.selectedCount > 0
                         onClicked: root.backend.beginEdit(true) }
-                    M.Button { visible: !root.embedded; objectName: "catalogChoose"; text: root.backend.texts.choose
+                    M.Button { visible: !root.embedded && root.showChoose; objectName: "catalogChoose"; text: root.backend.texts.choose
                         enabled: root.backend.canChoose; onClicked: root.backend.choose() }
                 }
             }
@@ -443,5 +451,8 @@ Rectangle {
             M.Button { objectName: "catalogAccept"; text: root.backend.texts.choose; enabled: root.backend.canChoose; onClicked: root.backend.choose() }
         }
     }
-    CatalogEditor { backend: root.backend; parent: T.Overlay.overlay }
+    Loader {
+        active: root.localEditor
+        sourceComponent: CatalogEditor { backend: root.backend; parent: root.T.Overlay.overlay }
+    }
 }

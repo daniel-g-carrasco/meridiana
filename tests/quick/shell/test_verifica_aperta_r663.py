@@ -1,23 +1,19 @@
-"""R663 (Daniel 16/11/2026, after a click on a check's mark: «cos'è questa nuova evidenziatura, contornino quadrato, che
-non è possibile togliere in nessun modo tipo esc, click fuori, e non è possibile muovere con tab?»; and: «come mai per
-l'evidenziatura non hai fatto cambio del colore di riempimento?»). The check opened from a mark stays filtered to its
-object («This object», kept by Daniel's choice), and is selected as a row of the program's lists: the ground
-`select_bg`, no line round it. Esc and a click on an empty place of the list let it go; Tab moves it to the next
-check."""
+"""A check opened from its mark or from This object can be deselected (R663/R675)."""
 import os
 import tempfile
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QColor, QKeyEvent
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
+from PySide6.QtTest import QTest
 
 import _setup
 from meridiana.app import jobs
 from meridiana.core.rules.types import Item
 from meridiana.gui.application import QuickWindow, create_app
 from quick.aiuti.differential import connected_fixture
-from quick.gestures import click, pump, wait_for
+from quick.gestures import click, point, pump, wait_for
 
 if os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
     os.environ.setdefault('QSG_RENDER_LOOP', 'basic')
@@ -32,6 +28,9 @@ class CheckOpened(unittest.TestCase):
         results, keys, _laid = jobs.layout_of(project)
         cls.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.host = QuickWindow(project, Path(cls.folder.name), real_views=True, theme={'theme': 'light'})
+        checks = cls.host.parts.controllers['checks']
+        # The tests supply a fixed result so background checks cannot replace it between gestures.
+        checks.feed.leave(checks._came)
         cls.host.bridge.accept_layout(cls.host.bridge.session.generation, results, keys)
         cls.win = cls.host.window
         cls.win.show()
@@ -59,56 +58,96 @@ class CheckOpened(unittest.TestCase):
         return [o for o in self.items() if o.objectName() == 'checkOpened']
 
     def key(self, key):
-        for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
-            self.app.sendEvent(self.win, QKeyEvent(kind, key, Qt.KeyboardModifier.NoModifier))
+        QTest.keyClick(self.win, key)
         pump(150)
 
-    def open_from_mark(self):
-        self.host.plan.markClicked.emit('site', '')         # what a click on a mark asks of the checks
-        wait_for(lambda: len(self.opened()) == 1, 5)
-
-    def test_selected_ground_and_its_ways_out(self):
-        self.host.bridge.request_checks()
-        wait_for(lambda: not self.host.bridge.checks_feed.busy())
-        self.host.shell.trigger('phase_plant')
-        pump(800)
-        self.win.runCommand('focus_checks')
-        pump(500)
+    def open_fixture(self, from_object_filter=False):
         checks = self.host.parts.controllers['checks']
-        self.assertEqual(self.opened(), [])
-        self.open_from_mark()
-        self.assertTrue(checks.objectOnly, 'the click on a mark keeps its filter (Daniel 16/11/2026)')
+        self.win.showPhase('model')
+        pump(800)
+        checks.showSubset([])
+        checks.show_items([
+            Item('warn', 'layout', 'Another object', target=('building', 'other')),
+            Item('warn', 'layout', 'Marked object', target=('building', 'b1'), detail='Fixture detail'),
+        ])
+        self.host.bridge.session.select('building', 'b1')
+        self.win.runCommand('focus_checks')
+        self.win.property('workspaceItem').setProperty('bottomExtent', 300)
+        pump(500)
+        if from_object_filter:
+            button = next(o for o in self.items() if o.objectName() == 'checks-object')
+            click(self.app, self.win, point(button))
+        else:
+            self.host.plan.selectMark('building', 'b1')
+        wait_for(lambda: len(self.opened()) == 1, 5)
+        self.assertEqual(self.opened()[0].parentItem().parentItem().objectName(), 'checks-row-1')
+        return checks
+
+    def test_mark_keeps_other_messages_visible(self):
+        checks = self.open_fixture()
+        self.assertFalse(checks.objectOnly)
+        self.assertEqual([r['text'] for r in checks.rows if not r['header']], ['Another object', 'Marked object'])
         ground = self.opened()[0]
-        self.assertEqual(QColor(ground.property('color')).name(),
-                         QColor(self.host.engine.rootContext().contextProperty('themeTokens').property('colors')
-                                ['select_bg']).name(), 'the selection\'s ground of the lists')
-        # Esc lets it go
+        tokens = self.host.engine.rootContext().contextProperty('themeTokens')
+        self.assertEqual(QColor(ground.property('color')).name(), QColor(tokens.property('colors')['select_bg']).name())
+
+    def dismiss(self, gesture, from_object_filter=False):
+        checks = self.open_fixture(from_object_filter)
+        rows = checks.rows
         list_item = next(o for o in self.items() if o.objectName() == 'checks-list')
-        list_item.forceActiveFocus()
-        pump(50)
-        self.key(Qt.Key.Key_Escape)
-        self.assertEqual(self.opened(), [], 'Esc lets it go')
-        # back, then a click on an empty place of the list
-        self.open_from_mark()
-        below = list_item.mapToScene(QPointF(list_item.width() / 2, list_item.height() - 4))
-        if list_item.property('contentHeight') < list_item.height() - 8:
-            click(self.app, self.win, below)
-            pump(150)
-            self.assertEqual(self.opened(), [], 'a click where there is no row lets it go')
-        # Tab moves it to the next check, when there is one
-        self.open_from_mark()
-        rows = [r for r in checks.rows if not r['header']]
-        list_item.forceActiveFocus()
-        pump(50)
-        current = checks.currentIndex
-        self.key(Qt.Key.Key_Tab)
-        if len(rows) > 1:
-            self.assertNotEqual(checks.currentIndex, current, 'Tab goes to the next check')
-            self.assertEqual(len(self.opened()), 1, 'the selection moved with it')
+        if gesture == 'reclick':
+            row = self.opened()[0].parentItem().parentItem()
+            click(self.app, self.win, point(row, 12, 12))
+        elif gesture == 'escape':
+            wait_for(list_item.hasActiveFocus, 5)
+            self.key(Qt.Key.Key_Escape)
+        else:
+            self.assertLess(list_item.property('contentHeight'), list_item.height() - 8)
+            click(self.app, self.win, point(list_item, y=list_item.height() - 4))
+        pump(150)
+        self.assertEqual(self.opened(), [], gesture)
+        page = next(o for o in self.items() if o.objectName() == 'checks-page')
+        self.assertFalse(page.property('keyboardMode'), gesture)
+        self.assertEqual(checks.objectOnly, from_object_filter)
+        self.assertEqual([r['itemIndex'] for r in checks.rows], [r['itemIndex'] for r in rows])
+
+    def test_mark_deselect_reclick(self):
+        self.dismiss('reclick')
+
+    def test_mark_deselect_escape(self):
+        self.dismiss('escape')
+
+    def test_mark_deselect_empty_click(self):
+        self.dismiss('empty')
+
+    def test_object_filter_deselect_reclick(self):
+        self.dismiss('reclick', from_object_filter=True)
+
+    def test_object_filter_deselect_escape(self):
+        self.dismiss('escape', from_object_filter=True)
+
+    def test_object_filter_deselect_empty_click(self):
+        self.dismiss('empty', from_object_filter=True)
+
+    def test_mark_opens_its_collapsed_group_and_releases_the_object_filter(self):
+        checks = self.open_fixture(from_object_filter=True)
+        checks.toggleGroup('level|warn')
+        self.assertFalse(any(not r['header'] for r in checks.rows))
+        self.host.plan.selectMark('building', 'b1')
+        wait_for(lambda: len(self.opened()) == 1)
+        self.assertFalse(checks.objectOnly)
+        self.assertEqual(checks.currentIndex, 1)
+        self.assertEqual([r['itemIndex'] for r in checks.rows if not r['header']], [0, 1])
+
+    def test_tab_moves_the_highlight_to_the_next_check(self):
+        self.open_fixture()
+        list_item = next(o for o in self.items() if o.objectName() == 'checks-list')
+        wait_for(list_item.hasActiveFocus, 5)
+        self.key(Qt.Key.Key_Backtab)
+        self.assertEqual(len(self.opened()), 1)
+        self.assertEqual(self.opened()[0].parentItem().parentItem().objectName(), 'checks-row-0')
 
     def test_selection_covers_edges_and_title_keeps_body_weight(self):
-        self.host.bridge.request_checks()
-        wait_for(lambda: not self.host.bridge.checks_feed.busy())
         self.host.shell.trigger('phase_plant')
         pump(800)
         self.win.runCommand('focus_checks')

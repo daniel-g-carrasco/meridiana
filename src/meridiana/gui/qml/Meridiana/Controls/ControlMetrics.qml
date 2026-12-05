@@ -49,6 +49,8 @@ QtObject {
     // title on the top one, the buttons on the bottom and right ones), one gap between the title, the sections and the
     // bar of the buttons, one between the buttons; the widths a window takes, never closer than dialogEdge to the
     // window's sides.
+    readonly property var previewForm: ({formWidth: 350, previewWidth: 390, stackedBelow: 600, previewHeight: 340})
+    readonly property real previewDialogWidth: previewForm.formWidth + previewForm.previewWidth + Theme.space.S + 2 * dialogPad
     readonly property real dialogPad: Theme.space.XL
     readonly property real dialogGap: Theme.space.M
     readonly property real dialogButtonGap: Theme.space.M
@@ -64,8 +66,8 @@ QtObject {
     readonly property real dialogHold: 2 * Theme.size.CONTROL
     readonly property real dialogGrip: Theme.space.S
     readonly property var dialogLeast: ({width: dialogWidth.narrow, body: 3 * Theme.size.CONTROL})
-    // R607: the column of a job's phase in its row (M.WorkRow): fixed, so the bar and the percentage stay where they are
-    // when the phase changes; in the import's window (680) it leaves the bar about twice Theme.size.PROGRESS
+    // R607: the most a job's phase takes in the status bar's row (M.WorkRow, inline): past it the words are cut with the
+    // dots; a shorter phase takes its words only (Daniel 27/11/2026), the bar standing a Theme.space.S after them
     readonly property real workPhase: 200
     // R607: the thread of a job's progress (M.ProgressBar), as thick as the focus' line; the words above it (M.WorkRow)
     // stand this far from it
@@ -73,8 +75,7 @@ QtObject {
     readonly property real progressGap: Theme.space.XS
     // R607: the parts the windows of File drew with numbers of their own, the same numbers: the IFC model's preview and
     // a Revit file's, the label column of what was read, the canopy's form beside its preview (and the preview's sizes)
-    readonly property var dialogParts: ({ifcPreview: 220, rvtPreview: 128, factLabel: 96, sideForm: 340,
-                                         geometry: {width: 320, height: 240, least: 300}})
+    readonly property var dialogParts: ({ifcPreview: 220, rvtPreview: 128, factLabel: 96})
     readonly property var dialogWidth: ({narrow: 420, normal: 560, wide: 720, page: 1200})
     // R586: the windows that ask a size of their own (M.Dialog's implicitWidth and implicitHeight; a height of 0 is
     // their content's), each under its name, the same numbers they wrote before; `file` the windows of File by kind
@@ -84,8 +85,9 @@ QtObject {
         pvsystReview: {width: 600}, catalog: {width: 1280, height: 820}, storage: {width: 620, height: 720},
         sizing: {width: 420}, groups: {height: 540}, datasheet: {width: 660, height: 640}, variant: {width: 520},
         message: {width: 640}, compare: {width: 900, height: 660}, sceneRename: {width: 360}, fileCatalog: {height: 800},
-        file: {shortcuts: [640, 560], update: [520, 0], pvsyst: [720, 0], ifc: [680, 0], template: [344, 590],
-               canopy: [760, 548], "canopy-layout": [440, 0], site: [640, 600], report_bug: [640, 640], about: [560, 0],
+        file: {shortcuts: [640, 560], update: [520, 0], pvsyst: [720, 0], ifc: [680, 0],
+               "canopy-layout": [440, 0],
+               site: [640, 600], report_bug: [640, 640], about: [560, 0],
                registry: [720, 640], new: [720, 640], other: [720, 0]}})
     // R520 (Daniel 07/11/2026: «nelle tabelle e nella scelta inverter succede che la barra per lo scrolling si
     // sovrapponga ai contenuti»): the scroll bar's lane, at the right of every list, table and page that scrolls: the
@@ -93,9 +95,23 @@ QtObject {
     // R100 (Theme.size.SCROLLBAR), the gap between the content's end and the lane scrollGap.
     readonly property real scrollLane: Theme.size.SCROLLBAR
     readonly property real scrollGap: Theme.space.XXS
-    // R654: how far a notch of the wheel (15 degrees) scrolls a list when the pointer is over its scroll bar: what Qt's
-    // Flickable does over its content (measured 15/11/2026, Qt 6.12: 72 px)
-    readonly property real wheelNotch: 72
+    // R654, R741: how far a notch of the wheel (15 degrees) scrolls every area (Scrolling.qml): the system's lines a
+    // notch (Windows' setting, 3 by default) times wheelLine, what Qt's Flickable did over its content (measured
+    // 15/11/2026 and 22/11/2026, Qt 6.12: 72 px at 3 lines, 96 px at 4 on Daniel's PC)
+    readonly property real wheelLine: 24
+    readonly property real wheelNotch: Qt.styleHints.wheelScrollLines * wheelLine
+    // R741: the slowing down after a flick and after the touchpad's fingers leave, px/s², and the fastest flick, px/s
+    // (Qt's own, measured 22/11/2026); the fingers go on only if they moved in the last coastWithin ms at
+    // coastMinimum px/s at least (stopped, then lifted: the content stays)
+    readonly property real flickDeceleration: 1500
+    readonly property real flickMaximum: 2500
+    readonly property real coastWithin: 100
+    readonly property real coastMinimum: 100
+    // R752: the coast after the touchpad's fingers slows down as GTK's (gtkscrolledwindow.c, DECELERATION_FRICTION):
+    // the speed falls as e^(-coastFriction t), the content goes speed / coastFriction further and seems still after
+    // about 1.5 s (measured against GTK 4 on lucciola, 22/11/2026: 0.21, 0.47, 0.64, 0.84, 0.96 of the way at 57, 157,
+    // 257, 457, 785 ms; e^(-4t) gives 0.20, 0.47, 0.64, 0.84, 0.96)
+    readonly property real coastFriction: 4
     // R631 (Daniel 15/11/2026: «come mai i margini della scheda destra, con il posizionamento della barra di
     // scorrimento, sono molto diversi da quella in Impianto? dove sarebbe l'armonizzazione e la centralizzazione
     // richiesta?»): the body of every side panel is one M.PanelPage, the one scroll of the panel with its bar at the
@@ -147,6 +163,9 @@ QtObject {
     // The shadow at the closed edges of what scrolls (EdgeFades.undershoot, the kit): level 0 is libadwaita 1.8, 1 and 2
     // more marked; Daniel 21/11/2026: level 1
     readonly property int shadeLevel: 1
+    // an edge of the workbench or a divider is being dragged (Shell/Workbench.qml): a Surface does not make its mask
+    // again at every width until the release (the kit)
+    property bool resizing: false
     readonly property real shadeStrength: [1, 1.8, 2.6][shadeLevel]
     readonly property real shadeDepth: [4, 6, 8][shadeLevel]
     function rowGround(framed) { return framed ? rowInset : 0 }
@@ -162,11 +181,20 @@ QtObject {
     // results' and the properties' long names, 620 as ResultChoice had), as tall as its entries up to menuTall
     readonly property real menuWide: 620
     readonly property real menuTall: 420
+    // R629: the field that searches a product (M.ProductField): its list at least productList wide (the field's width
+    // when wider), its right side on the field's; an entry of two lines (the name, its figures), a group's title as tall
+    // as productGroup, the number of units of an entry productCount wide; the room of the lens at the field's left
+    readonly property real productList: 330
+    readonly property real productEntry: 44
+    readonly property real productGroup: 26
+    readonly property real productCount: 64
+    readonly property real productLens: 26
+    // the pause after the last key before the catalogue is searched (the catalogue's window waits as long)
+    readonly property int searchWait: 160
     // the picker of 3D objects (ObjectPicker.qml): a tile of a model, its preview inside it, the picker's width
     readonly property real modelTile: 92
     readonly property real modelPreview: 56
-    readonly property real pickerWidth: 480
-    // R530: how far the content goes past the end of what scrolls before it comes back (Rebound.qml)
+    // R530: how far the content goes past the end of what scrolls before it comes back (Scrolling.qml)
     readonly property real reboundReach: Theme.space.L
     // F4 (the reordering of R21, 07/11/2026: «ogni misura viene da Theme o ControlMetrics»): the measures the pages
     // wrote as numbers, each under the name of what it is, the same numbers (nothing moves on the screen).

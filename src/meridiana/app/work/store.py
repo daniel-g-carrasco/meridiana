@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The results of a job kept on disk by key (study 48, rule 8): one `.npz` file of arrays for each key in a folder of
 the session's cache, written whole or not at all (a temporary file renamed at the end), read by the job's process.
 What a job keeps in memory stays with resources.Cache, in whoever receives it.

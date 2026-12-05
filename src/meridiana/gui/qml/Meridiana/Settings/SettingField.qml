@@ -30,12 +30,21 @@ Column {
             visible: root.field.kind !== "bool" || root.indentedCheck
             wrapMode: Text.WordWrap
         }
-        Loader {
+        RowLayout {
             Layout.fillWidth: true
-            sourceComponent: root.field.kind === "bool" ? switchControl :
-                             root.field.kind === "choice" ? choiceControl :
-                             root.field.kind === "number" ? numberControl : textControl
-            enabled: root.field.enabled
+            Loader {
+                Layout.fillWidth: true
+                sourceComponent: root.field.kind === "bool" ? switchControl :
+                                 root.field.kind === "choice" ? choiceControl :
+                                 root.field.kind === "number" ? numberControl : textControl
+                enabled: root.field.enabled
+            }
+            M.HelpMark {
+                objectName: "setting-help:" + root.field.key
+                visible: helpKey !== ""
+                helpKey: root.field.helpId || ""
+                helpPlace: "field"
+            }
         }
     }
     M.Button {

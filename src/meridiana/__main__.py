@@ -8,7 +8,7 @@ gone with r30-struttura: asked for, they are said gone and nothing is opened."""
 import os
 import sys
 
-from . import __version__, i18n
+from . import PACKAGE_RESOURCES, __version__, i18n
 
 GONE = ("--widgets", "--tour", "--self-test")       # the Widgets window's options, until R542 and r30-struttura
 
@@ -48,9 +48,9 @@ def main() -> int:
                     command=command, option=gone.partition("=")[0]), file=sys.stderr)
         return 2
     from meridiana.gui import application as quick
-    if getattr(sys, "frozen", False) and "--profile" not in sys.argv[1:]:
-        # the Windows package: the Quick's preferences and caches in the user's folder, not next to the program (the
-        # Flatpak's launcher gives its own, a source checkout keeps build/quick-runtime)
+    if (getattr(sys, "frozen", False) or PACKAGE_RESOURCES.is_dir()) and "--profile" not in sys.argv[1:]:
+        # Installed programs use the user data folder. The Flatpak launcher passes its own profile, and a source
+        # checkout keeps build/quick-runtime.
         from meridiana.app.platform.paths import Paths
         sys.argv[1:1] = ["--profile", str(Paths.from_env().data / "quick")]
     return quick.main()

@@ -80,7 +80,6 @@ DEBITI: dict[str, tuple[str, ...]] = {
         'report_logo',
         'save',
         'save_as',
-        'save_revision',
         'snaps',
         'tool_building',
         'tool_exclusion',

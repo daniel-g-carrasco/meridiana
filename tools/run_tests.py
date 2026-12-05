@@ -43,6 +43,16 @@ from pathlib import Path
 LIMIT = float(os.environ.get("MERIDIANA_TEST_LIMIT", "600"))
 ROOT = Path(__file__).resolve().parent.parent
 RUNS = ROOT / "build" / "test-runs"            # the log and the result of every suite of the last run
+
+
+def own_paths(environ=os.environ) -> str:
+    """PYTHONPATH with the sources and the tests of this checkout first, absolute, the rest of it after: every process
+    a suite starts finds them (a test that runs its own file as a child imports _setup; the layout's processes import
+    meridiana). Before, each caller set it by hand, and a path in the form of Git's shell (/c/...) or a missing
+    tests/ made those children fail on one machine and pass on another (27-28/11/2026)."""
+    wanted = [str(ROOT / "src"), str(ROOT / "tests")]
+    have = [p for p in environ.get("PYTHONPATH", "").split(os.pathsep) if p and p not in wanted]
+    return os.pathsep.join(wanted + have)
 R628 = "quick.shell.test_finestre_libere_r628"
 DELEGATE_SKIP = f"setUpClass ({R628}.Free)"
 TIMED_SKIPS = {
@@ -144,6 +154,7 @@ def main(start: str, names: list[str] | None = None, durations: int = 0, report:
         result = program.result
         Path(report).write_text(json.dumps({
             "run": result.testsRun, "seconds": round(seconds, 2), "skipped": len(result.skipped), "code": code,
+            "skips": {t.id(): reason for t, reason in result.skipped},
             "failures": [t.id() for t, _ in result.failures], "errors": [t.id() for t, _ in result.errors],
             "wrote_in_profile": written,
             "slowest": [[n, round(t, 2)] for n, t in slowest(max(durations, 30))]}), encoding="utf-8")
@@ -189,6 +200,7 @@ SELECTION: list[tuple[str, object, str]] = [
     ("tools/run_tests.py", (ALL,), "the runner itself"),
     ("tests/_", (ALL,), "helpers shared by the tests"),
     ("tests/quick/__init__.py", (QUICK,), "the Quick's common base"),
+    ("tests/formati/file/", ("formati", "profili"), "the historical project files"),
     ("tests/", None, "its own suite"),
     ("src/meridiana/core/", (ALL,), "core: every layer above uses it"),
     ("src/meridiana/data/", (ALL,), "data: app and gui use it"),
@@ -205,18 +217,21 @@ SELECTION: list[tuple[str, object, str]] = [
     (GUI_QML + "Shell/", ("quick/shell", "nucleo"), "the shell's QML"),
     (GUI_BACKEND + "plan", ("quick/pianta", "nucleo"), "the plan's backend"),
     (GUI_BACKEND + "plant", ("quick/impianto", "nucleo"), "the plant's backend"),
-    (GUI_BACKEND + "charts", ("quick/grafici", "nucleo"), "the charts' backend"),
+    (GUI_BACKEND + "charts", ("quick/grafici", "nucleo", "profili"), "the charts' backend and profile fragments"),
     (GUI_BACKEND + "assistant", ("quick/meridio", "nucleo"), "the assistant's backend"),
-    (GUI_BACKEND + "properties", ("quick/proprieta", "nucleo"), "the properties' backend"),
+    (GUI_BACKEND + "properties", ("quick/proprieta", "nucleo", "profili"), "the properties' backend and profile fragments"),
+    (GUI_BACKEND + "profiles/", (QUICK, "nucleo", "profili"), "the GUI profile services"),
     (GUI_BACKEND + "shell", ("quick/shell", "nucleo"), "the shell's backend"),
     ("src/meridiana/gui/", (QUICK, "nucleo"), "a window or part we do not know: every Quick suite"),
     ("src/", (ALL,), "src outside the layers"),
-    ("docs/manuale/", ("nucleo",), "the manual ships with the program"),
+    ("docs/manuale/", ("nucleo", "profili"), "the shipped manual and profile-specific passages"),
     ("docs/quick/compat/", (QUICK, "nucleo"), "the compatibility files of the Quick"),
     ("docs/", (), "documents"),
     ("site/", (), "the site"),
     (".claude/", (), "assistants' files"),
-    ("po/", (QUICK, "nucleo"), "the catalogues of words"),
+    ("po/", (QUICK, "nucleo", "profili"), "the catalogues of words"),
+    ("data/fonts/", ("nucleo", "profili"), "the fonts used by the frozen reports"),
+    ("data/typst/", ("nucleo", "profili"), "the report renderer's bundled resources"),
     ("data/", ("nucleo",), "desktop and metainfo files"),
 ]
 
@@ -418,6 +433,7 @@ def cli() -> tuple[int, bool]:
 
 
 if __name__ == "__main__":
+    os.environ["PYTHONPATH"] = own_paths()          # for every process the suites start, here and only here
     code, in_process = cli()
     sys.stdout.flush()
     sys.stderr.flush()

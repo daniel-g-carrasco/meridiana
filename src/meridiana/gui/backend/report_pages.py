@@ -5,11 +5,11 @@ the page it comes from. A page shown asks for itself at its width times the scre
 that width), again after a zoom: each is a fresh render of the vector page, never a fixed picture scaled up (the
 preview was a 1240 px image shown 822 points wide, 2055 device pixels on a screen at 2,5: soft, 06/11/2026).
 
-The render runs as a job on Qt's pool and the page's Image takes it from here, on the window's thread, when it is done:
+The render runs on Qt's own thread (QPdfPageRenderer, without the interpreter; a note page as a job on Qt's pool) and
+the page's Image takes it from here, on the window's thread, when it is done:
 Python never runs on Qt Quick's image reader thread (an asynchronous Image on a Python provider locked the window
-when the pages far from the view let go of their requests, 38 pages, 06/11/2026). Each job opens its own
-QPdfDocument on the PDF's bytes, read once and kept: no file stays open (Windows would refuse to delete the
-preview's folder) and no Qt object crosses threads."""
+when the pages far from the view let go of their requests, 38 pages, 06/11/2026). Each PDF is opened once, on its
+bytes read once and kept: no file stays open (Windows would refuse to delete the preview's folder)."""
 from __future__ import annotations
 
 import itertools
@@ -21,6 +21,8 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage
 from PySide6.QtQuick import QQuickImageProvider
 
 from meridiana.core.compute import resources
+from .image_cache import post_to_window
+from meridiana.gui.backend import scroll_log
 
 NAME = 'reportpage'
 KEPT = 12                       # pages drawn and not yet taken by their Image: a zoom asks again for those shown
@@ -32,13 +34,14 @@ _tokens = itertools.count(1)
 _generation = 0
 # pages drawn and not yet taken, within the budget's images (study 56: 12 pages of 2055 px were 290 MB outside it); the
 # last one drawn stays whatever its size until its Image takes it
-_ready = resources.Kept(lambda: resources.cache_limit('images'), lambda image: image.sizeInBytes() + 256, most=KEPT)
+_ready = resources.kept('images', lambda image: image.sizeInBytes() + 256, most=KEPT, post=post_to_window)
 _pending: set[str] = set()
 drawn: list[tuple[str, int, int]] = []     # (key, width, height) of the last renders, for the tests
 
 
 class _Signals(QObject):
     done = Signal(str)
+    reset = Signal()
 
 
 signals = None
@@ -61,10 +64,13 @@ def publish(rows):
         _rows.clear()
         _data.clear()
         _ready.clear()
+        _pending.clear()
         for n, row in enumerate(rows):
             key = f'{token}/{n}'
             _rows[key] = dict(row)
             shown.append({**row, 'source': key})
+    if signals is not None:
+        signals.reset.emit()
     return shown
 
 
@@ -81,29 +87,17 @@ def _bytes(path):
 
 
 def render(key, width):
-    """The page `key` as an image `width` pixels wide (its height from the page's ratio), on white."""
+    """The page `key` as an image `width` pixels wide drawn here, on white: a note page, or a white page for a key
+    no longer there. The PDF's pages are drawn by _Renderers."""
     from meridiana.gui.paper import report
     with _lock:
         row = _rows.get(key)
     width = max(1, int(width))
-    if row is None:
-        image = QImage(width, max(1, round(width * 297 / 210)), QImage.Format.Format_RGB32)
+    if row is None or not row.get('note'):
+        image = QImage(width, max(1, round(width * (row['ratio'] if row else 297 / 210))), QImage.Format.Format_RGB32)
         image.fill(QColor('white'))
         return image
-    if row.get('note'):
-        image = report.note_page(row['note'], width)
-    else:
-        from PySide6.QtPdf import QPdfDocument
-        buffer = QBuffer()
-        buffer.setData(QByteArray(_bytes(row['path'])))
-        buffer.open(QIODevice.OpenModeFlag.ReadOnly)
-        pdf = QPdfDocument()
-        try:
-            pdf.load(buffer)
-            image = report._on_white(pdf.render(row['index'], QSize(width, round(width * row['ratio']))))
-        finally:
-            pdf.close()
-            buffer.close()
+    image = report.note_page(row['note'], width)
     with _lock:
         drawn.append((key, image.width(), image.height()))
         del drawn[:-64]
@@ -124,25 +118,113 @@ class _Draw(QRunnable):
             log.complain('report preview page', error)
             image = QImage()
         with _lock:
-            _pending.discard(self.want)
+            if self.want not in _pending:
+                return
+            _pending.remove(self.want)
             _ready.put(self.want, image, force=True)
         _signals().done.emit(self.want)
 
 
 def ask(want):
-    """`want` («key/width»): drawn on the pool unless it is already drawn or on its way; `signals.done` says it."""
+    """Ask for a page. Return whether rendering is pending after this call."""
+    key, _sep, width = want.rpartition('/')
     with _lock:
-        if want in _ready:
-            done = True
+        row = _rows.get(key)
+        if want in _ready or row is None:
+            ready = True
         elif want in _pending:
-            return
+            return True
         else:
-            done = False
+            ready = False
             _pending.add(want)
-    if done:
+    if ready:
         _signals().done.emit(want)
-        return
-    QThreadPool.globalInstance().start(_Draw(want))
+        return False
+    if row.get('path') and not row.get('note'):
+        try:
+            _renderers().ask(want, row, max(1, int(width)))
+        except (OSError, ValueError) as error:
+            from meridiana.app.platform import log
+            log.complain('report preview page', error)
+            with _lock:
+                _pending.discard(want)
+            _signals().done.emit(want)
+            return False
+    else:
+        QThreadPool.globalInstance().start(_Draw(want))
+    return True
+
+
+class _Renderers(QObject):
+    """The PDF pages of the preview drawn on Qt's own thread (QPdfPageRenderer), one document and renderer per PDF,
+    on the window's thread. QPdfDocument.render called from Python keeps the interpreter for the whole render: on the
+    pool it held the window too, which runs Python at each page passed while scrolling (the contents' row, the page
+    handed over): 80-220 ms without a frame, the jumps of the scroll (R743, measured 22/11/2026)."""
+
+    def __init__(self):
+        super().__init__(QGuiApplication.instance())
+        self._open: dict[str, tuple] = {}
+        self._asked: dict[tuple[int, str, int], str] = {}
+        self._generation = None
+
+    def ask(self, want, row, width):
+        from PySide6.QtPdf import QPdfDocument, QPdfPageRenderer
+        with _lock:
+            generation = _generation
+        if generation != self._generation:          # a new preview: the documents of the old one go
+            for buffer, pdf, renderer in self._open.values():
+                renderer.deleteLater()
+                pdf.deleteLater()
+                buffer.deleteLater()
+            self._open.clear()
+            self._asked.clear()
+            self._generation = generation
+        path = row['path']
+        if path not in self._open:
+            buffer = QBuffer(self)
+            buffer.setData(QByteArray(_bytes(path)))
+            buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+            pdf = QPdfDocument(self)
+            pdf.load(buffer)
+            if pdf.status() != QPdfDocument.Status.Ready:
+                pdf.deleteLater()
+                buffer.deleteLater()
+                raise ValueError(f'PDF preview: {pdf.error()}')
+            renderer = QPdfPageRenderer(self)
+            renderer.setRenderMode(QPdfPageRenderer.RenderMode.MultiThreaded)
+            renderer.setDocument(pdf)
+            renderer.pageRendered.connect(lambda _page, _size, image, _options, request, p=path, g=generation:
+                                          self._rendered(g, p, request, image))
+            self._open[path] = (buffer, pdf, renderer)
+        if not 0 <= row['index'] < self._open[path][1].pageCount():
+            raise ValueError(f"PDF preview: page {row['index']} does not exist")
+        request = self._open[path][2].requestPage(row['index'], QSize(width, round(width * row['ratio'])))
+        self._asked[(generation, path, request)] = want
+        scroll_log.note('render', page=row['index'], width=width)
+
+    def _rendered(self, generation, path, request, image):
+        want = self._asked.pop((generation, path, request), None)
+        if want is None:
+            return
+        scroll_log.note('rendered', want=want.rpartition('/')[0][-24:])
+        with _lock:
+            if want not in _pending:
+                return
+            _pending.remove(want)
+            _ready.put(want, image, force=True)
+            drawn.append((want.rpartition('/')[0], image.width(), image.height()))
+            del drawn[:-64]
+        _signals().done.emit(want)
+
+
+_renderer = None
+
+
+def _renderers():
+    global _renderer
+    if _renderer is None:
+        _renderer = _Renderers()
+    return _renderer
 
 
 def take(want):

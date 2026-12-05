@@ -47,6 +47,8 @@ def unit_lines(state, unit):
     else:
         what = _('{model} · {kw} kW · {n} MPPT').format(
             model=model, kw=number(spec.pac/1000, 1), n=int(spec.mppt_count or 1))
+    if unit.name == model:
+        what = what.removeprefix(model + ' · ')
     runs = [s for s in state.strings if s.inverter == unit.number and s.modules]
     if not runs:
         return [what, _('no strings'), '']
@@ -123,18 +125,58 @@ def working_summary(state, unit):
     return text, tip
 
 
-def optimizer_text(unit):
-    """The optimizers of an inverter: chosen, proposed by Meridiana, or none that fits."""
-    choice = unit.choice
-    if choice is None:
-        return _("Optimizers: none of SolarEdge's in the catalogue takes this module; choose one")
-    text = ngettext('Optimizers: {name}, {n} module each', 'Optimizers: {name}, {n} modules each', choice.per).format(
-        name=choice.optimizer.name, n=choice.per)
-    if choice.suggested:
-        text += ' ' + _('(proposed by Meridiana)')
-    if choice.rules is None:
-        text += '. ' + choice.why
-    return text
+def unit_facts(state, unit):
+    """R754 (Daniel 22/11/2026, the inverter's card in a narrow panel): what the card shows under its name, as name and
+    value (M.Facts), the figures only: the model when the name is another, the power, the inputs or the string
+    voltage, the strings, the inputs to look at, the optimizers. `tone` is the state's colour of a value, `tip` what
+    the value does not say; the row `per` (the modules on each optimizer) is a list to choose in when it has two
+    `options`."""
+    spec = unit.spec
+    model = f'{spec.manufacturer} {spec.model}'.strip()
+    facts = [dict(label=_('Model'), value=model)] if model and model != unit.name else []
+    facts.append(dict(label=_('AC power'), value=_('{kw} kW').format(kw=number(spec.pac / 1000, 1))))
+    if unit.fixed is not None:
+        facts.append(dict(label=_('DC voltage'), value=_('{v} V').format(v=number(unit.fixed.v_string, 0))))
+    else:
+        facts.append(dict(label=_('Inputs'), value=_('{n} MPPT').format(n=int(spec.mppt_count or 1))))
+    runs = [s for s in state.strings if s.inverter == unit.number and s.modules]
+    if runs:
+        inputs = len({s.mppt for s in runs})
+        power = sum(slot.power_w for (n, _k), slot in state.inputs.items() if n == unit.number)
+        facts.append(dict(label=_('Strings'), value=ngettext('{n} on {k} input', '{n} on {k} inputs', inputs).format(
+            n=len(runs), k=inputs)))
+        facts.append(dict(label=_('Modules'), value=_('{n} · {kwp} kWp').format(
+            n=sum(len(s.modules) for s in runs), kwp=number(power / 1000, 1))))
+        if spec.pac > 0 and power > 0:
+            facts.append(dict(label='DC/AC', value=number(power / spec.pac, 2)))
+    else:
+        facts.append(dict(label=_('Strings'), value='0'))
+    facts += [dict(label=plant.input_name(unit, k), value=slot.why, tone='check')
+              for (n, k), slot in sorted(state.inputs.items())
+              if n == unit.number and slot.strings and slot.level != 'ok' and slot.why]
+    if unit.optimized:
+        choice = unit.choice
+        if choice is None:
+            facts.append(dict(label=_('Optimizers'), value=_('none takes the module'), tone='fail',
+                              tip=_("None of SolarEdge's optimizers in the catalogue takes this module")))
+        else:
+            facts.append(dict(label=_('Optimizers'), value=choice.optimizer.name,
+                              tip=_('Proposed by Meridiana for the module') if choice.suggested else ''))
+            most = 2 if int((choice.record or {}).get('modules_per_unit') or 1) > 1 else 1
+            modules = lambda n: ngettext('{n} module', '{n} modules', n).format(n=n)  # noqa: E731
+            facts.append(dict(key='per', label=_('On each optimizer'), value=modules(choice.per),
+                              options=[dict(key=n, label=modules(n)) for n in range(1, most + 1)]))
+            if choice.rules is None:
+                facts.append(dict(label='', value=choice.why, tone='fail'))
+    return facts
+
+
+def optimizer_words(state, unit) -> str:
+    """The optimizers of an inverter in one line, for the sentence at the end of their change (R731): the same names
+    and values as its card (unit_facts), never a sentence of their own."""
+    names = (_('Optimizers'), _('On each optimizer'), '')
+    return ' · '.join(f"{f['label']}: {f['value']}" if f['label'] else f['value']
+                      for f in unit_facts(state, unit) if f['label'] in names)
 
 
 def optimized_takes(unit, slot):
@@ -200,19 +242,6 @@ def draft_words(state, target, modules, colour):
                 keys=_('Enter or double click: finish\nBackspace: the last one back · Esc: give up'))
 
 
-def optimizer_line(unit):
-    """The optimizers of an inverter in words, for each inverter that has them, chosen or proposed (R428: the same words as
-    the Widgets' row)."""
-    if not unit.optimized:
-        return ''
-    ch = unit.choice
-    if ch is None:
-        return _("Optimizers: none of SolarEdge's in the catalogue takes this module; choose one")
-    text = ngettext("Optimizers: {name}, {n} module each", "Optimizers: {name}, {n} modules each", ch.per).format(
-        name=ch.optimizer.name, n=ch.per)
-    return text + ' ' + _("(proposed by Meridiana)") if ch.suggested else text
-
-
 def present(state, project):
     units, strings, inputs = [], [], []
     entries = project.energy.get('inverters', [])
@@ -220,7 +249,8 @@ def present(state, project):
     for unit in state.units:
         power = sum(slot.power_w for (n, _k), slot in state.inputs.items() if n == unit.number)
         owned = [s for s in state.strings if s.inverter == unit.number]
-        record = entries[unit.entry].get('record', {}) if 0 <= unit.entry < len(entries) else {}
+        entry = entries[unit.entry] if 0 <= unit.entry < len(entries) else {}
+        record = entry.get('record', {})
         lines = unit_lines(state, unit)
         beside, beside_tip = working_summary(state, unit)
         levels = [c.level for c in state.checks.get(unit.number, [])]
@@ -232,17 +262,17 @@ def present(state, project):
                           accessible=_('Inverter {n}, {name}: {what}; {strings}').format(
                               n=unit.number, name=unit.name, what=lines[0], strings=lines[1]),
                           summary=beside, summaryTip=beside_tip,
-                          optimizerText=optimizer_text(unit) if unit.optimized else '',
                           model=f'{unit.spec.manufacturer} {unit.spec.model}'.strip(),
                           power=number(unit.spec.pac / 1000, 1), inputs=unit.inputs,
-                          lines=lines,
+                          lines=lines, facts=unit_facts(state, unit),
                           strings=len(owned), usedInputs=len({s.mppt for s in owned}), level=level,
                           modules=sum(len(s.modules) for s in owned),
                           dc=number(power / 1000, 1), ratio=number(power / unit.spec.pac, 2) if unit.spec.pac else '',
                           optimized=unit.optimized, record=record,
                           optimizer=(unit.choice.record if unit.choice is not None else
-                                     entries[unit.entry].get('optimizer', {}) if unit.entry >= 0 else {}),
-                          optimizerLine=optimizer_line(unit),
+                                     entry.get('optimizer', {})),
+                          # the designer's own optimizers, not Meridiana's proposal: the card offers the way back
+                          optimizerChosen=bool(entry.get('optimizer')),
                           per=unit.choice.per if unit.choice else 1,
                           checks=[dict(key=c.key, label=c.label, detail=c.detail, level=c.level, source=c.source)
                                   for c in state.checks.get(unit.number, [])]))
@@ -284,3 +314,22 @@ def present(state, project):
                 notes=list(state.notes), corrections=list(state.corrections),
                 conditions=_('Typical year') if state.year else _('Design conditions'),
                 temperatures=f'{number(state.t_min, 1)} / {number(state.t_cell_cold, 1)} / {number(state.t_cell_max, 1)} °C')
+
+
+def input_cards(data, working):
+    """The inputs of the inverter `working` as the Plant panel's cards show them (PlantInputCards.qml), with a card
+    «Without an input» for its strings, and those of an inverter gone, that sit on no input (R732: was computed in
+    the QML at every change of the plant)."""
+    units = {u['number'] for u in data['units']}
+    present_ = {(i['unit'], i['mppt']) for i in data['inputs']}
+    rows = [i for i in data['inputs'] if i['unit'] == working]
+    lost = [s['index'] for s in data['strings'] if (s['inverter'] == working or s['inverter'] not in units)
+            and (s['inverter'], s['mppt']) not in present_]
+    if lost:
+        rows.append(dict(unit=working, mppt=0, label=_('Without an input'), strings=lost, allowed=len(lost), level='fail',
+                         room=False, tip=_('Strings whose inverter is gone: give them another from their menu, or Undo'),
+                         addTip=''))
+    # the words of each string on the card, so that the card does not read the whole list of the strings
+    by = {s['index']: s for s in data['strings']}
+    return [dict(row, chips=[dict(label=by[k]['label'], modules=by[k]['modules'], tip=by[k]['tip']) if k in by else {}
+                             for k in row['strings']]) for row in rows]

@@ -147,13 +147,16 @@ def what_leaves(family: str, model: str) -> list[str]:
     """The lines of the consent card: what is sent, to whom, what they do with it (study 14, 3.1 and 6.6)."""
     who = provider_names().get(family, family)
     return [
-        _("To {who}, model {model}: your questions and what Meridio reads to answer them (the checks, a summary "
-          "of the project, the results), never the project file.").format(who=who, model=model),
-        _("Names, paths and job codes from the project and its archive are replaced by aliases; reserved projects "
-          "and archive rows are never sent. Coordinates are rounded to about 1 km."),
+        _("{who}, model {model}, receives the conversation and data Meridio reads to answer, such as summaries, "
+          "checks and results. Meridio sends this content without uploading the project file.").format(
+              who=who, model=model),
+        _("Meridio replaces recognized identifiers, such as project names, addresses, paths and job codes, with "
+          "aliases. Site coordinates in the project summary are rounded to about 1 km."),
         _("Anthropic does not train its models on what the API receives and deletes it within 30 days (its "
           "commercial terms, read on 22/10/2026). The servers may be outside the EU."),
-        _("A project marked reserved never leaves the PC: its questions go to the local model."),
+        _("Meridio uses the local model for reserved projects. MCP clients can read project summaries, including "
+          "building names and the site address, if the project is on the access list and the MCP privacy settings "
+          "allow it. The client can forward the data to external services, including cloud services."),
         _("Images leave only when you attach them, after asking you each time: aliases cannot reach inside a "
           "picture."),
     ]

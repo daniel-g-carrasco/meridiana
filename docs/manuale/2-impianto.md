@@ -2,9 +2,16 @@
 
 L'Impianto è la fase degli inverter e delle stringhe: ciò che collega i moduli posati alla rete.
 
-- **Gli inverter** si scelgono dal catalogo (Calcolo > Aggiungi un inverter dal catalogo…) o li dimensiona Meridiana al rapporto CC/CA scritto nella pagina della Producibilità (Calcolo > Dimensiona l'inverter da solo). Un inverter dimensionato da solo è detto nelle Verifiche, da sapere.
+Ferma il puntatore su un modulo in pianta o nel 3D. Il suggerimento mostra marca, modello, potenza in Wp, sottocampo e posizione nella stringa, con l'inverter e l'ingresso a cui è collegata. Per un modulo scollegato riporta il suo identificativo e «Fuori stringa».
+
+- In **Prodotti**, scrivi marca, modello o potenza nella riga **Modulo**, **Inverter** o **Batteria** e scegli un risultato. Cambiando il modulo del progetto, i sottocampi impostati su **Come il progetto** lo seguono. I sottocampi con un modulo proprio lo conservano. **Annulla** ripristina il cambio in un solo passo.
+- Nella riga **Inverter** scegli il modello da sostituire con la spunta. Cambia la quantità accanto al modello oppure scegli **Aggiungi un modello**. In **Batteria** la quantità indica i sistemi in parallelo.
+- **Catalogo** apre una finestra che puoi tenere accanto alla pianta. Le linguette permettono di confrontare i prodotti e scegliere **Usa** per moduli e batterie o **Aggiungi** per gli inverter. Per un prodotto personale apri **Nuovo prodotto…**, verifica i dati e scegli **Salva e usa**.
+- **Scegli in automatico** dimensiona l’inverter al rapporto CC/CA impostato. Le Verifiche indicano gli inverter dimensionati automaticamente.
 - **Le stringhe** sono verificate con la CEI 64-8/7:2024 (verifiche delle stringhe in `checks.py`, calcolo in `energy/stringing.py`): la tensione a vuoto massima della stringa alla cella più fredda contro la tensione massima dell'inverter e dei moduli; la tensione di massima potenza alle temperature estreme contro la finestra MPPT; la corrente di cortocircuito massima, con il margine della norma, contro quella che l'ingresso sopporta; la protezione di ogni stringa quando sullo stesso ingresso ce ne sono tre o più. Ogni verifica che non passa dice perché e che cosa fare.
 - **La temperatura più bassa del sito** (-10 °C per impostazione nella pagina della Producibilità) decide la tensione più alta: va presa dai dati climatici del luogo.
+
+Nel menu **Fila**, scegli **Fila in una nuova area** per affiancare due tipi di modulo o di montaggio. Scegli il modulo e il montaggio per le nuove aree, poi inizia a disegnare la fila in un punto libero accanto alla prima area. Annulla rimuove la nuova fila e conserva la prima area.
 
 ## Il pannello di destra
 
@@ -21,7 +28,7 @@ e una linea indica il posto d'arrivo. Con il fuoco sulla scheda, **Alt+Su** e **
 anche ripetutamente. Ogni spostamento si annulla con **Ctrl+Z**; le stringhe seguono l'inverter e prendono il nome
 del suo nuovo numero.
 
-- **Inverter**: l'elenco (quanti di ciascuno, dal catalogo o dai file .OND di PVsyst con «Importa da PVsyst…» nel catalogo, con il segno di ritorno per tornare a quelli che propone Meridiana), «Aggiungi un inverter dal catalogo…», «Dimensiona l'inverter da solo», il rapporto CC/CA; per un inverter SolarEdge gli ottimizzatori.
+- **Inverter** mostra le unità, gli ottimizzatori e le stringhe. Puoi importare una scheda .OND con **Importa da PVsyst…** nel catalogo.
 - **Stringhe**: per ogni inverter e ingresso le sue stringhe, ognuna con il suo colore sulla pianta, i moduli e lo stato (segno e parola); un ingresso senza stringhe lo dice. Una riga scelta sceglie la stringa sulla pianta e la inquadra; **Canc** la elimina; il **doppio clic** la ridisegna; il tasto destro apre il suo menu (inverti il verso, ridisegna, sposta su un altro ingresso, elimina). Il **+** a destra di un ingresso disegna una stringa nuova su quell'ingresso. Sotto l'elenco: «Proponi le stringhe», «Completa le stringhe», «Elimina tutte le stringhe».
 - **Proposta e verifiche**: la strategia e i moduli in serie che userà la prossima proposta (non cambiano le stringhe di adesso), la temperatura minima del sito e le condizioni delle verifiche.
 - **Stringa scelta**: le verifiche della stringa scelta, con le fonti delle temperature.

@@ -10,7 +10,7 @@ variables) from them.
 import sys
 from pathlib import Path
 
-__version__ = "0.2.1"
+__version__ = "0.2.2"
 
 WINDOWS = sys.platform == "win32"
 
@@ -28,3 +28,4 @@ WEBSITE = f"https://github.com/{GITHUB_REPO}"
 # count breaks when the module moves to another layer.
 PACKAGE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = PACKAGE_DIR.parent.parent
+PACKAGE_RESOURCES = PACKAGE_DIR / "resources"  # populated only when building a wheel

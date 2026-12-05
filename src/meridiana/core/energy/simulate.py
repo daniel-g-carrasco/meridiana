@@ -39,7 +39,7 @@ from meridiana.i18n import _, number
 
 if TYPE_CHECKING:
     import pandas as pd             # imported where it is used: 0,4 s at the window's start otherwise (task 18c)
-from meridiana.core.compute import resources
+from .year_progress import QUIET
 from . import nearshade
 from .components import InverterSpec, ModuleSpec
 from .meteo import Horizon, Meteo
@@ -103,6 +103,13 @@ class ArraySpec:
     placed: list = field(default_factory=list, repr=False)       # its layout.PlacedModule, for the shadows
     obstacles: list = field(default_factory=list, repr=False)    # nearshade.Solid that can shade it
     connected: frozenset | None = field(default=None, repr=False)  # placed keys wired to a real input; None: potential
+
+    panels: list | None = field(default=None, repr=False)  # all placed faces in the scene
+
+    reflectors: list | None = field(default=None, repr=False)  # roofs and supports below this receiver
+
+    def casters(self, obstacles=True):
+        return (self.panels or []) + (self.obstacles if obstacles else [])
 
     @property
     def p_stc(self) -> float:
@@ -207,10 +214,15 @@ class _ArrayPass:
     diffuse_eff: np.ndarray | None = None
     row_share: np.ndarray | None = None            # one shaded row, before the front-row fraction
     # the three parts of the light on the plane after the horizon and the rows, before the obstacles (W/m²):
-    # direct with circumsolar, sky, ground; g_rows is their sum, in this order
+    # direct with circumsolar, sky, ground. Without the modules' own geometry g_rows is their sum, in this order; with
+    # it the direct and sky parts stay the free plane's (the map applies each module's shadow), the ground part is
+    # the reflected light, and g_rows is the parts with the modules' mean shadow (tests/calcoli/test_plane_light.py)
     beam_rows: np.ndarray | None = None
     sky_rows: np.ndarray | None = None
     ground_rows: np.ndarray | None = None
+    sky_eff_clear: np.ndarray | None = None
+    module_ground_year: np.ndarray | None = None
+    module_ground_eff: np.ndarray | None = None
     example: dict = field(default_factory=dict)    # the values of its hour of most irradiance, as computed (R479)
 
 
@@ -299,10 +311,12 @@ def _pvwatts_inverter(pdc: np.ndarray, pac_nom: float, eta_nom: float) -> tuple[
 
 def simulate(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | None = None,
              losses: Losses | None = None, horizon: Horizon | None = None, strings: dict | None = None,
-             optimizers: Optimizers | None = None, *, timezone: str | None = None, profile_id: str = "it") -> Simulation:
+             optimizers: Optimizers | None = None, *, timezone: str | None = None, profile_id: str = "it", detail=QUIET) -> Simulation:
     """`strings` maps an array's key to its strings (lists of module keys): with them the shade of the
     obstacles also has its electrical effect. `optimizers`: the power optimizers on the modules (task 22)."""
-    return _finish(_first_pass(meteo, arrays, inverter, losses, horizon, timezone=timezone, profile_id=profile_id), strings, optimizers)
+    first = _first_pass(meteo, arrays, inverter, losses, horizon, timezone=timezone, profile_id=profile_id, detail=detail)
+    detail.report(_("Combining hourly production"))
+    return _finish(first, strings, optimizers)
 
 
 def _network_ac(network, losses, hours):
@@ -333,10 +347,12 @@ def with_strings(sim: Simulation, strings: dict | None, optimizers: Optimizers |
     return _finish(sim.parts, strings, optimizers)
 
 
-def with_network(sim: Simulation, plant, optimizers: Optimizers | None = None, *, progress=None) -> Simulation:
+def with_network(sim: Simulation, plant, optimizers: Optimizers | None = None, *, progress=None, detail=QUIET) -> Simulation:
     """Recombine the actual cells, strings and MPPTs, and convert each inverter separately."""
     from .electrical_network import solve
-    return _finish(sim.parts, None, optimizers, network=solve(sim.parts, plant, progress))
+    network = solve(sim.parts, plant, progress, detail=detail)
+    detail.report(_("Combining hourly production"))
+    return _finish(sim.parts, None, optimizers, network=network)
 
 
 @dataclass
@@ -427,7 +443,7 @@ def plane_light(meteo: Meteo, tilt: float, azimuth: float, losses: Losses | None
 
 
 def _first_pass(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | None, losses: Losses | None,
-                horizon: Horizon | None, *, timezone: str | None = None, profile_id: str = "it") -> _Pass:
+                horizon: Horizon | None, *, timezone: str | None = None, profile_id: str = "it", map_only=False, detail=QUIET) -> _Pass:
     from .dependencies import load_pvlib
     pvlib = load_pvlib()
 
@@ -444,6 +460,7 @@ def _first_pass(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | 
 
     # 1. the sun, once for all the arrays
     hor = _active_horizon(horizon, losses)
+    detail.report(_("Calculating the hourly sun path"))
     sun = sun_path(meteo, hor)
     zenith, sun_az, sun_el = sun.zenith, sun.azimuth, sun.elevation
     ghi, dni, dhi = d.ghi.to_numpy(), d.dni.to_numpy(), d.dhi.to_numpy()
@@ -454,7 +471,8 @@ def _first_pass(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | 
     per_array: list[_ArrayPass] = []
     weights = np.array([a.p_stc for a in arrays]) / p_stc
     for i, a in enumerate(arrays):
-        resources.checkpoint()          # a stop asked between two arrays (R478)
+        array_detail = detail.within(_("Array {n} of {total}").format(n=i + 1, total=len(arrays)))
+        array_detail.report(_("Irradiance on the module plane"))
         surface_az = (180.0 + a.azimuth) % 360.0
         # 2. the transposition and 3. the far shading, as on a plane without modules
         light = plane_light(meteo, a.tilt, a.azimuth, losses, hor, sun=sun)
@@ -478,19 +496,21 @@ def _first_pass(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | 
         sky_mask = 0.0
         ground_lost = 0.0
         layout = nearshade.blocks_of(a.module.cells, a.module.diodes, a.module.twin)
-        if a.rows > 1 and a.pitch > 0 and a.slant > 0:
+        finite_ground = a.reflectors is not None and a.panels is not None and bool(a.placed)
+        if not finite_ground and a.rows > 1 and a.pitch > 0 and a.slant > 0:
             behind = (a.rows - 1) / a.rows
-            sf = pvlib.shading.shaded_fraction1d(zenith, sun_az, (surface_az - 90.0) % 360.0, a.tilt,
-                                                 collector_width=a.slant, pitch=a.pitch)
-            row_share = np.where(sun_el > 0, np.clip(np.nan_to_num(np.asarray(sf, dtype=float)), 0.0, 1.0), 0.0)
-            shaded = row_share * behind
-            extra_rows = behind * nearshade.rows_electrical(row_share, a.stack, a.upright, layout)
             gcr = min(0.99, a.slant / a.pitch)
-            # the sky the row in front hides: the row's view factor of the sky, integrated over its height,
-            # against a free plane's (infinite rows, isotropic sky; Marion et al. 2017)
-            free = (1.0 + math.cos(math.radians(a.tilt))) / 2.0
-            seen = float(np.atleast_1d(pvlib.bifacial.utils.vf_row_sky_2d_integ(a.tilt, gcr, 0.0, 1.0))[0])
-            sky_mask = max(0.0, 1.0 - seen / free) * behind
+            if a.panels is None:
+                sf = pvlib.shading.shaded_fraction1d(zenith, sun_az, (surface_az - 90.0) % 360.0, a.tilt,
+                                                     collector_width=a.slant, pitch=a.pitch)
+                row_share = np.where(sun_el > 0, np.clip(np.nan_to_num(np.asarray(sf, dtype=float)), 0.0, 1.0), 0.0)
+                shaded = row_share * behind
+                extra_rows = behind * nearshade.rows_electrical(row_share, a.stack, a.upright, layout)
+                # the sky the row in front hides: the row's view factor of the sky, integrated over its height,
+                # against a free plane's (infinite rows, isotropic sky; Marion et al. 2017)
+                free = (1.0 + math.cos(math.radians(a.tilt))) / 2.0
+                seen = float(np.atleast_1d(pvlib.bifacial.utils.vf_row_sky_2d_integ(a.tilt, gcr, 0.0, 1.0))[0])
+                sky_mask = max(0.0, 1.0 - seen / free) * behind
             # the ground in front of a row: partly hidden by the row in front, partly in the rows' shade and
             # under less sky (Mikofski et al. 2019, pvlib's infinite sheds), against the free plane's
             height = a.stand_off + a.slant / 2.0 * math.sin(math.radians(a.tilt))
@@ -501,28 +521,57 @@ def _first_pass(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | 
             before = ground.sum()
             ground = ground * ((1.0 - behind) + behind * kept)
             ground_lost = float(1.0 - ground.sum() / before) if before > 0 else 0.0
-        beam_left = beam_left * (1.0 - shaded)
-        sky_left = sky_left * (1.0 - sky_mask)
-        g_rows = beam_left + sky_left + ground
-        beam_rows, sky_rows, ground_rows = beam_left, sky_left, ground    # 3c makes new arrays, never in place
-        ex.update(f_s=float(shaded[h]), row_share=float(row_share[h]), beam_rows=float(beam_left[h]),
-                  sky_rows=float(sky_left[h]),
-                  ground_rows_lost=1.0 - float(ground[h]) / ex["ground_far"] if ex["ground_far"] > 0 else 0.0)
-        # 3c. the shadows of the obstacles of the scene, on the planes of the modules
+        reflected_iam = module_ground_year = module_ground_eff = None
+        illuminated = [pm for pm in a.placed if pm.key in a.connected] if a.connected else a.placed
+        if finite_ground and losses.albedo:
+            from . import reflection
+            array_detail.report(_("Preparing the reflection geometry"))
+            optical_scene = reflection.cached_scene(a.casters(losses.use_near) + a.reflectors)
+            retained = sum(ap.module_ground_eff.nbytes for ap in per_array if ap.module_ground_eff is not None)
+            ground, reflected_iam, module_ground_year, module_ground_eff = reflection.modules(
+                optical_scene, illuminated, a.tilt, a.azimuth, meteo, sun, losses, hor, a.module,
+                electrical=not map_only and a.generating_modules>0,reserved=retained, detail=array_detail)
+            before = light.ground.sum()
+            ground_lost = float(1 - ground.sum() / before) if before else 0.
         near = None
         f_obst = np.zeros(hours)
-        if losses.use_near and a.obstacles and a.placed:
+        casters = a.casters(losses.use_near)
+        if casters and a.placed and not map_only:
             if needed is None:
                 needed = nearshade.needed_cells(sun_az, sun_el)
-            illuminated = [pm for pm in a.placed if pm.key in a.connected] if a.connected else a.placed
-            near = nearshade.cached_shading(illuminated, a.obstacles, a.tilt, a.azimuth, needed, layout, a.module.cells)
+            array_detail.report(_("Looking up module shadows"))
+            near = nearshade.cached_shading(illuminated, casters, a.tilt, a.azimuth, needed, layout, a.module.cells,
+                                            detail=array_detail)
             f_obst = nearshade.at(near.table, sun_az, sun_el)
-            beam_left = beam_left * (1.0 - f_obst)
+        if near is not None and near.panels is not None:
+            panel_table = near.panels.mean(axis=0, dtype=np.float64)
+            shaded = nearshade.at(panel_table, sun_az, sun_el)
+            sky_mask = 1 - nearshade.diffuse_factor(panel_table, a.tilt, a.azimuth, coarse=True)
+        array_detail.report(_("Calculating hourly module power"))
+        beam_rows, sky_rows, ground_rows = beam_left * (1 - shaded), sky_left * (1 - sky_mask), ground
+        g_rows = beam_rows + sky_rows + ground
+        ex.update(f_s=float(shaded[h]), row_share=float(row_share[h]), beam_rows=float(beam_rows[h]),
+                  sky_rows=float(sky_rows[h]),
+                  ground_rows_lost=1.0 - float(ground[h]) / ex["ground_far"] if ex["ground_far"] > 0 else 0.0)
+        if a.panels is None:
+            beam_left, sky_left = beam_rows, sky_rows
+        else:
+            row_share = None
+            # Map readers apply each module's union to unmasked light, including the circumsolar component.
+            beam_rows, sky_rows = beam_left, sky_left
+        sky_clear = sky_left
+        relative_obstacle = f_obst[h]
+        if near is not None:
+            if near.panels is not None:
+                relative_obstacle = (1 - (1 - f_obst[h]) / (1 - shaded[h])) if shaded[h] < 1 else 0
+            beam_left = beam_left * (1 - f_obst)
             sky_left = sky_left * near.sky
         g_near = beam_left + sky_left + ground
-        ex.update(f_o=float(f_obst[h]), beam_near=float(beam_left[h]), sky_near=float(sky_left[h]),
+        ex.update(f_o=float(relative_obstacle), beam_near=float(beam_left[h]), sky_near=float(sky_left[h]),
                   ground_near=float(ground[h]), year_far=float(g_far.sum() / 1000.0),
-                  year_rows_lost=float((g_far - g_rows).sum() / 1000.0),
+                  year_rows_lost=float(((beam_clear + sky_clear + ground if finite_ground else g_far) - g_rows).sum() / 1000.0),
+                  reflected_year=float(ground.sum() / 1000),
+                  reflection_change=float((ground - light.ground).sum() / 1000),
                   year_near_lost=float((g_rows - g_near).sum() / 1000.0))
         # 4. glass reflection
         profile = a.module.iam_profile
@@ -538,7 +587,9 @@ def _first_pass(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | 
         else:
             iam_b = np.nan_to_num(np.asarray(pvlib.iam.ashrae(aoi, b=losses.iam_b0), dtype=float))
             iam_sky, iam_ground = float(np.atleast_1d(iam_d["sky"])[i]), float(np.atleast_1d(iam_d["ground"])[i])
-        g_iam = beam_left * iam_b + sky_left * iam_sky + ground * iam_ground
+        ground_eff = ground * iam_ground if reflected_iam is None else reflected_iam
+        iam_ground = ground_eff[h] / ground[h] if ground[h] > 0 else iam_ground
+        g_iam = beam_left * iam_b + sky_left * iam_sky + ground_eff
         ex.update(iam_sky=iam_sky, iam_ground=iam_ground, b0=losses.iam_b0,
                   iam_terms=profile_terms(ex["aoi"], profile["theta"], profile["iam"]) if profile else None)
         # 5. soiling
@@ -578,8 +629,10 @@ def _first_pass(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | 
                                     t_cell, i_ratio, shaded, extra_rows, f_obst, near, layout, lid_pct(losses, a.module),
                                     u_c, u_v, eta_mean, dome, alb, sky_mask, ground_lost,
                                     beam_clear * iam_b * (1 - losses.soiling / 100),
-                                    (sky_left * iam_sky + ground * iam_ground) * (1 - losses.soiling / 100), row_share,
-                                    beam_rows=beam_rows, sky_rows=sky_rows, ground_rows=ground_rows, example=ex))
+                                    (sky_left * iam_sky + ground_eff) * (1 - losses.soiling / 100), row_share,
+                                    beam_rows=beam_rows, sky_rows=sky_rows, ground_rows=ground_rows,
+                                    sky_eff_clear=sky_clear * iam_sky * (1 - losses.soiling / 100),
+                                    module_ground_year=module_ground_year, module_ground_eff=module_ground_eff, example=ex))
     return _Pass(meteo, arrays, inverter, losses, hor, index, hours, p_stc, weights, ghi, dhi, temp_air, sun_az, sun_el,
                  per_array, profile_id=profile_id)
 
@@ -689,20 +742,20 @@ def _finish(first: _Pass, strings: dict | None, optimizers: Optimizers | None = 
                           "lid": float(lid), "thermal": a.thermal, "eta_operating": eta_mean})
         per_array[-1]["sky_seen"] = dome
         far_sum = g_far.sum()
-        per_array[-1]["row_shading"] = float((g_far - g_rows).sum() / far_sum) if far_sum > 0 else 0.0
+        per_array[-1]["row_shading"] = float(ap.example["year_rows_lost"] * 1000 / far_sum) if far_sum > 0 else 0.0
         per_array[-1]["obstacle_shading"] = float((g_rows - g_near).sum() / far_sum) if far_sum > 0 else 0.0
         per_array[-1]["albedo_seen"] = alb
         _array_steps(rec, a, losses, lid, u_c, u_v, src_meteo, hor, dome, alb, eta_mean,
                      network=network is not None, ex=ap.example, profile_id=first.profile_id)
-        if a.rows > 1 and a.pitch > 0 and a.slant > 0:
-            _rows_step(rec, a, per_array[-1]["row_shading"], ap.sky_mask, ap.ground_lost, losses)
+        if a.panels is not None or (a.rows > 1 and a.pitch > 0 and a.slant > 0):
+            _rows_step(rec, a, per_array[-1]["row_shading"], ap.sky_mask, ap.ground_lost, losses, ap.example)
         mm = p_mm.sum()
         if st["rows_electrical"]:
             lost = float((p_mm * np.clip(st["cut_rows"], 0.0, 1.0)).sum() / mm) if mm > 0 else 0.0
             per_array[-1]["rows_electrical"] = lost
             _rows_electrical_step(rec, a, layout, lost, losses)
-        if near is not None:
-            _obstacles_step(rec, a, near, per_array[-1]["obstacle_shading"])
+        if near is not None and losses.use_near and a.obstacles:
+            _obstacles_step(rec, a, near, per_array[-1]["obstacle_shading"], ap.sky_mask)
         # the shadings of the rows and of the obstacles come in the light's order, after the horizon and before the
         # glass: the line with the numbers of the glass uses the light they leave
         _move_after(rec, (f"{a.key}.rows", f"{a.key}.obstacles"), (f"{a.key}.far", f"{a.key}.poa"))
@@ -1059,8 +1112,22 @@ def _electrical_quantities(losses: Losses) -> list[Quantity]:
                                          "(50% in some public reports)")), 0)]
 
 
-def _rows_step(rec: Record, a: ArraySpec, loss: float, sky_mask: float, ground_lost: float, losses: Losses) -> None:
+def _rows_step(rec: Record, a: ArraySpec, loss: float, sky_mask: float, ground_lost: float, losses: Losses, example: dict) -> None:
     geometry = Source("computed", _("from the layout of the sub-field"))
+    if a.panels is not None:
+        rec.add(Step(f"{a.key}.rows", a.name + ": " + _("Shading from installed modules"),
+                     r"f_s = A_{shadow}/A_{PV},\quad G'_{b} = G_b(1-f_s)",
+                     _("The projected union of all installed module faces shades the direct and circumsolar light. "
+                       "The isotropic sky is integrated over the visible directions."),
+                     [Quantity(r"\Delta_d", _("Hidden share of the diffuse sky"), 100 * sky_mask, "%", geometry, 2),
+                      Quantity(r"H_r", _("Irradiation reflected by visible surfaces"), example["reflected_year"],
+                               "kWh/m²", Source("model", _("One diffuse reflection. Terrain, roofs and obstructions "
+                               "use the project albedo. Module faces are opaque and absorb incident light.")), 2),
+                      Quantity(r"\Delta H_r", _("Change from unobstructed ground reflection"), example["reflection_change"],
+                               "kWh/m²", geometry, 2)],
+                     Quantity(r"\Delta H", _("irradiance lost to the rows over the year"),
+                              100 * loss, "%", computed(""), 2), ""))
+        return
     tail = (_("This is the linear loss; the electrical effect of the shade comes in the energy part.")
             if losses.electrical_shading else
             _("This is the linear loss, and the only one: the electrical effect of the shade is switched off in the "
@@ -1106,7 +1173,7 @@ def _rows_electrical_step(rec: Record, a: ArraySpec, layout: tuple[int, int], lo
                    "eq. 6 (pvlib.shading.direct_martinez)")))
 
 
-def _obstacles_step(rec: Record, a: ArraySpec, near: nearshade.Shading, loss: float) -> None:
+def _obstacles_step(rec: Record, a: ArraySpec, near: nearshade.Shading, loss: float, panel_sky_mask: float) -> None:
     scene = Source("computed", _("from the scene as drawn: obstacles with their height, modules laid"))
     names = near.obstacles
     shown = ", ".join(names[:8]) + (_(" and {n} more").format(n=len(names) - 8) if len(names) > 8 else "")
@@ -1121,7 +1188,8 @@ def _obstacles_step(rec: Record, a: ArraySpec, near: nearshade.Shading, loss: fl
                    "The connected electrical network separately evaluates cell irradiance, bypass sections "
                    "and the common string/MPPT operating point."),
                  [Quantity("", _("obstacles"), shown, "", scene),
-                  Quantity(r"f_{cielo,o}", _("share of the diffuse sky still seen"), 100 * near.sky, "%", computed(""), 1)],
+                  Quantity(r"f_{cielo,o}", _("share of the diffuse sky still seen"), 100 * (near.sky / (1 - panel_sky_mask) if near.panels is not None and panel_sky_mask < 1 else near.sky),
+                           "%", computed(""), 1)],
                  Quantity(r"\bar{f_o}", _("irradiance lost to the obstacles over the year"), 100 * loss, "%",
                           computed(""), 2),
                  _("Table of shading factors on the sun's positions, as PVsyst's near shadings; geometry: shadows of "

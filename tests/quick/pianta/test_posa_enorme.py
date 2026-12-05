@@ -66,8 +66,9 @@ class FieldPreview(unittest.TestCase):
         drawing = DrawingMachine(project())
         _times, last = gesture(drawing, 1000.0)
         p = project()
-        sf = p.new_subfield('_x', '', [[0, 0], [1000, 0], [1000, 60], [0, 60]], None, None)
-        laid = len(manual.corners(p, sf, manual.grid(p, sf)))
+        # the ring as the gesture draws it, its first side North (R729: the rows along it)
+        sf = p.new_subfield('_x', '', [[0, 0], [0, 60], [1000, 60], [1000, 0]], None, None)
+        laid = len(manual.corners(p, sf, manual.drawn_grid(p, sf)))
         self.assertAlmostEqual(last['modules']['count'] / laid, 1.0, delta=0.1)
 
     def test_under_the_limit_the_modules_are_drawn(self):

@@ -65,6 +65,7 @@ Popup {
             readonly property var option: combo.hasOptions ? combo.options[modelData] : null
             width: ListView.view ? ListView.view.width : list.availableWidth
             text: option ? option.label : combo.textAt(modelData); enabled: !option || combo.isEnabled(option)
+            textElide: Text.ElideMiddle; tip: textCut ? text : ""
             checkable: true; checked: modelData === combo.currentIndex
             highlighted: combo.hasOptions ? choices.activeFocus && choices.currentIndex === index : combo.highlightedIndex === modelData
             onClicked: { if (option) combo.pick(combo.valueOf(option)); else { combo.currentIndex = modelData; combo.activated(modelData); list.close() } } }

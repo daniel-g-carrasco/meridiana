@@ -6,3 +6,4 @@ ElidedLabel 1.0 ElidedLabel.qml
 RowList 1.0 RowList.qml
 FieldGrid 1.0 FieldGrid.qml
 PedigreePage 1.0 PedigreePage.qml
+PropertyConfirmation 1.0 PropertyConfirmation.qml

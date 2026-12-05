@@ -101,7 +101,7 @@ class GenericEconomy:
         return PolicyFlows(self_by_band[0] * settings.buy_f1 * scale, export_y * settings.sell * scale,
                            np.zeros(len(export_y)), np.zeros(len(export_y)), "", 0.0)
 
-    def community_steps(self, settings, year1, zone, tariff):
+    def community_steps(self, settings, year1, zone, tariff, power_kw, incentive):
         return []
 
     def pedigree(self, key):

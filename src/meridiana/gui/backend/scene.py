@@ -15,7 +15,7 @@ from shapely.geometry import Point, Polygon
 
 from meridiana.app import scene_job
 from meridiana.app.exchange import ifc_ground
-from meridiana.app.view import camera, hit3d, viewaids
+from meridiana.app.view import camera, hit3d, string_routes, viewaids
 from meridiana.app.platform import log
 from meridiana.app.interface import layout_commands, navigation, view_colours
 from meridiana.core.geometry import mesh, props, roof_vertices, sun
@@ -24,6 +24,7 @@ from meridiana.i18n import _, number
 from meridiana.app.session import ProjectSession
 
 from .scene_context import GHOST, IfcContext, derived, ghost_ranges, reference
+from .scene_inspection import Inspector
 from .scene_lawn import Lawn
 from .scene_geometry import DotGeometry, RibbonGeometry, SceneGeometry, instance_file
 from .scene_slots import ContextSlots, DecorationSlots
@@ -72,6 +73,8 @@ class SceneBackend(QObject):
         self.ghost_geometry.setParent(self)
         self.context = IfcContext(self, came=self._context_came)     # passo 2: never waited for
         self._context = []
+        self.inspector = Inspector(self)
+        self.inspector.layersChanged.connect(self._layers_changed)
         # R575 D3: its pieces as rows that stay, so their Models and meshes stay in the scene (scene_slots)
         self.context_slots = ContextSlots(self)
         self.lawn = Lawn(self)              # R602: the lawn opened on the model's basements and terrain
@@ -82,6 +85,11 @@ class SceneBackend(QObject):
         self.string_geometry.setParent(self)
         self.optimizer_geometry = RibbonGeometry()
         self.optimizer_geometry.setParent(self)
+        # R730: the + and - of the strings' ends; the strings' modules tinted in their colours (modulesSource)
+        self._string_tints, self._tinted = {}, (None, QUrl())
+        self.sceneChanged.connect(self.modulesSourceChanged)
+        self.string_mark_geometry = RibbonGeometry()
+        self.string_mark_geometry.setParent(self)
         self._phase, self._strings_shown, self._strings_key = '', False, None
         self.hover_geometry = RibbonGeometry()
         self.hover_geometry.setParent(self)
@@ -90,6 +98,7 @@ class SceneBackend(QObject):
         self.vertex_geometry.setParent(self)
         self.selectionChanged.connect(self._vertex_marks)
         self._hover = ('', '', '')
+        self._hovered_module = []
         self._hover_data = {'edges': [], 'color': view_colours.HOVER}
         self._selection_colour = view_colours.SELECT
         self._handle_geometry = None
@@ -100,6 +109,7 @@ class SceneBackend(QObject):
         self._owners, self._hits = [], None
         self.module_table = np.zeros((0, 20), np.float32)
         self._modules = QUrl()
+        self._section_bounds = []
         self._bounds = {'centre': [0., 0., 0.], 'radius': 20., 'groundHalf': 100.}
         self._sun = {}
         self._error = ''
@@ -126,11 +136,23 @@ class SceneBackend(QObject):
 
     def close(self):
         self._closed = True
+        self.inspector.close()
         for owner in (self.scenes, self.strings):
             if owner is not None:
                 owner.close()               # a scene or strings on their way are not taken any more
         if self._changed in self.session.listeners:
             self.session.listeners.remove(self._changed)
+
+    @Property(QObject, constant=True)
+    def ifcInspector(self):
+        return self.inspector
+
+    def _layers_changed(self):
+        self._context = self.context.entries(self.session.project) + self.inspector.entries(self.session.project)
+        self.context_slots.show(self._context)
+        self._upload_bodies(self.session.project)
+        self._frame(self.session.project)
+        self.sceneChanged.emit()
 
     @Property(QObject, constant=True)
     def buildingGeometry(self):
@@ -150,6 +172,17 @@ class SceneBackend(QObject):
     @Property(QObject, constant=True)
     def optimizerGeometry(self):
         return self.optimizer_geometry
+
+    @Property(QObject, constant=True)
+    def stringMarkGeometry(self):
+        return self.string_mark_geometry
+
+    @Property('QVariantMap', constant=True)
+    def stringLook(self):
+        """How the 3D draws the strings' lines, from the style (view_colours): with the sun map off as R730 chose them
+        (the string's colour darkened by Strings3D.DARK, Annotation.STRING_PATH pixels); with it on in the string's
+        own colour, a little wider, the + and - as wide, no outline (R776, StringLines.MAP_WIDTH)."""
+        return {'dark': view_colours.Strings3D.DARK, 'width': view_colours.StringLines.MAP_WIDTH}
 
     @Property(bool, notify=stringsChanged)
     def stringsShown(self):
@@ -184,25 +217,29 @@ class SceneBackend(QObject):
                     self.strings.generation += 1
                     self.strings.ask()
                 else:
-                    lines, crosses = viewaids.string_segments(p, results)
-                    self._strings_came({'lines': lines, 'crosses': crosses})
+                    self._strings_came(scene_job.strings_of(p, results))
                     return
             shown = bool(getattr(self, '_string_count', 0))
         self._strings_shown_now(shown)
 
     def _strings_came(self, answer):
-        """The strings' segments to the GPU (made here, or the answer of their job, a piece of the window's turns)."""
-        lines, crosses = answer['lines'], answer['crosses']
-        strings, optimizers = answer.get('ribbons') or (scene_job.ribbons(lines), scene_job.ribbons(crosses))
+        """The strings to the GPU (the answer of their job, a piece of the window's turns, or made here): the paths, the
+        crosses of the optimizers, the + and - of the ends, and the tints of their modules (R730)."""
+        strings, optimizers, marks = answer['ribbons']
         self.string_geometry.set_ribbons(strings)
         self.optimizer_geometry.set_ribbons(optimizers)
-        self._string_count = len(lines) + len(crosses)
+        self.string_mark_geometry.set_ribbons(marks)
+        self._string_tints = answer.get('tints') or {}
+        self._tinted = (None, QUrl())
+        self._string_count = len(answer['lines']) + len(answer['crosses'])
         self._strings_shown_now(self._phase == 'plant' and bool(self._string_count))
+        self.modulesSourceChanged.emit()
 
     def _strings_shown_now(self, shown):
         if shown != self._strings_shown:
             self._strings_shown = shown
             self.stringsChanged.emit()
+            self.modulesSourceChanged.emit()
 
     @Property(str, notify=selectionChanged)
     def selectionColor(self):
@@ -227,9 +264,33 @@ class SceneBackend(QObject):
                 self._handle_geometry[key] = geometry
         return self._handle_geometry
 
-    @Property(QUrl, notify=sceneChanged)
+    modulesSourceChanged = Signal()
+
+    def module_instances(self):
+        return self.module_table, self._module_keys
+
+    @Property(QUrl, notify=modulesSourceChanged)
     def modulesSource(self):
+        """The modules' instance file: in the Plant with the strings shown, each string's modules tinted in its colour
+        (R730, made once for each scene and strings)."""
         self.calls['read:modulesSource'] += 1
+        if not (self._strings_shown and self._string_tints and len(self.module_table)):
+            return self._modules
+        key = (id(self.module_table), id(self._string_tints))
+        if self._tinted[0] != key:
+            table = np.array(self.module_table, copy=True)
+            colour = table[:, 12:15]
+            for i, (sfid, mkey) in enumerate(self._module_keys[:len(table)]):
+                tint = self._string_tints.get(f'{sfid}/{mkey}')
+                if tint is not None:
+                    colour[i] = string_routes.TINT * np.asarray(tint) + (1 - string_routes.TINT) * colour[i]
+            self._tinted = (key, QUrl.fromLocalFile(str(instance_file(self.cache, table))))
+        return self._tinted[1]
+
+    @Property(QUrl, notify=modulesSourceChanged)
+    def plainModulesSource(self):
+        """The modules' instance file without the strings' tints: the 3D with the sun map on draws its modules from it
+        while the map's colours are not there (R773, Daniel 28/11/2026: with the map on, the strings' lines only)."""
         return self._modules
 
     @Property(int, notify=sceneChanged)
@@ -242,6 +303,12 @@ class SceneBackend(QObject):
         self.calls['read:bounds'] += 1
         return self._bounds
 
+    sectionSceneClosed = Signal()
+
+    @Property('QVariantList', notify=sceneChanged)
+    def sectionBounds(self):
+        return self._section_bounds
+
     @Property(QObject, constant=True)
     def ghostGeometry(self):
         return self.ghost_geometry
@@ -249,6 +316,10 @@ class SceneBackend(QObject):
     @Property(float, constant=True)
     def ghostOpacity(self):
         return GHOST
+
+    @Property(bool, notify=sceneChanged)
+    def hasIfcContext(self):
+        return bool(self._context)
 
     @Property('QVariantList', notify=sceneChanged)
     def contextModels(self):
@@ -368,21 +439,25 @@ class SceneBackend(QObject):
     def hoverData(self):
         return self._hover_data
 
+    hoveredModule = Property('QVariantList', lambda self: self._hovered_module, notify=hoverChanged)
+
     @Slot(str, int, float, float, float)
     def hover(self, name, index, x, y, z):
         """Update only when the resting pointer crosses an object, never during orbit."""
         self.calls['hover'] += 1
+        module = []
         if name == 'modules' and 0 <= index < len(self._module_keys):
             sfid, key = self._module_keys[index]
+            module = [sfid, key]
             target = ('module', sfid, key)
         elif name.startswith('prop:'):
             ids = next((d['ids'] for d in self._decorations if d['name'] == name), [])
             target = ('prop', ids[index], '') if 0 <= index < len(ids) else ('', '', '')
         else:
             target = self._point_target(name, x, y, z) if name else ('', '', '')
-        if target == self._hover:
+        if target == self._hover and module == self._hovered_module:
             return
-        self._hover = target
+        self._hover, self._hovered_module = target, module
         kind, oid, key = target
         segments = viewaids.outline(self.session.project, self.session.good_results(), kind, oid, key)
         self.hover_geometry.set_segments(segments)
@@ -585,6 +660,12 @@ class SceneBackend(QObject):
         self.errorChanged.emit()
 
     def _changed(self, topics):
+        if 'file' in topics or 'restored' in topics or 'project:geometry' in topics:
+            if self.inspector.selected:
+                self.inspector.select('', -1, [])
+        if 'file' in topics:
+            self._section_bounds = []
+            self.sectionSceneClosed.emit()
         if {'project:site', 'file', 'restored'} & topics:
             site = self.session.project.site
             if (site.lat, site.lon) != self._site:
@@ -752,7 +833,7 @@ class SceneBackend(QObject):
                     matrix = self.module_table[i, :12].reshape(3, 4)
                     matrix[:, 3] = rotation @ (matrix[:, 3]-pivot)+pivot+mesh.to_qt(east,north,0)
                     matrix[:, :3] = rotation @ matrix[:, :3]
-        self._context = self.context.entries(p)
+        self._context = self.context.entries(p) + self.inspector.entries(self.session.project)
         self.context_slots.show(self._context)
         self._upload_bodies(p)
 
@@ -781,7 +862,7 @@ class SceneBackend(QObject):
             if self._closed:
                 return
             p = self.session.project
-            self._context = self.context.entries(p)
+            self._context = self.context.entries(p) + self.inspector.entries(self.session.project)
             self.context_slots.show(self._context)
             self._upload_bodies(p)
             self._frame(p)
@@ -812,11 +893,30 @@ class SceneBackend(QObject):
         b = self._bounds        # R602: the lawn opens only while the model's true geometry is shown
         self.lawn.show(ifc_ground.lawn_triangles(p, (b['centre'][0], -b['centre'][2]), b['groundHalf'])
                        if self._context else None)
+        if not len(positions):
+            self._section_bounds = []
+            return
+        if self.inspector.layers:
+            self._section_bounds = [*(low - 0.1).tolist(), *(high + 0.1).tolist()]
+            return
+        half = b['groundHalf']
+        x, _, z = b['centre']
+        ground_min, ground_max = [x-half, 0., z-half], [x+half, 0., z+half]
+        if self.lawn.geometry is not None:
+            ground_min = self.lawn.geometry.boundsMin().toTuple()
+            ground_max = self.lawn.geometry.boundsMax().toTuple()
+        lo, hi = np.minimum(low, ground_min), np.maximum(high, ground_max)
+        # Leave the first cut clear of surfaces and allow a flat scene.
+        self._section_bounds = [*(lo - 0.1).tolist(), *(hi + 0.1).tolist()]
 
     def _upload_bodies(self, project):
         """The bodies to the GPU: with an IFC context, what the import made of the model (its bodies, their obstacles
         and placement planes: scene_context.derived) goes to the faint geometry, unseen and still picked (R575)."""
-        ranges = ghost_ranges(self._owners, derived(project, reference(project))) if self._context else []
+        ref = reference(project)
+        hidden = derived(project, ref) if ref and self.context._pieces and self._context else set()
+        for previous in self.inspector.visible_previous:
+            hidden.update(derived(project, previous))
+        ranges = ghost_ranges(self._owners, hidden) if hidden else []
         if not ranges:
             self.geometry.set_mesh(*self.triangles)
             self.ghost_geometry.set_mesh(*(a[:0] for a in self.triangles))
@@ -1018,6 +1118,8 @@ class SceneBackend(QObject):
         a canopy's column is the building's even under a sub-field as wide as its roof; a roof is its sub-field's
         (or its module's) only where the sub-field lies; an obstacle, an object, a support their own. A point on no
         face of the scene (another model's, or one a test wrote) goes to the plan under it, as before."""
+        if name == 'ground':
+            return 'site', '', ''
         hit = self._hit_at(x, y, z) if name in ('buildings', 'buildingsFaint') else None
         if hit is None:
             return self._pick_point(x, -z, name in ('buildings', 'buildingsFaint'))

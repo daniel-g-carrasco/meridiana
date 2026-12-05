@@ -49,6 +49,8 @@ import pvlib  # noqa: E402  (the venv's: its tables)
 PVLIB_TABLES = Path(pvlib.__file__).parent / 'data'
 
 datas = [
+    (str(ROOT / 'LICENSE'), 'share'),
+    (str(ROOT / 'ATTRIBUTIONS.md'), 'share'),
     (str(ROOT / 'data' / 'icons'), 'share/icons'),
     (str(ROOT / 'data' / 'fonts'), 'share/fonts'),
     (str(ROOT / 'data' / 'natural_earth'), 'share/natural_earth'),

@@ -4,12 +4,16 @@ from .catalog import CatalogBackend
 
 
 class BrowseCatalog(CatalogBackend):
+    choosing = False
+
     @Slot()
     def choose(self):
-        # In browse mode Enter and double click leave the project untouched.
-        return
+        if self.choosing:
+            super().choose()
 
     @Slot(str)
     def readProduct(self, url):
+        if self.editorBusy:
+            return
         self.beginEdit(False)
         self.importPvsystInto(url)

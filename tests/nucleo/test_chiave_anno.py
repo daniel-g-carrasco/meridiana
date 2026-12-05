@@ -8,6 +8,8 @@ charts_controller and energy_outdated did before) makes the second one red, with
 
 import ast
 import copy
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -52,7 +54,9 @@ def bricks(source: str) -> list[tuple[int, str]]:
             name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
             if name == "fingerprint_of":
                 out.append((node.lineno, "the mark of a key"))
-            if name == "energy_key" and (node.args or node.keywords):
+            direct = name == "key" and isinstance(node.func, ast.Attribute) \
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == "year_key"
+            if direct or (name == "energy_key" and (node.args or node.keywords)):
                 out.append((node.lineno, "the key on layout keys made by the caller"))
     return out
 
@@ -101,6 +105,68 @@ def mark(text):
 
 
 class TheSameKeyByEveryPath(unittest.TestCase):
+    def test_reopened_project_rejects_only_the_old_year_at_risk_from_the_repeated_hour(self):
+        import pandas as pd
+
+        from meridiana.app import year_read
+        from meridiana.app.session import ProjectSession
+        from meridiana.core.model.model import Project
+        from meridiana.data import year_store
+
+        index = pd.date_range("2026-01-01", periods=8760, freq="h", tz="UTC")
+        instants = pd.date_range("2026-10-25", periods=2, freq="h", tz="UTC")
+        curve = pd.Series(0.0, index=index)
+        curve.loc[instants] = [1.0, 4.0]
+        rows = [[t.isoformat(), v] for t, v in curve.tz_convert("Europe/Rome").items()]
+        compact = {"start": rows[0][0], "values": curve.tolist()}
+        prior_index = pd.date_range("2025-01-01", periods=8760, freq="h", tz="UTC").tz_convert("Europe/Rome")
+        prior = {"2025-10-26T02:00:00+02:00": 1.0, "2025-10-26T02:00:00+01:00": 4.0}
+        prior_rows = [[t.isoformat(), prior.get(t.isoformat(), 0.0)] for t in prior_index]
+        prior_compact = {"start": prior_rows[0][0], "values": [value for _, value in prior_rows]}
+        unmapped = {"start": "2021-01-01T01:00:00+01:00", "values": [1.0] * 8760}
+        old_year = curve.copy()
+        old_year.loc[instants] = [4.0, 4.0]
+        for case, effective_zone, measured, old_version, changed in (
+            ("rows before area 04", "Europe/Rome", rows, None, True),
+            ("rows already corrected by area 04", "Europe/Rome", rows, 1, False),
+            ("compact", "Europe/Rome", compact, None, True),
+            ("prior rows", "Europe/Rome", prior_rows, None, True),
+            ("prior compact", "Europe/Rome", prior_compact, None, True),
+            ("two years with an area 04 key", "Europe/Rome", prior_rows + rows[:1000] + rows[-2000:], 1, True),
+            ("unmapped fold", "Europe/Rome", unmapped, None, False),
+            ("partial", "Europe/Rome", [row for row in rows if row[0] != "2026-10-25T02:00:00+01:00"], None, False),
+            ("prior partial", "Europe/Rome",
+             [row for row in prior_rows if row[0] != "2025-10-26T02:00:00+01:00"], None, False),
+            ("none", "Europe/Rome", [], None, False), ("UTC", "UTC", rows, None, False),
+        ):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                cache = Path(folder)
+                project = Project(consumption={"measured": measured})
+                project.site.timezone = effective_zone
+                path = cache / "project.mer"
+                project.save(path)
+                reopened = ProjectSession(Project.load(path)[0], weather_cache=cache)
+                key = reopened.expected_key()
+                inputs = json.loads(key)
+                self.assertEqual(tuple(inputs["weather"]), reopened.weather_mark())
+                if old_version is None:
+                    inputs["consumption"].pop("_measured_folds", None)
+                else:
+                    inputs["consumption"]["_measured_folds"] = old_version
+                legacy = json.dumps(inputs, sort_keys=True, default=str)
+                fingerprint = year_store.fingerprint_of(legacy)
+                stored = year_store.write(cache, fingerprint, legacy, {"load": old_year}, {}, {})
+                try:
+                    blob = year_read.run(year_read.store_request(cache, reopened.year_fingerprint()), None)
+                    result = year_store.light_of(blob, key)
+                    if changed:
+                        self.assertTrue(result is None, "recovered an obsolete measured year")
+                    else:
+                        pd.testing.assert_series_equal(result["energy"]["load"], old_year)
+                finally:
+                    self.assertTrue(stored.exists())
+                    pd.testing.assert_series_equal(year_store.read(cache, fingerprint, legacy)["energy"]["load"], old_year)
+
     def test_the_paths_to_the_key_agree_on_one_project(self):
         from meridiana.app import jobs, year_key
         from meridiana.app.session import ProjectSession

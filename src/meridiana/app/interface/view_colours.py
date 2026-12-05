@@ -35,6 +35,40 @@ class Annotation:
     LABEL_GAP = 17
     WEIGHT = 400
     COUNT_HEIGHT, COUNT_PAD = 16, 4
+    # the strings in the 3D (R730, look B): a path in pixels at each point's depth, never under its real size in
+    # metres; the + and - of the ends a little bolder; how far towards the camera, in pixels, so no face bites them
+    STRING_PATH, STRING_PATH_M = 1.6, 0.012
+    STRING_SIGN, STRING_SIGN_M = 1.6, 0.03
+    STRING_LIFT = 4.0
+
+
+class Strings3D:
+    """The strings in the 3D (R730, look B chosen by Daniel 22/11/2026), in metres and shares: the modules of a string
+    tinted in its colour, the path a darker shade of it, the jumps dashed, a small + and - in the end modules."""
+    LIFT = 0.04                 # the path over the modules' faces, along their normals
+    DASH, GAP = 0.30, 0.18      # a jump's dashes
+    SIGN = 0.22                 # across the + and the -
+    DARK = 0.45                 # the path: the string's tint this much as bright
+    TINT = 0.7                  # the share of the string's tint in its modules' colour
+    PLUS, MINUS = (0.86, 0.16, 0.16), (0.08, 0.09, 0.11)
+
+
+class StringLines:
+    """The strings' lines as the plan draws them (R496), in logical pixels: the string's colour taken towards white by
+    LIGHT, WIDTH wide (CHOSEN for the string chosen) over a dark HALO HALO_EXTRA pixels wider. The 3D with the sun
+    map on (R776; Daniel 28/11/2026: no dark outline, «non troppo più spessi»): the lines and the + and - of the ends
+    MAP_WIDTH wide, no halo, in the string's own colour (lightened, without the halo they were lost on the map's light
+    classes)."""
+    WIDTH, CHOSEN = 2.5, 4.5
+    LIGHT = 0.55
+    HALO, HALO_EXTRA = "#0a0c10c8", 3.0
+    MAP_WIDTH = 2.0             # between Annotation.STRING_PATH (the 3D with the map off) and WIDTH (the plan's)
+
+    @staticmethod
+    def light(colour: str) -> str:
+        """A string's colour as its line takes it: LIGHT of the way towards white."""
+        return "#" + bytes(round((1 - StringLines.LIGHT) * int(colour[i:i + 2], 16) + StringLines.LIGHT * 255)
+                           for i in (1, 3, 5)).hex()
 
 
 VEIL = 0.40                     # how much the orthophoto is darkened by default (0 none, 1 black)
@@ -116,7 +150,14 @@ D3 = {"sky_top": "#a9c9e3", "sky_bottom": "#e4edf3", "ground": "#9fae93", "selec
       # R603: an imported IFC model's true geometry in the sun (View3D/context.frag): a face in the sun's shadow, or
       # turned away from the sun, keeps light_shade of its CAD light, a face in the sun light_shade + light_sun
       # (1 = the look with the shadows off: the file's colours, the glass blue, no white burnt)
-      "light_shade": 0.54, "light_sun": 0.50}
+      "light_shade": 0.54, "light_sun": 0.50,
+      # R745: the sun's shadows (View3D/Viewport.qml). The bias is Qt Quick 3D's offset of the shadow test in scene
+      # units, metres: 1 m let the lawn within a metre of a module along the sun's ray count as lit, and the shadow of
+      # an east-west field (0.15-0.55 m off the ground) was 0-71 % of the geometric one. The softness (PCF)
+      # spreads the edge by about its radius in the shadow map: kept small, the edge sharp without steps. 0.1 m: below
+      # 0.05 m a flat roof under a low sun shows shadow acne (test_ifc_ombra_r603), and up to 0.2 m the east-west
+      # shadow keeps within 1-2 cm of the geometric one (test_ombre_est_ovest_r745).
+      "shadow_factor": 75, "shadow_bias": 0.1, "shadow_pcf": 0.05}
 # their marks, in pixels: what takes a press is wider (gizmo.VERTEX_TOLERANCE)
 VERTEX_MARK = dict.fromkeys(("idle", "hot", "on"), Annotation.POINT)
 

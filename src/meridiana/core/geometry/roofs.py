@@ -15,10 +15,13 @@ slope is worked out from it.
 
 from __future__ import annotations
 
+import functools
 import math
 from dataclasses import dataclass
 
-from shapely.geometry import Polygon
+import numpy as np
+import shapely
+from shapely.geometry import MultiLineString, Polygon
 
 from . import geo, skeleton
 from meridiana.i18n import _, number
@@ -67,6 +70,77 @@ class Pitch:
 
     def corners_3d(self) -> list[tuple[float, float, float]]:
         return [(x, y, self.z(x, y)) for x, y in self.ring]
+
+
+# R778 (Daniel 28/11/2026): the arrow down a pitch, the one the plan and the DXF draw, stays inside its outline
+ARROW_HEAD = 0.25           # the sides of its head, a share of its length
+ARROW_HEAD_ANGLE = 25.0     # degrees between the shaft and each side of the head
+ARROW_ROOM = 0.7            # it takes at most this share of the chord down the slope it lies on: room at both ends
+ARROW_MARGIN = 0.1          # and keeps this share of its length clear of the outline
+ARROW_CHORDS = 12           # the chords down the slope tried across the pitch
+ARROW_STEP = 0.8            # how much shorter the next try is, where one does not fit
+
+
+@dataclass(frozen=True)
+class SlopeArrow:
+    tail: tuple[float, float]
+    tip: tuple[float, float]
+    head: tuple[tuple[float, float], tuple[float, float], tuple[float, float]]    # one side's end, the tip, the other's
+    length: float
+
+
+def slope_arrow(ring, azimuth: float, longest: float, shortest: float = 0.0) -> SlopeArrow | None:
+    """The arrow down a pitch facing `azimuth`, all of it inside the outline `ring` (R778): on the longest chord down
+    the slope, at most ARROW_ROOM of that chord and `longest` long, ARROW_MARGIN of its length clear of the outline.
+    None where no arrow of at least `shortest` (and of a hundredth of `longest`) fits."""
+    return _slope_arrow(tuple((float(x), float(y)) for x, y in ring), float(azimuth), float(longest), float(shortest))
+
+
+@functools.lru_cache(maxsize=4096)
+def _slope_arrow(ring, azimuth, longest, shortest):
+    if len(ring) < 3:
+        return None
+    poly = Polygon(ring)
+    if not poly.is_valid:
+        poly = poly.buffer(0)
+    if poly.is_empty or poly.area <= 0.0:
+        return None
+    f = np.array(geo.facing_vector(azimuth))
+    n = np.array([-f[1], f[0]])
+    corners = shapely.get_coordinates(poly)
+    across, along = corners @ n, corners @ f
+    offsets = across.min() + (across.max() - across.min()) * (np.arange(ARROW_CHORDS) + 0.5) / ARROW_CHORDS
+    ends = np.stack([offsets[:, None] * n + (along.min() - 1.0) * f, offsets[:, None] * n + (along.max() + 1.0) * f],
+                    axis=1)
+    parts = shapely.get_parts(shapely.intersection(shapely.linestrings(ends), poly))
+    chords = sorted((p for p in parts if p.geom_type == "LineString"), key=lambda p: -p.length)
+    floor = max(shortest, 0.01 * longest)
+    boundary = poly.boundary
+    best = None
+    for chord in chords:
+        length = min(longest, ARROW_ROOM * chord.length)
+        if length < floor or (best is not None and length <= best.length):
+            break
+        middle = np.asarray(chord.interpolate(0.5, normalized=True).coords[0])
+        while length >= floor:
+            arrow = _arrow(middle, f, length)
+            lines = MultiLineString([[arrow.tail, arrow.tip], list(arrow.head)])
+            if poly.contains(lines) and boundary.distance(lines) >= ARROW_MARGIN * length:
+                best = arrow
+                break
+            length *= ARROW_STEP
+    return best
+
+
+def _arrow(middle, f, length: float) -> SlopeArrow:
+    tail, tip = middle - f * length / 2, middle + f * length / 2
+    sides = []
+    for turn in (math.radians(ARROW_HEAD_ANGLE), -math.radians(ARROW_HEAD_ANGLE)):
+        c, s = math.cos(turn), math.sin(turn)
+        back = np.array([-f[0] * c + f[1] * s, -f[0] * s - f[1] * c])
+        sides.append(tuple(float(v) for v in tip + back * ARROW_HEAD * length))
+    point = lambda p: (float(p[0]), float(p[1]))  # noqa: E731
+    return SlopeArrow(point(tail), point(tip), (sides[0], point(tip), sides[1]), float(length))
 
 
 def slope_from_percent(percent: float) -> float:

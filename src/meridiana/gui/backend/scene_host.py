@@ -25,7 +25,7 @@ def install(engine, session, cache, center=None):
 
 class SceneWindow:
     """A real QQuickWindow for deterministic D3D11 input and pixel tests, no Widgets embedding."""
-    def __init__(self, session, cache, width=1366, height=900, dark=False):
+    def __init__(self, session, cache, width=1366, height=900, dark=False, title="Meridiana: vista 3D Quick"):
         self.engine = QQmlApplicationEngine()
         self.warnings = []
         self.engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
@@ -40,7 +40,6 @@ import QtQuick.Window
 import Meridiana.View3D
 Window {
     visible: false
-    title: "Meridiana: vista 3D Quick"
     property Item view: viewport
     Viewport { id: viewport; anchors.fill: parent; sceneBackend: sceneBackendObject }
 }'''
@@ -50,6 +49,7 @@ Window {
         self.window = self.component.create()
         if self.window is None:
             raise RuntimeError('\n'.join(e.toString() for e in self.component.errors()))
+        self.window.setTitle(title)
         self.window.resize(width, height)
         self.view = self.window.property('view')        # the view of the window this host made (studio 39, 2.4)
 

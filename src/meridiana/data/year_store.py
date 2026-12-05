@@ -27,7 +27,7 @@ from pathlib import Path
 
 from meridiana.data import frames
 
-VERSION = 3          # 3: two frames, the near shading apart (R598); 2: the modules moved to the layers (study 43)
+VERSION = 5          # finite optical geometry, with hourly per-module reflected light in the heavy frame
 KEEP = 20
 FOLDER = "years"
 _UNREADABLE = (OSError, EOFError, ValueError, AttributeError, ImportError, IndexError, TypeError, MemoryError,
@@ -52,18 +52,22 @@ def _per_array(energy: dict):
     return sim, parts, per
 
 
+# What the light year leaves out of each array's first pass (simulate._ArrayPass): its near shading and the light
+# reflected onto each of its modules hour by hour
+HEAVY = ("near", "module_ground_eff")
+
+
 def split(energy: dict) -> tuple[dict, list | None]:
-    """The year as the window reads it, and what it leaves out: each array's near shading of the simulation's first
-    pass (simulate._ArrayPass.near), which only the year's own computation reads again (the strings, the electrical
-    network). Everything else is the same objects; nothing is changed in `energy`. A year without a first pass (a
+    """The year as the window reads it, and what it leaves out: the parts HEAVY of each array's first pass, which
+    only the year's own computation reads again (the strings, the electrical network). Everything else is the same objects; nothing is changed in `energy`. A year without a first pass (a
     test's) is itself, with nothing left out (None)."""
     found = _per_array(energy)
     if found is None:
         return energy, None
     sim, parts, per = found
-    light = [dataclasses.replace(ap, near=None) for ap in per]
-    return dict(energy, sim=dataclasses.replace(sim, parts=dataclasses.replace(parts, per_array=light))), \
-        [ap.near for ap in per]
+    heavy = [{key: getattr(ap, key) for key in HEAVY if hasattr(ap, key)} for ap in per]
+    light = [dataclasses.replace(ap, **dict.fromkeys(fields)) for ap, fields in zip(per, heavy, strict=True)]
+    return dict(energy, sim=dataclasses.replace(sim, parts=dataclasses.replace(parts, per_array=light))), heavy
 
 
 def join(energy: dict, near: list | None) -> dict:
@@ -72,7 +76,7 @@ def join(energy: dict, near: list | None) -> dict:
     if found is None or len(found[2]) != len(near):
         return energy
     sim, parts, per = found
-    whole = [dataclasses.replace(ap, near=n) for ap, n in zip(per, near, strict=True)]
+    whole = [dataclasses.replace(ap, **fields) for ap, fields in zip(per, near, strict=True)]
     return dict(energy, sim=dataclasses.replace(sim, parts=dataclasses.replace(parts, per_array=whole)))
 
 

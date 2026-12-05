@@ -14,6 +14,7 @@ Item {
     property string section: backend ? backend.section : ""
     property bool shown: true
     readonly property var fields: backend ? (backend.allFields[section] || []) : []
+    readonly property var iconKeys: ["icon_stroke", "icon_ink", "icon_duo"]
     readonly property var values: backend ? backend.values : ({})
     readonly property real labelWidth: Math.max(section === "navigation" ? 104 : 116,
         ...fields.filter(f => f.kind !== "bool").map(f => Theme.measureText(f.label).width))
@@ -140,6 +141,26 @@ Item {
                         M.Button { Layout.fillWidth: true; text: root.backend ? root.backend.text.layout : ""; onClicked: root.backend.requestCommand("default_layout") }
                     }
                     AppearancePreview { width: parent.width; backend: root.backend }
+                    // the icons' group (gui/style/icons.py, the kit's): six icons drawn as the window draws them, so a
+                    // choice shows at once, and the icons' fields
+                    M.Section {
+                        objectName: root.shown ? "settingsIcons" : ""
+                        width: parent.width
+                        title: root.backend ? root.backend.text.icons : ""
+                        Row {
+                            objectName: root.shown ? "settingsIconsPreview" : ""
+                            spacing: Theme.space.L
+                            Repeater {
+                                model: ["folder-open", "save", "building", "subfield", "settings", "trash"]
+                                M.Icon { required property string modelData; name: modelData; width: Theme.icon.BAR; height: width }
+                            }
+                        }
+                        Repeater {
+                            model: root.fields.filter(f => root.iconKeys.includes(f.key))
+                            delegate: SettingField { required property var modelData; width: parent.width; backend: root.backend; field: modelData
+                                                     section: root.section; values: root.values; labelWidth: root.labelWidth }
+                        }
+                    }
                     M.Section {
                         width: parent.width
                         title: root.backend ? root.backend.text.additional : ""
@@ -150,7 +171,8 @@ Item {
                             M.Button { text: root.backend ? root.backend.text.custom : ""; onClicked: root.backend.setValue("accent", custom.text) }
                         }
                         Repeater {
-                            model: root.fields.filter(f => !["theme", "accent", "backgrounds", "text_size", "font", "density", "toolbar", "toolbar_place"].includes(f.key))
+                            model: root.fields.filter(f => !["theme", "accent", "backgrounds", "text_size", "font", "density", "toolbar", "toolbar_place"].includes(f.key)
+                                                      && !root.iconKeys.includes(f.key))
                             delegate: SettingField { required property var modelData; width: parent.width; backend: root.backend; field: modelData
                                                      section: root.section; values: root.values; labelWidth: root.labelWidth }
                         }

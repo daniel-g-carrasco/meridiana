@@ -5,8 +5,8 @@ watched, its processes looked for every KIDS_EVERY_S, the second try in the «si
 answer goes to the window in pieces already pickled (`pack`), each small enough to be unpickled in a few
 milliseconds on the window's thread (`unpack`, a piece per turn): the megabytes of the solids never stop it.
 
-The reader itself (ifc_read*, ifc_import, ifc_worker, ifc_scan, ifc_mesh) is not touched here: its lines are read as
-they are, and keys or stages this module does not know are passed on as they are."""
+The job owns the scratch directory for a ZIP. Reader messages, including keys or stages new to this module, are
+passed on as they are."""
 
 from __future__ import annotations
 
@@ -17,8 +17,10 @@ import pickle
 import queue
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from meridiana.app.work.job import GIB, Kind, Refused
@@ -60,7 +62,8 @@ def stage(what: str) -> str:
     return STAGES.get(what, what)
 
 
-def worker_command(path: str, mode: str = "direct", cache: str | None = None) -> tuple[str, list[str], dict]:
+def worker_command(path: str, mode: str = "direct", cache: str | None = None, *,
+                   archive_workdir: str | None = None) -> tuple[str, list[str], dict]:
     """The program, the arguments and the environment of the worker: this Python (its pythonw on Windows, no console
     window) with the folder of the package on its path, as the window was started from a checkout. `cache`: the folder
     the true geometry of the model is kept in, the session's (R594: never the user's folders behind its back); None,
@@ -75,8 +78,9 @@ def worker_command(path: str, mode: str = "direct", cache: str | None = None) ->
     budget = SECOND_TRY_S if mode == "simple" else BUDGET_S
     # r21-ifc-vista: the true geometry of the model for the 3D, kept in the cache (ifc_mesh, scene_context)
     context = ["--context", str(cache)] if cache else []
+    archive = ["--archive-workdir", archive_workdir] if archive_workdir else []
     return str(exe), ["-m", WORKER, path, "--mode", mode, "--budget", str(round(budget * BUDGET_SHARE)),
-                      *context], env
+                      *context, *archive], env
 
 
 def request(path: str, cache: str | None = None, budget_s: float = BUDGET_S, memory: int = MEMORY,
@@ -125,8 +129,8 @@ def _has_way(req: dict, mode: str) -> bool:
     return commands is None or mode in commands
 
 
-def _command(req: dict, mode: str, budget: float):
-    program, args, env = worker_command(req["path"], mode, req.get("cache"))
+def _command(req: dict, mode: str, archive_workdir: str | None):
+    program, args, env = worker_command(req["path"], mode, req.get("cache"), archive_workdir=archive_workdir)
     commands = req.get("commands")
     if commands is not None:
         given = commands[mode]
@@ -135,11 +139,19 @@ def _command(req: dict, mode: str, budget: float):
 
 
 def _once(req: dict, mode: str, budget: float, ctx):
+    # The supervisor owns the archive directory so a native crash or forced stop cannot orphan extracted files.
+    zipped = str(req["path"]).lower().endswith(".ifczip")
+    scratch = tempfile.TemporaryDirectory(prefix="meridiana-ifc-") if zipped else nullcontext()
+    with scratch as folder:
+        return _run_reader(req, mode, budget, ctx, folder)
+
+
+def _run_reader(req: dict, mode: str, budget: float, ctx, archive_workdir: str | None):
     """One run of the reader: ("result", the answer, peak bytes), ("crash", why, peak) when it ended without an
     answer, ("error", why, peak) for the others. Cancel (ctx.checkpoint) and the limits end the reader and its
     processes before this returns or raises."""
     name = Path(req["path"]).name
-    args, env = _command(req, mode, budget)
+    args, env = _command(req, mode, archive_workdir)
     flags = 0x08000000 if sys.platform == "win32" else 0                # CREATE_NO_WINDOW
     try:
         proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -150,14 +162,18 @@ def _once(req: dict, mode: str, budget: float, ctx):
     tail: list = []
 
     def out():
-        for line in proc.stdout:
-            lines.put(line)
-        lines.put(None)
+        try:
+            with proc.stdout as stream:
+                for line in stream:
+                    lines.put(line)
+        finally:
+            lines.put(None)
 
     def err():
-        for line in proc.stderr:
-            tail.append(line)
-            del tail[:-3]
+        with proc.stderr as stream:
+            for line in stream:
+                tail.append(line)
+                del tail[:-3]
     readers = [threading.Thread(target=t, daemon=True, name=f"meridiana-ifc-{w}") for w, t in (("out", out),
                                                                                               ("err", err))]
     for thread in readers:
@@ -203,8 +219,8 @@ def _once(req: dict, mode: str, budget: float, ctx):
         code = proc.wait()
     finally:
         _end(proc)
-    for thread in readers:
-        thread.join(2.0)
+        for thread in readers:
+            thread.join(2.0)
     if result is not None:
         return "result", result, peak
     if error:
@@ -323,7 +339,7 @@ def _reading_bytes(reading) -> int:
 
 # (path, size, mtime) -> (layout, blobs): the pieces, pickled (a fresh copy for each); at most KEPT_READINGS, within
 # the budget's models (study 56: two readings of a large IFC were kept whatever their size)
-_KEPT = _resources.Kept(lambda: _resources.cache_limit("models"), _reading_bytes, most=KEPT_READINGS)
+_KEPT = _resources.kept("models", _reading_bytes, most=KEPT_READINGS)
 
 
 def identity(path: str):

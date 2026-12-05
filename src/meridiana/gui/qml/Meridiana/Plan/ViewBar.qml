@@ -10,9 +10,6 @@ Rectangle {
     signal backgroundRequested()
     // R480: the background's menu, so that its button stays pressed while it is open and a second click closes it
     property var backgroundMenu: null
-    // the sun map (study 45, package 5): its button turns it on and off, its arrow opens its panel; shown only where
-    // the window has a map (plan.sun)
-    property var sunPanel: null
     width: buttons.implicitWidth+6
     height: buttons.implicitHeight+6
     radius: Theme.radius.CONTROL
@@ -26,9 +23,7 @@ Rectangle {
             delegate: Row {
                 required property var modelData
                 required property int index
-                readonly property bool sunMap: modelData.command==="sun_map"
-                readonly property bool arrowed: modelData.command==="background" || sunMap
-                visible: !sunMap || !!bar.plan.sun
+                readonly property bool arrowed: modelData.command==="background"
                 spacing: 1
                 Item {
                     visible: index>0 && backend.viewTools[index-1].group!==modelData.group
@@ -43,15 +38,11 @@ Rectangle {
                     M.SplitButton {
                         objectName: "planView-" + modelData.command
                         compact: true; text: modelData.tip
-                        checked: sunMap && !!bar.plan.sun && bar.plan.sun.on
                         iconName: modelData.icon
-                        tip: sunMap && bar.plan.sun ? bar.plan.sun.texts.tip : modelData.tip
-                        menu: sunMap ? bar.sunPanel : bar.backgroundMenu
-                        commandOpensMenu: !sunMap
-                        onClicked: {
-                            bar.plan.forceActiveFocus()
-                            if (sunMap) bar.plan.sun.toggle()
-                        }
+                        tip: modelData.tip
+                        menu: bar.backgroundMenu
+                        commandOpensMenu: true
+                        onClicked: bar.plan.forceActiveFocus()
                     }
                 }
                 Component {

@@ -17,7 +17,7 @@ Button {
             // QToolButton fixes the under-icon top and uses integral icon boxes.
             x: !root.compact && root.mode === "beside" ? 2 : Math.floor((parent.width-width)/2)
             y: !root.compact && root.mode === "under" ? 2 : Math.floor((parent.height-height)/2)
-            color: root.enabled ? Theme.colors.text : Theme.disabledText }
+            color: root.enabled ? Theme.colors.icon_ink : Theme.disabledText }
         Label { id: word; text: root.text; textStyle: "secondary"; condensed: true; enabled: root.enabled
             visible: !root.compact && root.mode !== "icons"
             x: root.mode === "beside" ? symbol.width + Theme.bar.WORD_GAP : (parent.width-width)/2

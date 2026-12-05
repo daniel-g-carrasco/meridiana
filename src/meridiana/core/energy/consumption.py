@@ -20,7 +20,8 @@ from __future__ import annotations
 import io
 import re
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -179,6 +180,77 @@ def _rows(measured) -> list:
     return list(measured)
 
 
+def _measured_day(day: date, year: int) -> date:
+    target = day.replace(year=year, day=min(day.day, 28) if day.month == 2 else day.day)
+    shift = (day.weekday() - target.weekday() + 3) % 7 - 3
+    return target + timedelta(days=shift)
+
+
+@lru_cache(maxsize=32)
+def _reference_fold_pairs(timezone: str) -> tuple[pd.DatetimeIndex, ...]:
+    index = _index(timezone=timezone)
+    wall_hours = index.tz_localize(None).floor("h")
+    pairs = (index[wall_hours == hour] for hour in wall_hours[wall_hours.duplicated()].unique())
+    return tuple(pair for pair in pairs if len(pair) == 2)
+
+
+@lru_cache(maxsize=64)
+def _fold_mapping(timezone: str, year: int) -> tuple[tuple[pd.DatetimeIndex, pd.DatetimeIndex], ...]:
+    """Pairs of corresponding UTC-hour bins on the days selected by the weekday rule."""
+    import pandas as pd
+
+    matches = []
+    for destination in _reference_fold_pairs(timezone):
+        hour = destination[0]
+        day = _measured_day(hour.date(), year)
+        # Start a day earlier in UTC to cover the whole local date, including fractional offsets.
+        start = pd.Timestamp(day - timedelta(days=1), tz="UTC")
+        local = pd.date_range(start, periods=72, freq="h", unit="s").tz_convert(timezone)
+        source = local[(local.date == day) & (local.hour == hour.hour)]
+        if len(source) == 2:
+            matches.append((destination, source))
+    return tuple(matches)
+
+
+def measured_fold_version(measured, timezone: str) -> int:
+    """Version the year cache only if the saved curve could supply a pair used by the weekday mapping."""
+    import pandas as pd
+
+    if not _reference_fold_pairs(timezone):
+        return 0
+    if isinstance(measured, dict):
+        values = measured.get("values")
+        if not isinstance(values, list) or not values:
+            return 0
+        try:
+            start = pd.Timestamp(measured.get("start"))
+        except (TypeError, ValueError):
+            return 0
+        if start.tzinfo is None:
+            return 0
+        first = start.tz_convert("UTC").floor("h")
+        last = first + pd.Timedelta(hours=len(values) - 1)
+        years = range(first.tz_convert(timezone).year, last.tz_convert(timezone).year + 1)
+        covered = [year for year in years if any(first <= pair[0] and pair[-1] <= last
+                                                for _, pair in _fold_mapping(timezone, year))]
+    else:
+        stamps = [row[0] for row in measured if isinstance(row, (list, tuple)) and len(row) == 2
+                  and isinstance(row[0], str)]
+        # The offset on a saved ISO row can put its UTC date on either side of midnight.
+        years = {int(year) + shift for year in {stamp[:4] for stamp in stamps}
+                 if len(year) == 4 and year.isascii() and year.isdigit() for shift in (-1, 0, 1)}
+        pairs = [(year, pair.tz_convert("UTC")) for year in years if 1 < year < 9999
+                 for _, pair in _fold_mapping(timezone, year)]
+        dates = {(ts.date() + timedelta(days=shift)).isoformat()
+                 for _, pair in pairs for ts in pair for shift in (-1, 0, 1)}
+        candidates = [stamp for stamp in stamps if stamp[:10] in dates and OFFSET_RE.search(stamp)]
+        found = pd.to_datetime(candidates, format="ISO8601", utc=True, errors="coerce").floor("h")
+        covered = [year for year, pair in pairs if pair.isin(found).all()]
+    # Keep version 1 for results already corrected in the reference year. A curve spanning years can
+    # contain several candidates, so invalidate if it has a pair that the mapping could use from another year.
+    return max((1 if year == REFERENCE_YEAR else 2 for year in covered), default=0)
+
+
 def _measured_on_reference(measured, *, profile_id: str = "it", timezone: str | None = None) -> pd.Series:
     """A measured hourly curve moved onto the reference year keeping the weekdays: each day of the reference
     year takes the measured day with the same weekday nearest to the same date."""
@@ -186,13 +258,15 @@ def _measured_on_reference(measured, *, profile_id: str = "it", timezone: str | 
     timezone = timezone or registry.get(profile_id).calendar().default_timezone
     measured = _rows(measured)
     texts = [str(t) for t, _v in measured]
-    if any(OFFSET_RE.search(t) for t in texts[:100]):
+    explicit = any(OFFSET_RE.search(t) for t in texts[:100])
+    if explicit:
         times = pd.to_datetime(texts, utc=True).tz_convert(timezone)       # offsets change with summer time
     else:
         times = pd.to_datetime(texts).tz_localize(timezone, ambiguous="NaT", nonexistent="shift_forward")
-    src = pd.Series([float(v) for _t, v in measured], index=times)
+    hours = times.tz_convert("UTC").floor("h").tz_convert(timezone)  # floored in UTC: no ambiguous hour
+    src = pd.Series([float(v) for _t, v in measured], index=hours)
     src = src[~src.index.isna()]
-    src = src.groupby(src.index.tz_convert("UTC").floor("h").tz_convert(timezone)).sum()   # floored in UTC: no ambiguous hour
+    src = src.groupby(level=0).sum()
     if src.empty:
         raise ValueError(_("the measured curve is empty"))
     lookup = {(ts.date(), ts.hour): float(v) for ts, v in src.items()}
@@ -200,10 +274,13 @@ def _measured_on_reference(measured, *, profile_id: str = "it", timezone: str | 
     year = int(src.index[len(src) // 2].year)          # the year most of the curve is in
     out = np.full(len(index), np.nan)
     for i, ts in enumerate(index):
-        target = ts.date().replace(year=year, day=min(ts.day, 28) if ts.month == 2 else ts.day)
-        shift = (ts.weekday() - target.weekday() + 3) % 7 - 3
-        out[i] = lookup.get((target + timedelta(days=shift), ts.hour), np.nan)
+        out[i] = lookup.get((_measured_day(ts.date(), year), ts.hour), np.nan)
     series = pd.Series(out, index=index)
+    if explicit and (matches := _fold_mapping(timezone, year)):
+        known = hours[[bool(OFFSET_RE.search(t)) for t in texts]]
+        for destination, source in matches:
+            if source.isin(known).all():
+                series.loc[destination] = src.loc[source].to_numpy()
     missing = series.isna().mean()
     if missing > 0.2:
         raise ValueError(_("the measured curve covers only {pct}% of a year").format(pct=number(100 * (1 - missing), 0)))
@@ -316,22 +393,34 @@ def read_curve(path: Path, unit: str = "kWh") -> list:
         value_col = numeric[-1] if numeric else cols[-1]
         others = [c for c in cols if c != value_col and c not in numeric[:-1]]
         stamp = df[others].astype(str).agg(" ".join, axis=1) if others else df[cols[0]]
-        times = pd.to_datetime(stamp.str.replace(r"\s+", " ", regex=True), dayfirst=True, errors="coerce")
+        stamp = stamp.str.replace(r"\s+", " ", regex=True).str.strip()
+        if stamp.str.contains(OFFSET_RE).any():
+            # Parse each offset separately so the saved ISO rows keep their original offsets.
+            def with_offset(text):
+                value = pd.to_datetime(text, format="ISO8601", errors="coerce")
+                return value if pd.notna(value) else pd.to_datetime(text, dayfirst=True, errors="coerce")
+
+            times = stamp.map(with_offset)
+            if any(t.tzinfo is None for t in times.dropna()):
+                times = pd.to_datetime(stamp, dayfirst=True, errors="coerce")
+        else:
+            times = pd.to_datetime(stamp, dayfirst=True, errors="coerce")
         values = num(df[value_col])
         ok = times.notna() & values.notna()
         times, values = times[ok], values[ok]
-        if len(times) > 1:
-            minutes = float(pd.Series(times).diff().dropna().dt.total_seconds().median() / 60.0)
-        else:
-            minutes = 60.0
-        k = minutes / 60.0 if unit == "kW" else 1.0
-        rows = [[t, float(v) * k] for t, v in zip(times, values, strict=True)]
+        hours = 1.0
+        if unit == "kW":
+            # Estimate the cadence from distinct instants; keep the CSV's rows in their original order.
+            instants = pd.to_datetime(times, utc=True).drop_duplicates().sort_values()
+            if len(instants) > 1:
+                hours = float(instants.diff().dropna().dt.total_seconds().median() / 3600.0)
+        rows = [[t, float(v) * hours] for t, v in zip(times, values, strict=True)]
     if not rows:
         raise ValueError(_("no date and value found in {file}").format(file=Path(path).name))
     return [[pd.Timestamp(t).isoformat(), v] for t, v in rows]
 
 
-OFFSET_RE = re.compile(r"(Z|[+-]\d\d:?\d\d)$")
+OFFSET_RE = re.compile(r"(?:Z|[+-]\d\d:?\d\d)$")
 
 
 

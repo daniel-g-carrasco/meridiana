@@ -39,6 +39,8 @@ class IndexRefresh(QObject):
     """One scan at a time; asked again while one runs, it runs once more at its end with what is registered then (a
     slower, older result never comes after a newer one). `tell(text)` says a failure in the status bar."""
 
+    updated = Signal()
+
     def __init__(self, registry, tell, parent=None):
         super().__init__(parent)
         self.registry, self.tell = registry, tell
@@ -72,7 +74,9 @@ class IndexRefresh(QObject):
         if generation != self.generation:
             self.refresh()
             return
-        if error is not None:
+        if error is None:
+            self.updated.emit()
+        else:
             log.complain('project index', error)
             self.tell(_('The project index could not be updated: {error}').format(error=error))
 

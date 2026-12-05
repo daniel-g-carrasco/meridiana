@@ -5,7 +5,7 @@ import unittest
 import _setup
 
 from PySide6.QtCore import QAbstractListModel, QMetaObject, QObject, QPoint, QSize, QUrl, Qt
-from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtGui import QAccessible, QColor, QGuiApplication
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem, QQuickWindow
@@ -218,6 +218,101 @@ class ControlsTest(unittest.TestCase):
         self.assertTrue(checkbox.property('checked'))
         QTest.keyClick(window, Qt.Key.Key_Tab)
         self.assertTrue(root.findChild(QQuickItem, 'field').hasActiveFocus())
+
+    def test_a_checkbox_without_text_centres_the_square_in_a_table_cell(self):
+        root, window = self.scene('''import QtQuick.Layouts
+            Column {
+                RowLayout {
+                    M.Label { text: "Roof A" }
+                    M.CheckBox {
+                        objectName: "cell"; Layout.preferredWidth: 65; Layout.preferredHeight: 44
+                        Accessible.name: "Include Roof A"
+                    }
+                }
+                M.CheckBox { objectName: "natural" }
+            }''')
+        natural = root.findChild(QQuickItem, 'natural')
+        cell = root.findChild(QQuickItem, 'cell')
+        indicator = cell.property('indicator')
+        square = indicator.childItems()[0]
+        centre = square.mapToItem(cell, square.boundingRect().center())
+        self.assertEqual(centre, cell.boundingRect().center())
+        self.assertEqual(natural.width(), natural.property('indicator').width())
+        accessible = QAccessible.queryAccessibleInterface(cell)
+        self.assertEqual(accessible.role(), QAccessible.Role.CheckBox)
+        self.assertEqual(accessible.text(QAccessible.Text.Name), 'Include Roof A')
+        self.assertTrue(accessible.state().checkable)
+        self.assertFalse(accessible.state().checked)
+        cell.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        QTest.keyClick(window, Qt.Key.Key_Space)
+        self.assertTrue(accessible.state().checked)
+
+    def property_editor(self, session, key):
+        from meridiana.gui.backend.properties import PropertiesBackend
+
+        backend = PropertiesBackend(session)
+        self.addCleanup(backend.close)
+        field = backend.field(key)
+        self.assertIsNotNone(field)
+        root, window = self.scene('''import Meridiana.Properties
+            PropertyEditor { width: 300; backend: editorBackend; field: editorField }''',
+            {'editorBackend': backend, 'editorField': field})
+        editor = root.findChild(QQuickItem, 'editor:' + key)
+        self.assertIsInstance(editor, QQuickItem)
+        return editor, window, field
+
+    def test_a_property_checkbox_stays_at_the_first_line_of_its_wrapped_label(self):
+        from meridiana.app.session import ProjectSession
+
+        check, _window, field = self.property_editor(ProjectSession(), 'reserved')
+        label = check.property('contentItem')
+        indicator = check.property('indicator')
+        first_line_offset = indicator.y() + indicator.height() / 2 - label.y() - label.property('baselineOffset')
+        caption = field.data['label'] + '\nAdditional context for the designer'
+        field.update({**field.data, 'label': caption})
+        QTest.qWait(30)  # wait: the label lays out its second line
+        self.assertGreater(label.property('lineCount'), 1)
+        self.assertEqual(indicator.x(), 0)
+        self.assertAlmostEqual(indicator.y() + indicator.height() / 2 - label.y() - label.property('baselineOffset'),
+                               first_line_offset, delta=0.5)
+        accessible = QAccessible.queryAccessibleInterface(check)
+        self.assertEqual(accessible.role(), QAccessible.Role.CheckBox)
+        self.assertEqual(accessible.text(QAccessible.Text.Name), caption)
+        self.assertTrue(accessible.state().checkable)
+
+    def test_mixed_property_keeps_its_empty_choice_after_the_buildings_change(self):
+        from meridiana.app.session import ProjectSession
+        from meridiana.core.model.model import Building, Project
+
+        def building(key, x):
+            return Building(id=key, name=key.upper(),
+                            footprint=[[x, 0], [x + 10, 0], [x + 10, 10], [x, 10]])
+
+        project = Project(buildings=[building('a', 0), building('b', 20), building('c', 40)])
+        project.building('a').part_of = 'c'
+        session = ProjectSession(project)
+        session.select_many('building', ['a', 'b'])
+        combo, window, field = self.property_editor(session, 'part_of')
+        mixed_text = field.data['mixedText']
+        self.assertEqual(combo.property('currentIndex'), -1)
+        before = session.undo.count()
+        session.edit('Add building', lambda p: p.buildings.append(building('d', 60)))
+        self.assertIn('d', [option['value'] for option in field.data['options']])
+        self.assertEqual(combo.property('currentIndex'), -1)
+        self.assertIsNone(combo.property('value'))
+        self.assertEqual(combo.property('displayText'), mixed_text)
+        self.assertEqual([project.building(key).part_of for key in ('a', 'b')], ['c', ''])
+        self.assertEqual(session.undo.count(), before + 1)
+        accessible = QAccessible.queryAccessibleInterface(combo)
+        self.assertEqual(accessible.role(), QAccessible.Role.ComboBox)
+        self.assertEqual(accessible.text(QAccessible.Text.Name), field.data['label'])
+        self.assertTrue(accessible.state().focusable)
+        combo.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        QTest.keyClick(window, Qt.Key.Key_Down)
+        self.assertEqual(combo.property('currentIndex'), 0)
+        self.assertEqual(combo.property('value'), '')
+        self.assertEqual([project.building(key).part_of for key in ('a', 'b')], ['', ''])
+        self.assertEqual(session.undo.count(), before + 2)
 
     def test_split_hover_marks_both_parts_and_pointer_part_more(self):
         root, window = self.scene('M.SplitButton { width: 150; height: 55; text: "Building"; iconName: "building" }')

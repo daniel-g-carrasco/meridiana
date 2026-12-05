@@ -78,12 +78,15 @@ class SameScene(unittest.TestCase):
         s.edit("strings", lambda p: p.energy.__setitem__("strings", {"runs": [run]}))
         owner = scene_job.Scenes(s, None, (), kind=scene_job.STRINGS, slot=scene_job.STRINGS_SLOT)
         answer = scene_job.run_strings(owner._request(), ctx())
+        made = scene_job.strings_of(project_from(photo_of(s.project)), s.good_results())
         lines, crosses = viewaids.string_segments(project_from(photo_of(s.project)), s.good_results())
         self.assertTrue(len(lines), "strings drawn")
         np.testing.assert_array_equal(np.asarray(lines), np.asarray(answer["lines"]))
         np.testing.assert_array_equal(np.asarray(crosses), np.asarray(answer["crosses"]))
-        for mine, made in zip(answer["ribbons"], (scene_job.ribbons(lines), scene_job.ribbons(crosses)), strict=True):
-            for x, y in zip(mine, made, strict=True):
+        self.assertEqual(answer["tints"], made["tints"])
+        self.assertEqual(len(answer["tints"]), 4, "the string's modules tinted (R730)")
+        for mine, ours in zip(answer["ribbons"], made["ribbons"], strict=True):
+            for x, y in zip(mine, ours, strict=True):
                 if y is None or isinstance(y, tuple):
                     self.assertEqual(x, y)
                 else:

@@ -36,7 +36,7 @@ def catalog(*, active_only=False):
 
 
 # key -> the arrays of load_model, within the budget's models (study 56: an lru_cache without a limit before)
-_MODELS = resources.Kept(lambda: resources.cache_limit("models"), lambda arrays: sum(a.nbytes for a in arrays))
+_MODELS = resources.kept("models", lambda arrays: sum(a.nbytes for a in arrays))
 
 
 def load_model(key: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

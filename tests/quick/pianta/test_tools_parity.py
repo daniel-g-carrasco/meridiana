@@ -205,8 +205,8 @@ class DrawingParity(unittest.TestCase):
 
     def test_subfield_and_exclusion_polygons(self):
         # R445: the outline becomes the occupied modules, not the drawn polygon.
-        # Four 1.134 m modules with three 0.02 m gaps span 4.596 m, centred at x=5.5;
-        # the 2.278 m length projects to 2.2434 m at the default ten-degree tilt.
+        # Four 1.134 m modules with three 0.02 m gaps span 4.596 m from the first point drawn, x=3 (R729: the grid
+        # anchored to the first side); the 2.278 m length projects to 2.2434 m at the default ten-degree tilt.
         # The following exclusion snaps to the new outline's x coordinates.
         for tool in ("subfield", "exclusion"):
             self.tool(tool)
@@ -215,18 +215,20 @@ class DrawingParity(unittest.TestCase):
                 self.capture(f"{tool}-point-{index}")
             self.key(Qt.Key_Return)
             if tool == "subfield":
-                sf = self.controller.session.project.subfields[-1]
-                self.assertTrue(sf.filled and sf.manual and sf.flush)
-                self.assertEqual(sf.params['alignment'], 'aligned')
+                # R765 (Daniel 28/11/2026): drawn as modules inside the empty area «Panels», the modules go into it
+                # with the defaults (D1) and its outline stays; a new area drawn as modules where none is, its outline
+                # on its modules (R445), is proved in nucleo.test_posa_aree and quick.pianta.test_posa_aree_r765
+                project = self.controller.session.project
+                sf = project.subfields[-1]
+                self.assertEqual((len(project.subfields), sf.id), (1, "s1"))
+                self.assertTrue(sf.filled and sf.manual and not sf.flush)
                 self.assertEqual(len(sf.rows), 1)
                 self.assertEqual(len(sf.rows[0]['places']), 4)
-                self.assertAlmostEqual(min(p[0] for p in sf.ring), 3.202)
-                self.assertAlmostEqual(max(p[0] for p in sf.ring), 7.798)
-                self.assertAlmostEqual(max(p[1] for p in sf.ring), 5.2434)
             else:
                 exclusion = self.controller.session.project.exclusions[-1]
                 self.assertEqual(exclusion.kind, 'skylight')
-                for point, expected in zip(exclusion.ring, [[3.202, 3.0], [7.798, 3.0], [7.798, 8.0], [3.202, 8.0]], strict=True):
+                # R765: no new outline to snap to (the modules went into «Panels», whose outline stays): as drawn
+                for point, expected in zip(exclusion.ring, [[3.0, 3.0], [8.0, 3.0], [8.0, 8.0], [3.0, 8.0]], strict=True):
                     self.assertAlmostEqual(point[0], expected[0])
                     self.assertAlmostEqual(point[1], expected[1])
             self.same(tool)
@@ -258,6 +260,15 @@ class DrawingParity(unittest.TestCase):
             self.tool(tool)
             self.click((3, 5)); self.pointer((13, 5)); self.text("10"); self.capture(tool)
             row = self.controller.drawing.preview["row"]
+            if tool == "east_west":
+                # D1 (Daniel 28/11/2026): the sub-field holds the row of other modules just drawn, so the East-west
+                # tool is refused there with the reason, and nothing is laid (it is converted in its panel)
+                self.assertEqual((len(row["quads"]), row["bad"]), (0, True))
+                self.assertIn("east-west", row.get("error", ""))
+                steps = self.controller.session.undo.count()
+                self.key(Qt.Key_Return)
+                self.assertEqual(self.controller.session.undo.count(), steps)
+                continue
             riferimenti.check(self, [len(row["quads"]), row["bad"]])
             self.card_visible()
             self.key(Qt.Key_Return)
@@ -366,7 +377,10 @@ class DrawingParity(unittest.TestCase):
         riferimenti.check(self, len(row["quads"]))
         self.card_visible(); self.capture("outside")
         self.key(Qt.Key_Return)
-        self.same("outside-row-kept")
+        # PIANO_POSA_R00 (I2, D4; 28/11/2026): out of the area of its sub-field a row is refused with the reason and
+        # nothing is laid; before, it was laid red and kept
+        self.assertFalse(self.controller.session.project.subfields[0].manual)
+        self.assertIn("area", self.controller.error)
 
     def test_pitch_card_stays_in_narrow_view_with_large_text(self):
         from meridiana.gui.backend.tokens import install_theme

@@ -21,6 +21,8 @@ class Inspectors(QObject):
         super().__init__(engine)
         self.host, self.session = window, session
         self.properties = PropertiesBackend(session, self)
+        if getattr(window, 'shell', None) is not None:
+            self.properties.notice.connect(lambda text: window.shell.show_notice(text, 6000))   # D3, as the Plant's
         self.checks = ChecksBackend(session, self)
         cfg, paths = getattr(window, 'cfg', None), getattr(window, 'paths', None)
         # R575: the groups of the tree opened and closed, for each project, in the user's settings
@@ -40,6 +42,7 @@ class Inspectors(QObject):
         self.checks.computeRequested.connect(window.bridge.recompute)
         self.checks.commandRequested.connect(window.shell.trigger)
         self.checks.askRequested.connect(self.ask)
+        self.checks.notesCopied.connect(lambda: window.shell.show_notice(_('Notes copied'), 2000))
         for controller in (self.properties, self.checks, self.tree):
             controller.errorOccurred.connect(self.notice)
 
@@ -49,7 +52,7 @@ class Inspectors(QObject):
         if self.host.plan is not None:
             self.host.plan.edgePicked.connect(self.edge_picked)
             self.host.plan.pointsPicked.connect(self.points_picked)
-            self.host.plan.markClicked.connect(lambda kind, oid: self.show_checks(kind, oid, ''))
+            self.host.plan.markClicked.connect(self.show_check_mark)
         self.phase_changed()
         self.publish()
 
@@ -131,12 +134,12 @@ class Inspectors(QObject):
         """A click on a check's mark in the 3D view (R641): what it marks selected and its checks shown, as the plan's
         mark does (PlanBackend.selectMark)."""
         self._select(kind, oid)
-        self.show_checks(kind, oid)
+        self.show_check_mark(kind, oid)
 
-    @Slot(str, str, str)
-    def show_checks(self, kind, oid, _name=''):
-        self.checks.showSubset([kind, oid])
+    @Slot(str, str)
+    def show_check_mark(self, kind, oid):
         self.show_panel('checks')
+        self.checks.show_mark(kind, oid)
 
     @Slot('QVariantList')
     def focus(self, target):
@@ -201,6 +204,10 @@ class Inspectors(QObject):
                 files.openDialog('site')
             else:
                 self.host.shell.trigger('site')
+        elif action == 'edit_fixed_rack':
+            files = self.host.parts.controllers.get('filePart')
+            if files is not None:
+                files.edit_rack(oid)
         elif action == 'catalog_module' and 'plantActions' in self.host.parts.controllers:
             # Plant's adapter listens to this signal and opens its catalogue.
             return

@@ -125,11 +125,18 @@ class SceneMeasure(QObject):
         if self._aim is None:
             return None
         self.asked += 1
-        origin, direction, pixel = self._aim
-        return self.geometry().probe(origin, direction, pixel, wanted, ground=not self.scene.context_slots.shown())
+        origin, direction, pixel, section = self._aim
+        return self.geometry().probe(origin, direction, pixel, wanted,
+                                     ground=not self.scene.context_slots.shown(), section=section)
 
-    def _aimed(self, origin, direction, fixed, spread):
-        self._aim = (tuple(origin), tuple(direction), (float(fixed), float(spread)))
+    def _aimed(self, origin, direction, fixed, spread, section=None):
+        self._aim = (tuple(origin), tuple(direction), (float(fixed), float(spread)), section)
+
+    @Slot(bool, 'QVariantList', 'QVariantList', float, float, int, 'QVariantList')
+    def sectionAim(self, click, origin, direction, fixed, spread, bits, bounds):
+        self._aimed(origin, direction, fixed, spread, bounds)
+        gesture = self._bridge.click if click else self._bridge.move
+        gesture(VIEW, 0.0, 0.0, bits, 1.0)
 
     bridge = Property(QObject, lambda self: self._bridge, constant=True)
 

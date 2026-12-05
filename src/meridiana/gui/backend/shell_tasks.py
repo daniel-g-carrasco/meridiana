@@ -21,6 +21,7 @@ class ShellTasks(QObject):
     showDialog = Signal(str)
     exportRequested = Signal(str)
     variantDialog = Signal(str, str)
+    mcpReviewChanged = Signal()
 
     def __init__(self, host):
         super().__init__(host.engine)
@@ -33,6 +34,19 @@ class ShellTasks(QObject):
         self._job = ''
         self._closed = False
         self._export_stage = self._export_target = None
+        self._mcp_bridge = None
+
+    def bind_mcp(self, bridge):
+        self._mcp_bridge = bridge
+        bridge.changed.connect(self.mcpReviewChanged)
+
+    mcpReview = Property('QVariantMap', lambda self: self._mcp_bridge.review() if self._mcp_bridge else {},
+                         notify=mcpReviewChanged)
+
+    @Slot(bool)
+    def confirmMcp(self, accepted):
+        if self._mcp_bridge:
+            self._mcp_bridge.confirm(accepted)
 
     busy = Property(bool, lambda self: self._busy, notify=changed)
     message = Property(str, lambda self: self._message, notify=changed)

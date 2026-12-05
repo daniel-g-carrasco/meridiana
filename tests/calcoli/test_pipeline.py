@@ -103,7 +103,8 @@ class Pipeline(unittest.TestCase):
         out = pipeline.compute(p, results, Path(tempfile.mkdtemp()), fetch=False)
         self.assertIsNotNone(out.load)
         self.assertIsNone(out.sim)
-        self.assertIn("Fetch the weather", out.error_sim)
+        self.assertIn("weather of the site", out.error_sim)
+        self.assertEqual(out.missing_sim, "weather")
         self.assertEqual(compare.summary(out.as_dict()), {"error": out.error_sim})
 
     def test_without_a_module_laid_the_year_is_not_computed(self):

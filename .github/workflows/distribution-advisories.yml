@@ -1,0 +1,49 @@
+name: Released package advisories
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  released:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Python version parser
+        run: sudo apt-get install -y --no-install-recommends python3-packaging
+      - name: Refresh exact PyPI versions from the official releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          report="$RUNNER_TEMP/released-advisories.json"
+          if [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]; then
+            printf '%s\n' '{"status":"incomplete","error":"Run the advisory review on the default branch."}' > "$report"
+            echo '::error::Run the advisory review on the default branch.'
+            echo 'Advisory review incomplete. Run it on the default branch.' >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          fi
+          result=0
+          /usr/bin/python3 -m tools.distribution_advisories --released "$GITHUB_REPOSITORY" --output "$report" || result=$?
+          test -s "$report"
+          jq -r '
+            if has("error") then "Advisory review incomplete. " + .error
+            else "Status: \(.status). PyPI exact pairs \(.distinct_pairs), matches \(.matches | length), query failures \(.failures | length).",
+                 (.source_failures[] | "- \(.channel): \(.error)"),
+                 "Native paths and the external runtime are inventoried and remain outside the advisory query."
+            end
+          ' "$report" >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: released-package-advisories
+          path: ${{ runner.temp }}/released-advisories.json
+          if-no-files-found: error

@@ -1,8 +1,9 @@
-"""The process of a job (study 48, chapter 3): started by the runner as `python -m meridiana.app.work.worker --parent
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The process of a job (study 48, chapter 3): started by the runner as `python -m <package>.app.work.worker --parent
 <pid> [--low]`, it says `ready`, then takes one job at a time from its pipe and answers with the job's progress, its
 results on the way and its end (wire.py says the messages). It watches its own memory every WATCH_S seconds and ends
-past its quota, saying so first; it ends with the window (resources.watch_parent), and the processes it starts end
-with it (resources.contain_children). After a job it waits for the next: a kind that keeps it warm finds its `kept`."""
+past its quota, saying so first; it ends with the window (processes.watch_parent), and the processes it starts end
+with it (processes.contain_children). After a job it waits for the next: a kind that keeps it warm finds its `kept`."""
 
 from __future__ import annotations
 
@@ -55,27 +56,32 @@ def _reader(fd: int):
 
 def main(argv: list[str]) -> None:
     commands, messages = _own_pipes()
-    from meridiana.app.work import wire
-    from meridiana.app.work.job import Context, Refused, resolve
-    from meridiana.core.compute import procmem, resources
+    from meridiana.core.compute import memory as resources, processes, procmem
+    from meridiana.core.compute.context import STOP, Cancelled
+    from . import wire
+    from .job import Context, Refused, resolve
     out = wire.Writer(lambda data: os.write(messages, data))
-    resources.contain_children()
+    processes.contain_children()
     parent = int(argv[argv.index("--parent") + 1]) if "--parent" in argv else os.getppid()
-    resources.watch_parent(parent)
+    processes.watch_parent(parent)
     if "--low" in argv:
-        resources.lower_priority()
+        processes.lower_priority()
+    stop = STOP
     kept: dict = {}                     # per kind: what the jobs leave for the next one in this process
     lock = threading.Lock()
     now = {"run": None, "quota": 0}     # the job in hand
     waiting: list = []                  # a job that came before the one in hand had quite finished
 
     def run(run_id, function, blob, share, quota, name):
-        ctx = Context(run_id, share, kept.setdefault(name, {}), out.send)
+        # R777: the process's budget, so its caches, under the job's quota; what they hold above it given back now
+        resources.ceiling(quota)
+        resources.give_back()
+        ctx = Context(run_id, share, kept.setdefault(name, {}), out.send, stop=stop, memory=quota)
         try:
-            result = resolve(function)(pickle.loads(blob), ctx)  # noqa: S301 - job request from the parent's private pipe
+            result = resolve(function)(pickle.loads(blob), ctx)
             ctx.flush()
             end = ("done", run_id, result)
-        except resources.Stopped:
+        except Cancelled:
             end = ("stopped", run_id)
         except Refused as error:        # the user's own sentence
             end = ("refused", run_id, str(error))
@@ -83,7 +89,7 @@ def main(argv: list[str]) -> None:
             out.send(("memory", run_id, procmem.rss() or 0, quota))
             sys.stderr.flush()
             os._exit(MEMORY_EXIT)
-        except Exception as error:       # said to the window, with the traceback in the log (the standard error)
+        except Exception as error:       # noqa: BLE001 - said to the window, with the traceback in the log (the standard error)
             traceback.print_exc()
             sys.stderr.flush()
             end = ("failed", run_id, f"{type(error).__name__}: {error}")
@@ -109,9 +115,9 @@ def main(argv: list[str]) -> None:
                 return
             now["run"], now["quota"] = run_id, quota
             # cleared here, before the job's thread: a stop read just after is this job's
-            resources.STOP.clear()
+            stop.clear()
         threading.Thread(target=run, args=(run_id, function, blob, share, quota, name),
-                         name="meridiana-work", daemon=True).start()
+                         name=resources.thread_name("work"), daemon=True).start()
 
     def watch():
         while True:
@@ -130,36 +136,53 @@ def main(argv: list[str]) -> None:
             except OSError:
                 os._exit(1)
 
-    threading.Thread(target=watch, name="meridiana-work-memory", daemon=True).start()
+    threading.Thread(target=watch, name=resources.thread_name("work-memory"), daemon=True).start()
     out.send(("ready", os.getpid()))
     for message in wire.frames(_reader(commands)):
         word = message[0]
         if word == "quit":
             break
-        if word == "job":
+        if word == "setup":
+            resources.setup(*message[1])
+            resources.watch()
+        elif word == "mode":
+            resources.apply_parent_mode(*message[1:])
+        elif word == "job":
             begin(*message[1:])
         elif word == "warm":                # Center.warm: the job's function imported ahead, for the first job
             try:
                 resolve(message[1])
-            except Exception:               # said in the log; the job that comes will fail with it, said to the window
+                out.send(('warmed',))
+            except Exception:               # noqa: BLE001 - said in the log; the job that comes will fail with it, said to the window
                 traceback.print_exc()
                 sys.stderr.flush()
         elif word == "stop":
             with lock:
                 dropped = False
                 if now["run"] == message[1]:
-                    resources.STOP.set()
+                    stop.set()
                 elif any(w[0] == message[1] for w in waiting):     # a job not begun yet: it never begins
                     waiting[:] = [w for w in waiting if w[0] != message[1]]
                     dropped = True
             if dropped:
                 out.send(("stopped", message[1]))
     # the window said so, or its pipe ended: nothing more to do; what this process started goes with it
-    resources.STOP.set()
-    resources.shutdown()
+    stop.set()
+    processes.shutdown()
     sys.stderr.flush()
     os._exit(0)
 
 
 if __name__ == "__main__":
+    if __package__ is None and "--package" in sys.argv:
+        import importlib.util
+        from pathlib import Path
+        package = sys.argv[sys.argv.index("--package") + 1]
+        root = Path(__file__).resolve().parents[2]
+        spec = importlib.util.spec_from_file_location(package, root / "__init__.py",
+                                                      submodule_search_locations=[str(root)])
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[package] = module
+        spec.loader.exec_module(module)
+        __package__ = package + ".app.work"
     main(sys.argv)

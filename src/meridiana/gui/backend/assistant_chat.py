@@ -1015,9 +1015,16 @@ class AssistantChat(QObject):
         if provider == "anthropic" and settings["endpoint"] == setup.CLOUD[provider].endpoint:
             lines = privacy.what_leaves(provider, settings["model"])
         else:
-            lines = [_("Your questions and project summaries go to {provider}, model {model}, at {endpoint}.").format(
+            lines = [_("The API at {endpoint} receives the conversation and data Meridio reads to answer, such as "
+                       "summaries, checks and results, for {provider}, model {model}. Meridio sends this content "
+                       "without uploading the project file.").format(
                 provider=setup.CLOUD[provider].name, model=settings["model"], endpoint=settings["endpoint"]),
-                _("Names and paths are replaced by aliases. Reserved projects stay on this PC."),
+                _("Meridio replaces recognized identifiers, such as project names, addresses, paths and job codes, "
+                  "with aliases. Site coordinates in the project summary are rounded to about 1 km."),
+                _("Meridio uses the local model for reserved projects. MCP clients can read project summaries, "
+                  "including building names and the site address, if the project is on the access list and the MCP "
+                  "privacy settings allow it. The client can forward the data to external services, including "
+                  "cloud services."),
                 _("The provider's account terms govern billing, retention and data location. Review them before sending.")]
         self.view.note("\n".join(f"- {line}" for line in lines), who="info")
         documents, pictures = self.documents(), self.pictures()

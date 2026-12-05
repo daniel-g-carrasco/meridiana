@@ -76,6 +76,9 @@ modules:
   - ../flatpak-quick/python3-ezdxf.json
   # The voice runtime is bundled; model weights are downloaded only by explicit user action.
   - python3-kokoro.json
+  # The optional window bridge validates changes locally. attrs is already installed by python3-kokoro.
+  # The stdio worker and its MCP SDK run on the host.
+  - python3-jsonschema.json
 
   - name: meridiana
     buildsystem: simple
@@ -83,6 +86,7 @@ modules:
       # the tree as in a checkout: src/ (the package with the Quick QML), data/, po/ (one catalogue,
       # compiled into /app/share/locale below), bin/meridiana (the launcher of the sources: --version, --help), the manual, the recorded weather of Rho
       - install -d /app/share/meridiana
+      - python3 tools/package_notices.py --stage /app/share/meridiana
       - cp -r src data po bin /app/share/meridiana/
       - find /app/share/meridiana -name __pycache__ -prune -exec rm -rf {} +
       # the bytecode made here, from the clean tree (R452): /app is read-only, so without it every start compiled the
@@ -109,6 +113,7 @@ modules:
       - appstreamcli validate --no-net /app/share/metainfo/io.github.daniel_g_carrasco.meridiana.metainfo.xml
       - /app/bin/meridiana --version
       - env -u QT_PLUGIN_PATH python3 -c "from PySide6 import QtCore, QtQuick3D, QtPdf; print('Qt', QtCore.qVersion())"
+      - env PYTHONPATH=/app/share/meridiana/src python3 -c "from meridiana.gui.backend.mcp_session import SessionBridge"
     sources:
       - type: dir
         path: ../..

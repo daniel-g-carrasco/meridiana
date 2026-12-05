@@ -6,10 +6,16 @@ answers go through the File page's own (FilesBackend.resolveChanges), as the Wid
 
 When the system ends the session (a shutdown, a log-off, the installer closing the program to update it: Windows sends
 WM_QUERYENDSESSION, Qt says commitDataRequest) nobody is asked: the window closes and the recovery part keeps a fresh
-copy of the changes, offered at the next start, so that a dialog never holds the shutdown up."""
+copy of the changes, offered at the next start, so that a dialog never holds the shutdown up.
+
+A minimized window closed from the taskbar with changes (Daniel, 27/11/2026: the closing was stopped and nothing came,
+the question was inside a window that stayed minimized) comes forward as it was before (normal, maximized or full
+screen) and asks there; a second close while the question, or the Save as of a closing, is open asks nothing more; a
+window without changes closes at once, still minimized. The same mechanism and names as the Casa kit's shell
+(app-template, `bring_forward`, `_remember_window_state`, `_shown_states`)."""
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Property, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Property, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent
 
@@ -30,6 +36,7 @@ class ClosingPart(QObject):
         self.ending = False             # the system is ending the session: nobody is asked
         self.forced = False             # QuickWindow.close: the program takes the window apart
         self._closed = False
+        self._shown_states = Qt.WindowState.WindowNoState   # maximized or full screen before a minimizing
         engine.rootContext().setContextProperty('closingBackend', self)
 
     asking = Property(bool, lambda self: self._asking, notify=changed)
@@ -46,6 +53,8 @@ class ClosingPart(QObject):
 
     def bind(self, root):
         self.root = root
+        self._remember_window_state()
+        root.windowStateChanged.connect(self._remember_window_state)
         self.files = self.host.parts.controllers.get('files')
         app = QGuiApplication.instance()
         if app is not None:
@@ -56,14 +65,36 @@ class ClosingPart(QObject):
             raise RuntimeError('\n'.join(e.toString() for e in self.component.errors()))
         dialog.setParent(root)          # handed to the window, never kept (a wrapper outlives its item)
 
+    def _remember_window_state(self, _state=None):
+        root = self.root
+        states = root.windowStates() if root is not None else Qt.WindowState.WindowNoState
+        if not states & Qt.WindowState.WindowMinimized:
+            self._shown_states = states & (Qt.WindowState.WindowMaximized | Qt.WindowState.WindowFullScreen)
+
+    @Slot()
+    def bring_forward(self):
+        """The window in front, as it was before it was minimized (normal, maximized or full screen). Windows keeps
+        the maximized bit while minimized; offscreen and X11 drop it, hence the state remembered."""
+        root = self.root
+        if root is None or self._closed:
+            return
+        states = root.windowStates()
+        if states & Qt.WindowState.WindowMinimized:
+            root.setWindowStates((states & ~Qt.WindowState.WindowMinimized) | self._shown_states)
+        root.raise_()
+        root.requestActivate()
+
     @Slot(result=bool)
     def mayClose(self):
         """Asked by the window when something closes it: True closes it now; False keeps it open and asks."""
         if self._closed or self.ending or self.forced or not self.session.dirty():
-            return True
+            return True                 # without changes at once, also minimized: the window does not come back
         if self.files is not None and self.files.quitting:
             return True                 # the question was answered already (here, or on the File page)
-        if not self._asking:
+        self.bring_forward()
+        if self.files is not None and getattr(self.files, '_save_then', False):
+            return False                # «Save as» of the closing is open: shown, nothing more asked
+        if not self._asking:            # a second close while the question is open asks nothing more
             self._asking = True
             self.changed.emit()
         return False

@@ -113,7 +113,7 @@ M.Card {
     MouseArea {
         parent: panel
         objectName: panel.panelId + "TitleDrag"
-        x: Theme.layout.TITLE_X; y: Theme.space.XS
+        x: panel.titleX; y: Theme.space.XS
         width: Math.max(Theme.space.XXXL, panel.width-Theme.space.XXXL*2)
         height: Theme.size.CONTROL
         cursorShape: Qt.SizeAllCursor

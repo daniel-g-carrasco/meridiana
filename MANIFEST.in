@@ -1,0 +1,10 @@
+include tools/compile_po.py
+recursive-include docs/manuale *.md
+recursive-include po *.po
+graft data/fonts
+graft data/icons
+graft data/istat
+graft data/meridio
+graft data/models
+graft data/natural_earth
+graft data/typst

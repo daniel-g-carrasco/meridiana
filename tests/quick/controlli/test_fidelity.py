@@ -71,22 +71,16 @@ class FidelityTest(unittest.TestCase):
 
     def test_icons_keep_widgets_edges_at_screen_scale(self):
         from itertools import product
-        from PySide6.QtCore import QRect
-        from PySide6.QtGui import QIcon, QImage, QPainter
-        from meridiana.app.interface import theme_colors
-        from meridiana.gui.style.icons import icon
-        from meridiana.gui.style.theme import qpalette
-
-        palette = QApplication.palette()
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QImage, QPainter
+        from meridiana.gui.style.icons import render
 
         # A second DPR multiplication resamples the SVG and blurs its edges.
         for dark in (False, True):
             for name, side, enabled in product(('building', 'select', 'compute'), (16, 20, 24), (True, False)):
                 with self.subTest(dark=dark, name=name, size=side, enabled=enabled):
-                    self.addCleanup(QApplication.setPalette, palette)
                     root, window, theme = self.scene(
                         f'M.Icon {{ width: {side}; height: {side}; name: "{name}"; enabled: {str(enabled).lower()} }}', dark)
-                    QApplication.setPalette(qpalette(theme_colors.palette(theme.colors, dark)))
                     actual = grab(window)
                     ratio = actual.devicePixelRatio()
                     extent = round(side * ratio)
@@ -94,9 +88,12 @@ class FidelityTest(unittest.TestCase):
                     expected.setDevicePixelRatio(ratio)
                     expected.fill(QColor(theme.colors['panel']))
                     painter = QPainter(expected)
-                    icon(name, theme.colors['text']).paint(painter, QRect(0, 0, side, side),
-                                                          Qt.AlignmentFlag.AlignCenter,
-                                                          QIcon.Mode.Normal if enabled else QIcon.Mode.Disabled)
+                    # the stroke in the theme's icon ink and the layer in its second colour; off, the faded text
+                    # with its layer at 20 % (Icon.qml)
+                    ink = QColor(theme.colors['icon_ink'] if enabled else theme.disabledText)
+                    render(painter, QRectF(0, 0, side, side), name, ink,
+                           QColor(theme.colors['icon_duo']) if enabled else None,
+                           'light' if ratio >= 1.5 else 'regular')
                     painter.end()
                     difference = max(abs(a - b)
                                      for y in range(extent) for x in range(extent)
@@ -105,10 +102,27 @@ class FidelityTest(unittest.TestCase):
                     self.assertLessEqual(difference, 1)
                     self.doCleanups()
 
+    def test_icon_raster_tracks_fractional_layout_size_and_snaps_its_origin(self):
+        root, window, _ = self.scene('M.Icon { x: 0.25; y: 0.25; width: 16.5; height: width; name: "panel-left" }')
+        raster = root.childItems()[0]
+        ratio = window.devicePixelRatio()
+        for side in (16.5, 19.5):
+            root.setWidth(side)
+            QTest.qWait(20)  # wait: the icon draws its raster again at the new size
+            extent = int(side * ratio + .5)
+            self.assertEqual(raster.property('sourceSize').width(), extent)
+            self.assertEqual(raster.property('sourceSize').height(), extent)
+            self.assertAlmostEqual(raster.width() * ratio, extent)
+            self.assertAlmostEqual(raster.height() * ratio, extent)
+            at = raster.mapToScene(raster.boundingRect().topLeft())
+            self.assertAlmostEqual(at.x() * ratio, round(at.x() * ratio))
+            self.assertAlmostEqual(at.y() * ratio, round(at.y() * ratio))
+            self.assertEqual(root.property('weight'), 'light' if ratio >= 1.5 else 'regular')
+
     def test_toolbar_icon_position_and_edges_match_widgets(self):
-        from PySide6.QtCore import QRect
+        from PySide6.QtCore import QRectF
         from PySide6.QtGui import QImage, QPainter
-        from meridiana.gui.style.icons import icon
+        from meridiana.gui.style.icons import render
 
         # Measured from the real QToolButton in phasebar, 64 by 52, Plex medium.
         # Odd widths retain the same integral left edge, as QWidget geometry does.
@@ -123,7 +137,8 @@ class FidelityTest(unittest.TestCase):
                     expected.setDevicePixelRatio(ratio)
                     expected.fill(QColor(theme.colors['panel']))
                     painter = QPainter(expected)
-                    icon('building', theme.colors['text']).paint(painter, QRect(x, y, side, side))
+                    render(painter, QRectF(x, y, side, side), 'building', QColor(theme.colors['icon_ink']),
+                           QColor(theme.colors['icon_duo']), 'light' if ratio >= 1.5 else 'regular')
                     painter.end()
                     difference = max(abs(a - b)
                                      for py in range(round(y * ratio), round((y + side) * ratio))
@@ -433,7 +448,7 @@ class FidelityTest(unittest.TestCase):
     def test_tree_left_returns_to_parent_and_end_reaches_last_row(self):
         tree, window, theme = self.scene('''M.Tree { width: 240; height: 180
             model: [{id:"b",text:"Edificio",children:[{id:"r",text:"Copertura"}]},{id:"u",text:"Uffici"}]
-            expandedIds: ["b"]; currentIndex: 0
+            expandedIds: ["b"]; cursorId: "b"   // the kit's tree: the cursor by node id
         }''')
         tree.forceActiveFocus()
         QTest.keyClick(window, Qt.Key.Key_Right)

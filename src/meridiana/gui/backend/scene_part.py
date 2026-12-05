@@ -19,6 +19,7 @@ class SceneControls(QObject):
     viewSelectorChanged = Signal()
     viewFocusedChanged = Signal()
     fitRequested = Signal()
+    sectionRequested = Signal(str)
     zoomRequested = Signal(int)
 
     def __init__(self, engine, host, measure=None):
@@ -199,5 +200,7 @@ def install(engine, session, cache, window):
     controller = SceneControls(engine, window, measure)
     engine.rootContext().setContextProperty('sceneControls', controller)
     return Part('scene-controls', controllers={'sceneControls':controller}, bind=controller.bind,
-                commands={'fit':controller.fit, 'zoom_in':lambda: controller.zoom(1),
+                commands={'section_toggle': lambda: controller.sectionRequested.emit('section_toggle'),
+                          'section_reset': lambda: controller.sectionRequested.emit('section_reset'),
+                          'fit':controller.fit, 'zoom_in':lambda: controller.zoom(1),
                           'zoom_out':lambda: controller.zoom(-1)})

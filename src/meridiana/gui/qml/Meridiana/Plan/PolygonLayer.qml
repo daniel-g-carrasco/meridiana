@@ -13,6 +13,10 @@ Item {
     // the dashes follow the zoom the wheel settled on, as in ModuleBatch (R541): a dash pattern made again at every
     // step of the wheel is every dashed outline laid out again at every frame
     property real viewScale: parent ? Math.max(.00002, Math.abs(parent.settledScale!==undefined ? parent.settledScale : parent.scale)) : 1
+    // R778: an object with a span (m, the slope arrows) shows while it is at least this many pixels on screen, at the
+    // scale the geometry is drawn at
+    property real spanPixels: 0
+    readonly property real drawnScale: parent ? Math.abs(parent.scale) : 1
     property url hatchSource
     property matrix4x4 patternTransform: Qt.matrix4x4()
     Image { id: hatchImage; source: polygonsLayer.hatchSource; smooth: false }
@@ -27,6 +31,7 @@ Item {
         delegate: Shape {
             id: strokeShape0
             required property var modelData
+            visible: !(modelData.span>0) || modelData.span*polygonsLayer.drawnScale>=polygonsLayer.spanPixels
             readonly property var outline: {
                 const p = modelData.points
                 const closed = polygonsLayer.modules || modelData.closed

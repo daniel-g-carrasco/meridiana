@@ -160,6 +160,7 @@ class CoordinateReader(unittest.TestCase):
             "UTM WGS84 61N 500000 4644522": "zone",
             "EPSG:3003 1644522": "easting and northing",
             "https://www.google.com/maps/place/Roma": "coordinates",
+            "https://openstreetmap.org.example.net/#map=17/45.5/9.0": "coordinates",
             "95, 9": "latitude",
         }
         for text, reason in cases.items():

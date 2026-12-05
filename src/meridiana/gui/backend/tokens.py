@@ -13,7 +13,7 @@ from PySide6.QtCore import QEasingCurve, QObject, Property, Qt, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QPalette, QTextDocument
 
 from meridiana.app.interface import north_sign, theme_colors
-from meridiana.gui.style import design
+from meridiana.gui.style import design, icons
 from meridiana.gui.style.theme import FONTS, SystemAccent, _font_families
 
 
@@ -42,9 +42,12 @@ class ThemeTokens(QObject):
             raise RuntimeError('ThemeTokens requires a QGuiApplication, not '
                                + type(QGuiApplication.instance()).__name__)
         self._options = dict(theme='light', accent='indigo', backgrounds='grey', font='plex',
-                             textSize='medium', reducedMotion=False, phaseAnimations=False, density='normal')
+                             textSize='medium', reducedMotion=False, phaseAnimations=False, density='normal',
+                             # the icons (the kit's keys, docs/30-icone.md of the template): stroke, its colour, the
+                             # second colour of the Duotone layer
+                             iconStroke='light', iconInk='soft', iconDuo='neutral')
         self._revision = 0
-        self._veils, self._veil_colour = 0, QColor()           # R586 (c), veil()
+        self._veils = {}                                      # R586 (c), veil()
         self._system = SystemAccent.of(QGuiApplication.instance())
         self._system.changed.connect(self._system_changed)
         self._build()
@@ -62,12 +65,16 @@ class ThemeTokens(QObject):
         system_accent = (QGuiApplication.palette().color(QPalette.ColorRole.Highlight).name()
                          if sys.platform == 'win32' else self._system.value)
         seed = theme_colors.seed_for(o['accent'], system_accent)
-        self._colors = _qt_colors(theme_colors.derive(seed, self._dark, o['backgrounds']).tokens)
+        tokens = theme_colors.derive(seed, self._dark, o['backgrounds']).tokens
+        tokens['icon_duo'] = theme_colors.icon_duo(o['iconDuo'], self._dark)
+        tokens['icon_ink'] = theme_colors.icon_ink(o['iconInk'], o['iconDuo'], self._dark, tokens['text'])
+        self._colors = _qt_colors(tokens)
         self._maps = {name.lower(): _constants(getattr(design, name))
                       for name in ('Space', 'Radius', 'Type', 'Size', 'Line', 'Motion', 'Layout', 'Bar', 'Icon',
                                    'Stack', 'Highlight', 'Annotation')}
+        self._maps['icon'].update(STROKE=o['iconStroke'], LIGHT_FROM=icons.LIGHT_FROM)
         # the curves are names in design.Motion (it has no Qt): the Quick reads the numbers of its Easing.* (F4)
-        for name in ('EASE', 'EASE_IN', 'EASE_SWING'):
+        for name in ('EASE', 'EASE_IN', 'EASE_SWING', 'EASE_COAST'):
             self._maps['motion'][name] = QEasingCurve.Type[getattr(design.Motion, name)].value
         # Read the current Widgets scale, subtract its offset and apply this engine's.
         delta = design.TEXT_SIZES[o['textSize']] - design.TEXT_SIZES[design.text_size()]
@@ -85,6 +92,11 @@ class ThemeTokens(QObject):
                 self._maps['highlight'][name] = 0
         family, tight = _font_families(o['font'])
         self._family = family or QGuiApplication.font().family()
+        if QGuiApplication.font().family() != self._family:
+            # what names no family (a default Text, a painted preview, Qt.application.font) follows the theme too
+            app_font = QGuiApplication.font()
+            app_font.setFamily(self._family)
+            QGuiApplication.setFont(app_font)
         self._bar_family = tight or self._family
         self._tokens = {k: v for k, v in self._colors.items() if isinstance(v, str)}
         self._tokens.update({'plan_' + k: v for k, v in self._colors['plan'].items()})
@@ -108,7 +120,8 @@ class ThemeTokens(QObject):
         """Accept only known valid options; an invalid update leaves the theme intact."""
         options = dict(options)
         for old, new in (('text_size', 'textSize'), ('reduced_motion', 'reducedMotion'),
-                         ('phase_animations', 'phaseAnimations')):
+                         ('phase_animations', 'phaseAnimations'), ('icon_stroke', 'iconStroke'),
+                         ('icon_ink', 'iconInk'), ('icon_duo', 'iconDuo')):
             if old in options:
                 options[new] = options.pop(old)
         if 'dark' in options:
@@ -121,7 +134,8 @@ class ThemeTokens(QObject):
         next_options = self._options | options
         choices = dict(theme=('light', 'dark', 'system'), backgrounds=theme_colors.BACKGROUNDS,
                        font=FONTS, textSize=design.TEXT_SIZES,
-                       density=design.Rows.DENSITIES)
+                       density=design.Rows.DENSITIES, iconStroke=icons.STROKES, iconInk=theme_colors.ICON_INKS,
+                       iconDuo=tuple(theme_colors.ICON_DUO))
         for name, allowed in choices.items():
             if next_options[name] not in allowed:
                 raise ValueError(f'Invalid {name}: {next_options[name]!r}')
@@ -139,19 +153,27 @@ class ThemeTokens(QObject):
         self._revision += 1
         self.changed.emit()
 
-    # R586 (c): the modal windows shown (Controls/ModalVeil.qml) and the colour of their veil; window_frame.FrameTheme
-    # puts the same veil on the title bar while one is shown
-    veiled = Signal()
+    # R586 (c): the frame uses the strongest visible contribution for this owner, as the Quick overlay does.
+    veiled = Signal(QObject)
 
-    @Slot(bool, QColor)
-    def veil(self, on, colour):
-        self._veils = max(0, self._veils + (1 if on else -1))
-        self._veil_colour = QColor(colour)
-        self.veiled.emit()
+    @Slot(QObject, QObject, QColor)
+    def veil(self, window, source, colour):
+        if window is None or source is None:
+            return
+        previous = self.veil_colour(window)
+        if colour.alphaF() > 0:
+            self._veils.setdefault(window, {})[source] = QColor(colour)
+        elif window in self._veils:
+            contributions = self._veils[window]
+            contributions.pop(source, None)
+            if not contributions:
+                del self._veils[window]
+        if self.veil_colour(window) != previous:
+            self.veiled.emit(window)
 
-    def veil_colour(self):
-        """The veil over the window while a modal window is shown, None when there is none."""
-        return self._veil_colour if self._veils > 0 else None
+    def veil_colour(self, window):
+        """The current veil colour of this owner, or None when its overlay is clear."""
+        return max(self._veils.get(window, {}).values(), key=QColor.alphaF, default=None)
 
     @Slot(str, str, bool, result='QVariantMap')
     def measureText(self, text, style='body', condensed=False):

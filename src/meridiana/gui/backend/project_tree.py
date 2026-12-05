@@ -406,8 +406,7 @@ class ProjectTreeBackend(QObject):
                     deleteVariant=_("Delete a variant"), renameVariant=_("Rename the variant"),
                     empty=_("Nothing in the project yet"),
                     relayout=_("Lay again automatically"),
-                    relayoutQuestion=_("The rows by hand give way to the automatic layout, and the modules taken "
-                                       "out by hand come back. Undo brings them back. Go on?"))
+                    relayoutQuestion=layout_commands.relayout_question())
 
     @Property(str, notify=selectionChanged)
     def selectionKind(self):

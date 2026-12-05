@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick3D
+import Scene3D
 import Meridiana.Theme
 import Meridiana.Controls as M
 import Meridiana.Measure
@@ -14,6 +15,139 @@ Control {
     id: root
     objectName: "viewport3d"
     required property var sceneBackend
+    property bool ifcViewer: false
+    property bool inspectIfc: ifcViewer
+    readonly property var inspector: sceneBackend.ifcInspector
+    onInspectIfcChanged: if (!inspectIfc && inspector) inspector.select("", -1, [])
+    Connections {
+        target: root.inspector
+        function onOpened() { root.fitScene() }
+    }
+    readonly property alias sectionBox: section
+    SectionBox { id: section }
+    property string sectionTool: ""
+    onSectionToolChanged: sectionHoverChanged()
+    property var sectionTurn: null
+    readonly property bool sectionDepthPriority: section.active && !cameraState.ortho
+    component IfcSurface: CustomMaterial {
+        required property var rgba
+        readonly property bool clipActive: section.active
+        readonly property vector3d clipLow: section.lower
+        readonly property vector3d clipHigh: section.upper
+        readonly property matrix4x4 clipTransform: section.transform
+        shadingMode: CustomMaterial.Shaded; cullMode: Material.NoCulling
+        property bool rearSectionFace: false
+        property color tint: Qt.rgba(rgba[0], rgba[1], rgba[2], 1)
+        property real opacity: rgba[3]
+        property vector3d toSun: sunLight.forward.times(-1)
+        property bool sunShadows: sunLight.castsShadow && !section.active
+        property real shadowFloor: 1 - sunLight.shadowFactor / 100
+        property real shadeLevel: sceneBackend.sceneColors.light_shade
+        property real sunLevel: sceneBackend.sceneColors.light_sun
+        sourceBlend: opacity < 1 ? CustomMaterial.SrcAlpha : CustomMaterial.NoBlend
+        destinationBlend: opacity < 1 ? CustomMaterial.OneMinusSrcAlpha : CustomMaterial.NoBlend
+        vertexShader: "context.vert"; fragmentShader: "context.frag"
+    }
+    function syncSectionContent() {
+        section.setContent(sceneBackend.sectionBounds || [])
+    }
+    function sectionAction(command) {
+        cancelSectionTool()
+        if (command === "section_reset") {
+            section.reset()
+        } else if (command === "section_toggle" && section.available) {
+            if (!section.active && !section.opened) {
+                const l = section.limits
+                const size = Cam.sub(l.slice(3), l.slice(0, 3))
+                const centre = Cam.add(l.slice(0, 3), Cam.scale(size, 0.5))
+                go(Cam.fit(cameraState, centre, Cam.norm(size) / 2, width/Math.max(1,sceneHeight)), false)
+                userMoved = true
+            }
+            section.toggle()
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+X"
+        enabled: !root.commandsLinked && root.visible && section.available
+        onActivated: root.sectionAction("section_toggle")
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+Y"
+        enabled: !root.commandsLinked && root.visible && section.changed
+        onActivated: root.sectionAction("section_reset")
+    }
+    function sectionRay(x, y) { return Cam.ray(cameraState, x, y, width, sceneHeight) }
+    function sectionGestureStarted() {
+        forceActiveFocus()
+        flight.stop()
+        hoverRest.stop()
+        measureRest.stop()
+        placeMove.stop()
+        measurePointer = null
+        depthPoint = null
+        sunMapPointer = ""
+        moduleTipStale = true
+    }
+    function startSectionTool(tool) {
+        const wasActive = sectionTool === tool
+        cancelSectionTool()
+        if (wasActive) return
+        sectionGestureStarted()
+        sectionTool = tool
+    }
+    function cancelSectionTool() {
+        if (sectionTurn) {
+            section.frame = sectionTurn.frame
+            section.oriented = sectionTurn.oriented
+            sectionTurn = null
+        }
+        sectionTool = ""
+    }
+    function turnSection(x, y) {
+        const turn = sectionTurn
+        const yaw = Cam.axisAngle(Cam.up(cameraState), (x - turn.x) * Cam.DEGREES_PER_PIXEL)
+        const pitch = Cam.axisAngle(Cam.right(cameraState), (y - turn.y) * Cam.DEGREES_PER_PIXEL)
+        const rotation = Cam.qmul(yaw, pitch)
+        section.orient(turn.frame.axes.map(axis => Cam.rotate(rotation, axis)), turn.centre)
+    }
+    function alignSection(hit) {
+        if (!hit.normal) return
+        const axes = section.frame.axes
+        const dots = axes.map(axis => Cam.dot(axis, hit.normal))
+        const absolute = dots.map(Math.abs)
+        const axis = absolute.indexOf(Math.max(...absolute))
+        const side = dots[axis] < 0 ? -1 : 1
+        const a = Cam.scale(axes[axis], side), b = hit.normal
+        const cross = [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]]
+        const rotation = Cam.unit([1 + absolute[axis], ...cross])
+        const centre = section.centre(), limits = section.limits
+        const halfSize = (limits[axis + 3] - limits[axis]) / 2
+        const shift = Cam.dot(Cam.sub(hit.point, centre), b) - halfSize
+        section.orient(axes.map(axis => Cam.rotate(rotation, axis)), Cam.add(centre, Cam.scale(b, shift)))
+        sectionTool = ""
+    }
+    property var sunMap: null
+    readonly property bool sunMapShown: !!sunMap && sunMap.on
+    // R776: how the strings' lines are drawn, from the style (view_colours: Strings3D, StringLines)
+    readonly property var stringLook: sceneBackend.stringLook
+    property string sunMapPointer: ""
+    Connections {
+        target: section
+        function onActiveChanged() {
+            if (!section.active) root.cancelSectionTool()
+            root.sectionHoverChanged()
+        }
+        function onFrameChanged() { root.sectionHoverChanged() }
+        function onLimitsChanged() { root.sectionHoverChanged() }
+        function onGestureChanged() { root.sectionHoverChanged() }
+    }
+    function sectionHoverChanged() {
+        sunMapPointer = ""
+        moduleTipStale = true
+        if (!section.gesture && !sectionTool && mouseArea && mouseArea.containsMouse && !mouseArea.pressed
+                && (sunMapShown || (moduleTipEnabled && moduleTipSource)))
+            hoverRest.restart()
+    }
     // R616, R641: where a mark of the drawing laid over the scene from outside goes (the checks' marks, View3DHost), at
     // Theme.stack.MARK: over the view's input, which it takes where it lies (the hand, its tooltip, its click), under
     // the cube and the tools (Theme.stack.VIEW_BAR) that are siblings in it
@@ -43,8 +177,10 @@ Control {
     property bool moving: false
     readonly property bool edgesReduced: edgeQuality === "low" || (edgeQuality === "moving" && moving)
     onCameraStateChanged: {
+        if (root.sunMapPointer) root.sunMapPointer = ""
         if (root.edgeQuality === "moving") { root.moving = true; movingRest.restart() }
         root.cameraResting = false; cameraRest.restart()
+        root.moduleTipStale = true
     }
     // R603: the camera at rest, 180 ms after its last change. The sun's shadows keep their three cascades at rest only:
     // turning the view with a large IFC model (2.8 M triangles, 4K, Direct3D 11) that model's shadow pass with the
@@ -81,6 +217,14 @@ Control {
     property var verticesData: JSON.parse(sceneBackend.verticesJson)
     readonly property int edgeCount: sceneBackend.selectionEdgeCount
     property var hoverData: JSON.parse(sceneBackend.hoverDataJson)
+    property QtObject moduleTipSource: null
+    property bool moduleTipStale: true
+    readonly property bool moduleTipEnabled: modulesVisible && !measuring && !placing && !editVertices
+    onModuleTipEnabledChanged: {
+        moduleTipStale = true
+        if (moduleTipEnabled && moduleTipSource && mouseArea && mouseArea.containsMouse && !mouseArea.pressed)
+            hoverRest.restart()
+    }
     property var selectionCentre: JSON.parse(JSON.stringify(sceneBackend.selectionCentre))
     property var navStyles: JSON.parse(JSON.stringify(sceneBackend.navigationStyles))
     property var gizmoDrag: null
@@ -101,7 +245,7 @@ Control {
     property real roomBelow: 0
     signal commandRequested(string command)
     readonly property real sceneHeight: sceneCanvas.height
-    readonly property real sunBarHeight: showTools ? sunBar.height : 0
+    readonly property real sunBarHeight: showTools && !ifcViewer ? sunBar.height : 0
     property bool modulesVisible: true
     property bool benchmark: false
     property var frameTimes: []
@@ -136,6 +280,10 @@ Control {
     readonly property real screenNorth: CubeMath.screenNorth(bearing, elevation)
     readonly property var cameraPosition: Qt.vector3d(...cameraState.position)
     readonly property var cameraRotation: Qt.quaternion(...cameraState.rotation)
+    // Let the frustum reject geometry beyond the cut before fragment shading.
+    // Narrower perspective depth also distinguishes close surfaces in the IFC.
+    readonly property var perspectiveDepth: cameraState.ortho ? [0.3, Cam.CLIP]
+        : section.depthRange(cameraState.position, Cam.forward(cameraState), 0.3, Cam.CLIP)
     readonly property real magnification: sceneHeight / (2 * Cam.halfHeight(cameraState))
     readonly property real outlinePixel: {
         if (cameraState.ortho) return 2*Cam.halfHeight(cameraState)/Math.max(1,sceneHeight)
@@ -143,6 +291,9 @@ Control {
         let depth=Math.max(Cam.MIN_DISTANCE,Cam.dot(Cam.sub(centre,cameraState.position),Cam.forward(cameraState)))
         return 2*depth*Math.tan(Cam.radians(cameraState.fov)/2)/Math.max(1,sceneHeight)
     }
+    // R730: metres of a pixel at a depth of one metre (perspective), or of a pixel (ortho): wire.vert multiplies by depth
+    readonly property real wirePixel: cameraState.ortho ? 2*Cam.halfHeight(cameraState)/Math.max(1,sceneHeight)
+                                                         : 2*Math.tan(Cam.radians(cameraState.fov)/2)/Math.max(1,sceneHeight)
     function ribbonPixel(edges) {
         if (cameraState.ortho) return 2*Cam.halfHeight(cameraState)/Math.max(1,sceneHeight)
         let centre=[0,0,0]
@@ -171,8 +322,8 @@ Control {
     // else on the ground; the plan's machine does the rest (backend/scene_part.SceneControls.viewPlace)
     function placeAt(how, x, y, mods) {
         let hit = how === "click" ? pressedHit : hitAt(x, y)
-        let point = hit ? hit.point : Cam.ground(cameraState, x, y, width, sceneHeight)
-        if (!point) return false
+        let point = hit ? hit.point : section.active ? null : Cam.ground(cameraState, x, y, width, sceneHeight)
+        if (!point || !section.includes(point)) return false
         placeRequested(how, point, bitsOf(mods), metresAt(point))
         return true
     }
@@ -185,6 +336,10 @@ Control {
         let ray = Cam.ray(cameraState, x, y, width, sceneHeight), tall = Math.max(1, sceneHeight)
         let fixed = cameraState.ortho ? 2*Cam.halfHeight(cameraState)/tall : 0
         let spread = cameraState.ortho ? 0 : 2*Math.tan(Cam.radians(cameraState.fov)/2)/tall
+        if (section.active) {
+            sceneMeasure.sectionAim(how === "click", ray[0], ray[1], fixed, spread, bits, section.oriented ? [...section.clipBounds, section.frame] : section.clipBounds)
+            return
+        }
         if (how === "click") sceneMeasure.click(ray[0], ray[1], fixed, spread, bits)
         else sceneMeasure.pointer(ray[0], ray[1], fixed, spread, bits)
     }
@@ -194,6 +349,7 @@ Control {
     }
     function requestCommand(command) {
         if (commandsLinked) { commandRequested(command); return }
+        if (command === "section_toggle" || command === "section_reset") { sectionAction(command); return }
         if (command === "fit") frameSelection()
         else if (command === "zoom_in") zoomBy(1)
         else if (command === "zoom_out") zoomBy(-1)
@@ -231,6 +387,38 @@ Control {
     function button(flag) { return flag === Qt.LeftButton ? "left" : flag === Qt.RightButton ? "right" : "middle" }
     function hitAt(x, y) {
         picks++
+        const other = sceneHitAt(x, y)
+        return !inspectIfc || measuring || placing ? other : ifcHitAt(x, y, other)
+    }
+    function ifcHitAt(x, y, other, face) {
+        const ray = sectionRay(x, y), facing = Cam.dot(ray[1], Cam.forward(cameraState))
+        const near = (cameraState.ortho ? parallel.clipNear : perspective.clipNear) / facing
+        let far = (cameraState.ortho ? parallel.clipFar : perspective.clipFar) / facing
+        if (other) far = Math.min(far, Cam.dot(Cam.sub(other.point, ray[0]), ray[1]) + 0.00001)
+        const span = section.active ? section.interval(ray, near, far) : [near, far]
+        if (!span || span[0] > span[1]) return other
+        const object = face ? inspector.castFace(ray[0], ray[1], span[0], span[1])
+                            : inspector.cast(ray[0], ray[1], span[0], span[1])
+        return object.name ? object : other
+    }
+    function sceneHitAt(x, y) {
+        if (section.active) {
+            const ray = sectionRay(x, y), direction = ray[1]
+            const facing = Cam.dot(direction, Cam.forward(cameraState))
+            const near = (cameraState.ortho ? parallel.clipNear : perspective.clipNear) / facing
+            const far = (cameraState.ortho ? parallel.clipFar : perspective.clipFar) / facing
+            const span = section.interval(ray, near, far)
+            if (!span) return null
+            // Qt returns only the first hit per object/instance. Starting inside the slab
+            // lets the same mesh contribute a later triangle after its first one is cut.
+            const origin = Cam.add(ray[0], Cam.scale(direction, span[0]))
+            for (const r of view.rayPickAll(Qt.vector3d(...origin), Qt.vector3d(...direction))) {
+                const p = [r.scenePosition.x, r.scenePosition.y, r.scenePosition.z]
+                if (section.includes(p) && Cam.dot(Cam.sub(p, ray[0]), direction) <= span[1] + section.tolerance)
+                    return {point: p, name: r.objectHit.objectName, index: r.instanceIndex}
+            }
+            return null
+        }
         let r = view.pick(x, y)
         return r.objectHit ? {point: [r.scenePosition.x, r.scenePosition.y, r.scenePosition.z],
                              name: r.objectHit.objectName, index: r.instanceIndex} : null
@@ -263,7 +451,9 @@ Control {
             }
             else if (a.kind === "select" && measuring) measureAt("click", a.x, a.y, bitsOf(a.mods || []))
             else if (a.kind === "select" && placing) placeAt("click", a.x, a.y, a.mods || [])
-            else if (a.kind === "select") {
+            else if ((a.kind === "select" || a.kind === "menu") && inspectIfc) {
+                inspector.selectHit(pressedHit || {})
+            } else if (a.kind === "select") {
                 if (root.measuresChosen) root.measureBridge.clearSelection()     // a click elsewhere lets them go
                 let h = pressedHit
                 sceneBackend.pick(h ? h.name : "", h ? h.index : -1,
@@ -285,8 +475,9 @@ Control {
         return (v[1] - d[1] * Cam.dot(v, d)) / denom
     }
     function vertexAt(x, y, cycle) {
-        if (!editVertices) return -1
+        if (!editVertices || section.active) return -1
         let near=Gizmo.pickPoints(cameraState,x,y,width,root.sceneHeight,verticesData.map(v=>v.point),12)
+                      .filter(i => section.includes(verticesData[i].point))
         if (!near.length) return -1
         let first=projectPoint(verticesData[near[0]].point)
         near=near.filter(i=>{let p=projectPoint(verticesData[i].point);return Math.hypot(p[0]-first[0],p[1]-first[1])<2})
@@ -364,10 +555,15 @@ Control {
     }
     onWidthChanged: resizeFit()
     onSceneHeightChanged: resizeFit()
-    Component.onCompleted: fitScene()
+    Component.onCompleted: { syncSectionContent(); fitScene() }
     Connections {
         target: sceneBackend
-        function onSceneChanged() { if (!root.userMoved) root.resizeFit() }
+        function onSceneChanged() {
+            root.syncSectionContent()
+            if (!root.userMoved) root.resizeFit()
+        }
+        function onSectionSceneClosed() { section.clear() }
+        ignoreUnknownSignals: true
         function onSelectionChanged() {  }
     }
 
@@ -391,14 +587,14 @@ Control {
             backgroundMode: SceneEnvironment.Transparent
             antialiasingMode: root.edgesReduced ? SceneEnvironment.NoAA : SceneEnvironment.MSAA
             antialiasingQuality: SceneEnvironment.High
-            debugSettings: DebugSettings { wireframeEnabled: root.viewMode === "wireframe" }
+            debugSettings: DebugSettings { wireframeEnabled: !section.active && root.viewMode === "wireframe" }
         }
         camera: root.cameraState.ortho ? parallel : perspective
         PerspectiveCamera {
             id: perspective
             position: root.cameraPosition; rotation: root.cameraRotation
             fieldOfView: root.cameraState.fov
-            clipNear: 0.3; clipFar: 20000
+            clipNear: root.perspectiveDepth[0]; clipFar: root.perspectiveDepth[1]
         }
         OrthographicCamera {
             id: parallel
@@ -415,15 +611,27 @@ Control {
             eulerRotation: Qt.vector3d(-Math.max(sceneBackend.sunData.elevation, 2), 180-sceneBackend.sunData.bearing, 0)
             brightness: sceneBackend.sunData.elevation > 0 ? 1.25 : 0
             castsShadow: root.shadows && sceneBackend.sunData.elevation > 0
+            // Keep Qt's lighting variant when the section changes state: the scene models skip the shadow pass and the
+            // light applies no shadow factor. R770 (Daniel 27/11/2026): the sun map leaves the light as it is; what the
+            // map colours (SunMapSurfaces, the modules' solarModules) is unlit, so no shadow falls on it, and the
+            // ground, the buildings and the IFC model keep theirs.
             shadowMapQuality: Light.ShadowMapQualityVeryHigh
             shadowMapFar: Math.max(100, sceneBackend.bounds.radius * 6)
             // R603: while the camera moves one map for the whole view instead of three cascades (the IFC model casts and
             // receives at rest and in motion; docs/quick/stato/r35-ombre.md), at rest the cascades again
-            shadowFactor: 75; shadowBias: 1; csmNumSplits: root.cameraResting ? 2 : 0; pcfFactor: 0.05
+            // R745: the shadow's constants are the scene's (app/interface/view_colours.py D3)
+            shadowFactor: section.active ? 0 : sceneBackend.sceneColors.shadow_factor
+            shadowBias: sceneBackend.sceneColors.shadow_bias
+            // IFC terrain casts and receives shadows. Half-float depth and off-centre PCF samples
+            // can shade the terrain itself. Use more precision and a tighter filter at the same bias.
+            use32BitShadowmap: sceneBackend.hasIfcContext
+            csmNumSplits: root.cameraResting ? 2 : 0
+            pcfFactor: sceneBackend.sceneColors.shadow_pcf * (sceneBackend.hasIfcContext ? 0.5 : 1)
             softShadowQuality: Light.PCF8
         }
         Model {
             id: lawnModel
+            visible: !root.ifcViewer
             objectName: "ground"
             // R602: opened on an imported model's basements, on its terrain on the site (scene_lawn), in the scene's axes
             readonly property bool opened: !!sceneBackend.lawnGeometry
@@ -436,28 +644,45 @@ Control {
             castsShadows: false
             receivesShadows: true
             // R602: the walls of a dig on the site keep the order of the model's faces: both sides drawn
-            materials: PrincipledMaterial { baseColor: sceneBackend.sceneColors.ground; roughness: 1
-                cullMode: lawnModel.opened ? Material.NoCulling : Material.BackFaceCulling }
+            pickable: visible && (section.active || root.inspectIfc)
+            materials: SectionMaterial {
+                section: root.sectionBox
+                tint: sceneBackend.sceneColors.ground
+                rough: 1
+                cullMode: lawnModel.opened ? Material.NoCulling : Material.BackFaceCulling
+            }
         }
         Model {
             objectName: "buildings"
-            pickable: true; castsShadows: true; receivesShadows: true
+            pickable: true; castsShadows: !section.active; receivesShadows: true
             geometry: sceneBackend.buildingGeometry
-            materials: PrincipledMaterial {
-                vertexColorsEnabled: true; roughness: 0.9; cullMode: Material.NoCulling
-                opacity: root.viewMode === "xray" ? 0.35 : 1
+            materials: SectionMaterial {
+                section: root.sectionBox
+                vertexColours: true
+                alpha: root.viewMode === "xray" ? 0.35 : 1
             }
         }
         // r21-ifc-vista: the bodies of an IFC import whose true geometry is shown: unseen, no shadow (they made grey
         // ghosts and shades over the model), still what is picked; the selection's outline shows the body chosen
         Model {
             objectName: "buildingsFaint"
-            pickable: true; castsShadows: false; receivesShadows: false
+            pickable: !root.inspectIfc && root.sectionTool !== "align"; castsShadows: false; receivesShadows: false
             geometry: sceneBackend.ghostGeometry
-            materials: PrincipledMaterial {
-                vertexColorsEnabled: true; roughness: 0.9; cullMode: Material.NoCulling
-                opacity: sceneBackend.ghostOpacity
+            materials: SectionMaterial {
+                section: root.sectionBox
+                vertexColours: true
+                alpha: sceneBackend.ghostOpacity
             }
+        }
+        Model {
+            readonly property var point: root.inspector.selection.scenePoint
+            visible: !!point && section.includes(point)
+            source: "#Sphere"
+            position: point ? Qt.vector3d(point[0], point[1], point[2]) : Qt.vector3d(0, 0, 0)
+            readonly property real unit: point ? Cam.pixelSize(root.cameraState, point, root.sceneHeight) * 0.09 : 0
+            scale: Qt.vector3d(unit, unit, unit)
+            castsShadows: false; receivesShadows: false; pickable: false
+            materials: DefaultMaterial { lighting: DefaultMaterial.NoLighting; diffuseColor: root.accentColor }
         }
         // the true geometry of that import, as context: not picked; it casts the sun's shadow (R603: the bodies above
         // cast none, so nothing of the model did) and receives it, at rest and in motion: context.frag keeps the CAD look
@@ -478,20 +703,34 @@ Control {
                 visible: pieceShown
                 position: piecePosition
                 eulerRotation.y: pieceTurn
-                pickable: false; castsShadows: true; receivesShadows: true
-                materials: CustomMaterial {
-                    shadingMode: CustomMaterial.Shaded; cullMode: Material.NoCulling
-                    property color tint: Qt.rgba(pieceColour[0], pieceColour[1], pieceColour[2], 1)
-                    property real opacity: pieceColour[3]
-                    property vector3d toSun: sunLight.forward.times(-1)
-                    property bool sunShadows: sunLight.castsShadow
-                    property real shadowFloor: 1 - sunLight.shadowFactor / 100
-                    property real shadeLevel: sceneBackend.sceneColors.light_shade
-                    property real sunLevel: sceneBackend.sceneColors.light_sun
-                    sourceBlend: opacity < 1 ? CustomMaterial.SrcAlpha : CustomMaterial.NoBlend
-                    destinationBlend: opacity < 1 ? CustomMaterial.OneMinusSrcAlpha : CustomMaterial.NoBlend
-                    vertexShader: "context.vert"; fragmentShader: "context.frag"
+                pickable: false; castsShadows: !section.active; receivesShadows: true
+                materials: IfcSurface {
+                    rgba: pieceColour
+                    cullMode: root.sectionDepthPriority && opacity === 1
+                              ? Material.BackFaceCulling : Material.NoCulling
                 }
+                // Draw the rear faces with slightly lower depth priority.
+                // Both passes use the original positions for the section test.
+                Model {
+                    geometry: pieceGeometry
+                    visible: root.sectionDepthPriority && pieceColour[3] === 1
+                    pickable: false; castsShadows: false; receivesShadows: false
+                    materials: IfcSurface {
+                        rgba: pieceColour
+                        cullMode: Material.FrontFaceCulling
+                        rearSectionFace: true
+                    }
+                }
+            }
+        }
+        Loader3D {
+            active: !!root.sunMap && root.sunMap.tilesActive
+            visible: root.sunMapShown
+            asynchronous: true
+            source: "SunMapSurfaces.qml"
+            onLoaded: {
+                item.section = section
+                item.mapView = root.sunMap
             }
         }
         ViewRibbon {
@@ -499,29 +738,45 @@ Control {
             haloName: "outlineHalo"
             haloCull: Material.FrontFaceCulling
             geometry: sceneBackend.outlineGeometry
-            visible: root.edgeCount > 0
+            visible: !section.active && root.edgeCount > 0
             pixelSize: root.outlinePixel
             ink: sceneBackend.selectionColor
         }
-        // Strings, optimizers and hover share the native stroke and its light halo.
-        ViewRibbon {
+        // R730 (look B, Daniel 22/11/2026): the strings' modules tinted (modulesSource), over them a thin path a darker
+        // shade of the string's colour, the jumps dashed, a small + and - in the end modules; of a width in pixels
+        // at each point's own depth (ViewWire), the same from every side and distance, unlit
+        // R776 (Daniel 28/11/2026: «più visibili e carine, seguendo il nostro stile», then «non mi piace che abbiano
+        // contorni neri, non troppo più spessi»): with the sun map on the lines in the string's own colour (lightened
+        // they were lost on the map's light classes) and a little wider, the + and - as wide, no outline; with the
+        // map off as R730 chose them
+        ViewWire {
             objectName: "strings3d"
             geometry: sceneBackend.stringGeometry
-            visible: sceneBackend.stringsShown
-            pixelSize: root.outlinePixel
-            ink: Theme.colors.overlay.wire_3d
+            visible: !section.active && sceneBackend.stringsShown
+            pixelPerW: root.wirePixel; ortho: root.cameraState.ortho
+            pixelWidth: root.sunMapShown ? root.stringLook.width : Theme.annotation.STRING_PATH
+            shade: root.sunMapShown ? 1 : root.stringLook.dark
         }
+        ViewWire {
+            objectName: "stringMarks3d"
+            geometry: sceneBackend.stringMarkGeometry
+            visible: !section.active && sceneBackend.stringsShown
+            pixelPerW: root.wirePixel; ortho: root.cameraState.ortho
+            pixelWidth: root.sunMapShown ? root.stringLook.width : Theme.annotation.STRING_SIGN
+            metreWidth: Theme.annotation.STRING_SIGN_M
+        }
+        // the optimizers and the hover: the native stroke over its light halo
         ViewRibbon {
             objectName: "optimizers3d"
             geometry: sceneBackend.optimizerGeometry
-            visible: sceneBackend.stringsShown
+            visible: !section.active && sceneBackend.stringsShown
             pixelSize: root.outlinePixel
             ink: Theme.colors.overlay.optimizer_3d
         }
         ViewRibbon {
             objectName: "hoverOutline"
             geometry: sceneBackend.hoverGeometry
-            visible: root.hoverData.edges.length > 0 && !root.orbiting
+            visible: !section.active && root.hoverData.edges.length > 0 && !root.orbiting
             pixelSize: root.ribbonPixel(root.hoverData.edges)
             ink: root.hoverData.color
         }
@@ -529,7 +784,7 @@ Control {
             // In the scene, not over it: a corner behind a solid is covered as the lines are (R401).
             objectName: "vertexDots"
             geometry: sceneBackend.vertexGeometry
-            visible: root.editVertices && root.verticesData.length > 0
+            visible: !section.active && root.editVertices && root.verticesData.length > 0
             castsShadows: false; receivesShadows: false; pickable: false
             materials: CustomMaterial {
                 shadingMode: CustomMaterial.Unshaded; cullMode: Material.NoCulling
@@ -539,12 +794,44 @@ Control {
             }
         }
         Model {
+            id: moduleModel
             objectName: "modules"
             source: "#Cube"
+            readonly property bool mapped: root.sunMapShown && root.sunMap.moduleSource.toString() !== ""
             visible: root.modulesVisible && sceneBackend.moduleCount > 0
-            pickable: true; castsShadows: true; receivesShadows: true
-            instancing: FileInstancing { objectName: "modulesTable"; source: sceneBackend.modulesSource }
-            materials: PrincipledMaterial { baseColor: "white"; metalness: 0.2; roughness: 0.35 }
+            pickable: true; castsShadows: !section.active; receivesShadows: true
+            instancing: FileInstancing {
+                objectName: "modulesTable"
+                // R773 (Daniel 28/11/2026): with the sun map on, never the strings' tints on the modules (their
+                // lines stay): the map's colours, or the modules' own while those are on their way
+                source: moduleModel.mapped ? root.sunMap.moduleSource
+                        : root.sunMapShown ? sceneBackend.plainModulesSource : sceneBackend.modulesSource
+            }
+            materials: [mapped ? solarModules : ordinaryModules]
+            SectionMaterial {
+                id: ordinaryModules
+                section: root.sectionBox
+                instanced: true
+                metal: 0.2
+                rough: 0.35
+                cullMode: Material.BackFaceCulling
+            }
+            CustomMaterial {
+                id: solarModules
+                shadingMode: CustomMaterial.Shaded
+                readonly property bool clipActive: section.active
+                readonly property vector3d clipLow: section.lower
+                readonly property vector3d clipHigh: section.upper
+                readonly property matrix4x4 clipTransform: section.transform
+                // R773: the plan's outline of the modules, its width and its levels of detail (SceneSunMap.outline)
+                readonly property real pixelPerW: root.wirePixel
+                readonly property color lineColour: Theme.colors.overlay.module_line
+                readonly property real outlineWidth: root.sunMap ? root.sunMap.outline.width : 0
+                readonly property real outlineFull: root.sunMap ? root.sunMap.outline.full : 1
+                readonly property real outlineGone: root.sunMap ? root.sunMap.outline.gone : 0
+                vertexShader: "sun_map_section_instance.vert"
+                fragmentShader: "sun_map_section_instance.frag"
+            }
         }
         Repeater3D {
             // R554: one Model per model of the catalogue for the whole session (backend/scene_slots.py): made again
@@ -559,14 +846,14 @@ Control {
                 geometry: slotGeometry
                 visible: slotCount > 0
                 instancing: FileInstancing { source: slotSource }
-                pickable: true; castsShadows: true; receivesShadows: true
-                materials: PrincipledMaterial { vertexColorsEnabled: true; roughness: 0.9; cullMode: Material.NoCulling }
+                pickable: true; castsShadows: !section.active; receivesShadows: true
+                materials: SectionMaterial { section: root.sectionBox; instanced: true; vertexColours: true }
             }
         }
     }
 
     SceneCorners { anchors.fill: parent; z: Theme.stack.VIEW_FRAME }
-    SceneHandles { anchors.fill: parent; viewport: root }
+    SceneHandles { anchors.fill: parent; viewport: root; visible: !section.active }
     MouseArea {
         id: mouseArea
         objectName: "sceneInput"
@@ -604,7 +891,7 @@ Control {
                 sceneBackend.beginVertex(index, !!(mouse.modifiers & Qt.ControlModifier), !!(mouse.modifiers & Qt.ShiftModifier))
                 return
             }
-            if (root.moveMode && root.gizmoData.on && mouse.button===Qt.LeftButton && !root.spaceHeld) {
+            if (!section.active && root.moveMode && root.gizmoData.on && mouse.button===Qt.LeftButton && !root.spaceHeld) {
                 let centre=root.gizmoData.centre
                 let handle=Gizmo.pick(root.cameraState,mouse.x,mouse.y,width,root.sceneHeight,centre,Gizmo.length(root.cameraState,centre,height))
                 if (handle) {
@@ -612,7 +899,7 @@ Control {
                     if (root.gizmoDrag) { root.userMoved=true; root.lastHandle=handle; root.gizmoValue=[0,0,0]; sceneBackend.beginTransform(); return }
                 }
             }
-            if (root.editVertices && mouse.button===Qt.LeftButton && !root.spaceHeld && !(mouse.modifiers & Qt.ShiftModifier)) {
+            if (!section.active && root.editVertices && mouse.button===Qt.LeftButton && !root.spaceHeld && !(mouse.modifiers & Qt.ShiftModifier)) {
                 root.sweepEnd=[mouse.x,mouse.y]; root.sweepStart=root.sweepEnd
                 root.sweepRemove=!!(mouse.modifiers & Qt.ControlModifier); return   // R529: Ctrl takes away
             }
@@ -639,7 +926,7 @@ Control {
                 }
                 return
             }
-            if (root.moveMode && root.gizmoData.on) root.gizmoHot=Gizmo.pick(root.cameraState,mouse.x,mouse.y,width,root.sceneHeight,
+            if (!section.active && root.moveMode && root.gizmoData.on) root.gizmoHot=Gizmo.pick(root.cameraState,mouse.x,mouse.y,width,root.sceneHeight,
                     root.gizmoData.centre,Gizmo.length(root.cameraState,root.gizmoData.centre,root.sceneHeight))
             root.actions(Nav.move(root.nav, mouse.x, mouse.y, root.mods(mouse.modifiers)))
             if (!mouse.buttons && root.measuring) {
@@ -678,7 +965,10 @@ Control {
         }
         onCanceled: root.cancel()
         // the measuring tool's pointer stays: its last point is found at rest, as if it had stopped there
-        onExited: { hoverRest.stop(); placeMove.stop(); sceneBackend.hover("",-1,0,0,0); root.hintPoint=null; root.gizmoHot="" }
+        onExited: {
+            hoverRest.stop(); placeMove.stop(); sceneBackend.hover("",-1,0,0,0)
+            root.hintPoint=null; root.gizmoHot=""; root.sunMapPointer=""
+        }
         onDoubleClicked: mouse => {
             // study 46: the double click ends the measure; its second release is not one more click
             if (root.measuring && mouse.button === Qt.LeftButton) {
@@ -712,11 +1002,59 @@ Control {
         anchors.fill: parent
         viewport: root
     }
+    SectionHandles {
+        anchors.fill: parent
+        z: Theme.stack.MARK + 1
+        section: root.sectionBox
+        ink: root.accentColor
+        fill: root.panelColor
+        projector: p => root.projectPoint(p)
+        rayAt: (x, y) => root.sectionRay(x, y)
+        onDragStarted: root.sectionGestureStarted()
+    }
+    MouseArea {
+        anchors.fill: parent
+        z: Theme.stack.MARK + 2
+        visible: section.active && root.sectionTool !== ""
+        cursorShape: root.sectionTool === "align" ? Qt.CrossCursor : Qt.SizeAllCursor
+        acceptedButtons: Qt.LeftButton
+        hoverEnabled: true
+        preventStealing: true
+        onPressed: mouse => {
+            root.sectionGestureStarted()
+            if (root.sectionTool === "rotate") {
+                root.sectionTurn = {x: mouse.x, y: mouse.y, frame: section.frame,
+                                    oriented: section.oriented, centre: section.centre(), moved: false}
+            }
+        }
+        onPositionChanged: mouse => {
+            const turn = root.sectionTurn
+            if (!turn || (!turn.moved && Math.hypot(mouse.x - turn.x, mouse.y - turn.y) < 3)) return
+            turn.moved = true
+            root.turnSection(mouse.x, mouse.y)
+        }
+        onReleased: {
+            const turn = root.sectionTurn
+            root.sectionTurn = null
+            if (turn && turn.moved) root.sectionTool = ""
+        }
+        onClicked: mouse => {
+            if (root.sectionTool !== "align") return
+            const other = root.sceneHitAt(mouse.x, mouse.y)
+            const hit = root.ifcHitAt(mouse.x, mouse.y, other, true)
+            if (hit) root.alignSection(hit)
+        }
+        onWheel: wheel => { wheel.accepted = !!root.sectionTurn }
+        onCanceled: root.cancelSectionTool()
+    }
     Timer {
         id: hoverRest; interval: 80
         onTriggered: {
+            if (section.gesture || root.sectionTool) return
             let h=root.hitAt(mouseArea.mouseX,mouseArea.mouseY)
             sceneBackend.hover(h ? h.name : "",h ? h.index : -1,h ? h.point[0] : 0,h ? h.point[1] : 0,h ? h.point[2] : 0)
+            root.sunMapPointer = h && root.sunMapShown ? root.sunMap.valuesAt(h.name, h.index, ...h.point) : ""
+            if (root.cameraResting) root.moduleTipStale = false
         }
     }
     // R554: the object of the tool follows the pointer, a few times a second at most
@@ -730,7 +1068,14 @@ Control {
     // the camera at rest this long: the edges full again (edgeQuality "moving")
     Timer { id: movingRest; interval: 180; onTriggered: root.moving = false }
     // the camera at rest this long: the sun's shadow cascades back (cameraResting, R603)
-    Timer { id: cameraRest; interval: 180; onTriggered: root.cameraResting = true }
+    Timer {
+        id: cameraRest; interval: 180
+        onTriggered: {
+            root.cameraResting = true
+            if (root.moduleTipStale && root.moduleTipSource && root.moduleTipEnabled && mouseArea.containsMouse && !mouseArea.pressed)
+                hoverRest.restart()
+        }
+    }
     PinchHandler {
         target: null
         acceptedDevices: PointerDevice.TouchPad | PointerDevice.TouchScreen
@@ -748,6 +1093,23 @@ Control {
     }
     Timer { id: previewTimer; interval: 50; onTriggered: if (root.vertexIndex >= 0) sceneBackend.previewVertex(root.vertexDelta) }
     Timer { id: transformTimer; interval: 50; onTriggered: if (root.gizmoDrag) sceneBackend.previewTransform(...root.gizmoValue) }
+    M.ToolTip {
+        objectName: "sceneModuleTip"
+        parent: mouseArea
+        readonly property var key: sceneBackend.hoveredModule
+        readonly property int revision: root.moduleTipSource ? root.moduleTipSource.moduleTipsRevision : 0
+        readonly property string moduleText: {
+            const current = revision
+            return root.moduleTipSource && key.length === 2 && root.moduleTipEnabled && root.cameraResting
+                   && !root.orbiting && !root.moduleTipStale && !sceneBackend.drawing
+                   ? root.moduleTipSource.moduleTip(key[0], key[1]) : ""
+        }
+        readonly property string mapText: root.sunMapShown && !root.editVertices ? root.sunMapPointer : ""
+        text: moduleText && mapText ? moduleText + "\n" + mapText : moduleText || mapText
+        visible: text !== "" && mouseArea.containsMouse && !mouseArea.pressed
+        placed: true
+        shownAt: Qt.point(mouseArea.mouseX, mouseArea.mouseY)
+    }
     M.ToolTip { objectName: "vertexTip"; parent: mouseArea; text: sceneBackend.vertexHelp; pressed: mouseArea.pressed
         visible: root.editVertices && root.hotCorner>=0 && mouseArea.containsMouse }
     M.PointerSign {
@@ -849,20 +1211,27 @@ Control {
         onSetHomeRequested: root.homeState = Cam.copy(root.cameraState)
         onOrthographicRequested: enabled => { let s=Cam.copy(root.cameraState); s.ortho=enabled; root.cameraState=s }
     }
-    // R643: the sign of North (Controls/NorthSign.qml, the plan's), flat on the screen under the cube, turned to where
-    // the scene's North (-z) falls on the screen, as View3D/CubeMath.js projects it; turned, a click makes the camera
-    // look North with the same height (bearing 0: North up the screen)
+    // The North sign stays under the cube, below the tools if their strip reaches it. Its angle is the projection
+    // of scene North (-z) onto the screen; a click turns the camera North at the same elevation.
     M.NorthSign {
         id: northSign
         objectName: "sceneNorth"
         z: Theme.stack.VIEW_BAR
         x: cube.x + (cube.width - width) / 2
-        y: cube.y + cube.height + Theme.space.S
+        y: Math.max(cube.y + cube.height, sceneTools.visible && sceneTools.x + sceneTools.width > x
+                    ? sceneTools.y + sceneTools.height : 0) + Theme.space.S
         north: root.screenNorth
         tooltipText: turned ? qsTr("North: the white tip. Click to look North") : qsTr("Looking North: the white tip")
         onClicked: if (turned) { root.userMoved=true; root.go(Cam.orient(root.cameraState,0,root.elevation),true) }
     }
+    IfcProperties {
+        anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: Theme.space.S
+        width: Math.min(350, parent.width * 0.56); height: Math.min(290, parent.height * 0.52)
+        inspector: root.inspector
+        z: Theme.stack.VIEW_BAR
+    }
     SceneToolbar {
+        id: sceneTools
         z: Theme.stack.VIEW_BAR
         visible: root.showTools
         x: 8; y: x+width > cube.x ? cube.y+cube.height+8 : 8
@@ -889,6 +1258,12 @@ Control {
         else if (root.measuresChosen && (event.key === Qt.Key_Delete || root.measureCopy(event))) event.accepted=true
     }
     Keys.onPressed: event => {
+        if (event.key === Qt.Key_Escape && (section.gesture || root.sectionTool)) {
+            section.cancelDrag()
+            root.cancelSectionTool()
+            event.accepted = true
+            return
+        }
         if (event.key === Qt.Key_Control) root.ctrlHeld=true
         // study 46: the measuring tool first; a key it does not take (the arrows at rest) stays the view's
         if (root.measuring && root.measureKey(event)) { event.accepted=true; return }
@@ -908,22 +1283,22 @@ Control {
         else if (event.key === Qt.Key_Z && event.modifiers & Qt.ControlModifier) { sceneBackend.undo(); event.accepted=true }
         else if (event.key === Qt.Key_Y && event.modifiers & Qt.ControlModifier) { sceneBackend.redo(); event.accepted=true }
         else if (event.key === Qt.Key_F3) { root.snaps=!root.snaps; event.accepted=true }
-        else if (root.editVertices && root.verticesData.some(v=>v.selected) && event.text && /^[0-9+.,-]$/.test(event.text)) {
+        else if (!section.active && root.editVertices && root.verticesData.some(v=>v.selected) && event.text && /^[0-9+.,-]$/.test(event.text)) {
             let index=root.verticesData.findIndex(v=>v.selected)
             sceneBackend.beginVertex(index,false);root.vertexOrigin=root.verticesData[index].point.slice()
             root.openField(root.vertexOrigin, event.text, "height", false);event.accepted=true
         }
-        else if (root.editVertices && root.verticesData.some(v=>v.selected) && (event.key===Qt.Key_Up || event.key===Qt.Key_Down)) {
+        else if (!section.active && root.editVertices && root.verticesData.some(v=>v.selected) && (event.key===Qt.Key_Up || event.key===Qt.Key_Down)) {
             // R356: the arrows raise or lower the corners chosen together, one undo step each
             let step=event.modifiers&Qt.ControlModifier ? 0.01 : event.modifiers&Qt.ShiftModifier ? 1 : 0.1
             sceneBackend.beginVertex(root.verticesData.findIndex(v=>v.selected),false)
             sceneBackend.commitVertex(event.key===Qt.Key_Up ? step : -step);event.accepted=true
         }
-        else if (root.moveMode && [Qt.Key_Left,Qt.Key_Right,Qt.Key_Up,Qt.Key_Down].indexOf(event.key)>=0) {
+        else if (!section.active && root.moveMode && [Qt.Key_Left,Qt.Key_Right,Qt.Key_Up,Qt.Key_Down].indexOf(event.key)>=0) {
             let step=event.modifiers&Qt.ControlModifier ? 0.01 : event.modifiers&Qt.ShiftModifier ? 1 : 0.1
             sceneBackend.nudge(event.key===Qt.Key_Left ? -step : event.key===Qt.Key_Right ? step : 0,
                                event.key===Qt.Key_Down ? -step : event.key===Qt.Key_Up ? step : 0);event.accepted=true
-        } else if (root.moveMode && event.text && /^[0-9+.,-]$/.test(event.text)) {
+        } else if (!section.active && root.moveMode && event.text && /^[0-9+.,-]$/.test(event.text)) {
             transformField.text=event.text;transformField.visible=true;transformField.forceActiveFocus();event.accepted=true
         }
     }
@@ -932,12 +1307,12 @@ Control {
         if (event.key === Qt.Key_Shift && root.measuring && root.measureBridge) root.measureBridge.release("Shift")
         if (event.key === Qt.Key_Space && !event.isAutoRepeat) { root.spaceHeld=false; Nav.reset(root.nav); event.accepted=true }
     }
-    onActiveFocusChanged: if (!activeFocus) { spaceHeld=false; Nav.reset(nav) }
+    onActiveFocusChanged: if (!activeFocus) { spaceHeld=false; Nav.reset(nav); section.cancelDrag(); cancelSectionTool() }
     SunBar {
         id: sunBar
         z: Theme.stack.VIEW_BAR
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-        height: implicitHeight; visible: root.showTools
+        height: implicitHeight; visible: root.showTools && !root.ifcViewer
         backend: root.sceneBackend
         surfaceColor: root.commandsLinked ? Theme.colors.panel : Theme.colors.window
         roomBelow: root.commandsLinked ? root.roomBelow : 0

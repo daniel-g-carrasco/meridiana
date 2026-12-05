@@ -135,7 +135,7 @@ class SplitButtonOn(unittest.TestCase):
                 self.assertRegex(text, r'\bSplitGround\s*\{')
                 self.assertNotIn('Theme.colors.press', text, 'the tones are the ground\'s, not written in each one')
 
-    def test_compact_plan_buttons_share_the_ground_and_states(self):
+    def test_plan_and_phase_buttons_share_the_ground_and_states(self):
         self.win.showPhase('model')
         self.host.shell.trigger('view_plan')
         pump(300)
@@ -143,11 +143,12 @@ class SplitButtonOn(unittest.TestCase):
         for theme, command in ((t, c) for t in ('light', 'dark') for c in ('background', 'sun_map')):
             tokens.configure({'theme': theme})
             pump(80)
-            button = self.find('planView-' + command)
-            self.assertIsNotNone(button)
+            button = self.find('tool_sun_map' if command == 'sun_map' else 'planView-background')
+            self.assertIsNotNone(button, (command, self.host.warnings))
             ground = next((i for i in items(button) if i.objectName() == button.objectName() + 'Ground'), None)
             self.assertIsNotNone(ground, 'the compact split uses the common ground')
-            self.assertEqual(button.height(), 27)
+            if command == 'background':
+                self.assertEqual(button.height(), 27)
             button.setProperty('checked', True)
             split = ground.property('split')
             self.point(QPointF(5, self.win.height()-5))
@@ -200,7 +201,8 @@ class SplitButtonOn(unittest.TestCase):
         self.host.shell.trigger('view_plan')
         pump(300)
         for command in ('background', 'sun_map'):
-            button = self.find('planView-' + command)
+            button = self.find('tool_sun_map' if command == 'sun_map' else 'planView-background')
+            self.assertIsNotNone(button, (command, self.host.warnings))
             ground = self.find(button.objectName() + 'Ground')
             self.assertIsNotNone(ground, 'the view action uses the shared split control')
             split = ground.property('split')

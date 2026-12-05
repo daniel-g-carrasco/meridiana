@@ -7,6 +7,7 @@ quick (the Qt Quick window, one subgroup at a time), esterni (only when asked wi
 projects and the data they share are in _fixtures.py."""
 
 import atexit
+import importlib
 import os
 import sys
 import tempfile
@@ -43,6 +44,11 @@ os.environ["MERIDIANA_MEMORY_WATCH"] = "0"
 os.environ.setdefault("MERIDIANA_CHECK_PHOTO", "1")
 
 WINDOWS = sys.platform == "win32"
+
+
+def shared(name):
+    """Import a module named by an unchanged test from the shared template."""
+    return importlib.import_module(f"meridiana.{name}")
 
 
 # R594: no test writes in the user's own folders of Meridiana (%APPDATA%\Meridiana and %LOCALAPPDATA%\Meridiana on
@@ -147,6 +153,46 @@ def _italian_catalogue() -> None:
 _italian_catalogue()
 
 
+# The packages of the optional MCP extra (pip install ".[mcp]", pyproject.toml): the modules of the MCP server import
+# them at their top, and without the extra they cannot be imported at all (the tests of the server skip, find_spec("mcp")).
+MCP_EXTRA = ("mcp", "mcp_types", "jsonschema")
+MCP_MODULES = ("meridiana.app.mcp.", "meridiana.app.mcp_stdio")
+
+_WALK = """import importlib, importlib.util, pkgutil, sys
+sys.path.insert(0, {src!r})
+import meridiana
+skip, extra, servers = {skip!r}, {extra!r}, {servers!r}
+without_extra = importlib.util.find_spec("mcp") is None
+bad = []
+for m in pkgutil.walk_packages(meridiana.__path__, "meridiana."):
+    if m.name.startswith(skip):
+        continue
+    try:
+        importlib.import_module(m.name)
+    except ModuleNotFoundError as error:
+        # only a module of the MCP server, only for a package of its extra, only when the extra is not installed
+        if not (without_extra and m.name.startswith(servers) and (error.name or "").split(".")[0] in extra):
+            raise
+    if "PySide6" in sys.modules:
+        bad.append(m.name)
+        break
+print(bad)
+"""
+
+
+def modules_loading_qt(skip: tuple, src: Path | None = None) -> str:
+    """Every module of the package outside `skip` imported for real in a fresh interpreter: the list, as text, with
+    the first one that loads PySide6 («[]» when none does). A module that cannot be imported fails the run, but
+    the MCP server's without its optional extra (MCP_EXTRA): those are left out, and checked where it is installed.
+    `src` is the folder of the package (this checkout's by default)."""
+    import subprocess
+    code = _WALK.format(src=str(src or ROOT / "src"), skip=tuple(skip), extra=MCP_EXTRA, servers=MCP_MODULES)
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=120)
+    if done.returncode:
+        raise AssertionError(done.stderr.strip()[-2000:])
+    return done.stdout.strip()
+
+
 def fixture_text(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
 
@@ -199,7 +245,7 @@ def _qt_state(app) -> dict:
     # a QGuiApplication (the Quick's, quick.app.create_app) has no style sheet: None, and nothing to put back
     sheet = app.styleSheet() if hasattr(app, "styleSheet") else None
     return {"palette": QPalette(app.palette()), "sheet": sheet, "qt_words": list(qt_translations._INSTALLED),
-            "wheel": getattr(app, "_meridiana_wheel_guard", None)}
+            "wheel": getattr(app, "_meridiana_wheel_guard", None), "font": app.font()}
 
 
 def _restore_qt(app, state: dict) -> None:
@@ -215,6 +261,8 @@ def _restore_qt(app, state: dict) -> None:
         del app._meridiana_wheel_guard
     if state["sheet"] is not None and hasattr(app, "styleSheet") and app.styleSheet() != state["sheet"]:
         app.setStyleSheet(state["sheet"])
+    if app.font() != state["font"]:
+        app.setFont(state["font"])       # the theme gives the application its family (ThemeTokens._build)
     if app.palette() != state["palette"]:
         app.setPalette(state["palette"])
     from meridiana.gui.style.theme import SystemAccent
@@ -462,8 +510,12 @@ def quick_isolation() -> None:
     """Installed once by tests/quick/__init__.py: the hooks of unittest that run the baseline before the first module,
     quick_module_end after each module of tests/quick, and give back to every test of tests/quick the state it found."""
     import faulthandler
+    import os
     import unittest
     import unittest.suite as suite
+    # R731: the windows of the tests fetch nothing by themselves (app/weather_auto.py); a test that wants it gives a
+    # PVGIS of its own and takes this away
+    os.environ.setdefault("MERIDIANA_NO_NETWORK", "1")
     if getattr(suite.TestSuite, "_meridiana_quick", False):
         return
     if not faulthandler.is_enabled():

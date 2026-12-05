@@ -47,7 +47,12 @@ class Drawing(unittest.TestCase):
         p = project()
         p.subfields[0].filled = True
         auto = laid(p)
-        rid = manual.draw(p, "s1", (2.0, 27.0), (8.0, 27.0), auto)(p)
+        # behind the last row (its back edge at 28 m): at 27 m the row lay over it, two modules in one place, now
+        # refused (R759, test_posa_segnalazioni_r20261127.RowOfModules); the roof and the outline widened first, so
+        # that the row stays in the area of its sub-field (manual.lies_over, 28/11/2026)
+        p.buildings[0].footprint = [[0, 0], [60, 0], [60, 32], [0, 32]]
+        p.subfields[0].ring = [[1, 1], [59, 1], [59, 31], [1, 31]]
+        rid = manual.draw(p, "s1", (2.0, 28.1), (8.0, 28.1), auto)(p)
         r = laid(p)
         self.assertTrue(r.manual)
         self.assertEqual(r.count, auto.count + 5)
@@ -140,12 +145,16 @@ class Exploded(unittest.TestCase):
         self.assertEqual(sorted(m.key for m in exploded.modules), sorted(m.key for m in self.auto.modules))
         one = made[3]
         key = next(m.key for m in exploded.modules if m.rid == one)
-        manual.translate(self.p, "s1", one, 0.3, 0.0, exploded)(self.p)
+        manual.translate(self.p, "s1", one, 0.0, 0.3, exploded)(self.p)     # back, into the free room behind
         moved = laid(self.p)
         before = {m.key: m.centre for m in exploded.modules}
         for m in moved.modules:
-            self.assertAlmostEqual(m.centre[0] - before[m.key][0], 0.3 if m.key == key else 0.0, delta=1e-3)
-            self.assertAlmostEqual(m.centre[1], before[m.key][1], delta=1e-3)
+            self.assertAlmostEqual(m.centre[1] - before[m.key][1], 0.3 if m.key == key else 0.0, delta=1e-3)
+            self.assertAlmostEqual(m.centre[0], before[m.key][0], delta=1e-3)
+        # along the row it would lie on the module beside it (PIANO_POSA_R00 P1): refused, nothing changed
+        with self.assertRaises(ValueError) as caught:
+            manual.translate(self.p, "s1", one, 0.3, 0.0, moved)
+        self.assertIn("modules beside it", str(caught.exception))
 
     def test_delete_takes_an_exploded_module_away_and_undo_brings_the_row_back(self):
         s = session.ProjectSession(self.p)
@@ -174,6 +183,11 @@ class Exploded(unittest.TestCase):
         made = manual.explode(self.p, "s1", self.row.id, self.auto)(self.p)
         r = laid(self.p)
         m = next(x for x in r.modules if x.rid == made[0])
+        # turned where it is, it would lie on the module beside it (PIANO_POSA_R00 P1): refused; with room, it turns
+        with self.assertRaises(ValueError):
+            manual.turn(self.p, "s1", made[0], r)
+        manual.remove(self.p, "s1", made[1], r)(self.p)
+        r = laid(self.p)
         manual.turn(self.p, "s1", made[0], r)(self.p)
         t = next(x for x in laid(self.p).modules if x.rid == made[0])
         self.assertTrue(t.turned)
@@ -201,8 +215,9 @@ class Again(unittest.TestCase):
         p.subfields[0].removed = [auto.modules[0].key]
         manual.relayout(p, "s1")(p)
         sf = p.subfields[0]
-        self.assertEqual((sf.manual, sf.rows, sf.removed, sf.filled), (False, [], [], True))
-        self.assertEqual([m.key for m in laid(p).modules], [m.key for m in auto.modules])
+        # the module taken out by hand stays taken out where the new layout has one in its place (Daniel 28/11/2026)
+        self.assertEqual((sf.manual, sf.rows, sf.removed, sf.filled), (False, [], [auto.modules[0].key], True))
+        self.assertEqual([m.key for m in laid(p).modules], [m.key for m in auto.modules[1:]])
 
     def test_a_module_within_two_centimetres_keeps_the_rows_and_one_larger_asks(self):
         p = project()
@@ -230,7 +245,9 @@ class ManualChecks(unittest.TestCase):
         auto = laid(p)
         row = auto.rows[2]                     # whole: the rows across the skylight leave it a hole
         self.assertEqual(row.count, max(r.count for r in auto.rows))
-        manual.translate(p, "s1", row.id, 0.0, 14.5 - row.y, auto)(p)
+        # the row behind the skylight goes first: the row dragged there would lie on it (PIANO_POSA_R00 P1, refused)
+        manual.remove(p, "s1", auto.rows[4].id, auto)(p)
+        manual.translate(p, "s1", row.id, 0.0, 14.5 - row.y, laid(p))(p)
         items = checks.manual_items(p, p.subfields[0], laid(p))
         texts = [i.text for i in items]
         self.assertTrue(any("by hand" in t for t in texts))

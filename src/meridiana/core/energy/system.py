@@ -125,9 +125,39 @@ def shadow_exclusions(project, sf, window) -> list:
             for g in polygons]
 
 
+def panel_screens(project, results):
+    """Opaque faces of every installed module, including disconnected neighbouring fields."""
+    modules = [pm for sf in project.subfields if sf.filled for pm in getattr(results.get(sf.id), "modules", ())]
+    return [nearshade.Solid(corners, panel=True) for corners in nearshade.modules_corners(modules)] if modules else []
+
+
+def receiving_surfaces(project, sf):
+    """Own roof and walls below the receiver also intercept reflected paths and shade their sources."""
+    out = []
+    b = project.building(sf.building) if sf.building else None
+    if b is not None:
+        top = b.wall_top()
+        if b.canopy is None:
+            out.extend(nearshade.prism(b.footprint, b.base, top))
+        for pt in b.pitches():
+            bottom = b.height - 0.05 if b.canopy is not None else top
+            if _stands_up(pt, b) or b.canopy is not None:
+                out.extend(nearshade.under(pt.corners_3d(), bottom))
+    for other in project.subfields:
+        if other.support is not None and other.support.enabled and len(other.ring) >= 3:
+            import numpy as np
+
+            xy = np.array(other.ring)
+            plane = project.surface_of(other)
+            pts = np.column_stack([xy, plane.z_of(*xy.T)])
+            out.extend(nearshade.Solid(pts[idx]) for idx in nearshade._pieces(other.ring))
+    return out
+
+
 def arrays_of(project, results: dict) -> list[ArraySpec]:
     """`results` maps a sub-field's id to its layout.Result (the filled ones)."""
     out: list[ArraySpec] = []
+    panels = panel_screens(project, results)
     from meridiana.core.model import imported
     names = imported.namer(project)      # R605: a plane the import made by its short name
     prisms = None                   # the obstacles of the project, once for every sub-field (study 18, A 7.2)
@@ -139,7 +169,7 @@ def arrays_of(project, results: dict) -> list[ArraySpec]:
             prisms = project.obstacle_prisms()
         groups: dict = defaultdict(int)
         for pm in r.modules:
-            groups[(round(pm.tilt, 1), round(pm.azimuth, 1))] += 1
+            groups[(pm.tilt, pm.azimuth)] += 1
         module = ModuleSpec.from_record(project.modules.get(sf.module) or {"power_kw": project.module_of(sf).power_kw})
         mounting = sf.layout_params(profile_id=project.regulatory_profile).mounting
         thermal = (project.energy.get("thermal") or {}).get(sf.id) or MOUNTING_THERMAL.get(mounting, "open")
@@ -150,17 +180,18 @@ def arrays_of(project, results: dict) -> list[ArraySpec]:
         slant = params.stack * along_slope + (params.stack - 1) * params.stack_gap
         row_based = mounting in ("tilted_anchored", "tilted_ballasted", "ground") and getattr(r, "pitch", 0) > 0
         obstacles = obstacles_of(project, sf, prisms)
+        reflectors = receiving_surfaces(project, sf)
         for i, ((tilt, az), n) in enumerate(sorted(groups.items(), key=lambda kv: kv[0][1])):
             side = ""
             if many:
                 side = " " + (_("east") if az < -45 else _("west") if az > 45 else _("south") if abs(az) <= 45 else "")
-            rows = len({pm.row for pm in r.modules if round(pm.azimuth, 1) == az}) if row_based else 0
-            placed = [pm for pm in r.modules if (round(pm.tilt, 1), round(pm.azimuth, 1)) == (tilt, az)]
+            rows = len({pm.row for pm in r.modules if pm.azimuth == az}) if row_based else 0
+            placed = [pm for pm in r.modules if (pm.tilt, pm.azimuth) == (tilt, az)]
             out.append(ArraySpec(key=f"{sf.id}.{i}", name=names.subfield(sf) + side, tilt=float(tilt), azimuth=float(az),
                                  modules=int(n), module=module, thermal=thermal, rows=rows,
                                  pitch=float(r.pitch) if row_based else 0.0, slant=slant if row_based else 0.0,
                                  upright=bool(params.portrait), stack=max(1, int(params.stack)),
-                                 stand_off=float(params.stand_off), placed=placed, obstacles=obstacles))
+                                 stand_off=float(params.stand_off), placed=placed, obstacles=obstacles, panels=panels, reflectors=reflectors))
     return out
 
 

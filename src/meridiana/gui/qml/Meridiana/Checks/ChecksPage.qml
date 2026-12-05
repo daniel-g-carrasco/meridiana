@@ -18,16 +18,18 @@ Rectangle {
     property bool menuHasPlace: false
     property bool askEnabled: true
     property bool keyboardMode: false
-    // R663 (Daniel 16/11/2026: «cos'è questa nuova evidenziatura ... che non è possibile togliere in nessun modo tipo
-    // esc, click fuori, e non è possibile muovere con tab?»): the check opened from its mark («This object») is shown
-    // selected until Esc, a click on an empty place of the list, or another check chosen
-    property bool openedShown: true
-    function dropOpened() { openedShown = false }
+    // R663/R675: revealing a check highlights its row independently of the list filters.
+    property bool openedShown: false
+    function dropOpened() { openedShown = false; keyboardMode = false }
     Connections {
         target: typeof shell !== "undefined" ? shell : null
         function onEscapeRequested() { root.dropOpened() }
     }
     property var titlePanel: null
+    // R755: a row of the tools as tall as the segments; the card's head is as tall as its first row, and stands its
+    // margin from the card's top (Card.headTop), the title on the row's middle
+    readonly property real band: Theme.size.CHIP + 4
+    Binding { when: !!root.titlePanel; target: root.titlePanel; property: "bandHeight"; value: root.band }
     // R632: in a group of docked cards the tabs stand where the title stood (DockPanel.headLead)
     readonly property real titleWidth: (titlePanel && titlePanel.headLead !== undefined ? titlePanel.headLead
                                         : Theme.measureText(backend.title, "title").width) + 24
@@ -66,22 +68,31 @@ Rectangle {
     }
     Connections {
         target: root.backend
-        function onScrollRequested(index) { root.focusIndex(index); root.openedShown = true }
+        function onScrollRequested(index) { root.focusIndex(index) }
+        function onRevealRequested(index) {
+            root.focusIndex(index)
+            root.keyboardMode = false
+            root.openedShown = true
+            // A click on This object can still be finishing its own focus change.
+            Qt.callLater(function() {
+                if (root.openedShown && root.visible) list.forceActiveFocus()
+            })
+        }
     }
     ColumnLayout {
         id: columns
         anchors.fill: parent
-        anchors.topMargin: root.titlePanel ? Math.max(0, toolsRow.height - Theme.size.CONTROL) : toolsRow.height + Theme.space.S
+        anchors.topMargin: root.titlePanel ? Math.max(0, toolsRow.height - root.band) : toolsRow.height + Theme.space.S
         spacing: Theme.space.S
         Item {
             id: toolsRow
             objectName: "checks-tools"
             parent: root.titlePanel || root
-            x: root.titlePanel ? 12 : Theme.space.M
-            y: root.titlePanel ? Theme.space.XS : 0
+            x: root.titlePanel ? root.titlePanel.titleX : Theme.space.M     // R740: on the card's left line
+            y: root.titlePanel ? root.titlePanel.headTop : 0
             z: 100
-            width: Math.max(160, parent.width - x - (root.titlePanel ? 36 : Theme.space.M))
-            readonly property var arrangement: Header.plan(width, root.titlePanel ? root.titleWidth - 12 : 0, Theme.size.CHIP+4,
+            width: Math.max(160, root.titlePanel ? root.titlePanel.headRow.width : parent.width - x - Theme.space.M)
+            readonly property var arrangement: Header.plan(width, root.titlePanel ? root.titleWidth - 12 : 0, root.band,
                 [{key:"views", preferred:viewsTrack.implicitWidth, minimum:120, height:viewsTrack.height},
                  {key:"counts", preferred:countsRow.implicitWidth, minimum:countsRow.implicitWidth, height:countsRow.height},
                  {key:"filters", preferred:filtersRow.width, minimum:filtersRow.width, height:filtersRow.height, align:"end"}],
@@ -137,12 +148,16 @@ Rectangle {
                         active: root.backend.phaseOnly; onClicked: root.backend.setPhaseOnly(!root.backend.phaseOnly) }
                     M.Button { objectName: "checks-object"; text: root.backend.labels.object; flat: true
                         tip: root.backend.labels.objectTip; height: Theme.size.CHIP
-                        active: root.backend.objectOnly; onClicked: root.backend.setObjectOnly(!root.backend.objectOnly) }
+                        active: root.backend.objectOnly
+                        onClicked: {
+                            if (root.backend.objectOnly) root.dropOpened()
+                            root.backend.setObjectOnly(!root.backend.objectOnly)
+                        } }
                 }
             }
             M.Button { objectName: "checks-notes"; iconName: "copy_notes"; flat: true
                 x: toolsRow.arrangement.rectangles.copy.x; y: toolsRow.arrangement.rectangles.copy.y
-                width: 20; height: 20; padding: Theme.space.XXS
+                width: 20; height: 20; padding: Theme.space.XXS; focusPolicy: Qt.TabFocus
                 tip: root.backend.labels.copyNotesTip; onClicked: root.backend.copyNotes() }
         }
         // R637: what the card holds at its margins (Shell/DockPanel.qml), no margins of its own
@@ -180,7 +195,7 @@ Rectangle {
             onCurrentIndexChanged: {
                 if (currentIndex >= 0 && currentIndex < root.backend.rows.length) {
                     const row = root.backend.rows[currentIndex]
-                    if (!row.header) { root.backend.selectRow(row.itemIndex); root.openedShown = true }
+                    if (!row.header) root.backend.selectRow(row.itemIndex)
                 }
             }
             // R663: a click where there is no row lets the check opened go
@@ -188,7 +203,7 @@ Rectangle {
                 if (list.indexAt(point.position.x + list.contentX, point.position.y + list.contentY) < 0) root.dropOpened() } }
             // R663: Esc lets the check opened go here first, before the window's Esc
             Keys.onShortcutOverride: function(event) {
-                event.accepted = event.key === Qt.Key_Escape && root.openedShown && root.backend.objectOnly }
+                event.accepted = event.key === Qt.Key_Escape && root.openedShown }
             spacing: 0
             focus: true
             keyNavigationEnabled: true
@@ -197,14 +212,18 @@ Rectangle {
             C.ScrollBar.vertical: M.ScrollBar { id: listBar; parent: root; flickable: list
                 inMargin: true; x: columns.x + list.x + list.width; y: columns.y + list.y; height: list.height }
             Keys.onPressed: function(event) {
+                if (event.key === Qt.Key_Escape) {
+                    if (root.backend.preview.text) {
+                        root.backend.answerPreview(false)
+                        event.accepted = true
+                    } else if (root.openedShown) {
+                        root.dropOpened()
+                        event.accepted = true
+                    }
+                    return
+                }
                 root.keyboardMode = true
                 const row = currentIndex >= 0 && currentIndex < count ? root.backend.rows[currentIndex] : null
-                if (event.key === Qt.Key_Escape && root.backend.preview.text) {
-                    root.backend.answerPreview(false); event.accepted = true; return
-                }
-                if (event.key === Qt.Key_Escape && root.openedShown && root.backend.objectOnly) {
-                    root.dropOpened(); event.accepted = true; return
-                }
                 // R663: Tab and Shift+Tab go from a check to the next one; past the last, the focus goes on
                 if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
                     const step = event.key === Qt.Key_Tab ? 1 : -1
@@ -274,9 +293,7 @@ Rectangle {
                         radius: Theme.radius.CONTROL
                         color: delegate.opened ? Theme.colors.select_bg : Theme.colors.card
                         border.width: delegate.opened ? 0 : Theme.line.HAIR; border.color: Theme.colors.line
-                        // R555 (10), R663 (Daniel 16/11/2026: «come mai per l'evidenziatura non hai fatto cambio del
-                        // colore di riempimento?»): the check opened from an object's mark («This object») is selected
-                        // as a row of the program's lists, the ground `select_bg`; the pointer over it stays its layer
+                        // R663: the selected check uses the same ground as a selected row in the other lists.
                         Rectangle { anchors.fill: parent; anchors.margins: 1; radius: parent.radius
                             color: cardHover.hovered || (list.activeFocus && root.keyboardMode && list.currentIndex === delegate.index)
                                    ? Theme.colors.hover : "transparent" }
@@ -374,6 +391,7 @@ Rectangle {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onDoubleClicked: function(mouse) { mouse.accepted = true }
                     onClicked: function(mouse) {
+                        const wasOpened = delegate.opened
                         root.keyboardMode = false
                         list.forceActiveFocus()
                         list.currentIndex = delegate.index
@@ -384,7 +402,10 @@ Rectangle {
                             root.menuFixText = delegate.modelData.fixText || ""
                             root.menuHasPlace = !!delegate.modelData.place
                             contextMenu.popup()
-                        } else root.backend.toggleDetail(delegate.modelData.itemIndex)
+                        } else {
+                            root.backend.toggleDetail(delegate.modelData.itemIndex)
+                            root.openedShown = !wasOpened && (root.openedShown || root.backend.objectOnly)
+                        }
                     }
                     M.ToolTip { pressed: rowMouse.pressed; text: delegate.modelData.text; visible: rowMouse.containsMouse && titleLabel.truncated }
                 }
@@ -409,9 +430,7 @@ Rectangle {
                         tip: delegate.modelData.eyeTip || root.backend.labels.show
                         onClicked: root.backend.showPlace(delegate.modelData.itemIndex) }
                 }
-                // R555 (10) (Daniel 09/11/2026: «la voce aperta va evidenziata»): the check opened from an object (its
-                // mark in the plan or in the tree, «This object»); until Esc or a click on an empty place (R663)
-                readonly property bool opened: root.openedShown && root.backend.objectOnly && !modelData.header
+                readonly property bool opened: root.openedShown && !modelData.header
                                                && modelData.itemIndex === root.backend.currentIndex
             }
             // the kit's empty state (docs/22, row 9): the reason in the middle of the list; no sign in a card this low

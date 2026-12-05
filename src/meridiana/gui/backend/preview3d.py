@@ -194,7 +194,7 @@ class Preview3D:
         first within each. The backs of walls and boxes are left out; a plane seen from under hides nothing under
         it, so it goes before the columns and beams (R281), and over them when seen from above."""
         _at, depth, d, _mid = self._projector()
-        order = {"structure": 0, "wall": 1, "roof": 2, "plane": 2}
+        order = {"structure": 0, "wall": 1, "roof": 2, "plane": 2, "module": 3}
         out = []
         for face in self.faces:
             n = normal(face.points)
@@ -202,8 +202,8 @@ class Preview3D:
             if face.kind in ("wall", "structure") and facing <= 1e-9:
                 continue                        # its back: hidden by the faces in front
             layer = order.get(face.kind, 1)
-            if face.kind in ("roof", "plane") and (facing if n[2] >= 0 else -facing) < 0:
-                layer = -1
+            if face.kind in ("roof", "plane", "module") and (facing if n[2] >= 0 else -facing) < 0:
+                layer = -2 if face.kind == "module" else -1
             out.append((layer, sum(depth(p) for p in face.points) / len(face.points), face, n, facing))
         return sorted(out, key=lambda item: (item[0], item[1]))
 
@@ -310,11 +310,13 @@ class Preview3D:
             self._rects = self._layout_pills(at, mid, design.text_font(design.Text.CAPTION, self.font()))
         for pill in reversed(self._pills):
             rect = self._rects.get(pill.key)
-            if rect is not None and rect.contains(pos):
+            if pill.editable and rect is not None and rect.contains(pos):
                 return pill.key
         at = self._projector()[0]
         best, near = None, HIT
         for pill in self._pills:
+            if not pill.editable:
+                continue
             pts = [at(p) for p in pill.points]
             for a, b in zip(pts, pts[1:], strict=False):
                 gap = _distance(pos, a, b)
@@ -400,11 +402,12 @@ def template_scene(preview, turn: float, ring) -> None:
     preview.show_scene(prism(placed, 0.0, TEMPLATE_HEIGHT), (), pills)
 
 
-def canopy_scene(preview, ring, spec, b) -> None:
+def canopy_scene(preview, ring, spec, b, modules=()) -> None:
     """The parking canopy as canopies.structure makes it: its planes, columns and beams, the ground's outline, the
     ridge of a double row; pills on the four sides, the height under the low edge and the slope."""
     pitches = b.pitches()
     faces = [Face(p.corners_3d(), "plane") for p in pitches]
+    faces.extend(Face(face, "module") for face in modules)
     for s in canopies.structure(b):
         faces += [Face(f.points, "structure") for f in prism(s["ring"], s["z0"], s["z1"])]
     ring = [tuple(q) for q in ring]
@@ -425,4 +428,29 @@ def canopy_scene(preview, ring, spec, b) -> None:
              Pill(3, [f2, f3], length, text_m, 3), Pill(4, west, depth, f"{number(depth)} m", 4),
              Pill('clearance', [(f0[0], f0[1], 0.0), f0], spec.clearance, f"{number(spec.clearance)} m"),
              Pill('tilt', [low_mid, high_mid], spec.tilt, f"{number(spec.tilt, 1)}°", unit="°")]
+    preview.show_scene(faces, guides, pills)
+
+
+def fixed_rack_scene(preview, state) -> None:
+    faces = [Face(face, "module") for face in state.get("moduleFaces", [])]
+    for s in state["structure"]:
+        faces.extend(Face(f.points, "structure") for f in prism(s["ring"], s["z0"], s["z1"]))
+    ring = state["ring"]
+    if not ring:
+        preview.show_scene()
+        return
+    ground = [(x, y, 0.0) for x, y in ring]
+    guides = [Guide(ground + ground[:1], "ground")]
+    low = (*ground[0][:2], state["clearance"])
+    high = (*ground[2][:2], state["rackHigh"])
+    pills = [Pill("clearance", [ground[0], low], low[2], f"{number(low[2])} m"),
+             Pill("high", [ground[2], high], high[2], f"{number(high[2])} m")]
+    for i in (0, 1):
+        length = math.dist(ground[i], ground[i + 1])
+        pills.append(Pill(i + 1, ground[i:i + 2], length, f"{number(length)} m", number=i + 1, editable=False))
+    if state["repeats"] > 1:
+        depth = math.dist(ground[0], ground[3])
+        pitch = state["pitch"]
+        p = tuple(a + (b - a) * pitch / depth for a, b in zip(ground[0], ground[3], strict=True))
+        pills.append(Pill("pitch", [ground[0], p], pitch, f"{number(pitch)} m", editable=False))
     preview.show_scene(faces, guides, pills)

@@ -30,7 +30,7 @@ class SceneKept(DraftScene):
     def test_another_step_of_the_scale_makes_the_marks_alone(self):
         """R706: at another step of the scale the fills, the lines, the dots and the names are those of the scene in
         hand, the very lists (the plan draws nothing of them again); only what follows the scale is made: the
-        arrowheads, the jumps that take a lane, the numbers of the string chosen. And the scene is the one a maker
+        jumps that take a lane, the numbers of the string chosen. And the scene is the one a maker
         that starts from nothing makes. It was made whole at every step: 190-530 ms at 2000 modules."""
         e = self.editor
         modules = self.result.modules
@@ -41,7 +41,6 @@ class SceneKept(DraftScene):
         first = e.wiring_scene(.001)
         maker, size = e._wiring_scene, first["size"]           # the scales by the modules' size on screen
         self.assertEqual(maker.marked, 0)
-        self.assertTrue(first["layers"]["wireMarks"], "arrowheads at least: the jumps' arrivals")
         self.assertFalse([o for o in first["layers"]["wires"] if o["kind"] == "string_arrow"])
         for step, mpp in enumerate((size / 80, size / 50, size / 20), 1):
             again = e.wiring_scene(mpp)
@@ -54,7 +53,7 @@ class SceneKept(DraftScene):
             self.assertIs(again["layers"]["dots"], first["layers"]["spots" if size / mpp >= 40 else "heads"])
             whole = WiringScene().build(e, mpp)
             self.assertEqual(again, whole, "the scene a maker that starts from nothing makes")
-            self.assertNotEqual(again["paths"]["wireMarks"], first["paths"]["wireMarks"], "the marks follow the scale")
+            self.assertFalse(any(o["kind"] == "string_arrow" for o in again["objects"]))
         marked = maker.marked
         far = e.wiring_scene(size / 3)
         self.assertEqual(far["level"], "far")
@@ -227,7 +226,7 @@ class ScalesKept(DraftScene):
 
 
 class Jumps(DraftScene):
-    def test_a_jump_is_a_dashed_arc_with_an_arrowhead_where_it_lands(self):
+    def test_a_jump_is_a_dashed_arc_landing_on_the_next_module_without_an_arrowhead(self):
         e = self.editor
         modules = self.result.modules
         rows = [m for m in modules]
@@ -246,10 +245,7 @@ class Jumps(DraftScene):
         middle = jump["points"][len(jump["points"]) // 2]
         chord = abs((b[0] - a[0]) * (middle[1] - a[1]) - (b[1] - a[1]) * (middle[0] - a[0])) / math.dist(a, b)
         self.assertGreater(chord, .3, "the middle of the arc rises off the chord")
-        arrows = [o for o in scene["objects"] if o["kind"] == "string_arrow"]
-        self.assertEqual(len(arrows), 1, "the arrival of the jump, even for a string not chosen")
-        tip = arrows[0]["points"][0]
-        self.assertLess(math.dist(tip, b), .15, "the tip sits on the module the jump lands on")
+        self.assertNotIn("string_arrow", {o["kind"] for o in scene["objects"]})
 
     def test_a_string_on_optimizers_runs_from_unit_to_unit_in_one_leg(self):
         e = self.editor

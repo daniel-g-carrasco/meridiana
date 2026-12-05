@@ -1,6 +1,7 @@
 """The table of tools/run_tests.py that chooses the suites from the changed files (--changed): a few rows, and that every
 suite it names exists."""
 import importlib.util
+import re
 import unittest
 from types import SimpleNamespace
 
@@ -32,6 +33,65 @@ class Selection(unittest.TestCase):
         self.assertEqual(self.chosen("tests/quick/shell/test_parts.py"), {"quick/shell"})
         self.assertEqual(self.chosen("tests/calcoli/test_consumption.py"), {"calcoli"})
         self.assertEqual(self.chosen("docs/progetto.md"), set())
+
+    def test_profile_inputs_and_tests_select_the_profile_suite(self):
+        for path in (
+            "src/meridiana/gui/backend/charts_schema.py",
+            "src/meridiana/gui/backend/properties_schema.py",
+            "src/meridiana/gui/backend/profiles/it/charts.py",
+            "po/it.po",
+            "docs/manuale/en/2-impianto.md",
+            "data/fonts/ibm-plex-report/IBMPlexSansCondensed-Light.ttf",
+            "tests/formati/file/progetto-v30.meridiana",
+            "tests/profili/test_calendar_services.py",
+            "tests/profili/riferimenti/it/calendar-it.json.gz",
+        ):
+            with self.subTest(path=path):
+                self.assertIn("profili", self.chosen(path))
+
+    def test_portable_profiles_keep_every_case_except_the_exact_banks(self):
+        def test_ids(suite):
+            for test in suite:
+                if isinstance(test, unittest.TestSuite):
+                    yield from test_ids(test)
+                else:
+                    yield test.id()
+
+        folder = _setup.ROOT / "tests"
+        loader = unittest.TestLoader()
+        group = list(test_ids(loader.discover(str(folder / "profili"), top_level_dir=str(folder))))
+        historical = set(test_ids(loader.loadTestsFromName("profili.test_it_parity")))
+        self.assertEqual(len(historical), 22)
+        expected = [case for case in group if case not in historical]
+        self.assertTrue(expected)
+        selected = list(test_ids(loader.loadTestsFromName("profili.contracts")))
+        self.assertEqual(loader.errors, [])
+        self.maxDiff = None
+        self.assertCountEqual(selected, expected)
+
+    def test_workflows_run_profile_tests(self):
+        workflows = _setup.ROOT / ".github" / "workflows"
+        ci = (workflows / "test.yml").read_text(encoding="utf-8")
+        release = (workflows / "release.yml").read_text(encoding="utf-8")
+        portable = re.compile(r"^\s+run: python -W default tools/run_tests\.py --names profili\.contracts$", re.M)
+        self.assertRegex(ci, portable)
+        self.assertRegex(release, portable)
+        exact = re.compile(r"^\s+python -W default tools/run_tests\.py --names profili\.test_it_parity --report ", re.M)
+        self.assertRegex(ci, exact)
+
+    def test_ci_runs_the_mcp_extra_on_both_platforms(self):
+        workflow = (_setup.ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+        job = re.search(r"^  mcp:\n(.*?)(?=^  [\w-]+:|\Z)", workflow, re.M | re.S)
+        self.assertIsNotNone(job)
+        steps = job.group(1)
+        self.assertIn("runs-on: ${{ matrix.os }}", steps)
+        self.assertIn("os: [ubuntu-24.04, windows-2025]", steps)
+        self.assertIn('run: python -m pip install ".[mcp]"', steps)
+        self.assertRegex(steps, r"(?m)^\s+run: python tools/run_mcp_tests\.py ")
+        self.assertIn("working-directory: ${{ runner.temp }}", steps)
+        self.assertRegex(steps, r'(?m)^\s+run: python -I "[^"]+/tools/check_installed_wheel\.py" "[^"]+/wheel-mcp\.json"$')
+        self.assertRegex(steps, r'(?m)^\s+run: python -I "[^"]+/tools/check_installed_wheel\.py" "[^"]+/wheel-desktop\.json" --desktop$')
+        self.assertNotIn("continue-on-error", steps)
 
     def test_ci_propagates_the_timed_runner_status(self):
         ci = (_setup.ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
@@ -66,6 +126,18 @@ class Selection(unittest.TestCase):
     def test_every_suite_the_table_names_exists(self):
         names = {s for _prefix, rows, _why in tool.SELECTION for s in (rows or ()) if s not in (tool.ALL, tool.QUICK)}
         self.assertEqual(names - set(self.known), set())
+
+
+
+class ChildPaths(unittest.TestCase):
+    """The processes a suite starts find the sources and the tests of this checkout, whatever the caller set."""
+
+    def test_the_checkout_comes_first_absolute_and_the_rest_stays(self):
+        import os
+        src, tests = str(_setup.ROOT / "src"), str(_setup.ROOT / "tests")
+        self.assertEqual(tool.own_paths({}).split(os.pathsep), [src, tests])
+        mixed = os.pathsep.join(["/c/elsewhere/src", tests])         # a path in the form of Git's shell
+        self.assertEqual(tool.own_paths({"PYTHONPATH": mixed}).split(os.pathsep), [src, tests, "/c/elsewhere/src"])
 
 
 if __name__ == "__main__":

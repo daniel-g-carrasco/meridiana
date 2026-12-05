@@ -12,6 +12,18 @@ REFERENCE = Path(__file__).parent / "riferimenti"
 
 
 class NationalReferences(unittest.TestCase):
+    def test_snap_shortcut_does_not_authorize_a_tariff_band_on_the_same_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "gui/backend/shell_actions.py"
+            path.parent.mkdir(parents=True)
+            path.write_text("self.toggle_aid('F3')\n"
+                            "message = 'è in fascia F3'; self.toggle_aid('F3')\n"
+                            "self.toggle_aid('F3')  # ARERA\n", encoding="utf-8")
+            self.assertEqual({row["text"] for row in leaks.scan(root)}, {
+                "message = 'è in fascia F3'; self.toggle_aid('F3')", "self.toggle_aid('F3')  # ARERA",
+            })
+
     def test_calendar_service_calls_do_not_authorize_national_data(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

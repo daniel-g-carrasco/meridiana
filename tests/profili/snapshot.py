@@ -21,7 +21,6 @@ from types import SimpleNamespace
 import subprocess
 import sys
 import tempfile
-from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -231,7 +230,7 @@ def reports_bank(p, results, energy):
     out = {}
     for template in ("complete", "compact"):
         p.report = {"template": template}
-        with patch.object(compose, "date", F.FixedDate):
+        with F.fixed_report(compose):
             composed = compose.compose(p, data)
         out[template] = {"document": composed.document, "chapters": composed.chosen,
                          "images": list(composed.makers)}
@@ -298,7 +297,7 @@ def pdf_bank():
     out = {}
     for template in ("complete", "compact"):
         p.report = {"template": template}
-        with patch.object(compose, "date", F.FixedDate):
+        with F.fixed_report(compose):
             composed = compose.compose(p, data)
         with engine.Build() as build:
             for name, make in composed.makers.items():
@@ -392,7 +391,8 @@ def capture(selected=None):
             "versions": {n: importlib.metadata.version(n) for n in ("numpy", "pandas", "pvlib", "shapely", "PySide6")},
             "languages": ["it", "en"], "command": "python -m profili.snapshot --capture",
             "normalization": ["project.name (synthetic)", "project.bim_id", "project.created", "project.modified",
-                              "report date.today fixed to 2026-11-11"],
+                              "report date.today fixed to 2026-11-11",
+                              f"report version fixed to {F.REPORT_VERSION}"],
             "comparison": "Exact JSON equality and numpy array_equal, no numeric tolerance on this environment."}
     path = REFERENCE / "metadata.json"
     if not path.exists():

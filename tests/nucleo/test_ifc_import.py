@@ -3,6 +3,7 @@ step; a model turned by its TrueNorth comes back square to the true north; build
 study found them; what is not an IFC file said, never a crash of the reader's caller; the reader in a process of its
 own, and the memory of a process it is watched by (procmem.py). They need ifcopenshell (an optional dependency) and say so when it is not there."""
 
+import io
 import json
 import math
 import os
@@ -11,15 +12,18 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import _setup
 from _fixtures import RHO, exported, mixed
 
 from meridiana.core.geometry import geo
-from meridiana.app.exchange import ifc_import, ifc_read
+from meridiana.app.exchange import ifc_import, ifc_job, ifc_read
 from meridiana.core.model import model
-from meridiana.core.compute import procmem
+from meridiana.core.compute import procmem, resources
 
 IFC_DATA = _setup.DATA / "ifc"
 
@@ -312,6 +316,168 @@ class Worker(unittest.TestCase):
         code, lines = self.run_worker(bad)
         self.assertEqual(code, 2)
         self.assertEqual(lines[-1]["kind"], "file")
+
+
+class ZipExtraction(unittest.TestCase):
+    def setUp(self):
+        need_ifcopenshell()
+        space = self.enterContext(tempfile.TemporaryDirectory(prefix="ifc test "))
+        self.root = Path(space)
+        self.scratch = self.root / "scratch area"
+        self.scratch.mkdir()
+        self.enterContext(patch.object(tempfile, "tempdir", str(self.scratch)))
+        self.source = IFC_DATA / "falda-mono-separata.ifc"
+        self.archive = self.root / "roof model.ifcZIP"
+        with zipfile.ZipFile(self.archive, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("readme.txt", "Synthetic roof model")
+            archive.write(self.source, "drawings/roof plan.IFC")
+        self.original = self.archive.read_bytes()
+        self.sentinel = self.scratch / "unrelated.ifc"
+        self.sentinel.write_bytes(b"leave me alone")
+        self.addCleanup(self.assert_preserved)
+
+    def assert_preserved(self):
+        self.assertEqual(self.archive.read_bytes(), self.original)
+        self.assertEqual(self.sentinel.read_bytes(), b"leave me alone")
+        self.assertEqual(list(self.scratch.iterdir()), [self.sentinel])
+
+    def test_lazy_read_keeps_the_extracted_model_until_the_read_is_finished(self):
+        import ifcopenshell
+
+        opened = []
+        real_open = ifcopenshell.open
+
+        def opening(path, *, lazy):
+            path = Path(path)
+            self.assertEqual(path.read_bytes(), self.source.read_bytes())
+            self.assertTrue(lazy)
+            opened.append(path)
+            return real_open(str(path), lazy=lazy)
+
+        expected = ifc_read.read(self.source)
+        with patch.object(ifcopenshell, "open", side_effect=opening):
+            result = ifc_read.read(self.archive, checkpoint=lambda: self.assertTrue(not opened or opened[0].is_file()))
+        self.assertTrue(result["lazy"])
+        self.assertTrue(expected["buildings"])
+        self.assertEqual(result["buildings"], expected["buildings"])
+        self.assertEqual(len(opened), 1)
+        self.assertFalse(opened[0].exists())
+
+    def test_limit_checked_before_opening_the_native_reader(self):
+        with patch.object(ifc_read, "ARCHIVE_MAX_BYTES", self.source.stat().st_size - 1, create=True), \
+                patch("ifcopenshell.open", side_effect=AssertionError("native reader reached")):
+            with self.assertRaisesRegex(ifc_read.IfcError, "size limit"):
+                ifc_read.read(self.archive)
+
+    def test_an_independent_stream_limit_checks_the_bytes_before_writing(self):
+        with zipfile.ZipFile(self.archive) as archive:
+            member = archive.getinfo("drawings/roof plan.IFC")
+        member.file_size = 1
+        written_before_cleanup = []
+        real_open = Path.open
+
+        def open_for_checkpoint(path, mode="r", *args, **kwargs):
+            if mode == "xb" and path.name == "model.ifc":
+                kwargs["buffering"] = 0
+            return real_open(path, mode, *args, **kwargs)
+
+        def checkpoint():
+            written_before_cleanup.extend(p.stat().st_size for p in self.scratch.rglob("model.ifc"))
+
+        with patch.object(ifc_read, "ARCHIVE_MAX_BYTES", 32, create=True), \
+                patch.object(ifc_read, "ARCHIVE_CHUNK_BYTES", 16, create=True), \
+                patch.object(zipfile.ZipFile, "getinfo", return_value=member), \
+                patch.object(zipfile.ZipFile, "open", return_value=io.BytesIO(self.source.read_bytes())), \
+                patch.object(Path, "open", open_for_checkpoint):
+            with self.assertRaisesRegex(ifc_read.IfcError, "size limit"):
+                ifc_read.read(self.archive, checkpoint=checkpoint)
+        self.assertIn(32, written_before_cleanup)
+        self.assertLessEqual(max(written_before_cleanup), 32)
+
+    def test_the_target_volume_is_checked_before_opening_the_native_reader(self):
+        with patch("shutil.disk_usage", return_value=SimpleNamespace(free=0)), \
+                patch("ifcopenshell.open", side_effect=AssertionError("native reader reached")):
+            with self.assertRaisesRegex(ifc_read.IfcError, "free space"):
+                ifc_read.read(self.archive)
+
+    def test_the_worker_never_overwrites_an_existing_scratch_file(self):
+        folder = self.root / "provided scratch"
+        folder.mkdir()
+        target = folder / "model.ifc"
+        target.write_bytes(b"another file")
+        with self.assertRaises(ifc_read.IfcError):
+            ifc_read.read(self.archive, archive_workdir=str(folder))
+        self.assertEqual(target.read_bytes(), b"another file")
+
+    def test_native_error_and_cancellation_leave_no_extracted_file(self):
+        import ifcopenshell
+
+        with patch.object(ifcopenshell, "open", side_effect=RuntimeError("fixture refused")):
+            with self.assertRaisesRegex(ifc_read.IfcError, "fixture refused"):
+                ifc_read.read(self.archive)
+        self.assert_preserved()
+
+        def stop():
+            if opened.called:
+                raise resources.Stopped()
+
+        with patch.object(ifcopenshell, "open", wraps=ifcopenshell.open) as opened:
+            with self.assertRaises(resources.Stopped):
+                ifc_read.read(self.archive, checkpoint=stop)
+
+    def run_job_once(self, checkpoint=lambda: None):
+        req = ifc_job.request(str(self.archive))
+        ctx = SimpleNamespace(checkpoint=checkpoint, progress=lambda *_: None)
+        return ifc_job._once(req, "direct", 30, ctx)
+
+    def test_the_normal_job_reads_the_model_and_owns_its_scratch_directory(self):
+        outcome, result, _ = self.run_job_once()
+        self.assertEqual(outcome, "result", result)
+        self.assertTrue(result["lazy"])
+        self.assertTrue(result["buildings"])
+        self.assert_preserved()
+
+    def interrupted_reader(self, outcome):
+        real_command = ifc_job.worker_command
+
+        def command(*args, **kwargs):
+            _program, flags, env = real_command(*args, **kwargs)
+            # Enter the real worker, extract the ZIP and keep the native lazy model open until it stops.
+            script = '''
+import ifcopenshell, os, threading, sys
+from pathlib import Path
+from meridiana.app.exchange import ifc_worker
+
+open_model = ifcopenshell.open
+def opened(path, **kwargs):
+    model = open_model(path, **kwargs)
+    Path(path).with_name("reader-ready").touch()
+    if sys.argv[1] == "crash":
+        os._exit(23)
+    threading.Event().wait(30)
+    return model
+
+ifcopenshell.open = opened
+sys.exit(ifc_worker.main(sys.argv[2:]))
+'''
+            return sys.executable, ["-c", script, outcome, *flags[2:]], env
+
+        return patch.object(ifc_job, "worker_command", side_effect=command)
+
+    def test_the_parent_cleans_the_work_directory_of_a_stopped_reader(self):
+        def stop_when_open():
+            if list(self.scratch.rglob("reader-ready")):
+                raise resources.Stopped()
+
+        with self.interrupted_reader("cancel"):
+            with self.assertRaises(resources.Stopped):
+                self.run_job_once(stop_when_open)
+
+    def test_the_parent_cleans_the_work_directory_after_abrupt_reader_exit(self):
+        with self.interrupted_reader("crash"):
+            outcome, detail, _ = self.run_job_once()
+        self.assertEqual(outcome, "crash", detail)
+        self.assertIn("23", detail)
 
 
 if __name__ == "__main__":

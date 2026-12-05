@@ -286,7 +286,14 @@ def _tile(tiles, index, value, detail="", more=""):
     tiles[index].update(value=value, detail=detail, more=more)
 
 
-def _page(kind, tiles, charts, records=(), status="", empty=False, message="", notes=None, *, profile_id="it"):
+def _command(missing):
+    """R740: the command of an empty chart, the one that gives what is missing: the weather, else the computation;
+    none when the modules are missing (they are laid on the plan). Chart.qml names it (ChartServices.labels)."""
+    return {"weather": "fetch_pvgis", "modules": ""}.get(missing, "compute")
+
+
+def _page(kind, tiles, charts, records=(), status="", empty=False, message="", notes=None, *, profile_id="it",
+          missing=""):
     title, _labels, groups = _spec(kind, profile_id=profile_id)
     helps = {
         'production': ['production.energy', 'production.specific_yield', 'production.pr', 'production.power', 'production.pvgis'],
@@ -302,7 +309,8 @@ def _page(kind, tiles, charts, records=(), status="", empty=False, message="", n
         for key, chart_title in members:
             chart = charts.get(
                 key,
-                ChartData(message=message or _("Compute the production and the consumption first."), action="compute"),
+                ChartData(message=message or _("Compute the production and the consumption first."),
+                          action=_command(missing)),
             )
             chart.title = chart_title
             content.append({"id": key, **chart.to_dict()})
@@ -317,7 +325,7 @@ def _page(kind, tiles, charts, records=(), status="", empty=False, message="", n
         "records": records,
         "status": status,
         "empty": empty,
-        "action": "compute" if empty else "",
+        "action": _command(missing) if empty else "",
         "source_kinds": kind_names(),
         "limits": limits() if records else [],
         "limits_title": _("What the model does not include"),
@@ -421,11 +429,13 @@ def storage(settings) -> dict:
     }
 
 
-def production(sim, pvgis=None, error="") -> dict:
+def production(sim, pvgis=None, error="", missing="") -> dict:
     tiles, charts, records = _tiles("production"), {}, []
     if error or sim is None:
         return _page(
-            "production", tiles, charts, status=error, empty=True, message=error or _("Nothing to compute yet.")
+            "production", tiles, charts, status=error, empty=True,
+            message=error or _("Calculate the annual production of the modules connected to the inverters."),
+            missing=missing,
         )
     status = "\n".join(sim.notes)
     t = tiles
@@ -545,7 +555,8 @@ def consumption(load, error="", *, profile_id: str = "it") -> dict:
     return _page("consumption", tiles, charts, records, status, profile_id=profile_id)
 
 
-def economics(econ, error="", sizing=None, storage=None, p_stc_kw=0, battery_kwh=0, *, profile_id="it") -> dict:
+def economics(econ, error="", sizing=None, storage=None, p_stc_kw=0, battery_kwh=0, *, profile_id="it",
+              missing="") -> dict:
     tiles, charts, records = _tiles("economics", profile_id=profile_id), {}, []
     if error or econ is None:
         return _page(
@@ -556,6 +567,7 @@ def economics(econ, error="", sizing=None, storage=None, p_stc_kw=0, battery_kwh
             empty=True,
             message=error or _("Compute the production and the consumption first."),
             profile_id=profile_id,
+            missing=missing,
         )
     status = ""
     k = econ.kpi

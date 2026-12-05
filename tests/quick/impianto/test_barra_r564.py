@@ -99,7 +99,7 @@ class TheBarOfTheModules(unittest.TestCase):
         menu.open()
         self.addCleanup(menu.close)
         pump(300)
-        names = ['phaseMenu_' + c for c in ('tool_subfield', 'tool_row', 'fill_area', 'fill', 'empty')]
+        names = ['phaseMenu_' + c for c in ('tool_subfield', 'tool_row', 'row_new_area', 'fill_area', 'fill', 'empty')]
         found = [i for i in items(self.win.contentItem()) if i.objectName().startswith('phaseMenu_') and i.isVisible()]
         entries = sorted(found, key=lambda e: e.mapToScene(QPointF(0, 0)).y())
         self.assertEqual([e.objectName() for e in entries], names, 'the menu of Layout, in order')
@@ -111,7 +111,7 @@ class TheBarOfTheModules(unittest.TestCase):
         button, entries = self.menu_of_layout()
         self.assertEqual(button.property('text'), 'Layout')
         self.assertEqual([e.property('text') for e in entries],
-                         ['Layout', 'Row of modules', 'Area with automatic layout', 'Fill', 'Empty'])
+                         ['Layout', 'Row of modules', 'Row in a new area', 'Area with automatic layout', 'Fill', 'Empty'])
         self.assertEqual([e.property('shortcutText') for e in entries][:2], ['S', 'L'])
         for gone in ('tool_fill', 'tool_empty', 'tool_canopy_layout', 'tool_layout_east_west'):
             self.assertEqual(self.visible(gone), [], gone)
@@ -134,7 +134,7 @@ class TheBarOfTheModules(unittest.TestCase):
         self.assertFalse(shell.commandEnabled['fill'])
         self.assertEqual(shell.commandNote['fill'], 'already full')
         _button, entries = self.menu_of_layout()
-        fill = entries[3]
+        fill = entries[4]
         self.assertFalse(fill.property('enabled'))
         self.assertEqual(fill.property('shortcutText'), 'already full', 'the reason beside it')
         steps = len(self.session.undo.steps)

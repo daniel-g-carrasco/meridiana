@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 
+from _fixtures import legacy_format
 from quick.aiuti.differential import canonical_project, compare, normalized
 
 WRITE = os.environ.get("MERIDIANA_RIFERIMENTI") == "scrivi"
@@ -25,20 +26,12 @@ def project(project):
     data = canonical_project(project)
     data.pop("bim_id", None)
     data.pop("created", None)
-    # These records predate explicit project policies. Check their new metadata separately,
-    # then compare every legacy field against the immutable format-30 capture.
-    # Format 32 adds only an obstacle's base, written when set: a project without one is format 31's.
-    # Format 33 adds only the names given to the imported models, written when set.
-    if data.get("version") in (31, 32, 33):
-        if data.get("regulatory_profile") != "it" or data["site"].get("timezone") not in ("", "Europe/Rome"):
-            raise AssertionError("Legacy Quick references require the original Italian policy and timezone")
+    # These records predate explicit project policies: their later metadata checked absent, then every legacy field
+    # compared with the immutable format-30 capture (_fixtures.legacy_format); format 32's base of an obstacle here.
+    if data.get("version") != 30:
         if any("base" in e for e in data.get("exclusions") or []):
             raise AssertionError("Legacy Quick references hold no raised obstacle")
-        if "model_names" in data:
-            raise AssertionError("Legacy Quick references hold no imported model's name")
-        data.pop("regulatory_profile")
-        data["site"].pop("timezone")
-        data["version"] = 30
+        legacy_format(data)
     return data
 
 

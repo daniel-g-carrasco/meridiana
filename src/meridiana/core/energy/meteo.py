@@ -66,8 +66,8 @@ def capture(project, cache_dir: Path) -> None:
     """Put the site's downloaded raw data in the project, so the file is autonomous (R150, R196)."""
     climate = dict(getattr(project, "climate", {}) or {})
     for kind in ("tmy", "horizon"):
-        path = _cache_file(cache_dir, kind, project.site.lat, project.site.lon)
-        if path.exists():
+        path = _cached_path(cache_dir, kind, project.site.lat, project.site.lon)
+        if path is not None:
             raw, _notice = atomic.read_json(path)
             climate[kind] = raw
     project.climate = climate
@@ -135,7 +135,25 @@ def _cache_file(cache_dir: Path, kind: str, lat: float, lon: float) -> Path:
 
 
 def cached(lat: float, lon: float, cache_dir: Path, kind: str = "tmy") -> bool:
-    return _cache_file(cache_dir, kind, lat, lon).exists()
+    return _cached_path(cache_dir, kind, lat, lon) is not None
+
+
+def _cached_path(cache_dir: Path, kind: str, lat: float, lon: float) -> Path | None:
+    """The cache's file of the site, or the nearest one within MOVE_M (R734: a site moved by a few metres keeps the
+    weather already fetched, as the project's own does, R196); None when there is none."""
+    path = _cache_file(cache_dir, kind, lat, lon)
+    if path.exists():
+        return path
+    best = None
+    for other in (Path(cache_dir) / "pvgis").glob(f"{kind}_*_*.json"):
+        try:
+            olat, olon = (float(v) for v in other.stem.split("_")[1:3])
+        except ValueError:
+            continue
+        far = distance_m(olat, olon, lat, lon)
+        if far <= MOVE_M and (best is None or far < best[0]):
+            best = (far, other)
+    return best[1] if best else None
 
 
 def _tmy_source(meta: dict) -> Source:
@@ -171,9 +189,10 @@ def typical_year(lat: float, lon: float, cache_dir: Path, refresh: bool = False,
     if embedded is not None:
         return _from_cache(embedded)
     path = _cache_file(cache_dir, "tmy", lat, lon)
-    if path.exists() and not refresh:
+    near = None if refresh else _cached_path(cache_dir, "tmy", lat, lon)
+    if near is not None:
         try:
-            raw, _notice = atomic.read_json(path)
+            raw, _notice = atomic.read_json(near)
             return _from_cache(raw)
         except (OSError, ValueError, MeteoError):
             pass                                  # fetched again below
@@ -242,9 +261,10 @@ def horizon(lat: float, lon: float, cache_dir: Path, refresh: bool = False, time
     """The far horizon seen from the site, from the project, the cache or PVGIS."""
     path = _cache_file(cache_dir, "horizon", lat, lon)
     raw = embedded
-    if raw is None and path.exists() and not refresh:
+    near = None if refresh or raw is not None else _cached_path(cache_dir, "horizon", lat, lon)
+    if raw is None and near is not None:
         try:
-            raw, _notice = atomic.read_json(path)
+            raw, _notice = atomic.read_json(near)
         except (OSError, ValueError):
             raw = None
     if raw is None:
@@ -266,14 +286,28 @@ def horizon(lat: float, lon: float, cache_dir: Path, refresh: bool = False, time
             except (requests.RequestException, KeyError, TypeError, ValueError) as error6:
                 raise MeteoError(f"PVGIS 5.3: {error}; PVGIS 6: {error6}") from error6
         atomic.write_json(path, raw, keep_backup=False)
-    try:
-        az, el = np.asarray(raw["azimuth"], float), np.asarray(raw["elevation"], float)
-    except (KeyError, TypeError, ValueError) as error:
-        raise MeteoError(f"damaged horizon cache: {error}") from error
-    if len(az) < 2 or len(az) != len(el) or not all(math.isfinite(v) for v in el):
-        raise MeteoError(_("damaged horizon profile"))
+    az, el = _horizon_angles(raw)
     if raw.get("version") == "6":
         return Horizon(az, el, Source("data", _("PVGIS 6 (beta), horizon from the terrain model, fetched {date}").format(
             date=raw["fetched"]), PVGIS6_URL + "topography/horizon-profile"))
     return Horizon(az, el, Source("data", _("PVGIS 5.3, horizon from the terrain model, fetched {date}").format(
         date=raw["fetched"]), PVGIS_URL + "printhorizon"))
+
+
+def _horizon_angles(raw):
+    try:
+        az, el = np.asarray(raw["azimuth"], float), np.asarray(raw["elevation"], float)
+    except (KeyError, TypeError, ValueError) as error:
+        raise MeteoError(_("damaged horizon profile")) from error
+    if ("fetched" not in raw or az.ndim != 1 or az.shape != el.shape or az.size < 2
+            or not (np.isfinite(az).all() and np.isfinite(el).all())):
+        raise MeteoError(_("damaged horizon profile"))
+    return az, el
+
+
+def horizon_usable(raw):
+    try:
+        _horizon_angles(raw)
+    except MeteoError:
+        return False
+    return True

@@ -1,5 +1,8 @@
 """The year «not up to date» right after opening a project (seen on r17-unita), and what changed when it is (R437)."""
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import _setup  # noqa: F401
 
@@ -48,6 +51,54 @@ class YearState(unittest.TestCase):
         s.edit("strings", lambda p: p.energy.update(losses={"soiling": 3.0}))
         self.assertTrue(s.year_outdated())
         self.assertTrue(s.year_changes())
+
+    def test_an_empty_area_keeps_the_year_and_laying_it_only_changes_the_layout(self):
+        s = ProjectSession(project())
+        self.year(s)
+        key = s.year_fingerprint()
+        area = model.SubField("s2", "New area", [[60, 2], [77, 2], [77, 16], [60, 16]])
+        s.edit("area", lambda p: p.subfields.append(area))
+        self.assertEqual(s.year_fingerprint(), key)
+        self.assertFalse(s.energy_stale())
+        self.assertFalse(s.year_outdated())
+        self.assertEqual(s.year_changes(), [])
+        s.edit("lay", lambda p: setattr(p.subfields[1], "filled", True))
+        self.assertTrue(s.year_outdated())
+        self.assertEqual(s.year_changes(), ["the layout of the modules"])
+        self.year(s)
+        s.edit("wire", lambda p: p.subfields[1].params.update(inverter=1, mppt=1))
+        self.assertEqual(s.year_changes(), ["the inverters"])
+        self.year(s)
+        s.edit("shade", lambda p: setattr(p.buildings[0], "height", 20))
+        self.assertIn("the buildings and the obstacles", s.year_changes())
+
+    def test_a_reopened_project_can_still_read_its_year_kept_with_an_empty_area(self):
+        from meridiana.app import report_job, year_key, year_read
+        from meridiana.data import year_store
+
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            p = project()
+            p.subfields.append(model.SubField("s2", "Outline", [[60, 2], [77, 2], [77, 16]]))
+            path = cache / "plant.mer"
+            p.save(path)
+            s = ProjectSession(model.Project.load(path)[0])
+            self.year(s)
+            key = s.expected_key()
+            old = json.loads(key)
+            old["wired"]["s2"] = [None, None]
+            legacy = json.dumps(old, sort_keys=True, default=str)
+            key_was = year_key.fingerprint(legacy)
+            year_store.write(cache, key_was, legacy, {"sim": 12}, s.results, s.layout_keys)
+            stored = year_key.stored_key(s.project, key, cache)
+            self.assertEqual(stored, legacy)
+            blob = year_read.run(year_read.store_request(cache, year_key.fingerprint(stored)), None)
+            data = year_store.light_of(blob, stored)
+            s.take_year(data["results"], data["layout_keys"], data["energy"])
+            self.assertFalse(s.year_outdated())
+            self.assertEqual(report_job.year_spec(s, cache)["store"]["key"], legacy)
+            s.edit("shade", lambda project: setattr(project.buildings[0], "height", 20))
+            self.assertIsNone(year_key.stored_key(s.project, s.expected_key(), cache))
 
 
 if __name__ == "__main__":

@@ -12,12 +12,13 @@ import tempfile
 import time
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, QProcess, Qt, QTimer, Signal, Slot
 
 from meridiana.app.platform import log
-from meridiana.app import year_key, year_read
+from meridiana.app import weather_auto, year_key, year_read
 from meridiana.data import frames, year_store
 from meridiana.core.compute import resources
+from meridiana.core.energy.year_progress import HOURLY_PHASE, PHASE_COUNT
 from meridiana.i18n import _
 
 from meridiana.gui.bridge import Bridge
@@ -35,11 +36,21 @@ def frame_of(path):
     return frames.loads(blob)
 
 
+def progress_line(job, line):
+    """Both the one-shot and the session process use the same progress protocol."""
+    kind, _, payload = line.partition(b' ')
+    if kind in (b'step', b'part'):
+        done, total, what = payload.decode('utf-8').strip().split(' ', 2)
+        signal = job.step if kind == b'step' else job.part
+        signal.emit(job.generation, float(done), int(total), what)
+
+
 class Worker(QObject):
     """One computation in one process: `spare` is a process already warm, or None to start one cold. `photo` is the
     session's (session.photo()): pickled as it is, made a project in the process (worker)."""
     layout = Signal(int, object, object)
     step = Signal(int, float, int, str)
+    part = Signal(int, float, int, str)
     finished = Signal(int, object, object, object)
 
     def __init__(self, generation, photo, known, cache, parent, spare=None, fingerprint='', year=True, options=None):
@@ -74,9 +85,8 @@ class Worker(QObject):
             if line.strip() == b'layout':
                 results, keys = frame_of(self.folder / 'layout.bin')
                 self.layout.emit(self.generation, results, keys)
-            elif line.startswith(b'step '):
-                done, total, what = line.decode('utf-8', 'replace').strip().split(' ', 3)[1:]
-                self.step.emit(self.generation, float(done), int(total), what)
+            else:
+                progress_line(self, line)
 
     def done(self, code, _status):
         self.read()
@@ -135,6 +145,8 @@ class Calculator(QObject):
     and started again. A process that ended by itself is started again and said in the log; the year it was
     computing is sent again once."""
 
+    _release_idle = Signal(object)
+    _mode_changed = Signal(str, object)
     GRACE_MS = 30000           # a year waiting for its pool to start (Windows, a loaded machine) checks for a stop late
     RESTARTS = 3                # within a minute: then the years are told the error instead of starting it again
 
@@ -147,17 +159,50 @@ class Calculator(QObject):
         self.buffer = b''
         self.closing = False
         self.deaths = []
+        self._idle_memory = 0
+        self._reclaim = os.environ.get(resources.variable('MEMORY_IDLE_WORKERS')) != '0'
+        self._release_idle.connect(self._retire_idle, Qt.ConnectionType.QueuedConnection)
+        self._mode_changed.connect(self._send_mode, Qt.ConnectionType.QueuedConnection)
+        resources.register(self)
         self.restarts = 0       # said in the log each time (R478)
         self.grace = QTimer(self)
         self.grace.setSingleShot(True)
         self.grace.timeout.connect(self._unanswered)
         self.start()
 
+    def bytes(self):
+        return self._idle_memory if self._reclaim and self.ready and not self.closing and self.current is None and not self.waiting else 0
+
+    def trim(self):
+        if self.bytes():
+            self._release_idle.emit(self.process)
+
+    @Slot(object)
+    def _retire_idle(self, process):
+        if process is not self.process or not self.bytes():
+            return
+        self.process, self.ready, self._idle_memory = None, False, 0
+        process.finished.connect(process.deleteLater)
+        process.write(b'quit\n')
+        process.closeWriteChannel()
+        QTimer.singleShot(1000, process, lambda: process.kill() if process.state() != QProcess.ProcessState.NotRunning else None)
+
+    def memory_mode_changed(self, mode, share):
+        if not self.closing:
+            self._mode_changed.emit(mode, share)
+
+    @Slot(str, object)
+    def _send_mode(self, mode, share):
+        if self.process is not None and not self.closing:
+            fraction = '' if share is None else str(share)
+            self.process.write(f'mode {mode} {fraction}\n'.encode('ascii'))
+
     def start(self):
+        self._idle_memory = 0
         self.ready, self.buffer = False, b''
         process = QProcess(self)
         process.setProgram(sys.executable)
-        process.setArguments(['-m', WORKER, '--serve', '--parent', str(os.getpid())])
+        process.setArguments(['-m', WORKER, '--serve', '--memory-records', '--parent', str(os.getpid())])
         process.readyReadStandardOutput.connect(lambda p=process: self._read(p))
         process.finished.connect(lambda code, _status, p=process: self._ended(p, code))
         process.errorOccurred.connect(lambda error, p=process: self._failed_to_start(p, error))
@@ -198,7 +243,9 @@ class Calculator(QObject):
         while b'\n' in self.buffer:
             line, self.buffer = self.buffer.split(b'\n', 1)
             word = line.strip().split(b' ', 1)[0]
-            if word == b'ready':
+            if word == b'idle':
+                self._idle_memory = int(line.partition(b' ')[2])
+            elif word == b'ready':
                 self.ready = True
                 self._next()
             elif word == b'done':
@@ -287,6 +334,7 @@ class LiveWorker(QObject):
     were read and unpickled here, 0,8-1,6 s of the window on Rho. The layouts first, then the year."""
     layout = Signal(int, object, object)
     step = Signal(int, float, int, str)
+    part = Signal(int, float, int, str)
     finished = Signal(int, object, object, object)
 
     def __init__(self, generation, photo, known, cache, calculator, fingerprint='', options=None, center=None):
@@ -317,10 +365,8 @@ class LiveWorker(QObject):
             return
         if line.strip() == b'layout':
             self._read('layout', self._layout_came)
-        elif line.startswith(b'step '):
-            done, total, what = line.decode('utf-8', 'replace').strip().split(' ', 3)[1:]
-            # timed with the jobs' calls: the bar and the status bar told of the step (the guard of the window)
-            self.center.timed('year.step', self.step.emit, self.generation, float(done), int(total), what)
+        else:
+            self.center.timed('year.step', progress_line, self, line)
 
     def _read(self, name, came):
         """`came(blob, error)` with the bytes of the file `name`.bin read on a thread of the jobs, on the window's
@@ -525,6 +571,16 @@ class ShellBridge(Bridge):
                 self._job.deleteLater()
             self._job = None
         self._store_read = None                 # a year of the store on its way is not awaited any more
+        # TMY reaches the cache before the horizon. A year already requested waits for the
+        # weather job to finish or be cancelled before deciding which inputs it can use.
+        if any(row['slot'] == weather_auto.SLOT for row in self.work.center.rows()):
+            self._background = self._next_background
+            if not self._busy:
+                self._busy, self._error, self._progress = True, '', {}
+                self.progressChanged.emit()
+                self.stateChanged.emit()
+            self.timer.start()
+            return
         force, self._force = self._force, False
         if not force and self._nothing_to_do():
             self._busy, self._error, self._progress = False, '', {}
@@ -563,6 +619,7 @@ class ShellBridge(Bridge):
             return
         self._job.layout.connect(self.accept_layout)
         self._job.step.connect(self._step)
+        self._job.part.connect(self._part)
         self._job.finished.connect(self._finished)
         self._job.start()
         if self._spare is None and not live_compute():      # the next year's process, one for each year
@@ -599,11 +656,11 @@ class ShellBridge(Bridge):
         store was read here, 0,2-0,9 s of the window on Rho (R598)."""
         session = self.session
         key = session.expected_key()
-        fingerprint = year_key.fingerprint(key)
-        if not year_store.path_of(self.cache, fingerprint).is_file():
+        stored = year_key.stored_key(session.project, key, self.cache)
+        if stored is None:
             return False
-        asked = self._store_read = (key, session.generation)
-        self.work.center.submit(year_read.KIND, year_read.store_request(self.cache, fingerprint),
+        asked = self._store_read = (key, session.generation, stored)
+        self.work.center.submit(year_read.KIND, year_read.store_request(self.cache, year_key.fingerprint(stored)),
                                 slot=f'{year_read.KIND.name}:store', on_done=lambda blob, _stale: self._store_came(asked, blob),
                                 on_failed=lambda _kind, _text: self._store_came(asked, None))
         return True
@@ -613,7 +670,7 @@ class ShellBridge(Bridge):
         in the next piece. One no longer awaited (another year asked, Cancel, the window closed) is dropped."""
         if asked is not self._store_read or self._closed:
             return
-        data = year_store.light_of(blob, asked[0])
+        data = year_store.light_of(blob, asked[2])
         self._piece('year.take', self._take_stored, asked, data)
 
     def _take_stored(self, asked, data):
@@ -625,13 +682,16 @@ class ShellBridge(Bridge):
             return
         self._store_read = None
         session = self.session
-        if data is None or session.generation != asked[1] or session.expected_key() != asked[0]:
-            if data is None:            # as before, when the store had nothing: computed (a store of version 2 too)
-                self._compute()
-            else:
-                self._busy, self._progress = False, {}
-                self.progressChanged.emit()
-                self.stateChanged.emit()
+        if session.generation != asked[1]:
+            self._busy, self._progress = False, {}
+            self.progressChanged.emit()
+            self.stateChanged.emit()
+            return
+        if session.expected_key() != asked[0]:
+            self._launch()
+            return
+        if data is None:
+            self._compute()
             return
         self._busy, self._progress = False, {}
         session.generation += 1
@@ -645,9 +705,18 @@ class ShellBridge(Bridge):
     def _step(self, generation, done, total, what):
         """A step of the year awaited: the bar moves (ui/window.py _energy_step)."""
         if generation == self.session.generation:
-            self._progress = {'fraction': done / max(1, total),
+            self._progress = {'fraction': None if done == HOURLY_PHASE - 1 else done / max(1, total),
                               'text': _('Production: {what} ({n} of {total})').format(what=what, n=int(done) + 1, total=total)}
             self.progressChanged.emit()
+
+    def _part(self, generation, done, total, what):
+        if generation != self.session.generation or not self._busy:
+            return
+        label = f'{what} ({int(done)}/{total})' if total else what
+        self._progress = {'fraction': done / total if total else None,
+                          'text': _('Production: {what} ({n} of {total})').format(what=label, n=HOURLY_PHASE, total=PHASE_COUNT),
+                          'phase': HOURLY_PHASE, 'completed': int(done), 'total': total}
+        self.progressChanged.emit()
 
     @Property(bool, notify=progressChanged)
     def computing(self):
@@ -662,6 +731,8 @@ class ShellBridge(Bridge):
     def cancelCompute(self):
         """Cancel, in the status bar: the year on its way is awaited no longer; the next change asks for it again."""
         self.timer.stop()
+        self._next_background = False
+        self._force = False
         self._store_read = None
         if self._job is not None and self._busy:
             self._job.cancel()
@@ -677,6 +748,10 @@ class ShellBridge(Bridge):
             if args[-1].get('kept_error'):
                 log.complain('The year could not be kept', OSError(args[-1]['kept_error']))
             super()._finished(*args)
+            generation, energy, _items, _metrics = args
+            if (generation == self.session.generation and self.session.energy is energy
+                    and 'weather_key' in energy and energy['weather_key'] != self.session.weather_mark()):
+                self.timer.start()
             self._piece('bridge.progress', self.progressChanged.emit)    # what the QML binds to it, a turn of its own
 
     def close(self):
@@ -754,7 +829,16 @@ def worker(folder, live=False):
                 raise pipeline.Interrupted()
             phases.setdefault(f'{int(done)} {what}', round((time.perf_counter() - start) * 1000))
             print(f'step {done} {total} {what}', flush=True)
-        energy = pipeline.compute(project, good, cache, fetch=False, progress=progress).as_dict()
+        last_label, last_sent = None, 0.0
+
+        def part(done, total, what):
+            nonlocal last_label, last_sent
+            now = time.monotonic()
+            if what != last_label or (total and done == total) or now - last_sent >= 0.2:
+                print(f'part {done} {total} {what}', flush=True)
+                last_label, last_sent = what, now
+
+        energy = pipeline.compute(project, good, cache, fetch=False, progress=progress, detail=part).as_dict()
         metrics = {'worker_ms': (time.perf_counter()-start)*1000, 'layout_ms': (laid - start) * 1000,
                    'live': live, 'pid': os.getpid(),
                    'network_parts_kept': electrical_network._STATS['kept'] - before[0]['kept'],
@@ -765,7 +849,8 @@ def worker(folder, live=False):
         if fingerprint and energy.get('sim') is not None:
             # Here, not in the window: a year is some megabytes to write. The key the window will compare it with.
             try:
-                year_store.write(cache, fingerprint, year_key.expected(project), energy, results, keys)
+                key = year_key.expected(project, energy.get('weather_key'))
+                year_store.write(cache, year_key.fingerprint(key), key, energy, results, keys)
             except OSError as error:        # a full disk costs the copy, not the year in hand
                 metrics['kept_error'] = str(error)
     except (pipeline.Interrupted, resources.Stopped):
@@ -791,7 +876,7 @@ def serve():
     import threading
     from meridiana import i18n  # noqa: F401
     from meridiana.app import jobs  # noqa: F401
-    from meridiana.core.compute import resources  # noqa: F401
+    from meridiana.core.compute import procmem, resources
     from meridiana.app import pipeline  # noqa: F401
     if os.environ.get('MERIDIANA_SERVE_TRACE'):
         # every N seconds where each thread is, on stderr (the window's log keeps the end of it): a year that stalls
@@ -817,10 +902,15 @@ def serve():
     waiting = []
     running = []
 
+    def idle():
+        if '--memory-records' in sys.argv and os.environ.get(resources.variable('MEMORY_IDLE_WORKERS')) != '0':
+            print('idle', procmem.private(tree=True) or 0, flush=True)
+
     def run(folder):
         try:
             worker(Path(folder), live=True)
         finally:
+            idle()
             print('done', flush=True)
             with lock:
                 running.clear()
@@ -836,6 +926,7 @@ def serve():
         running.append(thread)
         thread.start()
 
+    idle()
     print('ready', os.getpid(), flush=True)
     for line in commands(channel):
         word, _sep, rest = line.strip().partition(' ')
@@ -847,6 +938,9 @@ def serve():
                     waiting.append(rest)
                 else:
                     start(rest)
+        elif word == 'mode':
+            mode, _, fraction = rest.partition(' ')
+            resources.apply_parent_mode(mode, float(fraction) if fraction else None)
         elif word == 'cancel':
             resources.STOP.set()
         elif word == 'warm':
@@ -854,6 +948,7 @@ def serve():
             import concurrent.futures
             concurrent.futures.wait(resources.warm(), timeout=120)
             found = getattr(resources._POOL, '_processes', None) or {}
+            idle()
             print('warm', *sorted(found), flush=True)
     # the window has gone, said so or closed this pipe: nothing more to compute; the pool goes with this process
     resources.STOP.set()
@@ -929,6 +1024,7 @@ def warm():
 
 
 if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
     if '--serve' in sys.argv:
         serve()
     else:

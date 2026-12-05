@@ -10,7 +10,7 @@ import _setup
 from meridiana import i18n
 from meridiana.app import jobs
 from meridiana.gui.application import QuickWindow, create_app
-from quick.gestures import item, mouse, pump
+from quick.gestures import item, mouse, point, pump
 from quick.aiuti.differential import connected_fixture
 
 if os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
@@ -243,6 +243,9 @@ class Workbench(unittest.TestCase):
     def test_r481_alt_and_a_letter_opens_that_menu(self):
         self.phase('model')
         self.win.setProperty('menuOpen', False)
+        # the pointer on the plan: at the window's corner (10, 10, the tests' cursor) it stood on the first title once
+        # the window's side was 8 (R756), and passing over a title opens its menu (R475)
+        self.hover(point(item(self.win, 'plan')))
         item(self.win, 'plan').forceActiveFocus()
         self.win.requestActivate()
         pump(100)

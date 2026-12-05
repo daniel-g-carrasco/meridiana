@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, Qt
 
 from _fixtures import capannone
 from meridiana.gui.application import QuickWindow, create_app
+from meridiana.gui.style.design import Layout
 from quick.gestures import click, in_current_phase, item, key, point, pump, wait_for
 
 
@@ -53,13 +54,28 @@ class FidelityTest(unittest.TestCase):
         button = item(self.win, 'sideTool_tool_building')
         self.assertTrue(button.isVisible())
         self.assertEqual((button.width(), button.height()), (33, 33))
-        self.assertEqual(point(item(self.win, 'leftPanel'), 0, 0).x(), 49)
+        self.assertEqual(point(item(self.win, 'leftPanel'), 0, 0).x(), Layout.EDGE + 37)        # the side bar's 37
         arrow = item(self.win, 'sideTool_tool_buildingArrow')
         click(self.app, self.win, point(arrow))
         pump(50)
         self.assertTrue(button.property('menuOpened'))
         self.assertTrue(item(self.win, 'phaseMenu_tool_building').isVisible())
         key(self.app, self.win, Qt.Key.Key_Escape)
+
+    def test_top_toolbar_uses_the_same_gap_as_neighbouring_cards(self):
+        outline = item(self.win, 'phaseOutline')
+        central = item(self.win, 'centralPanel')
+        properties = item(self.win, 'rightPanel')
+        for width in (1520, 800):
+            with self.subTest(width=width):
+                self.win.resize(width, 760)
+                pump(500)
+                self.assertEqual(self.win.width(), width)
+                self.assertTrue(outline.isVisible() and properties.isVisible())
+                card_gap = point(properties, 0, 0).x() - point(central, central.width(), 0).x()
+                toolbar_gap = point(central, 0, 0).y() - point(outline, 0, outline.height()).y()
+                self.assertEqual(card_gap, Layout.GAP)
+                self.assertEqual(toolbar_gap, card_gap)
 
     def test_panels_match_reference_and_project_returns(self):
         left, right = item(self.win, 'leftPanel'), item(self.win, 'rightPanel')

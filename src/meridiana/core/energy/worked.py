@@ -97,6 +97,9 @@ class Lines:
 def hour_text(index, h: int, subject: str = "") -> str:
     """Which hour the numbers are of, as the line above them says it: the day, the hour of standard time."""
     ts = index[h]
+    if index.tz is None:
+        return _("Example: {day} {month}, {time} (time zone unspecified); the calculation is repeated for each "
+                 "hour.").format(day=ts.day, month=months()[ts.month - 1], time=ts.strftime("%H:%M"))
     standard = ts.utcoffset() - (ts.dst() or timedelta(0))
     local = ts.tz_convert("UTC").tz_localize(None) + standard
     offset = standard.total_seconds() / 3600.0
@@ -191,16 +194,17 @@ def _rows(step, ap, ex, year, when):
     if step is None:
         return
     a, h, w = ap.a, ex["hour"], Lines()
-    behind = (a.rows - 1) / a.rows
-    w.add(r"f_s = f(@z,\ @az,\ @beta,\ @w,\ @p) \cdot \frac{@n - 1}{@n} = @share \cdot @behind",
-          V(100 * ex["f_s"], 1, "%"), ["shaded", a.key], "share * behind", h,
-          z=V(ex["zenith"], 2, "°"), az=V(ex["sun_az"], 2, "°"), beta=V(a.tilt, 1, "°"), w=V(a.slant, 2, "m"),
-          p=V(a.pitch, 2, "m"), n=V(a.rows, 0), share=V(100 * ex["row_share"], 1, "%"), behind=V(behind, 3))
-    w.add(r"G_{rows} = @b \cdot (1 - @fs) + @d \cdot (1 - @dd) + @r \cdot (1 - @dr)",
-          V(ap.g_rows[h], 1, "W/m²"), ["array", a.key, "g_rows"], "b * (1 - fs) + d * (1 - dd) + r * (1 - dr)", h,
+    if a.panels is None:
+        behind = (a.rows - 1) / a.rows
+        w.add(r"f_s = f(@z,\ @az,\ @beta,\ @w,\ @p) \cdot \frac{@n - 1}{@n} = @share \cdot @behind",
+              V(100 * ex["f_s"], 1, "%"), ["shaded", a.key], "share * behind", h,
+              z=V(ex["zenith"], 2, "°"), az=V(ex["sun_az"], 2, "°"), beta=V(a.tilt, 1, "°"), w=V(a.slant, 2, "m"),
+              p=V(a.pitch, 2, "m"), n=V(a.rows, 0), share=V(100 * ex["row_share"], 1, "%"), behind=V(behind, 3))
+    w.add(r"G_{rows} = @b \cdot (1 - @fs) + @d \cdot (1 - @dd) + @r",
+          V(ap.g_rows[h], 1, "W/m²"), ["array", a.key, "g_rows"], "b * (1 - fs) + d * (1 - dd) + r", h,
           b=V(ex["beam_far"], 1), fs=V(100 * ex["f_s"], 1, "%"), d=V(ex["sky_far"], 1),
-          dd=V(100 * ap.sky_mask, 1, "%"), r=V(ex["ground_far"], 1), dr=V(100 * ex["ground_rows_lost"], 1, "%"))
-    w.add(r"\bar{f_s} = \frac{\sum_h (G_{far} - G_{rows})}{\sum_h G_{far}} = \frac{@lost}{@far}",
+          dd=V(100 * ap.sky_mask, 1, "%"), r=V(ex["ground_near"], 1))
+    w.add(r"\bar{f_s} = \frac{\Delta H_{rows}}{H_{far}} = \frac{@lost}{@far}",
           V(100 * year["row_shading"], 2, "%"), ["year", a.key, "row_shading"], "lost / far",
           lost=V(ex["year_rows_lost"], 1, "kWh/m²"), far=V(ex["year_far"], 1, "kWh/m²"))
     w.put(step, when)
@@ -214,7 +218,7 @@ def _obstacles(step, ap, ex, year, when):
     w.add(r"f_o(@az,\ @el) = @fo,\quad G_{near} = @b \cdot (1 - @fo) + @d \cdot @fc + @r",
           V(ap.g_near[h], 1, "W/m²"), ["array", a.key, "g_near"], "b * (1 - fo) + d * fc + r", h,
           az=V(ex["sun_az"], 2, "°"), el=V(ex["sun_el"], 2, "°"), fo=fo,
-          b=V(ex["beam_rows"], 1), d=V(ex["sky_rows"], 1), fc=V(100 * ap.near.sky, 1, "%"), r=V(ex["ground_near"], 1))
+          b=V(ex["beam_rows"], 1), d=V(ex["sky_rows"], 1), fc=V(100 * (ex["sky_near"] / ex["sky_rows"] if ex["sky_rows"] else 1), 1, "%"), r=V(ex["ground_near"], 1))
     w.add(r"\bar{f_o} = \frac{\sum_h (G_{rows} - G_{near})}{\sum_h G_{far}} = \frac{@lost}{@far}",
           V(100 * year["obstacle_shading"], 2, "%"), ["year", a.key, "obstacle_shading"], "lost / far",
           lost=V(ex["year_near_lost"], 1, "kWh/m²"), far=V(ex["year_far"], 1, "kWh/m²"))

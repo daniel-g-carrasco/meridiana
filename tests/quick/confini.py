@@ -145,7 +145,8 @@ class _Walk:
             elif cls.startswith('QQuickPopupItem'):
                 here.update(card=_rect(item.mapRectToScene(item.boundingRect())), clip=UNCLIPPED, cuts=())
                 self._popup(item, here)
-        elif cls.startswith('Card_QML') or cls.startswith('DockPanel_QML') or item.property('sectionControl') is True:
+        elif (cls.startswith('Card_QML') or cls.startswith('DockPanel_QML') or item.property('sectionControl') is True
+              or item.property('cardFrame') is True):        # R754: a card drawn by a page (an inverter's, an input's)
             rect = _rect(item.mapRectToScene(item.boundingRect()))
             here['card'] = rect
             if cls.startswith(('Card_QML', 'DockPanel_QML')) and _sticks_out(rect, self.size):

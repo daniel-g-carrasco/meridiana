@@ -183,6 +183,24 @@ class YearKept(unittest.TestCase):
         bridge.timer.stop()
         self.assertFalse(report.exportState['behind'])
 
+    def test_an_existing_report_with_an_empty_outline_stays_current(self):
+        from meridiana.app import report_job, year_key
+
+        bridge = self.opened()
+        session = bridge.session
+        area = model.SubField("s2", "Outline", [[60, 2], [77, 2], [77, 16]])
+        session.edit("area", lambda p: p.subfields.append(area))
+        bridge.timer.stop()
+        report = self.report(bridge)
+        old = json.loads(session.expected_key())
+        old["wired"]["s2"] = [None, None]
+        old_mark = year_key.fingerprint(json.dumps(old, sort_keys=True, default=str))
+        report_job.remember(report._exports_path(), str(session.path), Path("old.pdf"), old_mark, "01/12/2026")
+        self.assertFalse(report.exportState["behind"])
+        session.edit("lay", lambda p: setattr(p.subfields[1], "filled", True))
+        bridge.timer.stop()
+        self.assertTrue(report.exportState["behind"])
+
     def test_the_pdf_carries_its_mark(self):
         from pypdf import PdfReader, PdfWriter
         from meridiana.gui.backend.report_worker import mark_pdf

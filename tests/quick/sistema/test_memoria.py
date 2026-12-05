@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 import _setup
-from meridiana.core.compute import resources
+from meridiana.core.compute import memory as resources
 
 GIB = resources.GIB
 setUpModule = _setup.keep_global_state         # configure() writes MERIDIANA_MEMORY_MODE for the processes it starts

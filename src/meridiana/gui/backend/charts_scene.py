@@ -182,7 +182,7 @@ def prepare(data):
     return result
 
 
-def export_chart(data, path, *, family="IBM Plex Sans", width=1600, hidden=(), view_start=0., view_end=1.):
+def export_chart(data, path, *, family, width=1600, hidden=(), view_start=0., view_end=1.):
     """Export the visible x range in light colours, preserving the full y scale."""
     path = Path(path)
     if path.suffix.lower() not in (".png", ".svg"):

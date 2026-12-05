@@ -52,8 +52,12 @@ Item {
         const p=Cam.add(a,Cam.scale(axis,t))
         return [p[0],-p[2],p[1]]
     }
-    function portions(a,b) { return clipData.segments[JSON.stringify([a,b])] || [] }
-    function isVisibleAt(p) { return clipData.points[JSON.stringify(p)] || false }
+    function kept(p) { return viewport.sectionBox.includes([p[0], p[2], -p[1]]) }
+    function portions(a,b) {
+        if (!kept(a) || !kept(b)) return []
+        return clipData.segments[JSON.stringify([a,b])] || []
+    }
+    function isVisibleAt(p) { return kept(p) && (clipData.points[JSON.stringify(p)] || false) }
     function requestVisibility() {
         if (!viewport.sceneMeasure || !layer.measure || width<=0 || viewport.sceneHeight<=0) return
         const segments=[], points=[], known={}, knownPoints={}
@@ -109,7 +113,13 @@ Item {
         pointVisible: overlay.isVisibleAt
         worldAtScreen: overlay.worldAtScreen
         worldOnFollow: overlay.worldOnFollow
-        revision: overlay.turns + overlay.clipRevision
+        revision: overlay.turns + overlay.clipRevision + sectionRevision
+        property int sectionRevision: 0
+        Connections {
+            target: overlay.viewport.sectionBox
+            function onFrameChanged() { layer.sectionRevision++ }
+            function onClipBoundsChanged() { layer.sectionRevision++ }
+        }
         colors: overlay.viewport.sceneBackend.overlayColors
         pointerScreen: overlay.viewport.measureFollows ? overlay.viewport.measurePointer : null
         picking: !overlay.viewport.measuring && !overlay.viewport.placing

@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "group": "comune",
+  "upstream_version": "e6323de813d78eb894a31c654923bfb9dfe57d64",
+  "mappings": [
+    [
+      "comune/src/app/mcp_contracts.py",
+      "src/meridiana/app/mcp_contracts.py"
+    ],
+    [
+      "comune/src/app/mcp_pages.py",
+      "src/meridiana/app/mcp_pages.py"
+    ],
+    [
+      "comune/src/app/mcp_runtime.py",
+      "src/meridiana/app/mcp_runtime.py"
+    ],
+    [
+      "comune/src/app/mcp_stdio.py",
+      "src/meridiana/app/mcp_stdio.py"
+    ],
+    [
+      "comune/tests/test_mcp_shared.py",
+      "tests/nucleo/test_mcp_shared.py"
+    ]
+  ],
+  "replacements": [],
+  "files": [
+    {
+      "source": "comune/src/app/mcp_contracts.py",
+      "target": "src/meridiana/app/mcp_contracts.py",
+      "sha256": "a10d958ae68d9c89b8f02bdf3442c608951ae1d794bc190a42e23b489beb5877",
+      "baseline_version": "e6323de813d78eb894a31c654923bfb9dfe57d64"
+    },
+    {
+      "source": "comune/src/app/mcp_pages.py",
+      "target": "src/meridiana/app/mcp_pages.py",
+      "sha256": "2a2010a496b2d098f30ca88590f6facd7d3771c6aa0c71f4d2d8f9ba92d2624f",
+      "baseline_version": "e6323de813d78eb894a31c654923bfb9dfe57d64"
+    },
+    {
+      "source": "comune/src/app/mcp_runtime.py",
+      "target": "src/meridiana/app/mcp_runtime.py",
+      "sha256": "ac1c9e8cb405663f47ba2d18431f207ac874a9d98c39738314a7213f691a1bc3",
+      "baseline_version": "e6323de813d78eb894a31c654923bfb9dfe57d64"
+    },
+    {
+      "source": "comune/src/app/mcp_stdio.py",
+      "target": "src/meridiana/app/mcp_stdio.py",
+      "sha256": "2b688d7f69e98851ae29c316d9627aa285e2073c98b54aec13e1326434b18565",
+      "baseline_version": "e6323de813d78eb894a31c654923bfb9dfe57d64"
+    },
+    {
+      "source": "comune/tests/test_mcp_shared.py",
+      "target": "tests/nucleo/test_mcp_shared.py",
+      "sha256": "635c8661691e8888cc72fc74be50a06bcd4378512f0709ecba6b0a1af9c43873",
+      "baseline_version": "e6323de813d78eb894a31c654923bfb9dfe57d64"
+    }
+  ]
+}

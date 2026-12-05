@@ -69,20 +69,25 @@ def unpack(raw):
 
 
 def differences(expected, actual, limit=8):
-    """Return the first differing JSON pointers, bounded even for hourly vectors."""
+    """Return differing JSON pointers. With no limit, include complete values for diagnostics."""
     found = []
+    value_limit = None if limit is None else 180
+
+    def at_limit():
+        return limit is not None and len(found) >= limit
 
     def visit(left, right, path):
-        if len(found) >= limit:
+        if at_limit():
             return
         if type(left) is not type(right):
             found.append(f"{path}: expected {type(left).__name__}, got {type(right).__name__}")
         elif isinstance(left, dict):
             for key in sorted(left.keys() | right.keys()):
+                if at_limit():
+                    break
                 pointer = path + "/" + key.replace("~", "~0").replace("/", "~1")
                 if key not in left or key not in right:
-                    if len(found) < limit:
-                        found.append(f"{pointer}: {'unexpected' if key not in left else 'missing'} key")
+                    found.append(f"{pointer}: {'unexpected' if key not in left else 'missing'} key")
                 else:
                     visit(left[key], right[key], pointer)
         elif isinstance(left, list):
@@ -90,10 +95,10 @@ def differences(expected, actual, limit=8):
                 found.append(f"{path}: expected length {len(left)}, got {len(right)}")
             for i, (a, b) in enumerate(zip(left, right, strict=False)):
                 visit(a, b, f"{path}/{i}")
-                if len(found) >= limit:
+                if at_limit():
                     break
         elif left != right:
-            found.append(f"{path}: expected {repr(left)[:180]}, got {repr(right)[:180]}")
+            found.append(f"{path}: expected {repr(left)[:value_limit]}, got {repr(right)[:value_limit]}")
 
     visit(expected, actual, "$")
     return found

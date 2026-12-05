@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import _setup  # noqa: F401
 from _fixtures import capannone_rho
@@ -30,6 +31,19 @@ class Municipalities(unittest.TestCase):
         self.assertEqual(places.search("r", found), [])
 
 
+    def test_full_exact_results_do_not_require_fuzzy_matching(self):
+        first = places.PlaceSuggestion("Pavia", "", "", 45.1, 9.1, source="project")
+        second = places.PlaceSuggestion("Pavia", "", "", 45.2, 9.2)
+        typo = places.PlaceSuggestion("Pavla", "", "", 45.3, 9.3)
+        with patch.object(places, "SequenceMatcher", wraps=places.SequenceMatcher) as matcher:
+            self.assertEqual(places.search("Pavia", [typo, second, first, first], limit=2), [first, second])
+            matcher.assert_not_called()
+
+    def test_fuzzy_results_fill_slots_left_after_deduplicating_exact_matches(self):
+        exact = places.PlaceSuggestion("Pavia", "", "", 45.1, 9.1)
+        typo = places.PlaceSuggestion("Pavla", "", "", 45.3, 9.3)
+        self.assertEqual(places.search("Pavia", [typo, exact, exact], limit=2), [exact, typo])
+
 class RecentProjects(unittest.TestCase):
     def test_a_recent_project_suggests_its_site_and_a_damaged_one_does_not_stop_the_others(self):
         folder = Path(tempfile.mkdtemp())
@@ -40,7 +54,8 @@ class RecentProjects(unittest.TestCase):
         bad.write_text("not JSON", encoding="utf-8")
         found = places.recent([str(bad), str(good), str(folder / "missing.meridiana")])
         self.assertEqual(len(found), 1)
-        self.assertEqual(found[0].name, project.name)
+        self.assertEqual(found[0].name, project.site.address)
+        self.assertEqual(places.search(project.name, found)[0], found[0])
         self.assertEqual(found[0].source, "project")
         self.assertEqual((found[0].lat, found[0].lon), (project.site.lat, project.site.lon))
         self.assertEqual(json.loads(good.read_text(encoding="utf-8"))["format"], model.FORMAT)

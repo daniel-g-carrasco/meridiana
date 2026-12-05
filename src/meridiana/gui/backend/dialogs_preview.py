@@ -10,13 +10,14 @@ import threading
 from functools import partial
 from PySide6.QtCore import QObject, Property, QRectF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPalette, QPen, QPolygonF
-from PySide6.QtQuick import QQuickImageProvider, QQuickItem
+from PySide6.QtQuick import QQuickImageProvider
 from PySide6.QtQml import qmlEngine, qmlRegisterType
 from meridiana.core.model import canopies
 from meridiana.app.interface import theme_colors, view_colours
 from meridiana.i18n import _, number
 from meridiana.gui.style import design
-from meridiana.gui.backend.preview3d import HINT_FLAGS, Preview3D, _mix, canopy_scene, sides_of, template_scene
+from meridiana.gui.backend.preview_drag import PreviewDragItem
+from meridiana.gui.backend.preview3d import HINT_FLAGS, Preview3D, _mix, canopy_scene, fixed_rack_scene, sides_of, template_scene
 
 
 class PreviewFrames(QQuickImageProvider):
@@ -52,7 +53,7 @@ class PreviewFrames(QQuickImageProvider):
         return image
 
 
-class DialogPreview(QQuickItem):
+class DialogPreview(PreviewDragItem):
     changed = Signal()
     sourceChanged = Signal()
     pillsChanged = Signal()
@@ -82,14 +83,13 @@ class DialogPreview(QQuickItem):
         super().__init__(parent)
         self._backend = None
         self._colors = {}
-        self._font = QFont('IBM Plex Sans')
-        self._font.setPixelSize(13)
+        self._font = design.text_font()     # until the QML binds the theme's (GeometryPreview.qml)
         self.faces, self.guides, self._pills, self._rects = [], [], [], {}
         self.azimuth, self.elevation = 225., 30.
         self.hint = ''
         self.highlight = set()
-        self.hover = self.editing = None
-        self._press = None
+        self.editing = None
+        self._can_edit = False
         self._kind = ''
         self._source = ''
         self._scale = 1.
@@ -97,8 +97,10 @@ class DialogPreview(QQuickItem):
         self._placed: list[dict] = []
         self._timer = QTimer(self, singleShot=True)
         self._timer.timeout.connect(self._render_image)
-        self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton)
-        self.setAcceptHoverEvents(True)
+        self.rotationStarted.connect(self._start_rotation)
+        self.rotationMoved.connect(self._rotate)
+        self.targetClicked.connect(self._edit_measure)
+        self.hoveredKeyChanged.connect(self.schedule)
         self.widthChanged.connect(self.schedule)
         self.heightChanged.connect(self.schedule)
 
@@ -161,7 +163,7 @@ class DialogPreview(QQuickItem):
         # to the Image as it is, through the engine's image provider. It went through a PNG, written, put in base64 and
         # read back at every step of a drag (28 ms a step for the canopy, three quarters of it the PNG); the scene's
         # faces are made once per change of the form, a turn of the view only projects and paints them again.
-        if self._kind not in ('template', 'canopy') or self.width() < 1 or self.height() < 1:
+        if self._kind not in ('template', 'canopy', 'fixed-rack') or self.width() < 1 or self.height() < 1:
             return
         frames = self._frames()
         if frames is None:
@@ -231,6 +233,13 @@ class DialogPreview(QQuickItem):
         elif self._kind == 'canopy':
             self.highlight = {'bay_width': {1, 3}, 'stalls': {1, 3}, 'depth': {2, 4},
                               'clearance': {'clearance'}, 'tilt': {'tilt'}}.get(key, set())
+        elif self._kind == 'fixed-rack':
+            self.highlight = {
+                'columns': {1}, 'gap': {1}, 'stack': {2, 'high'}, 'stack_gap': {2, 'high'},
+                'portrait': {1, 2, 'high'}, 'pitch': {'pitch'}, 'repeats': {2, 'pitch'},
+                'clearance': {'clearance', 'high'}, 'tilt': {'high', 2},
+                'azimuth': {1, 2}, 'modules': {1, 2},
+            }.get(key, set())
         self.schedule()
 
     def show_scene(self, faces=(), guides=(), pills=()):
@@ -246,6 +255,7 @@ class DialogPreview(QQuickItem):
         if self._backend is None:
             return
         state = self._backend.state
+        self._can_edit = state.get('valid', False)
         if self._kind != self._backend.kind:
             self._kind = self._backend.kind
             self.azimuth, self.elevation = 225., 18. if self._kind == "canopy" else 30.
@@ -259,48 +269,29 @@ class DialogPreview(QQuickItem):
             except ValueError:
                 return  # The form reports the invalid values; keep the last valid preview.
             building = canopies.building(spec, (0, 0))
-            canopy_scene(self, building.footprint, spec, building)
+            canopy_scene(self, building.footprint, spec, building, state.get("moduleFaces", []))
+        elif self._backend.kind == 'fixed-rack':
+            self.hint = _("Drag to turn · click a height to edit it")
+            if state['valid'] or not state['ring']:
+                fixed_rack_scene(self, state)
         else:
             self.show_scene()
 
-    def mousePressEvent(self, event):
-        self._press = event.position()
+    def _start_rotation(self):
         self._view_at_press = self.azimuth, self.elevation
-        self._dragging = False
-        event.accept()
 
-    def mouseMoveEvent(self, event):
-        if self._press is not None:
-            moved = event.position() - self._press
-            if self._dragging or math.hypot(moved.x(), moved.y()) > 4:
-                self._dragging = True
-                self.azimuth = (self._view_at_press[0] + moved.x() * .5) % 360
-                self.elevation = min(80., max(10., self._view_at_press[1] + moved.y() * .4))
-                self.schedule()
-        event.accept()
+    def _rotate(self, dx, dy):
+        self.azimuth = (self._view_at_press[0] + dx * .5) % 360
+        self.elevation = min(80., max(10., self._view_at_press[1] + dy * .4))
+        self.schedule()
 
-    def mouseReleaseEvent(self, event):
-        if self._press is not None and not self._dragging:
-            key = self.key_at(event.position())
-            pill = self.pill(key)
-            if pill is not None:
-                rect = self._rects[key]
-                self.editRequested.emit(str(key), number(pill.value, 1 if pill.unit == '°' else 2), rect.x(), rect.y())
-        self._press = None
-        event.accept()
+    def editable_key_at(self, position):
+        return self.key_at(position) if self._can_edit else None
 
-    def hoverMoveEvent(self, event):
-        # drawn again only when the measure under the pointer changes (every move drew it again, the same)
-        hover = self.key_at(event.position())
-        self.setCursor(Qt.CursorShape.PointingHandCursor if hover is not None else Qt.CursorShape.OpenHandCursor)
-        if hover != self.hover:
-            self.hover = hover
-            self.schedule()
-
-    def hoverLeaveEvent(self, event):
-        if self.hover is not None:
-            self.hover = None
-            self.schedule()
+    def _edit_measure(self, key):
+        pill = self.pill(key)
+        rect = self._rects[key]
+        self.editRequested.emit(str(key), number(pill.value, 1 if pill.unit == '°' else 2), rect.x(), rect.y())
 
     def paint(self, painter):
         c = self._colours()
@@ -319,6 +310,8 @@ class DialogPreview(QQuickItem):
                 length = math.hypot(n[0], n[1]) or 1.0
                 light = (n[0] * -0.6 + n[1] * -0.8) / length      # the faces turned South-West are the lighter
                 fill = c["structure"] if face.kind == "structure" else _mix(c["wall"], c["wall2"], 0.5 - light / 2)
+            elif face.kind == "module":
+                fill = _mix(c["roof"], QColor("#255575"), 0.8)
             else:
                 fill = c["roof"] if (facing if n[2] >= 0 else -facing) >= 0 else c["under"]     # its top or under
             painter.setPen(QPen(c["edge"], design.Line.HAIR))

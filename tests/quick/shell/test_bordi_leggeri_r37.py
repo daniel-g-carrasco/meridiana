@@ -17,6 +17,8 @@ from pathlib import Path
 
 import _setup
 from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QAccessible
+from PySide6.QtQml import QQmlEngine, QQmlExpression
 
 from _fixtures import capannone
 from meridiana.gui.application import QuickWindow, create_app
@@ -29,6 +31,77 @@ class LightEdges(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = create_app()
+
+    def test_resize_reuses_panel_topology_and_reframes_once(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            host = QuickWindow(capannone(), Path(folder), real_views=True, theme={'reducedMotion': True})
+            host.bridge.configure_background(enabled=False)
+            host.keep_on_screen = lambda: None
+            win = host.window
+            win.resize(1600, 960)
+            win.show()
+            try:
+                win.setProperty('viewMode', 'plan')
+                workspace = item(win, 'workspace')
+                panel = item(win, 'rightPanel')
+                plan = item(win, 'plan')
+                wait_for(lambda: plan.width() > 0 and plan.height() > 0 and panel.isVisible(), 5)
+
+                def evaluate(obj, code):
+                    expr = QQmlExpression(QQmlEngine.contextForObject(obj), obj, code)
+                    value, _undefined = expr.evaluate()
+                    self.assertFalse(expr.hasError(), expr.error().toString())
+                    return value
+
+                with self.subTest('topology shared by the geometry bindings'):
+                    before = panel.width()
+                    shared = evaluate(workspace, '''(function() {
+                        const right = sliceList("right");
+                        rightExtent += 40;
+                        return right === sliceList("right");
+                    })()''')
+                    self.assertAlmostEqual(panel.width(), before+40, delta=1)
+                    self.assertTrue(shared)
+
+                with self.subTest('one settled camera'):
+                    evaluate(plan, 'fitBounds([0, 0, 90, 40])')
+                    draws = plan.property('geometryDraws')
+                    evaluate(plan, 'fitBounds([100, -60, 140, 60])')
+                    self.assertEqual(plan.property('geometryDraws')-draws, 1)
+                    camera = plan.property('renderCamera').toVariant()
+                    self.assertEqual([camera[k] for k in ('x', 'y', 'zoom')],
+                                     [plan.property(k) for k in ('panX', 'panY', 'zoom')])
+
+                with self.subTest('short costly drag settles the card on release'):
+                    body = panel.property('contentItem')
+                    handle = item(win, 'rightResizeHandle')
+                    start = point(handle)
+                    mouse(self.app, win, QEvent.Type.MouseButtonPress, start,
+                          Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+                    self.assertTrue(handle.property('pressed'))
+                    for expected_hold in (False, True):
+                        evaluate(workspace, 'stepAt = Date.now() - 100')
+                        win.frameSwapped.emit()
+                        self.assertEqual(workspace.property('holdContent'), expected_hold)
+                    width, held = panel.width(), body.width()
+                    end = start - QPointF(40, 0)
+                    mouse(self.app, win, QEvent.Type.MouseMove, end, Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+                    self.assertAlmostEqual(panel.width(), width+40, delta=1)
+                    self.assertAlmostEqual(body.width(), held, delta=1)
+                    mouse(self.app, win, QEvent.Type.MouseButtonRelease, end,
+                          Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+                    self.assertFalse(workspace.property('holdContent'))
+                    wait_for(lambda: abs(body.width()-(held+40)) <= 1, 2)
+
+                with self.subTest('card action remains named and reachable'):
+                    close = item(panel, 'cardClose')
+                    accessible = QAccessible.queryAccessibleInterface(close)
+                    self.assertTrue(accessible.text(QAccessible.Text.Name))
+                    close.forceActiveFocus()
+                    self.assertTrue(close.hasActiveFocus())
+            finally:
+                host.close()
+                pump(100)
 
     def test_an_edge_dragged_moves_the_frames_and_lays_out_the_content_once_at_the_release(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:

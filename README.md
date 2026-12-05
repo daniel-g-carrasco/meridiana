@@ -147,6 +147,7 @@ python3 -m venv .venv
 
 Optional parts, imported only when used: `ifcopenshell` for the IFC import and export, `anthropic` and `keyring` for
 Meridio with Claude, `kokoro-onnx` for Meridio's natural voice (its model is downloaded separately).
+For a wheel installation, the `meridio` extra adds the Claude provider and system key storage.
 
 `python -m meridiana.gui.package_check PROJECT OUT [--language en]` checks the window from end to end without a
 screen and without touching your settings: it opens the project with a profile of its own, computes the year, shows
@@ -213,7 +214,7 @@ tools/                  helper scripts: catalogues, translations, icons, map cov
 ## Data, services and credits
 
 Meridiana stands on the work of others. The libraries (Qt for Python, pvlib, shapely, numpy, scipy, pandas,
-matplotlib, Typst, IfcOpenShell, ezdxf), the fonts, the Lucide icons, the 3D models, the NREL CEC module
+matplotlib, Typst, IfcOpenShell, ezdxf), the fonts, the Phosphor icons, the 3D models, the NREL CEC module
 and inverter lists, the ISTAT municipalities, the Natural Earth outlines and every map source with its attribution
 are listed with their licences in [ATTRIBUTIONS.md](ATTRIBUTIONS.md). The squaring of a traced outline is ported from
 the OpenStreetMap editor iD. PVGIS, OpenStreetMap, OpenTopoMap and the national and regional orthophoto services are

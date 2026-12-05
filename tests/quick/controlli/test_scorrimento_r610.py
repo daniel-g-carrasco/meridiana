@@ -20,7 +20,7 @@ from PySide6.QtGui import QPointingDevice, QWheelEvent
 from PySide6.QtQuick import QQuickView
 
 from meridiana.gui.backend.controls import install_controls
-from meridiana.gui.backend.touchpad import WINDOWS_PIXELS_PER_UNIT, WindowsTouchpad
+from meridiana.gui.backend.touchpad import WINDOWS_PIXELS_PER_UNIT, WINDOWS_STREAM_MS, WindowsTouchpad
 from quick.gestures import pump, wait_for
 
 if os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
@@ -111,7 +111,9 @@ class SameScroll(unittest.TestCase):
             event.setTimestamp(SameScroll.time)
             self.app.sendEvent(view, event)
             pump(2)
+        pump(WINDOWS_STREAM_MS)          # R741: the quiet that ends the gesture (Windows' own inertia is in the stream)
         pad.end()                        # what its quiet timer does WINDOWS_STREAM_MS later
+        pump(400)                        # R741: a notch glides in Scrolling.qml, not as the Flickable's movement
         wait_for(lambda: not flick.property('moving'), 5)
         return flick.property('contentY') - start
 

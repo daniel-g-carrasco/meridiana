@@ -13,10 +13,12 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import _setup  # noqa: F401
+import numpy as np
 
-from meridiana.app.exchange import ifc_import, ifc_scan
+from meridiana.app.exchange import ifc_import, ifc_read, ifc_scan, ifc_worker
 from meridiana.core.model import model
 from meridiana.core.compute import procmem
 
@@ -123,6 +125,50 @@ class Sample(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
+    def test_missing_point_table_keeps_empty_scan(self):
+        path = Path(self.tmp.name) / "absent-points.ifc"
+        path.write_text(SAMPLE.split("DATA;", 1)[0] + "DATA;\n#20=IFCPOLYLOOP((#1,#2,#3,#4));\n"
+                        "ENDSEC;\nEND-ISO-10303-21;\n", encoding="ascii", newline="\n")
+        scan = ifc_scan.scan(path, workers=1)
+        self.assertEqual(scan.elements, [])
+        self.assertEqual(scan.listing()["missing_geometry_references"], 1)
+        folder = Path(self.tmp.name) / "absent-points-cache"
+        found = ifc_worker.read(str(path), "direct", lambda *_: None, None, str(folder))
+        self.assertEqual(found["listing"]["missing_geometry_references"], 1)
+        self.assertEqual(found["solids"], [])
+        self.assertEqual(found["context"], {})
+        self.assertFalse(folder.exists())
+
+    def test_partial_polygon_keeps_other_faces_and_products(self):
+        path = Path(self.tmp.name) / "partial-polygon.ifc"
+        path.write_text(SAMPLE.replace("#23=IFCPOLYLOOP((#11,#12,#16,#15));",
+                                       "#23=IFCPOLYLOOP((#11,#12,#16,#9999));"),
+                        encoding="ascii", newline="\n")
+        whole = ifc_scan.scan(self.path, workers=1)
+        partial = ifc_scan.scan(path, workers=1)
+        self.assertEqual(partial.listing()["missing_geometry_references"], 1)
+        self.assertEqual({e.id for e in whole.elements}, {e.id for e in partial.elements})
+        np.testing.assert_array_equal(partial.triangles(90), whole.triangles(90))
+        self.assertEqual(len(whole.triangles(65)) - len(partial.triangles(65)), 2)
+        folder = Path(self.tmp.name) / "partial-polygon-cache"
+        with patch.object(ifc_worker, "fits", return_value=(True, 0, 0)), patch.object(
+            ifc_read, "read", side_effect=ifc_read.IfcError("detailed reader rejected the IFC")
+        ):
+            found = ifc_worker.read(str(path), "direct", lambda *_: None, None, str(folder))
+        self.assertEqual(found["listing"]["missing_geometry_references"], 1)
+        self.assertEqual({solid["id"] for solid in found["solids"]}, {elt.id for elt in partial.elements})
+        self.assertGreater(found["context"]["triangles"], 0)
+        self.assertTrue(Path(found["context"]["mesh"]).is_file())
+
+    def test_missing_inner_loop_does_not_cap_the_face(self):
+        path = Path(self.tmp.name) / "partial-hole.ifc"
+        path.write_text(SAMPLE.replace("#26=IFCPOLYLOOP((#10,#11,#12));",
+                                       "#26=IFCPOLYLOOP((#10,#11,#9999));"),
+                        encoding="ascii", newline="\n")
+        scan = ifc_scan.scan(path, workers=1)
+        self.assertGreater(scan.listing()["missing_geometry_references"], 0)
+        self.assertEqual(len(scan.triangles(65)), 10)
+
     def test_the_boxes_the_groups_and_the_maps(self):
         s = ifc_scan.scan(self.path)
         by = {e.name: e for e in s.elements}
@@ -147,13 +193,10 @@ class Sample(unittest.TestCase):
 
     def test_in_pieces_by_several_processes_the_same(self):
         one = ifc_scan.scan(self.path, workers=1)
-        old = ifc_scan.PIECE, ifc_scan.SMALL_FILE
-        ifc_scan.PIECE, ifc_scan.SMALL_FILE = 600, 0           # pieces of a few records, two processes
-        try:
+        # Pieces of a few records, still with Meridiana's initializer in each spawned process.
+        with patch("meridiana_ifc.ifc_scan.PIECE", 600), patch("meridiana_ifc.ifc_scan.SMALL_FILE", 0):
             seen = []
             many = ifc_scan.scan(self.path, progress=lambda f, w: seen.append((f, w)), workers=2)
-        finally:
-            ifc_scan.PIECE, ifc_scan.SMALL_FILE = old
         self.assertGreater(len(ifc_scan._pieces(str(self.path), self.path.stat().st_size, 600)), 3)
         self.assertEqual(many.workers, 2)
         self.assertEqual([(e.id, e.lo, e.hi, e.triangles) for e in one.elements],

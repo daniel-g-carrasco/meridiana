@@ -30,8 +30,7 @@ ColumnLayout {
 
     // while it reads: the reading is a job of the window (R598), its row the common one (title, phase, bar; R607: the
     // window's «Cancel» stops it, the file's name is the window's subtitle). Only while it reads: the plan made again
-    // after a choice (busy too) adds nothing above what was read, so the window's body scrolled down stays where it is
-    // (R601)
+    // after a choice has its row in the footer, without adding anything to the scrollable body (R601)
     ColumnLayout {
         objectName: "ifcReading"
         Layout.fillWidth: true

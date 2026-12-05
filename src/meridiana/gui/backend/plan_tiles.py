@@ -36,6 +36,7 @@ from meridiana.app.platform import log
 from meridiana.app.maps import tiles
 from meridiana.core.compute import resources
 from meridiana.i18n import _
+from .image_cache import post_to_window
 from .plan_maps import PlanMaps, underlay_record
 
 
@@ -445,23 +446,10 @@ class MapImages(QQuickImageProvider):
 
     def __init__(self, reread=None):
         super().__init__(QQuickImageProvider.ImageType.Image)
-        self.cache = resources.Cache(self._limit, lambda entry: entry[1].sizeInBytes() + 512)
-        self._limit_at = (-1e9, 0)
+        self.cache = resources.cache("images", lambda entry: entry[1].sizeInBytes() + 512, post=post_to_window)
         self.reread = reread
         self.by_id = {}                 # identifier -> tile
         self.lock = RLock()
-
-    LIMIT_EVERY = 2.0                   # seconds a reading of the memory's budget is good for
-
-    def _limit(self):
-        """The tiles' share of the memory, read again at most every LIMIT_EVERY seconds: read at each tile put
-        (resources.system_memory) it cost 20 ms to a pan of 96 tiles on the window's thread (studio 41, S3)."""
-        now = time.monotonic()
-        at, limit = self._limit_at
-        if now - at > self.LIMIT_EVERY:
-            limit = resources.cache_limit('tiles')
-            self._limit_at = (now, limit)
-        return limit
 
     def requestImage(self, identifier, size, requested_size):
         with self.lock:

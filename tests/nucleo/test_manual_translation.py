@@ -11,9 +11,10 @@ from meridiana.app.interface import help as helps, shortcuts
 ROOT = _setup.ROOT / 'docs/manuale'
 HEADINGS = {
     'README.md': ('Meridiana manual', 'How to ask for help', 'Text menus', 'Settings', 'Clients and jobs',
-                  'Layout, canopies and BIM model', 'Sizing and calculation limits', 'Report profiles',
+                  'Exporting the PV variant', 'Layout, canopies and BIM model', 'Sizing and calculation limits', 'Report profiles',
                   'Meridio, the assistant', 'Local projects and tasks', 'A local model in a few steps',
-                  'The chapters', 'Installing and updating', 'How to read the numbers', 'Updates, documents and support'),
+                  'The chapters', 'Installing and updating', 'How to read the numbers', 'Updates, documents and support',
+                  'MCP server', 'Reading a saved project', "Meridiana's open window"),
     '1-modello.md': ('1. Modelling', 'The site', 'Row pitch from the sun', 'Day and hours of the sub-field',
                      'Connection and obligations', 'The buildings', 'Roof', 'Building from a template',
                      "From the architect's model (IFC)", 'Sides', 'Moving and rotating', 'Fire brigade',

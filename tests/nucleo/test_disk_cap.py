@@ -193,6 +193,21 @@ class Ceiling(Base):
 
 
 class RealStores(Base):
+    @staticmethod
+    def arrays_of(path) -> set:
+        import numpy as np
+        with np.load(path, allow_pickle=False) as data:
+            return set(data.files)
+
+    def holds_results(self, path) -> bool:
+        """A level of a surface (its year) or the values of the modules (their count)."""
+        return bool(self.arrays_of(path) & {"year", "count"})
+
+    def holds_display_geometry(self, path) -> bool:
+        """The masks of a prepared plan (its header) or the raster of a contour (its lines)."""
+        names = self.arrays_of(path)
+        return ("header" in names or "lines" in names) and not names & {"year", "count"}
+
     def test_the_sun_maps_store_is_registered_and_comes_down_keeping_the_map_in_hand(self):
         weather = Path(self.folder.name) / "weather"
         write_cache(clear_sky_meteo(), weather)
@@ -229,19 +244,26 @@ class RealStores(Base):
                          "registered by the job's own process")
         self.assertTrue(disk_cap.settle_pending())
         in_use = disk_cap.in_use(self.root)["sun_map"]
-        self.assertEqual({n.split(".")[0] for n in first}, in_use, "the map in hand declares its files")
+        # the map in hand declares its results, the levels and the modules' values. The display geometry kept beside
+        # them since the prepared maps (app/sun_map_store.py: the plan's masks, the raster of a contour) is no
+        # result: it is made again from them, and goes with the oldest files
+        results = {n.split(".")[0] for n in first if self.holds_results(store / n)}
+        self.assertTrue(results)
+        self.assertEqual(results, in_use, "the map in hand declares its files")
+        self.assertTrue(all(self.holds_display_geometry(store / n) for n in first if n.split(".")[0] not in in_use))
         sun.set_day((6, 21))
         self.assertTrue(finished(), sun.error)
         self.assertTrue(disk_cap.settle_pending())
         second = set(self.left(store)) - first
-        self.assertTrue(second)
+        levels = {n for n in second if self.holds_results(store / n)}       # read now: some files go below
+        self.assertTrue(levels)
         later = self.now + 3 * HOUR                        # every file is old by then
         with mock.patch.multiple(disk_cap, **{**SMALL, "KEEP": 1, "MOST": 1}):
             report = disk_cap.clean(self.root, free=0, now=later)
         kept = set(self.left(store))
         self.assertTrue(report["removed"])
         self.assertLess(len(kept), len(first | second), "the store came down")
-        self.assertTrue(second <= kept, "the levels of the day in hand stay: the open map uses them")
+        self.assertTrue(levels <= kept, "the levels of the day in hand stay: the open map uses them")
         sun.close()
         self.assertTrue(disk_cap.settle_pending())
         with mock.patch.multiple(disk_cap, **{**SMALL, "KEEP": 1, "MOST": 1}):

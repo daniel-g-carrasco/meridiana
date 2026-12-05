@@ -86,7 +86,7 @@ class Schema:
                      0.1, 10000, 'm', side=i)
 
 
-MANY_KINDS = ('text', 'number', 'choice', 'check')
+MANY_KINDS = ('product', 'text', 'number', 'choice', 'check')
 MANY_OWN = ('name', 'automatic', 'side.', 'edge.', 'free.')     # what is each object's own: a name, its geometry
 
 
@@ -104,6 +104,8 @@ def _merged(fields):
                                                    and p['enabled'] for p in f['options']) for f in fields))
                            for o in item['options']]
     item['mixed'] = any(f['value'] != item['value'] for f in fields)
+    if item['kind'] == 'product':
+        item['mixed'] |= any(f['follows'] != item['follows'] for f in fields)
     if item['mixed']:
         item['display'] = ''
         item['mixedText'] = _('different values')
@@ -163,10 +165,12 @@ def site_schema(s, p):
     s.field('longitude', _('Longitude'), number(p.site.lon, 6), 'read')
     if p.site.address:
         s.field('address', _('Address'), p.site.address, 'read')
-    s.check('reserved', _('Reserved: never sent to a cloud model'), p.reserved,
-            tip=_('Meridio answers about this project only with the local model, whatever his settings say'))
+    s.check('reserved', _('Reserved'), p.reserved, help='privacy.reserved')
     if p.reserved:
-        s.check('consent.tiles', _('Allow online maps: the area shown leaves this PC'), 'tiles' in p.network_consent)
+        s.note('reserved_policy', _('Meridio uses only the local model. MCP access requires the project to be on the '
+                                    'allowlist and permitted by Privacy settings. Authorized clients may send data '
+                                    'to external services, including the cloud.'))
+        s.check('consent.tiles', _('Allow online maps: the area shown leaves this PC'), 'tiles' in p.network_consent, help='privacy.tiles')
         s.check('consent.pvgis', _('Allow PVGIS weather: the site coordinates leave this PC'), 'pvgis' in p.network_consent)
     s.section('site_actions', '', framed=False)
     s.action('site', _('Find the site…'), enabled=not (p.buildings or p.subfields),
@@ -354,12 +358,11 @@ def placement_fields(s, p, sf, raw, result):
                                   result.count).format(n=result.count, kw=number(result.count * power), m=result.capacity))
 
 
-def module_field(s, p, current):
-    """The module, the project's in a list and the catalogue next to it (R629): the same in a sub-field's form and in the
-    defaults', where the module chosen in the catalogue becomes the next sub-fields' (PlantActions.chosen)."""
-    s.choice('module', _('Module'), current, [(k, f"{m['manufacturer']} {m['model']}") for k, m in p.modules.items()])
-    s.action('catalog_module', _('Catalogue…'), inlineWith='module',
-             tip=_('Choose the module among the datasheets and the CEC list'))
+def module_field(s, p, sf):
+    from .products import name_of
+    follows = sf.follows_module(p)
+    item = s.field('module', _('Module'), sf.module, 'product', follows=follows)
+    item['display'] = _('As the project') if follows else name_of(p.modules.get(sf.module, {}))
 
 
 def subfield_schema(s, session, sf):
@@ -375,10 +378,15 @@ def subfield_schema(s, session, sf):
     from meridiana.core.model import imported
     names = imported.namer(p)
     s.field('name', _('Name'), names.subfield(sf))
+    if sf.fixed_rack:
+        s.action('edit_fixed_rack', _('Edit fixed ground racks…'), enabled=bool(sf.rows))
+        if result is not None and sf.filled:
+            s.note('summary', _("{n} modules").format(n=result.count))
+        return
     if names.source(sf):
         s.note('name_source', names.source(sf))
     s.choice('params.mounting', _('Mounting'), params.mounting, mounting_names(), help='subfield.mounting')
-    module_field(s, p, sf.module)
+    module_field(s, p, sf)
     s.choice('params.portrait', _('Orientation'), params.portrait, [(True, _('Portrait')), (False, _('Landscape'))])
     s.num('params.stack', _('Modules per table, across'), params.stack, 1, 6, decimals=0, step=1, help='subfield.stack')
     flush = raw.mounting in layout.FLUSH
@@ -403,6 +411,20 @@ def subfield_schema(s, session, sf):
     for key, label, high in [('gap', _('Between modules'), 1.), ('edge', _('From the edge of the area'), 20.)]:
         s.num('params.' + key, label, getattr(params, key), 0, high, 'm', step=.01 if high <= 1 else .1,
               help='subfield.edge' if key == 'edge' else '')
+    s.num('params.setback', _('From the perimeter of the roof'), params.setback, 0, 20., 'm', step=.1, tip=SETBACK_TIP())
+    if sf.manual and sf.flush:
+        # Daniel 27/11/2026, point 8: the distances move the modules laid (manual.respace); a sub-field drawn as its
+        # modules has no margin inside its outline (manual.grid_params), whatever the defaults say
+        s.note('gaps_hand', _('Drawn as modules: «Between modules» and «Between rows» move the modules laid, those '
+                              'picked in the plan or all; its outline is its modules, so the margin does not act; the '
+                              'tables act when it is laid again.'))
+    elif sf.manual:
+        s.note('gaps_hand', _('Rows by hand: «Between modules» and «Between rows» move the modules laid, those '
+                              'picked in the plan or all; the margin and the tables act on the rows drawn from now on '
+                              'and when the sub-field is laid again automatically.'))
+    if params.stack > 1:
+        s.num('params.stack_gap', _('Gap along the slope'), params.stack_gap, 0, 1., 'm', step=.01,
+              tip=_('Distance between consecutive modules on the same tilted table, measured on the module plane.'))
     if flush:
         s.num('params.flush_row_gap', _('Between rows'), params.flush_row_gap, 0, 2, 'm', step=.01, help='subfield.row_gap')
         s.note('row_gap_hint', help_text.texts(profile_id=p.regulatory_profile)['subfield.row_gap'].short)
@@ -533,20 +555,23 @@ def defaults_values(p):
     return raw, values
 
 
+def SETBACK_TIP() -> str:
+    """The tip of the distance from the perimeter of the roof (Daniel 28/11/2026, D4), the same in both panels."""
+    return _('The modules keep at least this far from the edge of the roof, whatever lays or moves them: drawing, '
+             'moving, pasting, another module.')
+
+
 def defaults_schema(s, session):
     """The layout the next sub-fields start from (R523, Daniel 07/11/2026: «se non ci sono stringhe selezionate allora
     lì si selezionano le impostazioni che valgono nelle stringature successive»): the fields of a sub-field that are
     chosen before drawing, with the commands that keep them in the profile or bring back the program's."""
     p = session.project
     raw, params = defaults_values(p)
-    s.section('defaults', _('Mounting and module'), 'subfield')      # the panel's heading says what they are
-    s.note('defaults_hint', _('No sub-field is selected: these settings hold for the sub-fields you draw from now on, '
-                              'for «Fill an area» and for «A sub-field on each pitch». The sub-fields already drawn '
-                              'do not change; select one to change it.'))
+    # R629: the module of the next sub-fields is the project's, the first row of the panel's «Products»
+    s.section('defaults', _('Mounting'), 'plant.defaults')      # the panel's heading says what they are
     s.choice('params.mounting', _('Mounting'), raw.get('mounting', ''),
              [('', _('As the surface'))] + list(mounting_names().items()), help='subfield.mounting',
              tip=_('As the surface: coplanar on a sloping pitch, tilted rows on a flat roof, rows on the ground.'))
-    module_field(s, p, p.default_module())
     s.choice('params.portrait', _('Orientation'), params.portrait, [(True, _('Portrait')), (False, _('Landscape'))])
     s.num('params.stack', _('Modules per table, across'), params.stack, 1, 6, decimals=0, step=1, help='subfield.stack')
     s.num('params.tilt', _('Module tilt'), params.tilt, 0, 60, '°', 1, 1,
@@ -555,6 +580,12 @@ def defaults_schema(s, session):
     s.num('params.azimuth', _('Azimuth (from South, + West)'), params.azimuth or 0., -180, 180, '°', 1, 1,
           enabled=params.azimuth is not None, tip=_('Uncheck «Automatic» to enter the azimuth.'))
     s.check('automatic', _('Automatic'), params.azimuth is None, inlineWith='params.azimuth')
+    s.num('slope_limit', _('Steepest pitch for tilted rows and east-west'), model.slope_limit(p), 0, 45, '°', 1, 1,
+          tip=_("A pitch steeper than this takes coplanar or integrated modules only: Daniel's choice, 10° by "
+                "default (the ballasted systems of the archive ask for 5°)."))
+    s.num('flat_slope', _('Flat roof up to'), model.flat_slope(p), 0, 15, '°', 1, .5,
+          tip=_('A pitch this gentle or less is a flat roof: tilted rows are proposed on it and the 3D view draws it '
+                'grey. The energy keeps its true slope.'))
     s.choice('params.alignment', _('Alignment'), params.alignment, alignment_names(params.alignment))
     s.num('params.target_kwp', _('Power asked'), params.target_kwp, 0, 1e6, 'kWp', step=1., special=_('as many as fit'),
           tip=_('Each sub-field drawn from now on lays only the modules of this power.'))
@@ -563,10 +594,14 @@ def defaults_schema(s, session):
         s.note('target_rule', target_rule(params.target_from))
     s.section('defaults_gaps', _('Gaps and margins'), 'subfield.gaps')
     s.num('params.gap', _('Between modules'), params.gap, 0, 1., 'm', step=.01)
+    if params.stack > 1:
+        s.num('params.stack_gap', _('Gap along the slope'), params.stack_gap, 0, 1., 'm', step=.01,
+              tip=_('Distance between consecutive modules on the same tilted table, measured on the module plane.'))
     s.num('params.flush_row_gap', _('Between rows'), params.flush_row_gap, 0, 2, 'm', step=.01, help='subfield.row_gap',
           tip=_('Of the coplanar and integrated mountings and of the canopies.'))
     s.num('params.edge', _('From the edge of the area'), params.edge, 0, 20., 'm', step=.1, help='subfield.edge',
           tip=_('Of the areas laid automatically («Fill an area»): a sub-field drawn as modules has no band inside it.'))
+    s.num('params.setback', _('From the perimeter of the roof'), params.setback, 0, 20., 'm', step=.1, tip=SETBACK_TIP())
     s.num('params.table_modules', _('Modules per table, along'), params.table_modules, 0, 200, decimals=0, step=1,
           special=_('continuous rows'))
     s.num('params.table_gap', _('Between tables'), params.table_gap, 0, 5, 'm', step=.05)

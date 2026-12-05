@@ -23,6 +23,8 @@ T.ComboBox {
     property string emptyText: ""
     property string accessibleName: ""
     property string tip: ""
+    readonly property string shownTip: contentItem && contentItem.truncated
+        ? (tip && tip !== displayText ? displayText + "\n" + tip : displayText) : tip
     readonly property bool hasOptions: options !== null && options !== undefined
     function valueOf(option) { return option.value !== undefined ? option.value : option.key }
     function isEnabled(option) { return option.enabled !== false }
@@ -44,11 +46,13 @@ T.ComboBox {
     textRole: hasOptions ? "label" : ""
     function follow() { if (hasOptions) currentIndex = indexOfOption(value) }
     onValueChanged: follow()
-    onOptionsChanged: follow()
+    // Qt resets its index when it installs a new model. Follow the value after that reset.
+    onModelChanged: follow()
     Component.onCompleted: follow()
     displayText: hasOptions ? (currentIndex >= 0 && currentIndex < options.length ? options[currentIndex].label : emptyText) : currentText
     onActivated: index => { if (hasOptions && index >= 0 && index < options.length) chosen(valueOf(options[index])) }
     Accessible.name: accessibleName !== "" ? accessibleName : displayText
+    Accessible.description: accessibleName !== "" ? displayText : tip
     implicitWidth: Theme.size.READING / 2
     implicitHeight: Math.max(Theme.size.CONTROL, contentItem.implicitHeight + 2 * Theme.space.XS)
     padding: Theme.space.M
@@ -73,7 +77,7 @@ T.ComboBox {
     hoverEnabled: true
     font.family: Theme.fontFamily
     font.pixelSize: Theme.text.body.size
-    contentItem: Label { text: root.displayText; enabled: root.enabled; elide: Text.ElideRight; verticalAlignment: Text.AlignTop }
+    contentItem: Label { text: root.displayText; enabled: root.enabled; elide: Text.ElideMiddle; verticalAlignment: Text.AlignTop }
     indicator: Arrow { x: Math.round(root.width - Theme.size.COMPACT/2 - width/2); y: Math.round((root.height-height)/2)     // R592
         active: root.hovered || root.activeFocus || root.listShown }
     background: Rectangle { radius: Theme.radius.CONTROL; color: Theme.colors.field
@@ -81,10 +85,11 @@ T.ComboBox {
         border.color: !root.enabled ? "transparent" : Theme.focusRing(root) ? Theme.colors.focus : root.hovered ? Theme.colors.field_line : "transparent"
     }
     // R598: made only for a drop-down that has a tip (most have none)
-    Loader { active: root.tip !== ""
-        sourceComponent: Item { ToolTip { parent: root; visible: root.hovered && root.tip !== "" && !root.listShown; text: root.tip } } }
+    Loader { active: root.tip !== "" || (root.hovered && root.shownTip !== "")
+        sourceComponent: Item { ToolTip { parent: root; visible: root.hovered && !root.listShown; text: root.shownTip } } }
     // R525: the entry of every menu, as it is (its hover, its radius, its height); the current choice is its check
     delegate: MenuItem { required property int index; width: ListView.view ? ListView.view.width : root.width
+        textElide: Text.ElideMiddle; tip: textCut ? text : ""
         checkable: true; checked: index === root.currentIndex
         text: root.textAt(index); highlighted: root.enabled && root.highlightedIndex === index }
     popup: ComboList { combo: root }

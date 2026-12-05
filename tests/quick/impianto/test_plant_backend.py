@@ -1,9 +1,7 @@
 """Real session edits, immutable workers and electrical observations."""
 import copy
 import time
-import threading
 import unittest
-from unittest.mock import patch
 
 import _setup  # noqa: F401  isolate the user's profile before loading Qt
 from _fixtures import capannone, inverter_record
@@ -12,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from meridiana.app import jobs
 from meridiana.app.session import ProjectSession
-from meridiana.core.energy import plant
+from meridiana.core.energy import plant, system
 from meridiana.gui.backend.plant import PlantBackend
 
 
@@ -77,6 +75,22 @@ class PlantBackendTest(unittest.TestCase):
         self.backend.undo()
         self.wait()
         self.assertEqual(self.backend.units[1]['name'], 'Roof')
+
+    def test_panel_title_after_disconnecting_a_string_and_selecting_two_subfields(self):
+        from meridiana.gui.backend.plant_part import PlantPanels
+        from meridiana.i18n import _
+        panels = PlantPanels(self.backend, None)
+        self.addCleanup(panels.close)
+        self.wired()
+        self.backend.removeUnit(1, False)
+        self.wait()
+        self.backend.selectString(0)
+        self.assertEqual(panels.heading, _('String {name}').format(name='?.1') + ' · ' + _('Without an input'))
+        self.backend.selectString(-1)
+        self.session.edit('Second sub-field', lambda p: p.add_subfield(
+            p.new_subfield('s2', 'East', [[1, 1], [4, 1], [4, 4], [1, 4]], 'b1', None)))
+        self.session.select_many('subfield', ['s1', 's2'])
+        self.assertEqual(panels.heading, _('{n} sub-fields selected').format(n=2))
 
     def test_r115_moves_reverses_deletes_and_restores_string(self):
         keys = self.wired()
@@ -196,30 +210,39 @@ class PlantBackendTest(unittest.TestCase):
         self.assertEqual(self.session.snapshot(), before)
 
     def test_stale_sizing_and_proposal_return_after_project_edit_without_applying(self):
-        from meridiana.core.energy.sizing import Result
+        """R731: the search runs in the layout's process (app/plant_search_job.py), its row in the one bar at once; a
+        result that comes after an edit of the project is not applied. The result reaches the page only on the window's
+        turn (Center.pump), so the edit made right after the start always comes before it."""
         for kind in ('sizing', 'proposal'):
             with self.subTest(kind=kind):
-                entered, release = threading.Event(), threading.Event()
-                worker = []
-                def slow(*args, worker=worker, entered=entered, release=release, kind=kind, **kwargs):
-                    worker.append(threading.get_ident())
-                    entered.set()
-                    release.wait(10)
-                    return Result(ok=True, entries=[], runs=[], ratio=1.1) if kind == 'sizing' else plant.Plant()
-                target = 'meridiana.core.energy.sizing.choose' if kind == 'sizing' else 'meridiana.core.energy.plant.proposal'
-                with patch(target, side_effect=slow):
-                    if kind == 'sizing':
-                        self.backend.startSizing('Acme', [inverter_record()])
-                    else:
-                        self.backend.propose({'replace': True})
-                    self.assertTrue(entered.wait(5))
-                    self.assertNotEqual(worker, [threading.get_ident()])
-                    self.session.edit('Rename', lambda p: setattr(p, 'name', p.name + ' changed'))
-                    expected = self.session.snapshot()
-                    release.set()
-                    self.wait()
-                    self.assertEqual(expected, self.session.snapshot())
-                    self.assertIn('changed', self.backend.message)
+                self.wired()
+                if kind == 'sizing':
+                    self.backend.startSizing('Acme', [inverter_record()])
+                else:
+                    self.backend.propose({'replace': True})
+                self.assertTrue(self.backend.searching)
+                rows = self.backend.builds.center.rows()
+                title = 'Choice of the inverters' if kind == 'sizing' else 'Proposal of the strings'
+                self.assertIn(title, [r['title'] for r in rows], "the sign in the bar, at once")
+                self.assertEqual(self.backend.builds.center.find(rows[-1]['id']).kind.where, 'process')
+                self.session.edit('Rename', lambda p: setattr(p, 'name', p.name + ' changed'))
+                expected = self.session.snapshot()
+                self.wait()
+                self.assertEqual(expected, self.session.snapshot())
+                self.assertIn('changed', self.backend.message)
+                self.assertNotIn(title, [r['title'] for r in self.backend.builds.center.rows()])
+
+    def test_r731_cancel_from_the_bar_ends_the_search(self):
+        self.wired()
+        before = self.session.snapshot()
+        self.backend.startSizing('Acme', [inverter_record()])
+        center = self.backend.builds.center
+        row = next(r for r in center.rows() if r['title'] == 'Choice of the inverters')
+        self.assertTrue(row['cancellable'])
+        center.cancel(center.find(row['id']))
+        self.assertFalse(self.backend.searching)
+        self.wait()
+        self.assertEqual(self.session.snapshot(), before)
 
     def test_optimizer_edit_and_explicit_groups_have_checks_and_one_undo(self):
         from meridiana.data import catalog
@@ -238,6 +261,33 @@ class PlantBackendTest(unittest.TestCase):
         self.backend.undo()
         self.wait()
         self.assertEqual(before, self.session.snapshot())
+
+    def test_a_change_of_the_optimizers_is_a_job_with_its_row_and_its_sentence(self):
+        # R731, action 14 (form B): from the change to the plant in hand the optimizers are in progress (the row of the
+        # plant's job under the inverter's optimizers and in the status bar, slot plant_optimizers), not changed again,
+        # and at the end one sentence in the status bar
+        from meridiana.data import catalog
+        from meridiana.gui.backend.plant import OPTIMIZERS_SLOT
+        inv = next(r for r in catalog.search('inverters', manufacturer='SolarEdge', limit=None) if r['model'] == 'SE50K')
+        self.backend.addInverter(inv)
+        self.wait()
+        told = []
+        self.backend.builds.center.tell = told.append
+        self.assertEqual(self.backend.optimizing, -1)
+        before = self.session.snapshot()
+        self.backend.setOptimizerPer(0, 2)
+        self.assertEqual(self.backend.optimizing, 0)
+        self.backend.setOptimizerPer(0, 1)                  # not again while the first is in progress
+        self.app.processEvents()
+        self.assertIn(OPTIMIZERS_SLOT, {r['slot'] for r in self.backend.builds.center.rows()})
+        self.wait()
+        self.assertEqual(self.backend.optimizing, -1)
+        self.assertEqual(system.inverter_entries(self.session.project.energy)[0]['per_optimizer'], 2)
+        self.assertEqual(len(told), 1)
+        self.assertTrue(told[0].startswith('Inverter 1. '), told)
+        self.assertNotEqual(before, self.session.snapshot())
+        self.backend.setOptimizerPer(0, 2)                  # no change, no job: nothing stays in progress
+        self.assertEqual(self.backend.optimizing, -1)
 
     def test_sweep_complete_and_each_strategy_preserve_existing_strings(self):
         keys = self.wired()

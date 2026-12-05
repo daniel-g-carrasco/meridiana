@@ -135,6 +135,8 @@ class Builds:
         self._send: set = set()                 # the layouts the process asked for, sent with the next request
         self._tries = 0
         self._closed = False
+        # R731: the command that asked for the next plant (`expect`), and that of the job in hand: (slot, key, outcome)
+        self._expected, self.cause = None, None
 
     @property
     def center(self):
@@ -147,6 +149,21 @@ class Builds:
         """Whether a plant is on its way, about to be asked again after the one on its way, or being taken."""
         return self._again or self._taking or (self._handle is not None and self._handle.active)
 
+    def expect(self, slot: str, key, outcome) -> None:
+        """R731, form B: the next plant is a command's (a change that waits for the plant made again, the optimizers):
+        its job takes `slot`, so that its row shows under that command too (work.slots) and the command, known by
+        `key`, is in progress (`cause`) until the plant is in hand; then `outcome(state)` is the status bar's sentence.
+        A plant asked by something else meanwhile is the same job: the last command counts."""
+        self._expected = (slot, key, outcome)
+        if self._handle is not None and self._handle.active and self._handle.state == "settling":
+            self._handle.cancel()           # not started: asked again with the command's slot
+            self._handle = None
+        self._changed()
+
+    def command(self):
+        """(slot, key, outcome) of the command whose plant is asked or on its way (`expect`), None when none."""
+        return self._expected or self.cause
+
     def ask(self) -> None:
         """The plant of the project in hand: now, or after the job on its way (only the last request counting)."""
         if self._closed:
@@ -155,8 +172,10 @@ class Builds:
             self._again = self._handle.state != "settling"      # not started yet: its request is made when it starts
             return
         self._again = False
+        if self._expected is not None:
+            self.cause, self._expected = self._expected, None
         self._handle = self.center.submit(KIND, build=self._request, on_done=self._done, on_failed=self._failed,
-                                          slot=SLOT, settle=True)
+                                          slot=self.cause[0] if self.cause else SLOT, settle=True)
 
     def current(self, mark) -> bool:
         """Whether `mark` (what an answer was made of) is still the project in hand: its photo, or else its state key
@@ -183,7 +202,7 @@ class Builds:
     def _rows(self) -> None:
         """The center's rows changed: a job cancelled from the bar asks for nothing more (the plant of before stays)."""
         if self._handle is not None and not self._handle.active and self._handle.state == "cancelled":
-            self._handle, self._asked, self._again = None, None, False
+            self._handle, self._asked, self._again, self.cause = None, None, False, None
             self._changed()
 
     def _request(self) -> dict:
@@ -238,11 +257,21 @@ class Builds:
         if not self._closed and self.current(mark):
             call(state, mark)
         if last:
+            self._settle_cause(state)
             self._changed()
+
+    def _settle_cause(self, state) -> None:
+        """The command's plant is in hand: its sentence in the status bar (R731, rule 4), unless another is coming."""
+        if self.cause is None or self.busy() or self._expected is not None:
+            return
+        cause, self.cause = self.cause, None
+        sentence = cause[2](state)
+        if sentence and self.center.tell is not None:
+            self.center.tell(sentence)
 
     def _failed(self, _kind, _sentence) -> None:
         """The sentence is in the status bar already (Center.tell); the plant of before stays."""
-        self._handle, self._asked = None, None
+        self._handle, self._asked, self.cause = None, None, None
         if self._again:
             self._again = False
             self.ask()

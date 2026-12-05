@@ -31,13 +31,16 @@ ToolCursor 1.0 ToolCursor.js
 ScrollBar 1.0 ScrollBar.qml
 ComboBox 1.0 ComboBox.qml
 internal ComboList ComboList.qml
+ProductField 1.0 ProductField.qml
 Segments 1.0 Segments.qml
 Tabs 1.0 Tabs.qml
 EmptyState 1.0 EmptyState.qml
 ProgressBar 1.0 ProgressBar.qml
+BusyRing 1.0 BusyRing.qml
 SplitHandle 1.0 SplitHandle.qml
 List 1.0 List.qml
 Tree 1.0 Tree.qml
+TotalsTree 1.0 TotalsTree.qml
 TreeSelection 1.0 TreeSelection.js
 Dialog 1.0 Dialog.qml
 singleton DialogSizes 1.0 DialogSizes.qml
@@ -49,11 +52,13 @@ MarkArea 1.0 MarkArea.qml
 Slider 1.0 Slider.qml
 MenuSeparator 1.0 MenuSeparator.qml
 EdgeFades 1.0 EdgeFades.qml
+Surface 1.0 Surface.qml
 KeyedRows 1.0 KeyedRows.qml
 ScrollPage 1.0 ScrollPage.qml
 PanelPage 1.0 PanelPage.qml
 WholeLoader 1.0 WholeLoader.qml
 InfoGroup 1.0 InfoGroup.qml
+Facts 1.0 Facts.qml
 HelpMark 1.0 HelpMark.qml
 DropOutline 1.0 DropOutline.qml
 Highlight 1.0 Highlight.qml
@@ -61,7 +66,7 @@ LitSide 1.0 LitSide.qml
 SectionBand 1.0 SectionBand.qml
 internal SectionHead SectionHead.qml
 internal HeldHeads HeldHeads.qml
-internal Rebound Rebound.qml
+Scrolling 1.0 Scrolling.qml
 OverlayField 1.0 OverlayField.qml
 PointerSign 1.0 PointerSign.qml
 NorthSign 1.0 NorthSign.qml
@@ -81,6 +86,7 @@ TextMenu 1.0 TextMenu.qml
 ReadableText 1.0 ReadableText.qml
 TextKeys 1.0 TextKeys.qml
 CopyLabel 1.0 CopyLabel.qml
+ListRowContent 1.0 ListRowContent.qml
 
 PhaseLoader 1.0 PhaseLoader.qml
 
@@ -90,3 +96,4 @@ CountBadge 1.0 CountBadge.qml
 ViewMask 1.0 ViewMask.qml
 ViewPoint 1.0 ViewPoint.qml
 ViewMarks 1.0 ViewMarks.js
+Later 1.0 Later.qml

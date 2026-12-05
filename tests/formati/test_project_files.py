@@ -9,11 +9,14 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import _setup
 from _fixtures import capannone_rho as sample
 
 from meridiana.core.model import model
+from meridiana.app.session import ProjectSession
+from meridiana.data import atomic, project_archive
 
 
 class Files(unittest.TestCase):
@@ -84,6 +87,140 @@ class Files(unittest.TestCase):
     def test_something_else_is_not_a_project(self):
         with self.assertRaises(ValueError):
             model.Project.from_json({"name": "x"})
+
+
+class LegacyRecovery(unittest.TestCase):
+    def setUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.path = Path(folder) / "project.meridiana"
+        self.backup = self.path.with_suffix(".meridiana.bak")
+        project = model.Project(name="First save", job_id="Example job")
+        project.add_variant("Alternative")
+        project.save(self.path)
+        self.first = self.path.read_bytes()
+        project.name = "Second save"
+        project.save(self.path)
+        self.second = self.path.read_bytes()
+        self.assertEqual(self.backup.read_bytes(), self.first)
+
+    def assert_no_staging_files(self):
+        self.assertCountEqual(self.path.parent.iterdir(), [self.path, self.backup])
+
+    def test_repair_keeps_the_previous_readable_backup(self):
+        self.path.write_bytes(b"{")
+        project, notice = model.Project.load(self.path)
+        self.assertIn("previous save", notice)
+        self.assertEqual(project.name, "First save")
+        project.save(self.path)
+        self.assertEqual(self.backup.read_bytes(), self.first)
+        reopened, notice = model.Project.load(self.path)
+        self.assertIsNone(notice)
+        self.assertEqual(reopened.to_json(), project.to_json())
+        self.assert_no_staging_files()
+
+    def test_valid_json_with_an_invalid_project_field_is_not_backed_up(self):
+        damaged = json.loads(self.second)
+        damaged["site"]["lat"] = "north"
+        self.path.write_text(json.dumps(damaged), encoding="utf-8")
+        recovered, notice = model.Project.load(self.path)
+        self.assertIn("site.lat", notice)
+        recovered.save(self.path)
+        self.assertEqual(self.backup.read_bytes(), self.first)
+        self.assertEqual(model.Project.load(self.path)[0].job_id, "Example job")
+        self.assert_no_staging_files()
+
+    def test_readable_older_project_is_backed_up_without_reserializing_it(self):
+        historical = json.loads(self.second)
+        historical["version"] = 30
+        historical.pop("regulatory_profile")
+        historical["site"].pop("timezone")
+        historical["extra_legacy_field"] = "Kept in the original bytes"
+        raw = json.dumps(historical).encode("utf-8")
+        self.path.write_bytes(raw)
+        project, notice = model.Project.load(self.path)
+        self.assertIn("extra_legacy_field", notice)
+        project.save(self.path)
+        self.assertEqual(self.backup.read_bytes(), raw)
+        reopened, notice = model.Project.load(self.path)
+        self.assertIsNone(notice)
+        self.assertEqual(reopened.to_json(), project.to_json())
+        self.assertEqual((reopened.job_id, reopened.variant), ("Example job", "v2"))
+        self.assert_no_staging_files()
+
+    def test_failed_replace_leaves_a_recoverable_file_and_the_session_ready_to_retry(self):
+        self.path.write_bytes(b"{")
+        session = ProjectSession(model.Project())
+        self.assertIn("previous save", session.open(self.path))
+        session.edit("Rename", lambda p: setattr(p, "name", "Repaired project"))
+        project = session.project
+        state = project.to_json()
+        saved = session.saved_state
+        replace = atomic.os.replace
+
+        def fail_final(source, target):
+            if Path(target) == self.path:
+                raise OSError("final replace interrupted")
+            return replace(source, target)
+
+        with mock.patch.object(atomic.os, "replace", side_effect=fail_final):
+            with self.assertRaisesRegex(OSError, "final replace interrupted"):
+                session.save()
+        self.assertEqual(self.path.read_bytes(), b"{")
+        self.assertEqual(self.backup.read_bytes(), self.first)
+        self.assert_no_staging_files()
+        self.assertIn("previous save", model.Project.load(self.path)[1])
+        self.assertIs(session.project, project)
+        self.assertEqual(project.to_json(), state)
+        self.assertEqual(session.path, self.path)
+        self.assertEqual(session.saved_state, saved)
+        self.assertTrue(session.dirty())
+        session.undo.undo()
+        self.assertEqual(session.project.name, "First save")
+        session.undo.redo()
+        session.save()
+        self.assertFalse(session.dirty())
+        reopened, notice = model.Project.load(self.path)
+        self.assertIsNone(notice)
+        self.assertEqual(reopened.name, "Repaired project")
+        self.assertEqual(reopened.variant, "v2")
+        self.assertEqual(self.backup.read_bytes(), self.first)
+        previous = self.path.read_bytes()
+        session.edit("Rename again", lambda p: setattr(p, "name", "Third save"))
+        session.save()
+        self.assertEqual(self.backup.read_bytes(), previous)
+        self.assert_no_staging_files()
+
+    def test_failed_backup_copy_does_not_touch_either_complete_file(self):
+        project, _ = model.Project.load(self.path)
+
+        def stop_copy(_source, destination):
+            if hasattr(destination, "write"):
+                destination.write(b"{")
+            else:
+                Path(destination).write_bytes(b"{")
+            raise OSError("backup copy interrupted")
+
+        with (mock.patch.object(atomic.shutil, "copy2", side_effect=stop_copy),
+              mock.patch.object(atomic.shutil, "copyfileobj", side_effect=stop_copy)):
+            with self.assertRaisesRegex(OSError, "backup copy interrupted"):
+                project.save(self.path)
+        self.assertEqual(self.path.read_bytes(), self.second)
+        self.assertEqual(self.backup.read_bytes(), self.first)
+        self.assert_no_staging_files()
+
+    def test_future_json_is_neither_recovered_nor_replaced(self):
+        project, _ = model.Project.load(self.path)
+        future = json.loads(self.second)
+        future["version"] = model.FORMAT_VERSION + 1
+        raw = json.dumps(future).encode("utf-8")
+        self.path.write_bytes(raw)
+        with self.assertRaises(project_archive.FutureVersionError):
+            model.Project.load(self.path)
+        with self.assertRaises(project_archive.FutureVersionError):
+            project.save(self.path)
+        self.assertEqual(self.path.read_bytes(), raw)
+        self.assertEqual(self.backup.read_bytes(), self.first)
+        self.assert_no_staging_files()
 
 
 class Damaged(unittest.TestCase):
@@ -163,6 +300,9 @@ class Formats(unittest.TestCase):
                 self.assertEqual(p.name, "Capannone Rho")
                 self.assertEqual([b.name for b in p.buildings], ["Capannone"])
                 self.assertEqual(len(p.subfields), 1)
+                if version == 34:
+                    self.assertTrue(p.subfields[0].fixed_rack)
+                    self.assertEqual(p.fill(p.subfields[0]).count, 12)
                 self.assertEqual(p.variants[0]["id"], p.variant)
                 self.assertEqual(p.to_json()["version"], model.FORMAT_VERSION)
 

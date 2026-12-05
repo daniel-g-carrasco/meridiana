@@ -29,7 +29,7 @@ from meridiana.app.platform import disk_cap, log
 from meridiana.app.work import store as work_store
 from meridiana.core.compute import resources
 from meridiana.core.energy import irradiance_map as im
-from meridiana.i18n import _, number
+from meridiana.i18n import _, ngettext, number
 
 QUANTITIES = ("loss", "year", "hours")      # % of the year's irradiance the obstacles take, kWh/m² a year, h of sun
 COLOURS = ("auto", "surfaces", "modules")   # what is coloured (study 45, decision 2)
@@ -37,6 +37,7 @@ STEPS = (1.0, 0.5, 0.25)                    # the finest step the settings offer
 SCALES = ("amber", "viridis", "cividis")    # the colour scales (decision 3; the colours are the style's)
 EVERYTHING = "*"                            # what the listeners are told when every surface changed
 MODULES = "modules"                         # ...and when the modules' figures changed
+VISIBILITY = "visibility"                   # a completed map shown or hidden with its drawing data unchanged
 
 # The classes of kWh/m² and of the hours of sun: round steps, chosen here and nowhere else (a choice for Daniel: the
 # loss has its decided limits, im.LOSS_CLASSES). As many classes as the loss's at most, a step of 1, 2, 2,5 or 5 times
@@ -139,6 +140,7 @@ class SunMap:
         self.center, self.session, self.settings = center, session, settings
         self.weather, self.store = Path(weather), (Path(store) if store else None)
         self.on = False
+        self.keep_drawing = False
         self.weather_handle = None                          # the weather's job, while the map waits for it
         self._fetched: tuple | None = None                  # the site whose weather that job fetched last
         self.quantity = _choice(getattr(settings, "sun_map_quantity", "loss"), QUANTITIES)
@@ -150,10 +152,12 @@ class SunMap:
         self.scale = _choice(getattr(settings, "sun_map_scale", "amber"), SCALES)
         self.handle = None
         self.plan_id: bytes | None = None
+        self._external_shading = False
         self.surfaces: dict[str, SurfaceMap] = {}           # in the plan's order
         self.modules: dict[str, list] = {}                  # surface id -> the arrays laid on it (job._modules)
         self.modules_key: bytes | None = None               # of the modules' figures in hand
         self.modules_wanted: bytes | None = None            # of those of the current plan
+        self._report_dirty = True
         self.error = ""
         self.done = False
         # the project changed in what the map is made of and the new plan has not come: every surface may be old, the
@@ -173,20 +177,35 @@ class SunMap:
     def subscribe(self, listener) -> None:
         self._listeners.append(listener)
 
+    def report_key(self) -> tuple | None:
+        if self._report_dirty or not self.modules_key or self.modules_stale:
+            return None
+        return self.modules_key, self.scale
+
+    def report_snapshot(self) -> dict | None:
+        if self.report_key() is None:
+            return None
+        return {"scale": self.scale, "arrays": [a for arrays in self.modules.values() for a in arrays]}
+
     def set_on(self, on: bool) -> None:
         """On: the map asked for (what is kept comes at once); off: its job cancelled, what came is kept for the next
         time."""
         on = bool(on)
         if on == self.on:
             return
+        ready = (self.done and not self._report_dirty and self.modules_key == self.modules_wanted
+                 and all(s.fine and s.shown == s.key and s.key in self.levels for s in self.surfaces.values()))
+        reuse_drawing = ready and (not on or self.keep_drawing)
         self.on = on
         if on:
             self._fetched = None                            # a new gesture: the weather may be fetched again
-            self.request()
+            self.changing = self._report_dirty and bool(self.surfaces)
+            if not ready or self._external_shading:
+                self.request()
         else:
             self._cancel()
             self.changing = False
-        self._tell({EVERYTHING})
+        self._tell({VISIBILITY} if reuse_drawing else {EVERYTHING})
 
     def set_quantity(self, quantity: str) -> None:
         """loss, year or hours: only the classes change, nothing is computed."""
@@ -212,6 +231,7 @@ class SunMap:
         day = (int(day[0]), int(day[1]))
         if day != self.day:
             self.day = day
+            self.done = False
             if self.on:
                 self.request()
 
@@ -219,6 +239,7 @@ class SunMap:
         step = float(step)
         if step in STEPS and step != self.step:
             self.step = step
+            self.done = False
             if self.on:
                 self.request()
 
@@ -320,7 +341,7 @@ class SunMap:
         the figures are on (study 45, decision 6), and whether something is still to come."""
         edges = self.edges()
         unit = {"loss": "%", "year": "kWh/m²", "hours": "h"}[self.quantity]        # the same in every language
-        title = {"loss": _("Loss to the shadows"), "year": _("Irradiance in the year"),
+        title = {"loss": _("Loss to the obstacles"), "year": _("Irradiance in the year"),
                  "hours": _("Hours of sun on {day}").format(day=day_text(self.day))}[self.quantity]
         digits = 0 if self.quantity != "hours" or all(float(e).is_integer() for e in edges) else 1
         rows = [_("from {low} to {high} {unit}").format(low=number(lo, digits), high=number(hi, digits), unit=unit)
@@ -334,17 +355,17 @@ class SunMap:
                 "scale": self.scale, "planes": planes, "stale": self.changing or any(s.stale for s in self.surfaces.values()),
                 "partial": any(s.shown is None or not s.fine for s in self.surfaces.values()) or self.busy}
 
-    def value_at(self, x: float, y: float) -> dict | None:
-        """The figures under the pointer at the plan's (x, y): the highest surface there with a level ({surface,
-        name, year, loss, hours, step, stale}), None elsewhere."""
-        best, top = None, -math.inf
+    def value_at(self, x: float, y: float, elevation: float | None = None) -> dict | None:
+        """Read the highest mapped plane at (x, y), or the plane at a 3D hit's elevation."""
+        best, top, score = None, -math.inf, -math.inf
         for s in self.surfaces.values():
             if s.shown is None or not s.contains(x, y):
                 continue
             z = s.height_at(x, y)
-            if z > top:
-                best, top = s, z
-        if best is None:
+            rank = z if elevation is None else -abs(elevation - z)
+            if rank > score:
+                best, top, score = s, z, rank
+        if best is None or (elevation is not None and score < -0.08):
             return None
         level = self.levels.get(best.shown)
         if level is None:
@@ -437,8 +458,11 @@ class SunMap:
             self._level(data)
 
     def _plan(self, plan: dict) -> None:
+        self._external_shading = plan.get("external_shading", False)
+        was_dirty = self._report_dirty
+        self._report_dirty = False
         if plan["id"] == self.plan_id:
-            if self.changing:                           # the change touched no surface's figures
+            if self.changing or was_dirty:             # the change touched no surface's figures
                 self.changing = False
                 self._tell({EVERYTHING})
             return
@@ -496,6 +520,12 @@ class SunMap:
         self._fetched = None
         self.done, self.changing = True, False
         self.counts = results
+        # R777: the surfaces a process could not fit in its memory, said once (the others are coloured)
+        left = [sid for r in results if isinstance(r, dict) for sid in r.get(job.LEFT_OUT, ())]
+        if left and getattr(self.center, "tell", None) is not None:
+            self.center.tell(ngettext("The sun map left {n} surface without colours: it does not fit in the memory "
+                                      "the map may use.", "The sun map left {n} surfaces without colours: they do not "
+                                      "fit in the memory the map may use.", len(left)).format(n=len(left)))
         self._tell({EVERYTHING})
 
     def _failed(self, _kind, message: str) -> None:
@@ -510,6 +540,10 @@ class SunMap:
     def _changed(self, topics: set) -> None:
         """The session's listener: another project forgets the plan; a change of what the map is made of, while
         no job is in hand, asks for it again after the quiet (one in hand is restarted by the Center)."""
+        affects_map = job.KIND.follows(topics)
+        had_report = not self._report_dirty
+        if affects_map or "file" in topics:
+            self._report_dirty = True
         if "file" in topics:
             self.plan_id, self.surfaces, self.modules, self.modules_key = None, {}, {}, None
             self.modules_wanted = None
@@ -517,7 +551,9 @@ class SunMap:
             self._classes.clear()
             self._edges.clear()
             self._tell({EVERYTHING})
-        if self.on and job.KIND.follows(topics):
+        elif affects_map and had_report:
+            self._tell({MODULES})
+        if self.on and affects_map:
             if not self.changing and self.surfaces:
                 self.changing = True
                 self._tell({EVERYTHING})
@@ -527,6 +563,7 @@ class SunMap:
     def _tell(self, what: set) -> None:
         if not what:
             return
+        self.keep_drawing = not self.on and what == {VISIBILITY}
         for listener in list(self._listeners):
             try:
                 listener(what)

@@ -263,11 +263,19 @@ class SettingsTest(unittest.TestCase):
                 QTest.qWait(10)
             self.assertFalse(predicate())
 
+        from meridiana.app.work.center import Center
+        # R731 (11): each job has its row in the window's jobs' bar while it runs, and Cancel there
+        center = Center(lambda: None)
+        self.addCleanup(center.close)
+        self.backend.center = center
+        self.addCleanup(setattr, self.backend, 'center', None)
         with patch('meridiana.app.assistant.local.check', return_value=local.Check(True, 0.1, True)) as check:
             self.assertTrue(service.testLocal())
+            self.assertEqual([(r['slot'], r['title']) for r in center.rows()], [('assistant_test', 'Trying the local model')])
             wait_done(lambda: service.testBusy)
             check.assert_called_once()
             self.assertIn('0', service.testStatus)
+        self.assertEqual(center.rows(), [])
         self.assertFalse(service.downloadVoice())
         self.backend.setValue('assistant_kokoro_dir', str(Path(self.folder.name) / 'voices'))
         with patch('meridiana.app.assistant.speech.download_model') as download:

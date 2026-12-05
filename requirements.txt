@@ -23,7 +23,7 @@ matplotlib>=3.9
 # The report's attachments (the datasheets in PDF after the last chapter): pypdf (BSD-3-Clause, pure Python) puts
 # their pages into the report. A datasheet encrypted with AES against changes is drawn by QtPdf instead: pypdf
 # reads those only with the cryptography package, which Meridiana does not require.
-pypdf>=6.0
+pypdf>=6.21.4
 # The report's layout (R314, study 24): Typst through its Python binding (Apache-2.0), one wheel of about 30 MB with no
 # library of the system (abi3: Windows x64, Linux x86_64 and aarch64). The report's look is report_typst/template.typ.
 typst==0.15.0
@@ -39,6 +39,8 @@ latex2mathml==3.81.1
 # Meridio's cloud model and its key (task 14): Claude's official SDK (Apache-2.0) and the system's keyring (MIT).
 # Both are imported only when used: without them the program starts and Meridio answers with the local model only.
 anthropic>=2.3
+# Anthropic allows older releases of this transitive dependency.
+opentelemetry-api>=1.45.2,<2
 keyring>=25.7
 # Meridio's natural voice (Kokoro, ui/voice.py): run in a process of its own, only when its model (two files, about
 # 354 MB, not carried by the program) is on the PC; without them the system's voice speaks.
@@ -53,3 +55,4 @@ ifcopenshell>=0.9.0.post1
 # accelerators. It brings pyparsing, typing_extensions, numpy and fonttools, already here. 1.4.5 is the version tried
 # (07/11/2026: AutoCAD LT 2021 opens its files, ezdxf's audit finds nothing).
 ezdxf==1.4.5
+# For the explicit MCP stdio server, install the optional extra with pip install ".[mcp]".

@@ -81,6 +81,12 @@ jobs:
             python -W default tools/run_tests.py "tests/$group"
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
+      - name: Portable profile contracts offscreen
+        run: python -W default tools/run_tests.py --names profili.contracts
+        env:
+          PYTHONPATH: '${{ github.workspace }}/src;${{ github.workspace }}/tests'
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
       - name: Quick interface subgroups on the runner desktop
         run: python -W default tools/quick_rif_tests.py
         env:
@@ -100,12 +106,14 @@ jobs:
       - name: What the bundle must and must not contain
         run: |
           $i = "dist\Meridiana\_internal"
+          python tools/package_notices.py "$i\share"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           foreach ($f in @("$i\PySide6\translations\qtbase_it.qm", "$i\PySide6\qml\QtQuick3D\qmldir",
                            "$i\PySide6\qml\QtQuick3D\Helpers\qmldir", "$i\PySide6\plugins\platforms\qwindows.dll",
                            "$i\PySide6\plugins\texttospeech\qtexttospeech_sapi.dll",
                            "$i\PySide6\plugins\multimedia\windowsmediaplugin.dll",
                            "$i\share\locale\it\LC_MESSAGES\meridiana.mo", "$i\share\fonts\inter\Inter-Regular.ttf",
-                           "$i\share\icons\lucide\map.svg", "$i\share\manuale\README.md",
+                           "$i\share\icons\phosphor\map-trifold-duotone.svg", "$i\share\icons\fv\colmo-duotone.svg", "$i\share\manuale\README.md",
                            "$i\meridiana\gui\paper\ReportScene.qml", "$i\meridiana\gui\qml\Meridiana\Shell\Workbench.qml",
                            "$i\meridiana\data\catalog\data\modules_cec.json.gz", "$i\meridiana\app\assistant\kokoro_worker.py",
                            "$i\meridiana\app\report\lo_measure.py", "$i\pvlib\data\LinkeTurbidities.h5")) {
@@ -145,6 +153,13 @@ jobs:
           $opts = '/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART'
           $p = Start-Process $setup -ArgumentList $opts -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Error "install: $($p.ExitCode)"; exit 1 }
+          $app = "$env:LOCALAPPDATA\Programs\Meridiana"
+          $share = "$app\_internal\share"
+          python tools/package_notices.py $share
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tools/distribution_inventory.py windows --source-sha (git rev-parse HEAD) --artifact $setup `
+            --root $app --tocs build\meridiana --output dist\meridiana-windows-inventory.json
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           $open = (Get-ItemProperty 'HKCU:\Software\Classes\Meridiana.Project\shell\open\command').'(default)'
           if ($open -notlike '*Meridiana.exe*%1*') { Write-Error "the .mer files are not associated: $open"; exit 1 }
           Start-Process "$env:LOCALAPPDATA\Programs\Meridiana\Meridiana.exe"
@@ -153,6 +168,8 @@ jobs:
           $p = Start-Process $setup -ArgumentList ($opts + '/LOG=update.log') -PassThru
           if (-not $p.WaitForExit(300000)) { Write-Error 'Setup did not finish'; exit 1 }
           if ($p.ExitCode -ne 0) { Write-Error "update over a running program: $($p.ExitCode)"; exit 1 }
+          python tools/package_notices.py $share
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           Start-Sleep 20
           if (-not (Get-Process Meridiana -ErrorAction SilentlyContinue)) { Write-Error 'the program was not started again'; exit 1 }
           Get-Process Meridiana | Stop-Process
@@ -163,6 +180,7 @@ jobs:
           if-no-files-found: ignore
           path: |
             dist/meridiana-setup-*.exe
+            dist/meridiana-windows-inventory.json
             dist/meridiana-*-windows-x64-portable.zip
             smoke/
             update.log
@@ -230,4 +248,5 @@ jobs:
             || gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" \
                  --title "Meridiana ${GITHUB_REF_NAME#v}" --generate-notes
           gh release upload "${GITHUB_REF_NAME}" "$setup" "$zip" "$setup.minisig" "$zip.minisig" \
+            "artifact/dist/meridiana-windows-inventory.json" \
             --repo "${GITHUB_REPOSITORY}" --clobber

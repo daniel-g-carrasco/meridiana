@@ -1,5 +1,5 @@
 """The defaults of the next sub-fields under the native mouse, on its own desktop (R523): with nothing selected the
-Plant's Panels says «Predefinite per i prossimi sottocampi»; the fire bands switched on with a click there, landscape
+Plant's Panels says «Prossimi sottocampi»; the fire bands switched on with a click there, landscape
 modules and a gap chosen, a sub-field drawn with four clicks shows and is made of modules laid that way; the sub-field
 drawn before does not change; Ctrl+Z takes back the sub-field and its bands in one step; saved and opened again, the
 defaults are there.
@@ -42,7 +42,7 @@ def at(x, y):
 session.select('site', '')
 actions.openSection('panels'); spin(1.0)
 side = find(win, name='plant-inspector')
-heading = find(win, name='plant-panels-heading', within=side)
+heading = find(win, name='panelContextTitle', within=side)
 seen['heading'] = heading.property('text') if heading is not None else None
 seen['kind'] = panels.kind
 before = json.dumps(model._subfield_json(session.project.subfields[0]), sort_keys=True)
@@ -141,7 +141,7 @@ class DefaultsBeforeDrawing(unittest.TestCase):
 
     def test_with_nothing_selected_the_panel_says_it_changes_the_defaults(self):
         self.assertEqual(self.seen['kind'], 'defaults')
-        self.assertIn(self.seen['heading'], ('Predefinite per i prossimi sottocampi', 'Defaults for the next sub-fields'))
+        self.assertIn(self.seen['heading'], ('Prossimi sottocampi', 'Next sub-fields'))
         self.assertTrue(self.seen['check_found'])
         self.assertEqual(self.seen['after_click'], {'params': {'azimuth': 0.0}})        # the click reached the form
         self.assertEqual(self.seen['defaults'], {'fire_bands': True, 'params': {'azimuth': 0.0, 'portrait': False,

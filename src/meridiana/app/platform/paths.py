@@ -14,7 +14,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from meridiana import EXE_NAME, REPO_ROOT, SLUG
+from meridiana import EXE_NAME, PACKAGE_RESOURCES, REPO_ROOT, SLUG
 
 
 def _xdg(var: str, fallback: str, environ) -> Path:
@@ -61,10 +61,9 @@ class Paths:
 
 
 def shipped(*parts: str) -> Path | None:
-    """A file Meridiana ships (data/ in a checkout: fonts, icons), wherever the build put it: share/ next to
-    the Windows executable, /app/share/meridiana in the Flatpak. None when it is nowhere."""
+    """A shared resource in a wheel, checkout, Windows bundle or Flatpak."""
     import sys
-    roots = [REPO_ROOT / "data"]
+    roots = [PACKAGE_RESOURCES, REPO_ROOT / "data"]
     if getattr(sys, "frozen", False):
         roots.append(Path(getattr(sys, "_MEIPASS", "")) / "share")
     roots += [Path(prefix) / "share" / SLUG for prefix in ("/app", "/usr/local", "/usr")]

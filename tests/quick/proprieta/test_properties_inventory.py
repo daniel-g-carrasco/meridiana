@@ -18,7 +18,9 @@ QUICK_ONLY = {"asset",                        # R374 (r22-f2): the model drawn f
               "saddles.depth", "saddles.offset",       # study 37 (r20-solidi): the Widgets stay 2,5D
               "params.alignment", "params.target_kwp",
               "roof.keep_ridge",        # R413: asked for Quick, not in the Widgets
-              "defaults_take", "defaults_apply"}     # R523: the defaults of the next sub-fields, Quick only
+              "defaults_take", "defaults_apply",     # R523: the defaults of the next sub-fields, Quick only
+              "params.setback", "slope_limit",       # R764, PIANO_POSA_R00 (D4, D5): the perimeter, the slope limit
+              "flat_slope"}                          # and the slope of a flat roof (Daniel 28/11/2026)
 
 
 class InventoryCases(unittest.TestCase):
@@ -53,7 +55,7 @@ class InventoryCases(unittest.TestCase):
         actual = [{key: field.data[key] for key in keys if key in field.data}
                   for section in self.backend.sections for field in section["fields"]
                   if field.data["id"] not in QUICK_ONLY
-                  if field.data["kind"] in ("text", "number", "choice", "check") and field.data["visible"]]
+                  if field.data["kind"] in ("text", "number", "choice", "check", "product") and field.data["visible"]]
         actions = [(field.data["label"], field.data["enabled"]) for section in self.backend.sections
                    for field in section["fields"] if field.data["kind"] == "action" and field.data["visible"]
                    and field.data["id"] not in QUICK_ONLY]

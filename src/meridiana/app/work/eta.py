@@ -1,16 +1,5 @@
-"""The time a job has left (study 48, chapter 3, rule 3), from the pace of its units of work.
-
-- The pace is measured on the units done (`done`), not on the fraction: a total that grows (the sun map finding more
-  tiles, a process telling its share late) changes what is left, not the pace, so the estimate follows it at once
-  instead of starting again.
-- The pace is that of the last WINDOW seconds: a job's passes go at different paces (the preview, the finest tiles),
-  and the estimate follows the pass in hand.
-- Nothing is said before WARMUP seconds of data: the first steps (imports, a cache read) do not promise what the rest
-  will not keep. Units counted again from less (a new phase that counts from zero, a run started again after a
-  change) start the measure again: nothing is said until it is warm again.
-- What is said does not jump: between two pieces of data it counts down, and a new piece of data moves it by STEADY of
-  the difference (a real change of the total is taken at once). When there is no pace (nothing moved in the window
-  and nothing was said yet), nothing is said: no time made up."""
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Estimate the remaining time from the recent pace of the work, including a changing total."""
 
 from __future__ import annotations
 

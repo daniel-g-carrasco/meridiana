@@ -5,7 +5,10 @@ it sees a Qt brought by a library too."""
 
 import subprocess
 import sys
+import tempfile
 import unittest
+from importlib.util import find_spec
+from pathlib import Path
 
 import _setup
 
@@ -26,18 +29,25 @@ class NoQt(unittest.TestCase):
         self.assertEqual(out, "[]")
 
     def test_no_module_outside_the_interface_loads_pyside6(self):
-        out = run("import importlib, pkgutil, meridiana\n"
-                  "bad = []\n"
-                  f"skip = {INTERFACE!r}\n"
-                  "for m in pkgutil.walk_packages(meridiana.__path__, 'meridiana.'):\n"
-                  "    if m.name.startswith(skip):\n"
-                  "        continue\n"
-                  "    importlib.import_module(m.name)\n"
-                  "    if 'PySide6' in sys.modules:\n"
-                  "        bad.append(m.name)\n"
-                  "        break\n"
-                  "print(bad)")
-        self.assertEqual(out, "[]")
+        self.assertEqual(_setup.modules_loading_qt(INTERFACE), "[]")
+
+    @unittest.skipIf(find_spec("mcp"), "the MCP extra is installed: its modules are imported like the others")
+    def test_only_the_mcp_server_is_left_out_and_only_for_its_optional_extra(self):
+        # the walk must still fail on any other module that cannot be imported, and on any other missing package
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder) / "meridiana" / "app"
+            app.mkdir(parents=True)
+            for package in (app.parent, app):
+                (package / "__init__.py").write_text("", encoding="utf-8")
+            (app / "mcp_stdio.py").write_text("import mcp_types\n", encoding="utf-8")
+            self.assertEqual(_setup.modules_loading_qt(INTERFACE, Path(folder)), "[]")
+            (app / "other.py").write_text("import mcp_types\n", encoding="utf-8")
+            with self.assertRaisesRegex(AssertionError, "mcp_types"):
+                _setup.modules_loading_qt(INTERFACE, Path(folder))
+            (app / "other.py").write_text("", encoding="utf-8")
+            (app / "mcp_stdio.py").write_text("import a_package_nobody_has\n", encoding="utf-8")
+            with self.assertRaisesRegex(AssertionError, "a_package_nobody_has"):
+                _setup.modules_loading_qt(INTERFACE, Path(folder))
 
 
 if __name__ == "__main__":

@@ -94,7 +94,9 @@ class YearFree(unittest.TestCase):
                 and not self.center.rows() and (not year or bool(self.session.energy.get('sim'))))
 
     def wait_idle(self, what: str, year: bool = True):
-        self.assertTrue(_setup.wait_for(lambda: self.idle(year), 240000), what)
+        self.assertTrue(_setup.wait_for(lambda: self.idle(year), 240000),
+                        f'{what} (busy {self.bridge.busy}, rows {[(r["title"], r["slot"]) for r in self.center.rows()]}, '
+                        f'year {bool(self.session.energy.get("sim"))}, error {self.session.energy.get("error_sim")})')
 
     def report(self, what, seen):
         by_name = self.center.stats()['by_name']
@@ -128,11 +130,15 @@ class YearFree(unittest.TestCase):
         for name in ('submit:year_read', 'year_read.on_done', 'year.layout', 'year.finished', 'bridge.year'):
             self.assertIn(name, by_name, 'the year read off the window and given in pieces')
         energy = self.session.energy
-        self.assertTrue(all(ap.near is None for ap in energy['sim'].parts.per_array), 'the light year in the window')
+        # the light year: without the parts the store keeps apart (year_store.HEAVY: the near shading and, since
+        # the reflection, the light reflected onto each module), which the year computed directly has
+        left_out = tuple('.' + name for name in year_store.HEAVY)
+        self.assertTrue(all(getattr(ap, name) is None for ap in energy['sim'].parts.per_array
+                            for name in year_store.HEAVY), 'the light year in the window')
         project = project_from(photo_of(self.session.project))
         good = self.session.good_results()
         direct = pipeline.compute(project, good, self.cache, fetch=False).as_dict()
-        self.assertEqual(differences(energy, direct, skip=('.near',)), [], 'the year taken is the year computed')
+        self.assertEqual(differences(energy, direct, skip=left_out), [], 'the year taken is the year computed')
         key = self.session.energy_key_computed
         whole = year_store.read(self.cache, year_key.fingerprint(key), key)
         self.assertIsNotNone(whole, 'the year kept in the store')
@@ -158,7 +164,8 @@ class YearFree(unittest.TestCase):
             with year_stays_free(self.center) as seen:
                 self.session.take(again, self.file, saved=True, photo=photo)
                 self.assertTrue(_setup.wait_for(lambda: self.session.energy is not before and self.idle(), 240000),
-                                'the project opened again with its year')
+                                f'the project opened again with its year (rows left: '
+                                f'{[(r["title"], r["slot"]) for r in self.center.rows()]})')
         finally:
             shell_compute.LiveWorker.__init__ = real
         by_name = self.report('the project opened again', seen)

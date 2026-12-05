@@ -1,17 +1,21 @@
 """Dialog journeys: cancellation, privacy and the original core decisions."""
 
 import tempfile
+import threading
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import _setup
 from meridiana.core.model import canopies
+from meridiana.app.maps import places
 from meridiana.app.platform import config
 from meridiana.app.interface import shortcuts
 from meridiana.core.geometry import templates
 from meridiana.data.registry import Registry
 from meridiana.app.session import ProjectSession
 from meridiana.gui.backend.dialogs import DialogsBackend
+
+from quick.gestures import wait_for
 
 setUpModule = _setup.keep_global_state
 
@@ -85,6 +89,55 @@ class DialogsTest(unittest.TestCase):
             self.backend.search()
             get.assert_not_called()
         self.assertTrue(self.backend.status)
+
+    def test_search_discards_a_superseded_worker_and_finds_a_registered_site(self):
+        started, released, finished = threading.Event(), threading.Event(), threading.Event()
+        self.addCleanup(released.set)
+        original_search = places.search
+
+        def search(text, choices, **options):
+            if text == "Roma":
+                started.set()
+                released.wait(5)
+                finished.set()
+                return [places.PlaceSuggestion("Roma", "", "", 42, 13)]
+            return original_search(text, choices, **options)
+
+        with tempfile.TemporaryDirectory() as folder:
+            registry = Registry(Path(folder) / "registry.sqlite3")
+            try:
+                registry.replace_index([dict(path="example.mer", name="Example", address="Tiglio Nord",
+                                             client_name="Cliente Nord", job_name="Commessa Nord",
+                                             job_code="88101", lat=45.19, lon=9.1)])
+                self.backend.set_registry(registry)
+                with patch.object(places, "search", side_effect=search):
+                    self.backend.editQuery("Roma")
+                    wait_for(started.is_set)
+                    self.backend.editQuery("Tiglo Nord")
+                    wait_for(lambda: bool(self.backend.state["localPlaces"]))
+                    released.set()
+                    wait_for(finished.is_set)
+                    wait_for(lambda: not self.backend._jobs)
+                self.assertEqual(self.backend.state["localPlaces"][0]["label"], "Tiglio Nord, 88101")
+                self.backend.choosePlace(0, False)
+                self.assertEqual(self.backend.state["latitude"], 45.19)
+            finally:
+                released.set()
+                registry.close()
+
+    def test_edit_aborts_online_reply_and_ignores_a_late_answer(self):
+        self.cfg.network_geocoding = True
+        self.backend.editQuery("Roma")
+        reply = Mock()
+        with patch.object(self.backend.net, "get", return_value=reply):
+            self.backend.search()
+        finished = reply.finished.connect.call_args.args[0]
+        self.backend.editQuery("Napoli")
+        reply.abort.assert_called_once()
+        finished()
+        reply.readAll.assert_not_called()
+        self.assertEqual(self.backend.state["onlinePlaces"], [])
+        self.assertEqual(self.backend.state["query"], "Napoli")
 
     def test_online_result_select_and_error(self):
         self.backend.open("new")

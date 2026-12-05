@@ -5,12 +5,42 @@ from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QTimer
 
 from meridiana.app.interface import shortcuts
 from meridiana.core.energy import plant as core, system
+from meridiana.core.model import imported
 from .parts import Part, QML
 from .plant import PlantBackend
 from .plant_summary import PlantSummary, module_words
+from .products import ProductsBackend
 from .catalog import CatalogBackend
 from .properties import PropertiesBackend
 from meridiana.i18n import _
+
+
+class PlantPanels(PropertiesBackend):
+    headingChanged = Signal()
+
+    def __init__(self, plant, parent):
+        super().__init__(plant.session, parent, defaults=True)
+        self.plant = plant
+        self.changed.connect(self.headingChanged)
+        plant.selectionChanged.connect(self.headingChanged)
+
+    @Property(str, notify=headingChanged)
+    def heading(self):
+        chosen = self.plant.chosen
+        if chosen:
+            title = _('String {name}').format(name=chosen['label'])
+            unit = self.plant.state.unit(chosen['inverter'])
+            if unit is not None:
+                title += ' · ' + core.unit_label(unit)
+            if (chosen['inverter'], chosen['mppt']) not in self.plant.state.inputs:
+                title += ' · ' + _('Without an input')
+            return title
+        targets = self.moduleTargets
+        if len(targets) > 1:
+            return _('{n} sub-fields selected').format(n=len(targets))
+        if targets and (sf := self.session.subfield(targets[0])) is not None:
+            return _('Sub-field «{name}»').format(name=imported.subfield_name(self.session.project, sf))
+        return _('Next sub-fields')
 
 
 class PlantActions(QObject):
@@ -20,6 +50,9 @@ class PlantActions(QObject):
         super().__init__(parent)
         self.plant, self.catalog, self.host = plant, catalog, host
         self._section, self._dialog, self._purpose, self._entry = 'panels', '', '', -1
+        self._module_targets = []
+        self._from_storage = False
+        self._variant = plant.session.project.variant
         self._battery, self._replace = {}, True
         self._storage_revision = 0
         self._proposal_scope = 0
@@ -94,11 +127,20 @@ class PlantActions(QObject):
                          else '', notify=changed)
 
     def _changed(self, topics):
+        if topics & {'selection', 'file'} and self.plant.selected >= 0:
+            self.plant.selectString(-1)
         selection = self.plant.session.selection
         if selection != self._selection:
             self._selection = selection
             if selection[0] in ('row', 'subfield'):
                 self._set_section('panels')
+        variant = self.plant.session.project.variant
+        if 'file' in topics or variant != self._variant:
+            self._dialog = ''
+            self._variant = variant
+            self.catalog.cancelEdit()
+            self._module_targets = []
+            self._from_storage = False
         if 'file' in topics:
             self._dialog = ''
             self._set_section('panels')
@@ -132,7 +174,7 @@ class PlantActions(QObject):
     def open(self, dialog):
         self.host.shell.trigger('phase_plant')
         if dialog == 'catalog':
-            self.openCatalog('inverters', -1)
+            self.openProducts({'inverter': 'inverters', 'storage': 'batteries'}.get(self.section, 'modules'), [])
             return
         self.openSection('storage' if dialog == 'storage' else 'inverter')
         if dialog == 'sizing':
@@ -157,13 +199,13 @@ class PlantActions(QObject):
         energy = project.energy or {}
         entries = system.inverter_entries(energy)
         inverter = entries[entry].get('record') if 0 <= entry < len(entries) else entries[0].get('record') if entries else None
-        module = None
-        for sf in project.subfields:
-            if sf.module in project.modules and (not self.subfield or sf.id == self.subfield):
-                module = project.modules[sf.module]
-                break
-        if module is None and project.modules:
-            module = next(iter(project.modules.values()))
+        if kind in ('modules', 'inverters', 'batteries'):
+            sid = self._module_targets[0] if self._module_targets else ''
+        else:
+            sid = self.subfield
+        sf = next((s for s in project.subfields if s.id == sid), None)
+        mid = sf.module if sf is not None else project.default_module()
+        module = project.modules.get(mid)
         module = module if module and module.get('vmp') else None
         context = {'t_min': core.conditions(project).t_min}
         current = ''
@@ -176,8 +218,7 @@ class PlantActions(QObject):
             current = str((inverter or {}).get('id') or '') if entry >= 0 else ''
         elif kind == 'modules':
             context.update(inverter=inverter)
-            sf = next((sf for sf in project.subfields if sf.id == self.subfield), None)
-            current = str(sf.module) if sf is not None else ''
+            current = mid
         elif kind == 'batteries':
             context.update(inverter=inverter)
             current = str((self.plant.storage.get('battery') or {}).get('id') or '')
@@ -199,19 +240,42 @@ class PlantActions(QObject):
         if sheet:
             self.catalog.readDatasheet(sheet)
 
+    @Slot(str, 'QVariantList')
+    def openProducts(self, kind, targets):
+        if self.catalog.editing:
+            return
+        self._module_targets = list(targets)
+        self._from_storage = False
+        self._show_catalog(kind, -1)
+
+    @Slot(str)
+    def catalogTab(self, kind):
+        if not self.catalog.editing and kind in ('modules', 'inverters', 'batteries'):
+            self._show_catalog(kind, -1)
+
     @Slot(str, int)
     def openCatalog(self, kind, entry=-1):
+        if self.catalog.editing:
+            return
+        self._module_targets = [self.subfield] if kind == 'modules' and self.subfield else []
+        self._from_storage = kind == 'batteries' and self._dialog == 'storage'
+        self._show_catalog(kind, entry)
+
+    def _show_catalog(self, kind, entry):
         self.host.shell.trigger('phase_plant')
         self._purpose, self._entry = kind, entry
         context, current = self._catalog_context(kind, entry)
         self.catalog.setContext(kind, context, current)
         self._dialog = 'catalog'
-        if kind != 'batteries':
-            self.openSection('panels' if kind == 'modules' else 'inverter')
+        if kind in ('modules', 'inverters', 'batteries'):
+            self.openSection({'modules': 'panels', 'inverters': 'inverter', 'batteries': 'storage'}[kind])
+        else:
+            self.openSection('inverter')
         self.changed.emit()
 
     @Slot(str, 'QVariantMap')
     def chosen(self, kind, record):
+        self.products.remember(kind, record)
         if kind in ('inverters', 'microinverters'):
             self.plant.addInverter(record)
         elif kind == 'optimizers':
@@ -219,23 +283,69 @@ class PlantActions(QObject):
             per = verdict.get('perUnit') or (2 if (record.get('modules_per_unit') or 1) >= 2 else 1)
             self.plant.setOptimizer(self._entry, record, per)
         elif kind == 'batteries':
-            self._battery = dict(record)
-            self._dialog = 'storage'
-            self.changed.emit()
+            if self._from_storage:
+                self._battery = dict(record)
+                self._dialog = 'storage'
+                self.changed.emit()
+                return
+            self.dismiss()
+            self.products.useBattery(record)
             return
         elif kind == 'modules':
-            from meridiana.data import catalog
-            sfid = self.subfield
-            mid = str(record.get('id') or f"pan:{record.get('manufacturer', '')} {record.get('model', '')}")
-            def put(p):
-                p.modules[mid] = catalog.for_project(record)
-                sf = next((sf for sf in p.subfields if sf.id == sfid), None)
-                if sf is not None:
-                    sf.module = mid
-                else:           # R629: from the defaults' form, the module of the next sub-fields
-                    p.layout_defaults = {**p.layout_defaults, 'module': mid}
-            self.plant.session.edit(_('Choose a module'), put)
+            if self._module_targets:
+                self.panels.set_modules(self._module_targets, '', record)
+            else:
+                self.products.useModule('', record)
         self.dismiss()
+
+    @Slot('QVariantMap')
+    def configureWith(self, record):
+        """The storage's window with this battery (R629: the row's battery that the connection stated does not take)."""
+        self.open('storage')
+        self._battery = dict(record)
+        self.changed.emit()
+
+    @Slot()
+    def newCatalogProduct(self):
+        if self.catalog.editing:
+            return
+        if self.catalog.kind in ('modules', 'inverters', 'batteries'):
+            self.newProduct(self.catalog.kind, self._module_targets, add=True, from_storage=self._from_storage)
+        else:
+            self.catalog.beginEdit(False)
+
+    @Slot(str, 'QVariantList', bool)
+    def newProduct(self, kind, targets, add=False, *, from_storage=False):
+        if self.catalog.editing:
+            return
+        self.catalog.setKind(kind)
+        self._editor_targets = list(targets)
+        self._editor_from_storage = from_storage
+        self._editor_add = add
+        self._editor_model = next((m['key'] for m in self.products.inverters if m['checked']), '')
+        self.catalog.beginProduct()
+
+    def use_saved(self, record):
+        if not self.catalog.saveAndUse:
+            return
+        kind = self.catalog.kind
+        self.products.remember(kind, record)
+        if kind == 'modules' and self._editor_targets:
+            self.panels.set_modules(self._editor_targets, '', record)
+        elif kind == 'modules':
+            self.products.useModule('', record)
+        elif kind == 'inverters':
+            if self._editor_add:
+                self.plant.addInverter(record)
+            else:
+                self.products.replace_inverter(record, self._editor_model)
+        elif kind == 'batteries':
+            if self._editor_from_storage:
+                self._battery = dict(record)
+                self._dialog = 'storage'
+                self.changed.emit()
+            else:
+                self.products.useBattery(record)
 
     @Slot(str)
     def importRequested(self, kind):
@@ -258,7 +368,7 @@ class PlantActions(QObject):
                 file=path.name, name=name, what=';\n'.join(notes))
             self._dialog = 'pvsyst_review'
             self.changed.emit()
-        self.catalog._submit(lambda: reader(path), done)
+        self.catalog._submit(lambda: reader(path), done, _('Import from PVsyst…'))
         self.changed.emit()
 
     @Slot()
@@ -374,11 +484,21 @@ def install(engine, session, cache, window):
     # the plant's job on the window's one center (R598: the bridge's, as the layout's and the checks')
     bridge = getattr(window, 'bridge', None)
     plant = PlantBackend(session, engine, center=(lambda: bridge.work.center) if hasattr(bridge, 'work') else None)
-    catalog = CatalogBackend(session, engine)
+    catalog = CatalogBackend(session, engine, center=getattr(getattr(bridge, 'work', None), 'center', None))
     actions = PlantActions(plant, catalog, window, engine)
     summary = PlantSummary(plant, session, window.plan, engine)
+    products = ProductsBackend(session, plant, engine)        # R629: the rows that search the products
+    actions.products = products
+    products.catalogAsked.connect(actions.openProducts)
+    products.newAsked.connect(actions.newProduct)
+    products.assistantAsked.connect(lambda: window.shell.trigger('assistant'))
+    catalog.saved.connect(actions.use_saved)
+    products.storageAsked.connect(actions.configureWith)
     # A local Properties adapter borrows the existing sub-field editor, not its state.
-    panels = PropertiesBackend(session, engine, defaults=True)     # R523: the defaults when no sub-field is selected
+    panels = PlantPanels(plant, engine)
+    panels.notice.connect(lambda text: window.shell.show_notice(text, 6000))      # D3: what a change took out
+
+    actions.panels = panels
 
     def keep_in_profile():
         """«Keep in the profile» (R523): the defaults of this project for the new ones, in the user's settings."""
@@ -404,9 +524,10 @@ def install(engine, session, cache, window):
             window.shell.trigger(action)
     panels.actionRequested.connect(panel_action)
     QTimer.singleShot(1200, panels.warmForms)       # the sub-field form, soon after the opening (R465, R499)
-    controllers = dict(plant=plant, plantActions=actions, catalog=catalog, plantPanels=panels, plantSummary=summary)
+    controllers = dict(plant=plant, plantActions=actions, catalog=catalog, plantPanels=panels, plantSummary=summary,
+                       products=products)
     for name, controller in dict(plantBackend=plant, plantActions=actions, catalogBackend=catalog, plantPanels=panels,
-                                plantSummary=summary).items():
+                                plantSummary=summary, productsBackend=products).items():
         engine.rootContext().setContextProperty(name, controller)
     plant.calculateRequested.connect(window.bridge.recompute)
     plant.messageChanged.connect(lambda: window.shell.show_notice(plant.message))    # the status bar, as the window's
@@ -419,6 +540,14 @@ def install(engine, session, cache, window):
                                                if action == 'catalog_module' else None)
         if getattr(window, 'cfg', None) is not None:
             from meridiana.app.platform import config
+            products.set_recent(window.cfg.recent_products)
+            def keep_recent():
+                window.cfg.recent_products = products._recent
+                try:
+                    config.save(window.cfg, window.paths.config_file)
+                except OSError as error:
+                    window.shell.show_notice(_('The settings could not be saved: {error}').format(error=error))
+            products.recentSaved.connect(keep_recent)
             actions._strings_view = window.cfg.strings_view if window.cfg.strings_view in ('cards', 'diagram', 'table') else 'cards'
             actions.changed.emit()
             plant.setFavourites(window.cfg.inverter_brand_favourites)
@@ -428,6 +557,7 @@ def install(engine, session, cache, window):
             plant.favouritesChanged.connect(favourites)
 
     def close():
+        products.close()
         summary.close()
         actions.close()
         panels.close()

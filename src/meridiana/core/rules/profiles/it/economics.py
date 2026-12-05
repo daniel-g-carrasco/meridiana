@@ -28,15 +28,20 @@ def zone_from_address(address: str) -> str:
     return "other"
 
 
+def _tariff_terms(power_kw: float, zone: str, grant_pct: float):
+    base, cap = (60.0, 100.0) if power_kw > 600 else (70.0, 110.0) if power_kw > 200 else (80.0, 120.0)
+    adjustment = {"north": 10.0, "centre": 4.0}.get(zone, 0.0)
+    reduction = min(max(grant_pct, 0.0), 40.0) / 40.0 * 0.5
+    return base, cap, adjustment, reduction
+
+
 def tip(pz_eur_mwh, power_kw: float, zone: str, grant_pct: float = 0.0):
     """The premium tariff on the shared energy, €/MWh (DM MASE 414/2023, Allegato 1): a fixed part by size plus
     max(0, 180 - Pz), capped by size; then the correction for PV by zone (+10 North, +4 Centre); then the cut
     for a capital grant, F growing linearly to 0.50 for a grant of 40% of the investment."""
-    base, cap = (60.0, 100.0) if power_kw > 600 else (70.0, 110.0) if power_kw > 200 else (80.0, 120.0)
+    base, cap, adjustment, reduction = _tariff_terms(power_kw, zone, grant_pct)
     t = np.minimum(base + np.maximum(0.0, 180.0 - np.asarray(pz_eur_mwh, dtype=float)), cap)
-    t = t + {"north": 10.0, "centre": 4.0}.get(zone, 0.0)
-    f = min(max(grant_pct, 0.0), 40.0) / 40.0 * 0.5
-    return t * (1.0 - f)
+    return (t + adjustment) * (1.0 - reduction)
 
 
 @dataclass(frozen=True)
@@ -69,23 +74,40 @@ class ItalianEconomyPolicy:
         deduction = np.array([capex * s.deduction_pct / 100.0 / 10.0 if y <= 10 else 0.0 for y in ys])
         return PolicyFlows(saving, sale, incentive, deduction, zone, tariff)
 
-    def community_steps(self, s, year1, zone, tariff):
+    def community_steps(self, s, year1, zone, tariff, power_kw, incentive):
         if not s.community:
             return []
+        from meridiana.core.energy.worked import Lines, V, year_text
+        base, cap, adjustment, reduction = _tariff_terms(power_kw, zone, s.grant_pct)
+        shared = year1["export"] * s.shared_pct / 100.0
         computed_ = computed("")
-        return [Step("community", _("Renewable energy community"),
-                     r"TIP = \min\left(T_0 + \max(0;\ 180 - P_z),\ T_{max}\right) + \Delta_{zona},\quad "
-                     r"I_1 = E_{cond}\,(TIP + CU_{Af,a})",
+        item = Step("community", _("Renewable energy community"),
+                     r"E_{cond} = E_{imm}\,q,\quad "
+                     r"TIP = \left(\min(T_0 + \max(0, 180 - P_z), T_{max}) + \Delta_{zona}\right)(1-f),\quad "
+                     r"I_1 = E_{cond}\,(TIP/1000 + CU_{Af,a})",
                      _("On the energy fed in that the community consumes in the same hour (shared energy) the GSE pays "
-                       "the premium tariff, for 20 years, and gives back the transmission component (TRASE)."),
-                     [Quantity(r"E_{cond}", _("shared energy, first year"), year1["export"] * s.shared_pct / 100.0, "kWh",
+                       "the premium tariff, for 20 years, and gives back the transmission component (TRASE).") + " " +
+                     _("The model estimates shared energy from the selected share of annual exports."),
+                     [Quantity(r"E_{cond}", _("shared energy, first year"), shared, "kWh",
                                s.source("shared_pct"), 0),
-                      Quantity(r"P_z", _("zonal price expected"), s.pz, "€/MWh", s.source("pz"), 0),
+                      Quantity(r"P_z", _("zonal price expected"), s.pz, "€/MWh", s.source("pz"), 2),
                       Quantity("", _("zone"), {"north": _("North (+10 €/MWh)"), "centre": _("Centre (+4 €/MWh)")}.get(
-                          zone, _("South and islands")), "", Source("computed", _("from the site's address"))),
+                          zone, _("South and islands")), "", s.source("zone") if s.zone else
+                               Source("computed", _("from the site's address"))),
                       Quantity(r"CU_{Af,a}", "TRASE", s.trase, "€/kWh", s.source("trase"), 4)],
                      Quantity("TIP", _("premium tariff"), tariff * 1000.0, "€/MWh", computed_, 1),
-                     f"{DM414}; {GSE_RULES}")]
+                     f"{DM414}; {GSE_RULES}")
+        w = Lines()
+        w.add(r"E_{cond} = @e \cdot @q", V(shared, 0, "kWh"), ["economics", "shared"], "e * q",
+              e=V(year1["export"], 2, "kWh"), q=V(s.shared_pct, 2, "%"))
+        w.add(r"TIP = \left(\min(@base + \max(0, @ref - @pz), @cap) + @zone\right)(1 - @f)",
+              V(tariff * 1000.0, 1, "€/MWh"), ["economics", "tip"], "(min(base + max(0, ref - pz), cap) + zone) * (1 - f)",
+              base=V(base, 0, "€/MWh"), ref=V(180, 0, "€/MWh"), pz=V(s.pz, 2, "€/MWh"),
+              cap=V(cap, 0, "€/MWh"), zone=V(adjustment, 0, "€/MWh"), f=V(100 * reduction, 2, "%"))
+        w.add(r"I_1 = @e \cdot (@tip + @trase)", V(incentive, 2, "€"), ["economics", "incentive_1"],
+              "e * (tip + trase)", e=V(shared, 2, "kWh"), tip=V(tariff, 5, "€/kWh"), trase=V(s.trase, 4, "€/kWh"))
+        w.put(item, year_text())
+        return [item]
 
     def pedigree(self, key):
         return {"community": Source("norm", "", f"{DM414}; {GSE_RULES}")}[key]

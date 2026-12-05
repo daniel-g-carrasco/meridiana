@@ -17,6 +17,15 @@ TOLERANCE = 0.02
 WALL_NORMAL = 0.2
 
 
+def inside_bounds(points, bounds):
+    """Bounds in scene axes or, with axes and origin, in the section frame."""
+    if bounds is None:
+        return True
+    if len(bounds) == 4:
+        points = (points - bounds[3]) @ bounds[2].T
+    return ((points >= bounds[0]) & (points <= bounds[1])).all(axis=-1)
+
+
 class Hits:
     """The triangles of a scene, ready to say which one a point lies on. Built once per scene, on the first ask."""
 
@@ -68,7 +77,7 @@ class Hits:
         part, oid = self.owners[self.owner[best]]
         return part, oid, bool(abs(self.normal[best, 1]) < WALL_NORMAL)
 
-    def cast(self, origin, direction):
+    def cast(self, origin, direction, bounds=None):
         """(distance, index) of the first triangle the ray from `origin` along the unit `direction` meets, the index
         into `normal`; None when it meets none (Moller-Trumbore on all the triangles at once, float64: the point is
         the face's own, not the view's float32). The measuring tool's probe asks it at a click or a pointer at rest."""
@@ -89,5 +98,10 @@ class Hits:
         if not met.any():
             return None
         idx = np.nonzero(met)[0]
+        if bounds is not None:
+            points = o + t[idx, None] * d
+            idx = idx[inside_bounds(points, bounds)]
+            if not len(idx):
+                return None
         best = idx[np.argmin(t[idx])]
         return float(t[best]), int(best)

@@ -23,6 +23,10 @@ _STATE = {"tip": _DEFAULT["text"], "tip_bg": _DEFAULT["card"]}
 _HEAD = re.compile(r"^(?P<name>.+?) \((?P<key>[^()]+)\)$")
 
 
+_ARROWS = {"Up": "\u2191", "Down": "\u2193", "Left": "\u2190", "Right": "\u2192"}
+_ARROW_KEY = re.compile(r"(^|[+,] ?)(Up|Down|Left|Right)(?=,|$)")
+
+
 def _is_key(text: str) -> bool:
     """Whether `text` is a key as the window writes it («Ctrl+1», «F1», «W»), not words in brackets: in the system's
     words (the Widgets wrote «Canc» with Qt's Italian catalogue) or in Qt's portable ones (the Quick writes «Del»
@@ -50,6 +54,7 @@ def tip_html(text: str, ink: str | None = None, ground: str | None = None) -> st
     weight = f"font-weight:{Type.SEMIBOLD};" if body else ""
     out = f'<p style="margin:0;{weight}">{html.escape(name)}'
     if key:
+        key = _ARROW_KEY.sub(lambda match: match[1] + _ARROWS[match[2]], key)
         out += f'&nbsp;&nbsp;<span style="color:{muted};font-weight:{Type.REGULAR}">{html.escape(key)}</span>'
     out += "</p>"
     for line in body:

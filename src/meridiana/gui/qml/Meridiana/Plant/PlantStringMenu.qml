@@ -7,9 +7,10 @@ import Meridiana.Controls as M
 M.Menu {
     id: root
     required property var backend
-    // The lists of the backend read and converted once for this component, not at every binding (06/11/2026)
-    readonly property var strings: backend.strings
-    readonly property var inputs: backend.inputs
+    // The lists of the backend read only while the menu is shown (R732: the menu, closed, made again its «Move to» item
+    // for every input at each change of the plant, 0,3 s at the end of the inverters' search on 2000 modules)
+    readonly property var strings: visible ? backend.strings : []
+    readonly property var inputs: visible ? backend.inputs : []
     required property var actions
     property int index: -1
     readonly property var info: root.strings[index] || ({})

@@ -14,7 +14,7 @@ What it gives the QML, all bound, never written into it (rule 7):
 - `pointerText`: the figures under the pointer (SunMap.value_at, or the module's own).
 
 Every call comes on the window's thread; what SunMap tells comes inside Center.pump and is only queued there: it is
-drawn a piece per turn of the events (the rows' plan, one surface, the modules, the legend), each piece and each gesture
+drawn in short event turns (the rows' plan, one surface, the modules, the legend), each piece and each gesture
 timed by the jobs' Center (Center.timed), so that the guard of the window (study 48, chapter 5) sees them. What a
 picture owes to the geometry (the cut on the contour, the hatch) comes made from the job's process with its level
 (app/sun_map_image.py): here only the colours are laid, with NumPy. Colours: theme_colors.SUN_MAP, the one place of the
@@ -23,6 +23,7 @@ scales (Theme.colors.sun_map in the QML)."""
 from __future__ import annotations
 
 import threading
+import time
 
 import numpy as np
 from PySide6.QtCore import QAbstractListModel, QByteArray, QModelIndex, QObject, QPointF, QTimer, Property, Qt, Signal, Slot
@@ -114,9 +115,12 @@ class SunMapImages(QQuickImageProvider):
             for key in [k for k in self._images if k not in keep]:
                 del self._images[key]
 
-    def requestImage(self, identifier, size, requestedSize):
+    def image(self, identifier):
         with self._lock:
-            image = self._images.get(identifier)
+            return self._images.get(identifier)
+
+    def requestImage(self, identifier, size, requestedSize):
+        image = self.image(identifier)
         if image is None:
             image = QImage(1, 1, QImage.Format.Format_RGBA8888)
             image.fill(Qt.GlobalColor.transparent)
@@ -206,7 +210,7 @@ class PlanMapBackend(QObject):
         self._shown = None                          # the state `changed` last told (_state_again)
         self._closed = False
         self.plan = None
-        self._queue: list[tuple] = []               # what is still to draw, a piece per turn (_turn)
+        self._queue: list[tuple] = []               # pending drawing work, in order
         self._queued: set = set()
         self._turns = QTimer(self)
         self._turns.setSingleShot(True)
@@ -262,9 +266,10 @@ class PlanMapBackend(QObject):
     def texts(self):
         if not hasattr(self, '_texts'):
             self._texts = {
-                'button': _('Sun map'), 'title': _('Sun map'), 'quantity': _('Show'), 'colour': _('Colour'),
+                'button': _('Sun map'), 'title': _('Sun map'), 'group': _('Analysis'),
+                'quantity': _('Show'), 'colour': _('Colour'),
                 'day': _('Day of the hours of sun'), 'stale': _('to be updated'),
-                'tip': _('Sun map: the loss to the shadows on the roofs and on the modules'),
+                'tip': _('Sun map: the loss to the obstacles on the roofs and on the modules'),
                 'quantities': [{'value': 'loss', 'text': _('Loss %')}, {'value': 'year', 'text': _('kWh/m²')},
                                {'value': 'hours', 'text': _('Hours of sun')}],
                 'colours': [{'value': 'auto', 'text': _('Automatic')}, {'value': 'surfaces', 'text': _('Roofs')},
@@ -319,13 +324,13 @@ class PlanMapBackend(QObject):
         found = self.sun.module_at(subfield, key) if subfield and self.sun.modules else None
         if found is None:
             found = self.sun.value_at(x, y)
-        self._set_pointer(self._figures(found) if found else '')
+        self._set_pointer(self.format_values(found) if found else '')
 
     @Slot()
     def leave(self):
         self._set_pointer('')
 
-    def _figures(self, found: dict) -> str:
+    def format_values(self, found: dict) -> str:
         """«loss 3,2 % · 1412 kWh/m² · 6,5 h on 21 December»."""
         return _('loss {loss} %  ·  {year} kWh/m² a year  ·  {hours} h on {day}').format(
             loss=number(found['loss'], 1), year=number(found['year'], 0), hours=number(found['hours'], 1),
@@ -336,7 +341,7 @@ class PlanMapBackend(QObject):
             self._pointer = text
             self.pointerChanged.emit()
 
-    # what SunMap tells, inside Center.pump: noted, drawn a piece per turn of the events, each piece timed
+    # What SunMap tells inside Center.pump is queued. Each piece is timed.
 
     def _rows(self):
         if not self._closed:
@@ -371,10 +376,14 @@ class PlanMapBackend(QObject):
             self.changed.emit()
 
     def _told(self, what: set):
-        """SunMap's word, often inside Center.pump: only queued here. Each piece of what it asks (the plan of the
-        rows, one surface, the modules, the legend) is done on a turn of its own (_turn), so that no turn of the
-        window's thread holds more than one surface's picture."""
+        """Queue changes from Center.pump for the drawing timer. A visibility change can reuse the ready rows."""
         if self._closed or not what:
+            return
+        if what == {sm.VISIBILITY}:
+            self._queue_add(('legend',))
+            if not self._turns.isActive():
+                self._turns.start()
+            self._state_again()
             return
         everything = sm.EVERYTHING in what
         if everything or list(self.sun.surfaces) != self._order:
@@ -404,16 +413,22 @@ class PlanMapBackend(QObject):
     def _turn(self):
         if self._closed or not self._queue:
             return
-        task = self._queue.pop(0)
-        self._queued.discard(task)
-        work = {'plan': self._plan, 'surface': self._surface, 'modules': self._paint_modules,
-                'legend': self._legend_and_state}[task[0]]
-        self._timed(f'sun_map.{task[0]}', work, *task[1:])
+        # Publish cheap rows together, yielding after a costly piece. One timer per row otherwise makes a
+        # batch of already prepared images wait dozens of frames behind a large IFC scene.
+        deadline = time.perf_counter() + .001
+        while self._queue:
+            task = self._queue.pop(0)
+            self._queued.discard(task)
+            work = {'plan': self._plan, 'surface': self._surface, 'modules': self._paint_modules,
+                    'legend': self._legend_and_state}[task[0]]
+            self._timed(f'sun_map.{task[0]}', work, *task[1:])
+            if time.perf_counter() >= deadline:
+                break
         if self._queue:
             self._turns.start()
 
     def _plan(self):
-        """The rows follow the plan's surfaces: those gone are taken out, the new ones come one per turn (_surface);
+        """The rows follow the plan's surfaces: those gone are taken out, the new ones come in order (_surface);
         the others keep their picture meanwhile (nothing blinks)."""
         order = list(self.sun.surfaces)
         if order == self._order:
@@ -427,14 +442,14 @@ class PlanMapBackend(QObject):
         self.images.drop({self._keys[k] for k in self._made if k in self._keys})
 
     def _surface(self, sid: str):
-        """One surface, in at most three turns of the window, each one piece: a new picture is painted on its turn and
-        given to the QML on the next; a new row is born without its words, which come on the next turn (its pill is
-        made then). Painting, the row and the pill together held the window's thread 5-8,6 ms off screen
-        (sun_map.surface, test_sun_map, 14/11/2026: image_of 1-3 ms, a new row with its pill 2,3-8,6 ms)."""
+        """Paint the image, publish the row and populate its label as separate pieces of drawing work."""
         if sid not in self.sun.surfaces:
             return
         if self._paint(sid):
-            self._queue_add(('surface', sid))
+            # Publish this ready image before starting the next surface.
+            task = ('surface', sid)
+            self._queued.add(task)
+            self._queue.insert(0, task)
             return
         row = self._row(sid)
         at = next((i for i, r in enumerate(self.model.rows) if r['sid'] == sid), None)
@@ -468,7 +483,7 @@ class PlanMapBackend(QObject):
         None) when it shows none."""
         sun, s = self.sun, self.sun.surfaces[sid]
         level = sun.level_of(sid)
-        if level is None or not (sun.on and sun.layers(sid)[0]):
+        if level is None or not (sun.on or sun.keep_drawing) or not sun.layers(sid)[0]:
             return None, None
         return level, (s.shown, s.fine, sun.quantity, sun.scale, tuple(sun.edges()))
 
@@ -519,7 +534,7 @@ class PlanMapBackend(QObject):
         if free is None and s.shown is not None:            # to be updated: the number of the map it still shows
             level = self.sun.levels.get(s.shown)
             free = level.get('free') if level else None
-        if not self.sun.on or free is None:
+        if free is None or not (self.sun.on or self.sun.keep_drawing):
             return ''
         lines = [_('{value} kWh/m² a year without shadows').format(value=number(free, 0))]
         arrays = self.sun.modules.get(s.id, ())
@@ -569,7 +584,7 @@ class PlanMapBackend(QObject):
 
     def _paint_modules(self):
         sun, paths = self.sun, []
-        if sun.on and sun.modules and self._outlines:
+        if (sun.on or sun.keep_drawing) and sun.modules and self._outlines:
             edges = sun.edges()
             colours = palette(sun.scale, sun.quantity, len(edges) - 1)
             if sun.modules_stale or sun.changing:
@@ -615,11 +630,23 @@ def install(engine, session, cache, window):
     center = work.center if work is not None else None
     sun = sm.SunMap(center, session, cache, job.store_of(cache), getattr(window, 'cfg', None))
     backend = PlanMapBackend(sun, center)
+    from .scene_sun_map import SceneSunMap, register_type
+    register_type()
+    solar_scene = SceneSunMap(backend)
     engine.addImageProvider(PROVIDER, backend.images)
     engine.rootContext().setContextProperty('sunMap', backend)
+    engine.rootContext().setContextProperty('sunScene', solar_scene)
 
     def bind(_root):
         plan = getattr(window, 'plan', None)
         if plan is not None:
             backend.follow_plan(plan)
-    return Part('sun-map', controllers={'sunMap': backend}, bind=bind, close=backend.close)
+        scene = getattr(window, 'scene', None)
+        if scene is not None:
+            solar_scene.follow(scene)
+
+    def close():
+        solar_scene.close()
+        backend.close()
+
+    return Part('sun-map', controllers={'sunMap': backend, 'sunScene': solar_scene}, bind=bind, close=close)

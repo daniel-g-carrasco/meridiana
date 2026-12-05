@@ -9,28 +9,19 @@ import Meridiana.Controls as M
 GridLayout {
     id: root
     required property var backend
-    // The lists of the backend read and converted once for this component, not at every binding (06/11/2026)
-    readonly property var units: backend.units
-    readonly property var strings: backend.strings
-    readonly property var inputs: backend.inputs
     required property var menu
-    readonly property var inputRows: {
-        const rows = root.inputs.filter(i => i.unit === backend.working)
-        const lost = root.strings.filter(s => (s.inverter === backend.working || !root.units.some(u => u.number === s.inverter))
-                                             && !root.inputs.some(i => i.unit === s.inverter && i.mppt === s.mppt)).map(s => s.index)
-        return lost.length ? rows.concat([{unit: backend.working, mppt: 0, label: qsTr("Without an input"), strings: lost, allowed: lost.length, level: "fail", room: false,
-                                           tip: qsTr("Strings whose inverter is gone: give them another from their menu, or Undo"), addTip: ""}]) : rows
-    }
     columns: 2
     columnSpacing: Theme.space.S
     rowSpacing: Theme.space.S
     uniformCellWidths: true
     Repeater {
-        model: root.inputRows
+        model: root.backend.inputCards     // R732: changed in place (plant_presenter.input_cards)
         Rectangle {
             id: input
             required property var modelData
             objectName: "plant-input-" + modelData.unit + "-" + modelData.mppt
+            // R754: a frame of its own for the bounds check (tests/quick/confini.py): nothing of it stands past its border
+            readonly property bool cardFrame: true
             Layout.fillHeight: true; Layout.preferredWidth: (root.width - root.columnSpacing) / 2; Layout.alignment: Qt.AlignLeft | Qt.AlignTop
             Layout.preferredHeight: column.implicitHeight + 2 * Theme.space.S
             readonly property bool drawing: (root.backend.draftInput[0] === modelData.unit && root.backend.draftInput[1] === modelData.mppt)
@@ -75,7 +66,8 @@ GridLayout {
                         Item {
                             id: stringRow
                             required property int modelData
-                            readonly property var info: root.strings[modelData] || ({})
+                            required property int index
+                            readonly property var info: input.modelData.chips[index] || ({})
                             readonly property bool chosen: root.backend.selected === modelData
                             objectName: "plant-string-row-" + modelData
                             width: parent.width; height: Theme.size.CHIP

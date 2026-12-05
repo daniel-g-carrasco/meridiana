@@ -123,7 +123,8 @@ def settings(project) -> dict:
     return {"template": template, "off": off, "profile": profile if isinstance(profile, str) else None,
             "client": str(raw.get("client") or ""), "address": raw.get("address", True) is not False,
             "revision": str(raw.get("revision") or ""), "attachments": clean_attachments(raw.get("attachments")),
-            "register": raw.get("register") is True}
+            "register": raw.get("register") is True,
+            "sun_map": raw["sun_map"] if isinstance(raw.get("sun_map"), bool) else template == "complete"}
 
 
 # the attachments

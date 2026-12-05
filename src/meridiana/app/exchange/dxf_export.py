@@ -350,22 +350,19 @@ class Writer:
                     self.ring(pt.ring, "FV-FALDE")
                     if pt.tilt > 0 and len(pt.ring) >= 3:
                         c = Polygon(pt.ring).representative_point()
-                        fx, fy = geo.facing_vector(pt.azimuth)
-                        arrow = self.paper(8.0) / self.frame.scale
-                        self.msp.add_lwpolyline([self.frame(c.x - fx * arrow / 2, c.y - fy * arrow / 2),
-                                                 self.frame(c.x + fx * arrow / 2, c.y + fy * arrow / 2)],
-                                                dxfattribs={"layer": "FV-FALDE"})
-                        head = arrow * 0.25
-                        tip = (c.x + fx * arrow / 2, c.y + fy * arrow / 2)
-                        left, right = _rotate((-fx, -fy), math.radians(25)), _rotate((-fx, -fy), math.radians(-25))
-                        self.msp.add_lwpolyline([self.frame(tip[0] + left[0] * head, tip[1] + left[1] * head),
-                                                 self.frame(*tip),
-                                                 self.frame(tip[0] + right[0] * head, tip[1] + right[1] * head)],
-                                                dxfattribs={"layer": "FV-FALDE"})
-                        self.count("FV-FALDE", 2)
+                        cx, cy = c.x, c.y
+                        nominal = self.paper(8.0) / self.frame.scale
+                        # R778: the arrow inside the pitch, as in the plan; none where half of it does not fit
+                        arrow = roofs.slope_arrow(pt.ring, pt.azimuth, nominal, nominal / 2)
+                        if arrow is not None:
+                            for line in ([arrow.tail, arrow.tip], arrow.head):
+                                self.msp.add_lwpolyline([self.frame(*q) for q in line],
+                                                        dxfattribs={"layer": "FV-FALDE"})
+                            self.count("FV-FALDE", 2)
+                            cx, cy = (arrow.tail[0] + arrow.tip[0]) / 2, (arrow.tail[1] + arrow.tip[1]) / 2
                         self.text(_("{tilt}°, az. {azimuth}°").format(tilt=number(pt.tilt, 1),
                                                                      azimuth=number(pt.azimuth, 1)),
-                                  (c.x, c.y - arrow * 0.6), self.paper(1.8), "FV-TESTI")
+                                  (cx, cy - nominal * 0.6), self.paper(1.8), "FV-TESTI")
             for a, z in roofs.ridges(pitches, b.height):
                 self.ring([a, z], "FV-COLMI", closed=False)
             self._hips_and_valleys(b, pitches, shapely)

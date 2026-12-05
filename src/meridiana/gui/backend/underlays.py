@@ -23,6 +23,7 @@ from PySide6.QtGui import QColor, QImage, QImageReader, QPainter
 from PySide6.QtQuick import QQuickImageProvider
 
 from meridiana.core.compute import resources
+from .image_cache import post_to_window
 from meridiana.core.model import underlay
 from meridiana.i18n import _
 
@@ -104,9 +105,9 @@ def read_image(path: Path) -> tuple[str, int, int]:
 _LOCK = threading.Lock()
 _SOURCES: dict = {}             # key -> the underlay's base64, the same string the project holds (not a copy)
 # (key, side) -> QImage, within the budget's images; a level costs the seconds it took to decode
-_LEVELS = resources.Cache(lambda: resources.cache_limit("images"), lambda image: image.sizeInBytes() + 256)
+_LEVELS = resources.cache("images", lambda image: image.sizeInBytes() + 256, post=post_to_window)
 # key -> the picture's file (the base64 decoded once), for the next levels of the same picture
-_RAW = resources.Kept(lambda: resources.cache_limit("images"), len, most=8)
+_RAW = resources.kept("images", len, most=8)
 B64_PIECE = 1 << 20             # base64 decoded this much at a time: the interpreter goes back to the window between
 decoded: list = []              # (key, side, on the window's thread) of the last decodings, for the tests and probes
 

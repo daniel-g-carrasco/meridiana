@@ -30,7 +30,7 @@ from . import nearshade
 from .meteo import Horizon, Meteo
 from .simulate import REFERENCE_YEAR, Losses, SunPath, _active_horizon, plane_light, sun_path
 
-VERSION = 1                     # of the computation: a change of the numbers changes every key
+VERSION = 2                     # of the computation: a change of the numbers changes every key
 DAY = (12, 21)                  # the day of the hours of sun, (month, day): the shortest
 MINUTES = 10                    # the sun on the day, and through the year for the cells to cast
 MAX_TILES = 20_000              # tiles of a surface at most: beyond, the step doubles (Grid.step says which)
@@ -84,6 +84,16 @@ def _day_sun(meteo: Meteo, horizon: Horizon | None, day: tuple, minutes: int):
     return az, el
 
 
+def light_key(meteo: Meteo, losses: Losses, horizon: Horizon | None) -> bytes:
+    """Identity of the light, also available before preparing the sun path when reading a cached map."""
+    hor = _active_horizon(horizon, losses)
+    d = meteo.data
+    return resources.fingerprint(np.ascontiguousarray(d.to_numpy(dtype=float)), list(d.columns), meteo.latitude,
+                                 meteo.longitude, meteo.elevation, meteo.time_offset_h,
+                                 None if hor is None else (np.asarray(hor.azimuth, float), np.asarray(hor.elevation, float)),
+                                 losses.albedo, losses.transposition, losses.use_horizon,losses.use_near)
+
+
 def prepare(meteo: Meteo, losses: Losses | None = None, horizon: Horizon | None = None, *, day: tuple = DAY,
             minutes: int = MINUTES, sun: SunPath | None = None) -> Light:
     """The light of a site for the map: `losses` and `horizon` as the year takes them (the horizon only when the
@@ -99,11 +109,7 @@ def prepare(meteo: Meteo, losses: Losses | None = None, horizon: Horizon | None 
                           tz="UTC")
     az, el = _sun_positions(meteo, every)
     needed = year_cells | nearshade.needed_cells(az, el)
-    d = meteo.data
-    key = resources.fingerprint(np.ascontiguousarray(d.to_numpy(dtype=float)), list(d.columns), meteo.latitude,
-                                meteo.longitude, meteo.elevation, meteo.time_offset_h,
-                                None if hor is None else (np.asarray(hor.azimuth, float), np.asarray(hor.elevation, float)),
-                                losses.albedo, losses.transposition, losses.use_horizon)
+    key = light_key(meteo, losses, hor)
     light = Light(meteo, losses, hor, sun, weights, needed, year_cells, tuple(day), int(minutes), np.zeros(0),
                   np.zeros(0), None, key)
     return with_day(light, day)
@@ -139,6 +145,7 @@ class MapSurface:
     modules: bool = False
     area: float = 0.0               # m² on the plane
     weight: float = 0.0
+    reflectors: list | None = field(default=None,repr=False)
 
 
 def _sections(solids: list, n: np.ndarray, d: float, axes: np.ndarray):
@@ -146,6 +153,8 @@ def _sections(solids: list, n: np.ndarray, d: float, axes: np.ndarray):
     import shapely
     pieces = []
     for s in solids:
+        if s.panel:
+            continue
         v = s.corners
         dist = v @ n - d
         if dist.min() > UNDER_TOUCH or dist.max() <= UNDER_RISE:
@@ -164,7 +173,7 @@ def _sections(solids: list, n: np.ndarray, d: float, axes: np.ndarray):
     return shapely.union_all(np.array(pieces, dtype=object)) if pieces else None
 
 
-def _surface(sid, name, building, plane, ring, solids, modules) -> MapSurface:
+def _surface(sid, name, building, plane, ring, solids, modules, reflectors=None) -> MapSurface:
     import shapely
     n, e1, e2 = nearshade.plane_axes(plane.tilt, plane.azimuth)
     axes = np.stack([e1, e2])
@@ -173,18 +182,21 @@ def _surface(sid, name, building, plane, ring, solids, modules) -> MapSurface:
     d = float(n @ np.array([plane.x0, plane.y0, plane.z0]))
     area = float(shapely.Polygon(outline).buffer(0).area)
     return MapSurface(sid, name, building, float(plane.tilt), float(plane.azimuth), d, [tuple(map(float, q)) for q in ring],
-                      outline, solids, _sections(solids, n, d, axes), modules, area, area * (1 + len(solids)))
+                      outline, solids, _sections(solids, n, d, axes), modules, area, area * (1 + len(solids)), reflectors)
 
 
 def surfaces_of(project, results: dict | None = None, prisms: list | None = None) -> list[MapSurface]:
-    """The surfaces of `project` to colour, in the project's order: the pitches of its buildings (not those of the
-    bodies an imported model brought, Building.group) and the placement surfaces of its sub-fields (SubField.support).
-    `results`: the layouts (sub-field id -> layout.Result), to say which surfaces have modules laid. `prisms`:
-    project.obstacle_prisms(), when the caller has it."""
+    """The surfaces of `project` to colour, in the project's order: the pitches of its buildings and the placement
+    surfaces of its sub-fields (SubField.support). Of the bodies an imported model brought, those nobody would lay on
+    are left out (imported.aside, the rule of the project's tree; R772: all of them were, and the roofs the import
+    made pitches of stayed without colours while the planes it offered had them). `results`: the layouts (sub-field
+    id -> layout.Result), to say which surfaces have modules laid. `prisms`: project.obstacle_prisms(), when the
+    caller has it."""
     from meridiana.core.layout import layout
-    from meridiana.core.model import model
+    from meridiana.core.model import imported, model
     from . import system
     results = results or {}
+    panels = system.panel_screens(project, results)
     prisms = project.obstacle_prisms() if prisms is None else prisms
 
     def laid(sf) -> bool:
@@ -192,8 +204,9 @@ def surfaces_of(project, results: dict | None = None, prisms: list | None = None
         return bool(sf.filled and r is not None and not isinstance(r, Exception) and getattr(r, "modules", None))
 
     out = []
+    aside = imported.aside(project)
     for b in project.buildings:
-        if b.group:
+        if b.id in aside:
             continue
         for i, pt in enumerate(b.pitches()):
             ref = b.pitch_ref(i)
@@ -203,14 +216,14 @@ def surfaces_of(project, results: dict | None = None, prisms: list | None = None
                           and (b.pitch_index(sf.pitch) if b.pitch_index(sf.pitch) is not None else 0) == i)
             plane = layout.Surface(tilt=pt.tilt, azimuth=pt.azimuth, z0=pt.z0, x0=pt.x0, y0=pt.y0)
             name = f"{project.shown_name(b)} {pt.name}".strip()
-            out.append(_surface(f"{b.id}:{ref}", name, b.id, plane, pt.ring, system.obstacles_of(project, probe, prisms),
-                                modules))
+            out.append(_surface(f"{b.id}:{ref}", name, b.id, plane, pt.ring, panels + system.obstacles_of(project, probe, prisms),
+                                modules, system.receiving_surfaces(project, probe)))
     for sf in project.subfields:
         if sf.support is None or not sf.support.enabled or len(sf.ring) < 3:
             continue
         from meridiana.core.model import imported
         out.append(_surface(sf.id, imported.subfield_name(project, sf), sf.building, project.surface_of(sf), sf.ring,
-                            system.obstacles_of(project, sf, prisms), laid(sf)))
+                            panels + system.obstacles_of(project, sf, prisms), laid(sf), system.receiving_surfaces(project,sf)))
     return out
 
 
@@ -278,10 +291,12 @@ def reaching(light: Light, surface: MapSurface, bounds) -> list:
     suns_all, lit = nearshade._lit_suns(n, light.needed)
     ns = suns_all[lit] @ n
     k = float(np.max(np.sqrt(np.clip(1.0 - ns ** 2, 0.0, None)) / ns)) if len(ns) else 0.0
-    d = round(surface.d, 3)
+    d = surface.d
     u0, v0, u1, v1 = bounds
     out = []
     for s in surface.solids:
+        if not s.panel and not light.losses.use_near:
+            continue
         h = float((s.corners @ n - d).max())
         if h <= 1e-9:
             continue
@@ -319,16 +334,23 @@ class Reader:
     dome_total: float
     day_cells: np.ndarray
     day_free: float                 # hours of sun on the plane that day, without the near shading
+    surface: MapSurface | None = None
 
-    def read(self, tables: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def _year(self, tables):
         """(kWh/m² a year, loss %, hours of sun on the day) of each table (n, ELEVATIONS, AZIMUTHS)."""
         t = tables.reshape(len(tables), -1).astype(np.float64)
         lost = t @ self.b_cells / 1000.0
         sky = (1.0 - (tables[:, ::2, ::2] * self.dome).sum(axis=(1, 2)) / self.dome_total if self.dome_total > 0
                else np.ones(len(t)))
-        year = self.beam - lost + sky * self.sky + self.ground
-        loss = 100.0 * (1.0 - year / self.free) if self.free > 0 else np.zeros(len(t))
-        return year, loss, self.day_free - t @ self.day_cells
+        return self.beam - lost + sky * self.sky + self.ground
+
+    def read(self, tables, panels=None, *, reference_values=False):
+        year = self._year(tables)
+        reference = year if panels is tables else self._year(panels) if panels is not None else self.free
+        loss = np.divide(100 * (reference - year), reference, out=np.zeros_like(year), where=np.asarray(reference) > 0)
+        hours = self.day_free - tables.reshape(len(tables), -1) @ self.day_cells
+        return (year,loss,hours,np.broadcast_to(reference,year.shape)) if reference_values else (year,loss,hours)
+
 
 
 def reader_of(light: Light, tilt: float, azimuth: float, beam: np.ndarray, sky: np.ndarray, ground: np.ndarray) -> Reader:
@@ -349,7 +371,9 @@ def reader_of(light: Light, tilt: float, azimuth: float, beam: np.ndarray, sky: 
 def surface_reader(light: Light, surface: MapSurface) -> Reader:
     """The reader of a surface without modules: the light on its plane after the horizon (simulate.plane_light)."""
     pl = plane_light(light.meteo, surface.tilt, surface.azimuth, light.losses, light.horizon, sun=light.sun)
-    return reader_of(light, surface.tilt, surface.azimuth, pl.beam, pl.sky, pl.ground)
+    reader = reader_of(light, surface.tilt, surface.azimuth, pl.beam, pl.sky, pl.ground)
+    reader.surface = surface
+    return reader
 
 
 @dataclass
@@ -371,8 +395,104 @@ def _check_cells(light: Light, shadows: nearshade.Cast, n: np.ndarray) -> None:
         raise ValueError("the cast does not hold every cell this light reads: cast the surface again")
 
 
-def read(light: Light, reader: Reader, shadows: nearshade.Cast, grid: Grid, *, chunk: int = nearshade.SHARE_CHUNK,
-         progress=None) -> Level:
+def _figures(reader, shadows, rects, chunk):
+    if shadows.panels is not None:
+        increment=nearshade.obstacle_increment(shadows)
+        for (start,panels),(_,extra) in zip(nearshade.shares(shadows.panels,rects,chunk),
+                                           nearshade.shares(increment,rects,chunk),strict=True):
+            tables=np.minimum(1,panels.astype(np.float64)+extra)
+            yield start,reader.read(tables,panels,reference_values=True)
+    else:
+        for start,tables in nearshade.shares(shadows,rects,chunk):
+            yield start,reader.read(tables,tables if shadows.only_panels else None,reference_values=True)
+
+
+def _with_ground(year, reference, delta):
+    reference = reference + delta
+    year = year + delta
+    loss = np.divide(100 * (reference - year), reference, out=np.zeros_like(year), where=reference > 0)
+    return year,loss,reference
+
+
+def _axis_weights(knots, low, high):
+    """Integral of piecewise-linear interpolation over each tile, including the outer half-tile."""
+    intervals = np.diff(knots)
+    a = np.clip((low[:, None] - knots[:-1]) / intervals, 0, 1)
+    b = np.clip((high[:, None] - knots[:-1]) / intervals, 0, 1)
+    right = (b * b - a * a) * intervals / 2
+    weights = np.zeros((len(low), len(knots)))
+    weights[:, :-1] += (b - a) * intervals - right
+    weights[:, 1:] += right
+    weights[:, 0] += np.clip(np.minimum(high, knots[0]) - low, 0, None)
+    weights[:, -1] += np.clip(high - np.maximum(low, knots[-1]), 0, None)
+    return weights / (high-low)[:,None]
+
+
+def _knots(lo, hi, edges):
+    # Cover the full extent. Add the projected boundaries of nearby reflecting geometry, selecting
+    # the least represented first when the drawings have many edges. No distance or tilt is excluded.
+    knots = list(np.linspace(lo, hi, 7))
+    edges = np.unique(edges[(edges > lo) & (edges < hi)])
+    edges_original = edges.copy()
+    while len(edges) and len(knots) < 12:
+        distance = np.min(np.abs(edges[:, None] - np.array(knots)), axis=1)
+        pick = int(np.argmax(distance))
+        if distance[pick] < 1e-6:
+            break
+        knots.append(edges[pick])
+        edges = np.delete(edges, pick)
+    offset = max(1e-5, (hi - lo) * 1e-6)
+    interior = [x for x in knots if lo + offset < x < hi - offset and np.any(np.abs(edges_original - x) < 1e-7)]
+    # Across an emitting wall the one-sided limits differ. Keep both; a ray starting exactly on
+    # the wall would incorrectly discard its zero-distance intersection.
+    return np.unique(
+        [*(x for x in knots if x not in interior), *(x + sign * offset for x in interior for sign in (-1, 1))]
+    )
+
+
+_REFLECTED_FIELD=resources.cache("shading",lambda field:sum(a.nbytes for a in field))
+
+
+def _surface_reflection(light, surface, rects):
+    from . import reflection
+
+    n, u, v = nearshade.plane_axes(surface.tilt, surface.azimuth)
+    casters = [s for s in surface.solids if s.panel or light.losses.use_near]
+    scene = reflection.cached_scene(casters + surface.reflectors)
+    key = resources.fingerprint(
+        light.key, scene.mark, surface.d, surface.outline, surface.tilt, surface.azimuth, light.losses.albedo
+    )
+    field = _REFLECTED_FIELD.get(key)
+    if field is None:
+        axes = np.stack([u, v])
+        lo, hi = surface.outline.min(axis=0), surface.outline.max(axis=0)
+        edges = [s.corners @ axes.T for s in casters if not s.panel and (s.corners @ n).max() > surface.d + 1e-7]
+        xy = np.concatenate(edges) if edges else np.empty((0, 2))
+        ku, kv = (_knots(lo[j], hi[j], xy[:, j]) for j in range(2))
+        eps = np.maximum(1e-5, (hi - lo) * 1e-6)
+        gu, gv = np.meshgrid(np.clip(ku, lo[0] + eps[0], hi[0] - eps[0]), np.clip(kv, lo[1] + eps[1], hi[1] - eps[1]))
+        pts = np.column_stack([gu.ravel(), gv.ravel()]) @ axes + surface.d * n
+        corners = np.repeat(pts[:, None, :], 4, axis=1)
+        annual = np.zeros(len(pts))
+        for ids, batch in reflection.groups(corners, size=8):
+            annual[ids] = reflection.annual(scene, batch, surface.tilt, surface.azimuth, light)
+        field = ku, kv, annual.reshape(gu.shape)
+        _REFLECTED_FIELD.put(key, field)
+    ku, kv, annual = field
+    wu = _axis_weights(ku, rects[:, 0], rects[:, 2])
+    wv = _axis_weights(kv, rects[:, 1], rects[:, 3])
+    return ((wv @ annual)*wu).sum(axis=1)
+
+
+def read(
+    light: Light,
+    reader: Reader,
+    shadows: nearshade.Cast,
+    grid: Grid,
+    *,
+    chunk: int = nearshade.SHARE_CHUNK,
+    progress=None,
+) -> Level:
     """The figures of the tiles of `grid`, `chunk` tiles at a time: each group's tables are reduced to their figures
     at once and dropped. `progress(done, total)` after each group; resources.checkpoint() between groups."""
     n, _e1, _e2 = nearshade.plane_axes(reader.tilt, reader.azimuth)
@@ -380,13 +500,23 @@ def read(light: Light, reader: Reader, shadows: nearshade.Cast, grid: Grid, *, c
     size = grid.shape[0] * grid.shape[1]
     year, loss, hours = (np.full(size, np.nan, dtype=np.float32) for _ in range(3))
     total = len(grid.rects)
-    for start, tables in nearshade.shares(shadows, grid.rects, chunk):
-        at = grid.index[start:start + len(tables)]
-        year[at], loss[at], hours[at] = reader.read(tables)
+    for start, figures in _figures(reader, shadows, grid.rects, chunk):
+        at = grid.index[start : start + len(figures[0])]
+        y, l, h, reference = figures
+        if light.losses.albedo and reader.surface is not None and reader.surface.reflectors is not None:
+            reflected = _surface_reflection(light, reader.surface, grid.rects[start : start + len(y)])
+            y, l, _ = _with_ground(y, reference, reflected - reader.ground)
+        year[at], loss[at], hours[at] = y, l, h
         if progress is not None:
-            progress(start + len(tables), total)
-    return Level(grid.step, year.reshape(grid.shape), loss.reshape(grid.shape), hours.reshape(grid.shape),
-                 reader.free, reader.day_free)
+            progress(start + len(figures[0]), total)
+    return Level(
+        grid.step,
+        year.reshape(grid.shape),
+        loss.reshape(grid.shape),
+        hours.reshape(grid.shape),
+        reader.free,
+        reader.day_free,
+    )
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -396,10 +526,11 @@ def key_of(light: Light, surface: MapSurface, grid: Grid) -> bytes:
     """What a surface's figures at a grid are made of (resources.fingerprint): the computation's version, the light,
     the plane (tilt, azimuth, distance to the millimetre), the contour, the corners of the solids that can reach the
     grid, the step, the day. A solid that cannot reach leaves the key as it is."""
-    return resources.fingerprint(VERSION, light.key, surface.tilt, surface.azimuth, round(surface.d, 3),
+    return resources.fingerprint(VERSION, light.key, surface.tilt, surface.azimuth, surface.d,
                                  np.asarray(surface.ring, dtype=float),
-                                 [np.asarray(s.corners, dtype=float) for s in reaching(light, surface, grid.bounds)],
-                                 grid.step, light.day, light.minutes)
+                                 [(s.panel, np.asarray(s.corners, dtype=float)) for s in reaching(light, surface, grid.bounds)],
+                                 [(o.panel,o.corners) for o in surface.solids+surface.reflectors]
+                                 if surface.reflectors is not None and light.losses.albedo else None, grid.step, light.day, light.minutes)
 
 
 def classes(loss: np.ndarray, inside: np.ndarray | None = None, under: np.ndarray | None = None,
@@ -449,22 +580,32 @@ def module_values(light: Light, array_pass, *, chunk: int = nearshade.SHARE_CHUN
         keys, out, cast = list(near.keys), [], False
         for start in range(0, len(keys), chunk):
             resources.checkpoint()
-            out.append(reader.read(near.modules[start:start + chunk]))
-        parts = [np.concatenate(x) for x in zip(*out, strict=True)] if out else [np.zeros(0)] * 3
-    elif a.obstacles and placed:
+            rows = slice(start, start + chunk)
+            out.append(
+                reader.read(
+                    near.modules[rows], near.panels[rows] if near.panels is not None else None, reference_values=True
+                )
+            )
+        parts = [np.concatenate(x) for x in zip(*out, strict=True)] if out else [np.zeros(0)] * 4
+    elif a.casters(light.losses.use_near) and placed:
         by_key = {pm.key: pm for pm in placed}
         if near is not None:
             placed = [by_key[k] for k in near.keys if k in by_key]
         keys, cast = [pm.key for pm in placed], True
-        parts = [np.zeros(len(placed)) for _ in range(3)]
+        parts = [np.zeros(len(placed)) for _ in range(4)]
+        solids = a.casters(light.losses.use_near)
+        scene_key = resources.fingerprint([(s.panel, s.corners) for s in solids])
         for plane in nearshade.module_planes(placed, a.tilt, a.azimuth):
-            shadows = nearshade.cast(a.obstacles, a.tilt, a.azimuth, plane.d, plane.bounds, light.needed)
-            for start, tables in nearshade.shares(shadows, plane.rects, chunk):
-                at = plane.index[start:start + len(tables)]
-                for p, v in zip(parts, reader.read(tables), strict=True):
+            shadows = nearshade.module_cast(scene_key, solids, a.tilt, a.azimuth, plane, light.needed)
+            for start, figures in _figures(reader, shadows, plane.rects, chunk):
+                at = plane.index[start : start + len(figures[0])]
+                for p, v in zip(parts, figures, strict=True):
                     p[at] = v
     else:
         keys, cast = [pm.key for pm in placed], False
-        parts = reader.read(np.zeros((len(placed), *shape), dtype=np.float32))
-    year, loss, hours = (np.asarray(p, dtype=np.float64) for p in parts)
-    return ModuleValues(keys, year, loss, hours, reader.free, reader.day_free, cast)
+        parts = reader.read(np.zeros((len(placed), *shape), dtype=np.float32), reference_values=True)
+    year, loss, hours, reference = (np.asarray(p, dtype=np.float64) for p in parts)
+    if array_pass.module_ground_year is not None:
+        year, loss, reference = _with_ground(year, reference, array_pass.module_ground_year - reader.ground)
+    free = float(reference.mean()) if a.panels is not None and len(year) else reader.free
+    return ModuleValues(keys, year, loss, hours, free, reader.day_free, cast)

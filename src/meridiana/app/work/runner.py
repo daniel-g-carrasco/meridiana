@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The processes of the jobs (study 48, chapter 3): started with subprocess, each with a thread that writes its
 commands, one that reads its messages and one that keeps its standard error for the log. The threads only move bytes
 and unpickle small messages: nothing is computed in the window's process. A stop is asked with grace and the process
@@ -11,6 +12,7 @@ from __future__ import annotations
 import heapq
 import itertools
 import os
+import pickle
 import queue
 import subprocess
 import sys
@@ -18,10 +20,12 @@ import threading
 import time
 from pathlib import Path
 
+from meridiana.core.compute import memory as resources, procmem
+from meridiana.core.compute.context import Cancelled
 from meridiana.app.platform import log
-from meridiana.app.work import wire
+from . import wire, worker
 
-WORKER = "meridiana.app.work.worker"    # the module started as the job's process (`-m`): a name, never put together
+WORKER = worker.__name__
 GRACE_S = 2.0           # a stop not answered within this is a kill
 QUIT_S = 0.5            # a process told to go and still there after this is killed
 TAIL = 8192             # bytes of a process's standard error kept for the log
@@ -36,7 +40,7 @@ class Alarm:
         self._count = itertools.count()
         self._cond = threading.Condition()
         self._closed = False
-        self._thread = threading.Thread(target=self._loop, name="meridiana-work-alarm", daemon=True)
+        self._thread = threading.Thread(target=self._loop, name=resources.thread_name("work-alarm"), daemon=True)
         self._thread.start()
 
     def at(self, delay: float, call) -> None:
@@ -54,7 +58,7 @@ class Alarm:
                 _when, _n, call = heapq.heappop(self._heap)
             try:
                 call()
-            except Exception as error:      # an alarm that fails is said; the others still ring
+            except Exception as error:      # noqa: BLE001 - an alarm that fails is said; the others still ring
                 log.complain("A job's timer failed", error)
 
     def close(self):
@@ -65,6 +69,23 @@ class Alarm:
         self._thread.join(2.0)
 
 
+class Child(subprocess.Popen):
+    """The subprocess with the lifecycle queries used by standalone Job callers."""
+
+    def is_alive(self):
+        return self.poll() is None
+
+    @property
+    def exitcode(self):
+        return self.poll()
+
+    def join(self, timeout=None):
+        try:
+            self.wait(timeout)
+        except subprocess.TimeoutExpired:
+            return
+
+
 class Proc:
     """One process of the jobs. Made at once on the owner's thread, started later by the runner's launcher
     (`spawn`): CreateProcess costs 10-30 ms on Windows, too much for the window's thread. What is sent before the
@@ -72,8 +93,13 @@ class Proc:
 
     def __init__(self, runner, name: str, low: bool):
         self.runner, self.name, self.low = runner, name, low
+        self.terminal = None
+        self.started = threading.Event()
+        self.ended = threading.Event()
         self.popen = None               # None until the launcher has started it
         self.birth = "waiting"          # "waiting" for the launcher, "spawning", "born", or "dropped" before birth
+        self.idle_bytes = 0
+        self.partitioned = False
         self.pid = None                 # the interpreter's own (on Windows the launcher of a venv starts it)
         self.run = None                 # the run in hand, or None: idle
         self.share = None               # the share of its last job (index, count)
@@ -86,33 +112,51 @@ class Proc:
         self.write_error = ""
         self.threads: list[threading.Thread] = []
         self.outgoing: queue.SimpleQueue = queue.SimpleQueue()
+        self.send(("setup", resources.setup_arguments()))
 
     def spawn(self) -> None:
         """The process started, with the threads of its pipes (on the launcher's thread)."""
-        import meridiana
-        src = str(Path(meridiana.__file__).resolve().parents[1])       # wherever the package is, the worker finds it
+        root = Path(__file__).resolve().parents[2]
+        src = str(root.parent)
         env = dict(os.environ, PYTHONIOENCODING="utf-8",
-                   PYTHONPATH=os.pathsep.join(x for x in (src, os.environ.get("PYTHONPATH", "")) if x))
-        args = [sys.executable, "-m", WORKER, "--parent", str(os.getpid())] + (["--low"] if self.low else [])
+                   PYTHONPATH=os.pathsep.join(x for x in (src, *sys.path) if x))
+        package = WORKER.split(".")[0]
+        if root.name == package or getattr(sys, "frozen", False):
+            args = [sys.executable, "-m", WORKER]
+        else:
+            # The common module tests load a package from a directory with a different name.
+            args = [sys.executable, str(root / "app" / "workers" / "worker.py"), "--package", package]
+        args.extend(("--parent", str(os.getpid())))
+        if self.low:
+            args.append("--low")
         flags = 0x08000000 if sys.platform == "win32" else 0                # CREATE_NO_WINDOW
-        self.popen = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        self.popen = Child(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                       env=env, creationflags=flags)
-        self.threads = [threading.Thread(target=target, name=f"meridiana-work-{what}-{self.popen.pid}", daemon=True)
+        self.threads = [threading.Thread(target=target, name=resources.thread_name(f"work-{what}-{self.popen.pid}"), daemon=True)
                         for what, target in (("write", self._write), ("read", self._read), ("err", self._err))]
         for thread in self.threads:
             thread.start()
+        self.started.set()
 
     def send(self, message) -> None:
-        self.outgoing.put(wire.frame(message))
+        self.outgoing.put(message)
 
     def _write(self):
         stream = self.popen.stdin
         while True:
-            data = self.outgoing.get()
-            if data is None:
+            message = self.outgoing.get()
+            if message is None:
                 break
             try:
-                stream.write(data)
+                if message[0] == "request":
+                    _, run, function, request, share, quota, family = message
+                    try:
+                        blob = pickle.dumps(request, protocol=5)
+                    except Exception as error:  # noqa: BLE001 - custom reducers can raise any exception
+                        self.runner._incoming(self, ("failed", run, f"{type(error).__name__}: {error}"))
+                        continue
+                    message = ("job", run, function, blob, share, quota, family)
+                stream.write(wire.frame(message))
                 stream.flush()
             except (OSError, ValueError) as error:      # the process has gone: its reader says how
                 self.write_error = str(error)
@@ -157,11 +201,41 @@ class Runner:
         self.alarm = alarm or Alarm()
         self._lock = threading.Lock()
         self._procs: list[Proc] = []
+        self._observed: dict[str, int] = {}
         self._threads: dict[int, threading.Event] = {}
         self._kept: dict[str, dict] = {}            # `kept` of the thread jobs, per kind
         self._closed = False
         self._births: queue.SimpleQueue = queue.SimpleQueue()
         self._launcher: threading.Thread | None = None
+        self._reclaim = os.environ.get(resources.variable("MEMORY_IDLE_WORKERS")) != "0"
+        resources.register(self)
+
+    def worker_bytes(self, kind, fallback):
+        """Admission uses the observed cost of one process in this family, or the input estimate if higher."""
+        if os.environ.get(resources.variable("MEMORY_WORKER_ESTIMATE")) == "0":
+            return fallback
+        with self._lock:
+            measured = self._observed.get(kind.family, 0)
+        return max(measured, kind.worker_bytes) or fallback
+
+    def memory_mode_changed(self, mode, share):
+        for proc in self.processes():
+            proc.send(('mode', mode, share))
+
+    def bytes(self) -> int:
+        if not self._reclaim:
+            return 0
+        with self._lock:
+            return sum(p.idle_bytes for p in self._procs if p.alive and p.run is None)
+
+    def trim(self):
+        """Close idle workers on pressure. _quit checks under lock for a concurrent new job."""
+        if not self._reclaim:
+            return
+        with self._lock:
+            idle = sorted((p for p in self._procs if p.alive and p.run is None), key=lambda p: p.idle_since)
+        for proc in idle:
+            self._quit(proc)
 
     # processes
 
@@ -172,9 +246,6 @@ class Runner:
         if kind.where == "thread":
             self._start_thread(kind, run, request, share)
             return None
-        if blob is None:
-            import pickle
-            blob = pickle.dumps(request, protocol=5)
         born = False
         with self._lock:
             if self._closed:
@@ -187,11 +258,13 @@ class Runner:
                 proc = Proc(self, kind.family, kind.low_priority)
                 self._procs.append(proc)
                 born = True
+            proc.partitioned = kind.processes > 1
             proc.run, proc.keep_warm, proc.share = run, float(kind.keep_warm), tuple(share)
-        proc.send(("job", run, kind.run, blob, tuple(share), int(quota), kind.family))
+        word, payload = ("request", request) if blob is None else ("job", blob)
+        proc.send((word, run, kind.run, payload, tuple(share), int(quota), kind.family))
         if born:
             if self._launcher is None:
-                self._launcher = threading.Thread(target=self._launch, name="meridiana-work-launch", daemon=True)
+                self._launcher = threading.Thread(target=self._launch, name=resources.thread_name("work-launch"), daemon=True)
                 self._launcher.start()
             self._births.put(proc)
         return proc
@@ -210,7 +283,7 @@ class Runner:
             since = proc.idle_since
         proc.send(("warm", kind.run))
         if self._launcher is None:
-            self._launcher = threading.Thread(target=self._launch, name="meridiana-work-launch", daemon=True)
+            self._launcher = threading.Thread(target=self._launch, name=resources.thread_name("work-launch"), daemon=True)
             self._launcher.start()
         self._births.put(proc)
         self._idle(proc, proc.keep_warm, since)
@@ -242,6 +315,8 @@ class Runner:
                     run, proc.run, proc.alive, proc.birth = proc.run, None, False, "dropped"
                     if proc in self._procs:
                         self._procs.remove(proc)
+                proc.started.set()
+                proc.ended.set()
                 if run is not None:
                     self.deliver(("failed", run, f"{type(error).__name__}: {error}"))
                 continue
@@ -262,6 +337,8 @@ class Runner:
             if proc.birth == "waiting":
                 proc.birth, proc.alive, proc.run = "dropped", False, None
                 self._procs.remove(proc)
+                proc.started.set()
+                proc.ended.set()
                 return
             proc.stopping, proc.keep = run, keep
         proc.send(("stop", run))
@@ -275,6 +352,15 @@ class Runner:
 
     def _incoming(self, proc: Proc, message) -> None:
         word = message[0]
+        if (proc.partitioned or self._reclaim and proc.keep_warm) and proc.pid:
+            if word in ("warmed", "done", "stopped", "failed", "refused"):
+                proc.idle_bytes = procmem.private(proc.pid) or 0
+            if proc.partitioned and word in ("rss", "done", "stopped", "failed", "refused"):
+                used = message[2] if word == "rss" else proc.idle_bytes
+                with self._lock:
+                    self._observed[proc.name] = max(used, self._observed.get(proc.name, 0))
+        if word == "warmed":
+            return
         if word in ("done", "stopped", "failed", "refused", "memory"):
             if word == "memory":
                 self.deliver(message)
@@ -286,7 +372,10 @@ class Runner:
                 proc.run, proc.stopping, proc.keep = None, None, 0.0
                 proc.idle_since = time.monotonic()
                 since = proc.idle_since
-            self.deliver(message)
+            if keep > 0:
+                self.deliver(message)
+            else:
+                proc.terminal = message
             self._idle(proc, keep, since)
             return
         if proc.stopping is None:
@@ -327,6 +416,12 @@ class Runner:
             if proc.run is not None or not proc.alive:
                 return
             proc.alive = False          # never chosen again
+            if proc.birth == "waiting":
+                proc.birth = "dropped"
+                self._procs.remove(proc)
+                proc.started.set()
+                proc.ended.set()
+                return
         proc.send(("quit",))
         proc.outgoing.put(None)
 
@@ -362,6 +457,10 @@ class Runner:
                              RuntimeError(tail[-2000:] or proc.write_error))
             self.deliver(("ended", run, code, tail.splitlines()[-1] if tail else proc.write_error))
 
+        if proc.terminal is not None:
+            self.deliver(proc.terminal)
+        proc.ended.set()
+
     def processes(self) -> list[Proc]:
         with self._lock:
             return [p for p in self._procs if p.alive]
@@ -373,8 +472,7 @@ class Runner:
     # threads
 
     def _start_thread(self, kind, run, request, share):
-        from meridiana.app.work.job import Context, Refused, resolve
-        from meridiana.core.compute import resources
+        from .job import Context, Refused, resolve
         stop = threading.Event()
         self._threads[run] = stop
 
@@ -388,16 +486,16 @@ class Runner:
                 result = resolve(kind.run)(request, ctx)
                 ctx.flush()
                 send(("done", run, result))
-            except resources.Stopped:
+            except Cancelled:
                 pass
             except Refused as error:        # the user's own sentence
                 send(("refused", run, str(error)))
-            except Exception as error:      # said to the window; the detail in the log
+            except Exception as error:      # noqa: BLE001 - said to the window; the detail in the log
                 log.complain(f"The job {kind.name} failed", error)
                 send(("failed", run, f"{type(error).__name__}: {error}"))
             finally:
                 self._threads.pop(run, None)
-        threading.Thread(target=body, name=f"meridiana-work-{kind.name}", daemon=True).start()
+        threading.Thread(target=body, name=resources.thread_name(f"work-{kind.name}"), daemon=True).start()
 
     # the end
 
@@ -414,6 +512,8 @@ class Runner:
             for proc in self._procs:
                 if proc.popen is None:
                     proc.alive, proc.birth = False, "dropped"
+                    proc.started.set()
+                    proc.ended.set()
         for event in list(self._threads.values()):
             event.set()
         self._threads.clear()

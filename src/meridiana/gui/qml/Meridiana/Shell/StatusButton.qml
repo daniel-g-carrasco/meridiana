@@ -12,6 +12,6 @@ M.Button {
     topPadding: padding; bottomPadding: padding
     contentItem: Item {
         M.Icon { anchors.centerIn: parent; iconName: root.iconName; width: Math.min(parent.width, parent.height); height: width
-            color: !root.seen ? Theme.colors.muted : Theme.colors.text }
+            color: !root.seen ? Theme.colors.muted : Theme.colors.icon_ink }
     }
 }

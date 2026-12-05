@@ -19,7 +19,7 @@ import Meridiana.Theme
 //   adds, Ctrl+click toggles; "single" (the default) keeps one row; "none" none. Indices are always of the model.
 // variant: "card" (on a card) or "view" (on the ground of a view: the results).
 // The bar keeps its lane (R520, `room`), the rows dissolve under heading and total (EdgeFades), the ends rebound
-// (M.ScrollBar's Rebound).
+// (M.ScrollBar's Scrolling).
 // framed: the table in its own outline, Theme.radius.CONTROL round, as a list (R555, Daniel 14/11/2026: «agli angoli
 //   arrotondati manca il contorno, i due in alto (l'intestazione ci dipinge sopra) e quello in basso a sinistra (le righe
 //   ci dipingono sopra)»): the outline is drawn above heading, rows, fades and total, and the square corners outside
@@ -302,7 +302,7 @@ Item {
             objectName: root.rowName ? root.rowName + source : ""
             width: root.contentWidth
             height: Math.max(root.rowHeight, cells.tallest + Theme.space.S)
-            color: root.isSelected(source) ? Theme.colors.select_bg : hover.hovered ? Theme.colors.hover : "transparent"
+            color: ControlMetrics.rowFill(root.isSelected(source), hover.hovered, true)
             Accessible.role: Accessible.Row
             Accessible.selected: root.isSelected(source)
             Accessible.name: root.columns.map(col => root.cell(rowData, col)).join(", ")

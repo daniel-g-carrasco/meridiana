@@ -7,6 +7,15 @@ import Meridiana.Controls as M
 Item {
     id: root
     property var backend
+    property int highlighted: -1
+    readonly property var local: backend ? backend.state.localPlaces : []
+    readonly property var online: backend ? backend.state.onlinePlaces : []
+    readonly property var suggestions: local.concat(online)
+    onSuggestionsChanged: highlighted = -1
+    function choose(index) {
+        const remote = index >= local.length
+        backend.choosePlace(remote ? index - local.length : index, remote)
+    }
     RowLayout {
         anchors.fill: parent
         spacing: Theme.space.XL
@@ -30,8 +39,21 @@ Item {
                         Layout.fillWidth: true
                         text: root.backend ? root.backend.state.query : ""
                         placeholderText: root.backend ? root.backend.labels.queryHint : ""
-                        onTextEdited: root.backend.setValue("query", text)
-                        onAccepted: root.backend.search()
+                        onTextEdited: root.backend.editQuery(text)
+                        onAccepted: {
+                            if (root.highlighted >= 0) root.choose(root.highlighted)
+                            else root.backend.search()
+                        }
+                        Keys.onDownPressed: event => {
+                            if (!root.suggestions.length) return
+                            root.highlighted = Math.min(root.highlighted + 1, root.suggestions.length - 1)
+                            event.accepted = true
+                        }
+                        Keys.onUpPressed: event => {
+                            if (root.highlighted < 0) return
+                            root.highlighted -= 1
+                            event.accepted = true
+                        }
                     }
                     M.Button {
                         text: root.backend ? root.backend.labels.search : ""
@@ -84,37 +106,44 @@ Item {
                     wrapMode: Text.WordWrap
                 }
                 Repeater {
-                    model: root.backend ? root.backend.state.localPlaces : []
+                    model: root.suggestions
                     delegate: M.Button {
                         required property var modelData
                         required property int index
+                        objectName: "siteSuggestion:" + index
                         width: parent.width
                         text: modelData.label
                         flat: true
-                        onClicked: root.backend.choosePlace(index, false)
+                        active: index === root.highlighted
+                        onClicked: root.choose(index)
                     }
                 }
-                Repeater {
-                    model: root.backend ? root.backend.state.onlinePlaces : []
-                    delegate: M.Button {
-                        required property var modelData
-                        required property int index
-                        width: parent.width
-                        text: modelData.label
-                        flat: true
-                        onClicked: root.backend.choosePlace(index, true)
-                    }
+                FormFields {
+                    width: parent.width
+                    backend: root.backend
+                    visible: root.backend && root.backend.kind === "new"
+                    fields: backend ? backend.fields.filter(f => f.group === "privacy") : []
                 }
                 M.CheckBox {
+                    objectName: "new_optional"
                     visible: root.backend && root.backend.kind === "new"
                     text: root.backend ? root.backend.labels.optional : ""
                     checked: root.backend ? root.backend.state.optional : false
                     onToggled: root.backend.setValue("optional", checked)
                 }
+                M.ReadableText {
+                    width: parent.width
+                    visible: root.backend && root.backend.kind === "new"
+                    text: root.backend ? root.backend.labels.optionalHelp : ""
+                    textStyle: "secondary"
+                    wrapMode: Text.WordWrap
+                }
                 FormFields {
                     width: parent.width
                     backend: root.backend
-                    visible: root.backend && root.backend.kind === "new" && root.backend.state.optional
+                    visible: root.backend && root.backend.kind === "new"
+                    editable: root.backend && root.backend.state.optional
+                    fields: backend ? backend.fields.filter(f => f.group !== "privacy") : []
                 }
             }
             }

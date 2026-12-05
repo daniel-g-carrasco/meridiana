@@ -776,7 +776,8 @@ def _offer_support(out: Plan, member: _Pitch, host, project, name: str, pitch=No
             pitch = b.pitch_ref(min(range(len(pitches)), key=lambda i: _angle(member.azimuth, pitches[i].azimuth)))
     sf = model.SubField(id="", name=f"{name}: {source}", ring=member.ring,
                         pitch=pitch, module=next(iter(project.modules), "generic-450"),
-                        params={"mounting": "coplanar"}, filled=False,
+                        params={"mounting": model.proposed_mounting(member.tilt, model.flat_slope(project))},
+                        filled=False,
                         support=model.SupportPlane(enabled=True, tilt=member.tilt, azimuth=member.azimuth,
                                                    z0=member.pz, x0=member.px, y0=member.py))
     out.supports.append((sf, host))
@@ -1203,6 +1204,10 @@ def apply(project: model.Project, p: Plan) -> list[str]:
         # R453: the model's frame, with the buildings as they were laid: an export finds them again, moved or not
         first = project.buildings[-len(ids)]
         grounds = p.grounds if len(p.grounds) == len(ids) else [0.0] * len(ids)
+        previous = (project.resources or {}).get("ifc_reference")
+        if isinstance(previous, dict) and previous.get("context"):
+            earlier = list(project.resources.get("ifc_previous_contexts") or [])
+            project.resources["ifc_previous_contexts"] = [*earlier, previous]
         project.resources = {**(project.resources or {}), "ifc_reference": {
             **p.reference, "buildings": {i: float(g) for i, g in zip(ids, grounds, strict=True)},
             "anchor": {"building": first.id, "footprint": [list(q) for q in first.footprint]}}}

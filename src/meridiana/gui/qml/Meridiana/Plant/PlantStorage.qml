@@ -5,7 +5,10 @@ import Meridiana.Theme
 import Meridiana.Controls as M
 
 M.ScrollPage {
-    leftMargin: 0; air: 0; spacing: 0; implicitHeight: 0
+    leftMargin: 0; air: 0; spacing: 0
+    // In the dialog, its own body scrolls the entire form and keeps the bar in the frame margin.
+    implicitHeight: windowButtons ? contentHeight : 0
+    barInMargin: windowButtons
     id: root
     objectName: "plant-storage-form"
     required property var backend

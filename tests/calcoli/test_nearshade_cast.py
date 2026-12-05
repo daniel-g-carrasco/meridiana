@@ -15,12 +15,11 @@ from meridiana.app import jobs
 from meridiana.core.compute import resources
 from meridiana.core.energy import nearshade, simulate, system
 
-# shading() of the two arrays of mixed() (the shed's rows with a parapet, a vent and a plant; a gable pitch with a
-# chimney, some modules wholly shaded) on the cells of the clear sky's sun path, recorded on 13/11/2026 before the
-# light way: the bytes of every table on the platform they were recorded on, the tables rounded to 1e-6 on any
-# other (the trigonometry of another libm may move a last bit)
+# Static-obstacle regression on the exact receiver planes, including the true area of each
+# module and the physical gaps. Rounded digests tolerate the final libm bits on other platforms.
 RECORDED_ON = "win32"
-REFERENCE = {"s1.0": ("29f13200c6445d51", "0b202d948338e597"), "s9.0": ("a6ad410b7d520c6e", "e8b9dabad9ce4382")}
+REFERENCE = {"s1.0": ("b24e4c6de35f8643", "324395eb830c36d9"), "s9.0": ("47a630bd2b5d1707", "1eaf5e67f28d5036")}
+
 
 
 def digests(sh: nearshade.Shading) -> tuple[str, str]:

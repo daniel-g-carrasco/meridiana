@@ -7,7 +7,7 @@ The renderer owns font measurement and overlap rejection of string name chips.
 The scene is built once for a given state and kept (R496): while the pointer moves only the elastic band from the
 last module of the draft to the pointer changes, and it is returned apart (`band`), so the plan does not rebuild
 the strings' layers at every move. A jump between modules that are not next to each other is a thin dashed arc over
-the modules it passes, with an arrowhead where it lands (R496).
+the modules it passes.
 
 The scene comes with the plan's layers already split (`layers`) and the large ones already joined into the native
 paths the plan draws (`paths`, R598): what the window did with them at every overlay (the objects' points made Qt
@@ -25,14 +25,14 @@ from collections import defaultdict
 from meridiana.core.compute import resources
 from meridiana.core.geometry import string_paths
 from meridiana.app.interface import theme_colors
-from meridiana.app.interface.view_colours import WIDTHS
+from meridiana.app.interface.view_colours import WIDTHS, StringLines
 from meridiana.app.view import plan_levels
 from meridiana.core.energy import faces, optimizers, plant
 
 JUMP_ARC_STEPS = 14        # points of the arc of a direct jump
 DRAFT = ("draftWires", "draftFills", "draftDots", "draftLabels", "draftColour")    # what the hand is drawing
 # the large layers, drawn as joined paths (a few strings to the QML). `wireMarks` (R706) is what follows the scale
-# among the strings' lines: the arrowheads, the jumps that take a lane; the rest stays as it is at every scale.
+# among the strings' lines: the changes of face and jumps that take a lane; the rest stays as it is at every scale.
 JOINED = ("wires", "wireFills", "unwired", "wireMarks")
 PATHS_EACH = 1000           # outlines in a native path: large SVG paths hit Qt's path and vertex limits
 
@@ -269,7 +269,7 @@ class WiringScene:
         # the plan. There was one scene: every step of the scale made it again (110-130 ms at 2000 modules, 500-600
         # at 10 000), the steps a zoom in and back had just crossed too. Emptied when the layouts or the strings
         # change; `trim` gives back what the budget no longer allows.
-        self._kept = resources.Cache(limit or (lambda: resources.cache_limit("plan")), scene_bytes)
+        self._kept = resources.cache("plan", scene_bytes) if limit is None else resources.Cache(limit, scene_bytes)
         self._kept_runs = None
         # R706: the last scene made of each set of things (steady_of: everything but the step of the scale). Another
         # step takes from it what does not follow the scale (fills, lines, dots, names: the modules' share of the
@@ -440,7 +440,7 @@ class WiringScene:
         partial = getattr(editor, "string_partial", None) or {}
         return (runs, editor.chosen_string, tuple(map(tuple, editor.draft or ())), editor.draft_target,
                 bool(wiring_on), tuple(sorted((states or {}).items())), level_of(pixels),
-                round(math.log(mpp) / math.log(1.5)),            # arrows and lanes follow the scale in steps
+                round(math.log(mpp) / math.log(1.5)),            # marks and lanes follow the scale in steps
                 repr(sorted((getattr(editor, "string_optimizers", None) or {}).items())),
                 repr(sorted((k, sorted(v)) for k, v in partial.items())),
                 (editor.tool, editor.pick(editor.pointer)[:3]) if erase else editor.tool == "string",
@@ -490,7 +490,7 @@ class WiringScene:
     def _build(self, editor, mpp, *, tints=None, states=None, wiring_on=True, steady=None):
         """The scene. `steady`: the scene of another step of the scale made of the same things (steady_of, never
         with a draft): what does not follow the scale is taken from it as it is, the very lists, and only the marks
-        are made, which do (the arrowheads, the jumps that take a lane, the numbers of the string chosen)."""
+        are made, which do (the changes of face and jumps that take a lane, the numbers of the string chosen)."""
         router = self._router()
         full = steady is None
         objects, marks, labels, numbers, dots = [], [], [], [], []
@@ -540,34 +540,6 @@ class WiringScene:
             length = math.dist(a, b)
             return ((b[0] - a[0]) / length, (b[1] - a[1]) / length) if length > 1e-12 else (1.0, 0.0)
 
-        def arrowhead(a, b, light, run, draft, *, at_end=False):
-            """A small arrowhead on the segment a-b pointing to b: in its middle, or on its end for a jump (R496)."""
-            half, wing = 5.0 * mpp, 4.0 * mpp
-            length = math.dist(a, b)
-            if length < 1e-12:
-                return
-            ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
-            if at_end:
-                mx, my = b[0] - ux * half * 1.2, b[1] - uy * half * 1.2
-            else:
-                mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-            item("string_arrow", [(mx + ux * half, my + uy * half),
-                                  (mx - ux * half - uy * wing, my - uy * half + ux * wing),
-                                  (mx - ux * half + uy * wing, my - uy * half - ux * wing)],
-                 "#0a0c10c8", fill=light, closed=True, mark=True, run=run, draft=draft)
-
-        def arrows(legs, light, run, draft):
-            """One small arrowhead in the middle of each plain leg, pointing to the next module (R467)."""
-            for points, jump in legs:
-                if jump:
-                    continue
-                segments = list(zip(points, points[1:], strict=False))
-                if not segments:
-                    continue
-                a, b = max(segments, key=lambda s: math.dist(*s))
-                if math.dist(a, b) / mpp >= 24:
-                    arrowhead(a, b, light, run, draft)
-
         def jump_points(points):
             """A direct jump becomes an arc; a bridge through a gap keeps its right angles."""
             return jump_arc(points[0], points[-1], size) if len(points) == 2 else list(points)
@@ -580,7 +552,7 @@ class WiringScene:
                 for at in order:
                     item("string_fill", router.quads[at], outline,
                          fill=colour + f"{alpha:02x}", closed=True, run=run, draft=draft)
-            light = "#" + "".join(f"{round(.45 * int(colour[i:i+2], 16) + .55 * 255):02x}" for i in (1, 3, 5))
+            light = StringLines.light(colour)
             if draft and order:
                 item("string_current", router.quads[order[-1]], light, width=2.5, closed=True, run=run, draft=draft)
             thin = max(1.2, width * .55)
@@ -590,18 +562,13 @@ class WiringScene:
                     item("string_halo", arc, "#0a0c10b0", width=thin + 2, mark=follows, run=run, draft=draft)
                     item("string_jump", arc, light, width=thin, dashed=True, mark=follows, lane=lane, run=run,
                          draft=draft)
-                    # the arrival is marked for every string: a jump is what confuses the eye (R496)
-                    if math.dist(points[0], points[-1]) / mpp >= 24 and level != "far":
-                        arrowhead(arc[-2], arc[-1], light, run, draft, at_end=True)
                 elif full:
-                    item("string_halo", points, "#0a0c10c8", width=width + 3, run=run, draft=draft)
+                    item("string_halo", points, StringLines.HALO, width=width + StringLines.HALO_EXTRA, run=run,
+                         draft=draft)
                     item("string_line", points, light, width=width, dashed=False, lane=lane, run=run, draft=draft)
             if not (full or chosen):
                 return None
             pts = [tuple(map(float, router.centres[j])) for j in order]
-            close = level == "near"
-            if chosen and close:
-                arrows(legs, light, run, draft)
             if spots and full:              # at every scale: `dots` is these near the modules, nothing further
                 dots.extend(dict(x=x, y=y, colour=colour, diameter=8, run=run, draft=draft) for x, y in pts)
             if chosen:
@@ -632,7 +599,8 @@ class WiringScene:
         for i, legs, lane in plan:
             order, colour = orders[i], colours[i]
             chosen = i == editor.chosen_string
-            drawn = draw(order, colour, legs, 4.5 if chosen else 2.5, 190 if chosen else 140, i, chosen, lane,
+            width = StringLines.CHOSEN if chosen else StringLines.WIDTH
+            drawn = draw(order, colour, legs, width, 190 if chosen else 140, i, chosen, lane,
                          spots=i not in with_units, follows=i in laned)
             if not full:
                 continue
@@ -669,7 +637,7 @@ class WiringScene:
             turns = steady["turns"]
         r = max(6.0 * mpp, 0.12 * size)
         for mx, my, i in turns:
-            item("string_arrow", [(mx, my + r), (mx + r, my), (mx, my - r), (mx - r, my)], "#0a0c10c8",
+            item("string_face_change", [(mx, my + r), (mx + r, my), (mx, my - r), (mx - r, my)], "#0a0c10c8",
                  fill=colours[i], closed=True, mark=True, run=i, draft=False, face_change=True)
         assigned = {ref for r in runs for ref in r.get("modules", [])} if full else ()
         if full:

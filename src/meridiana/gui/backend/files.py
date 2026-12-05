@@ -14,6 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Property, QUrl, Signal, Slot
 
 from meridiana.app.platform import config
+from meridiana.app.project import project_index
 from meridiana.app.project import portability, recovery
 from meridiana.app.report import reports
 from meridiana.app.session import photo_of, project_from, saved_parts
@@ -50,18 +51,21 @@ def page_sections():
                     button=_(button), formats=formats, group=_(group))
 
     return {
-        'open': dict(title=_('Open'), description=_('A Meridiana project from a file, or one of the last ones.'),
+        'open': dict(title=_('Open'), description=_('Choose a file, a recent project or a project in the registry.'),
                      tiles=[tile('open', 'folder-open', 'A project', 'A .mer file with the project and its resources.',
                                  'Choose the file…', '.mer · .meridiana'),
                             tile('import_pvsyst', 'file-input', 'PVsyst project',
                                  'The project and the variants next to it, opened as a new project: Meridiana says what it approximated.',
-                                 'Choose the file…', '.PRJ')]),
+                                 'Choose the file…', '.PRJ', 'Imports'),
+                            tile('import_pv_connections', 'file-input', 'PV connections',
+                                 'Review the proposed DC connections for the active variant and save a project copy.',
+                                 'Choose the file…', '.json', 'Imports')]),
         'save': dict(title=_('Save and revisions'),
                      description=_('Keep the current project, create a copy or preserve a revision.'), tiles=[
                          tile('save', 'save', 'Save', 'Update the current project file.', 'Save'),
                          tile('save_as', 'copy-plus', 'Save as', 'Choose another name or location for the project.',
                               'Save as…', '.mer · .meridiana'),
-                         tile('save_revision', 'copy-plus', 'Save a revision',
+                         tile('save_revision', 'save_revision', 'Save a revision',
                               'Keep this version in a new numbered file next to the project.', 'Save a revision',
                               '_R01 · _R02')]),
         'export': dict(title=_('Export'),
@@ -72,7 +76,7 @@ def page_sections():
                            tile('copy_notes', 'clipboard-copy', 'Notes for the report',
                                 'The paragraphs of the rules that apply, with their sources, to paste into the technical report.',
                                 'Copy', _('text'), 'Documents'),
-                           tile('save_revision', 'copy-plus', 'A revision',
+                           tile('save_revision', 'save_revision', 'A revision',
                                 'A new file next to this one, with the suffix _R01, _R02...: the previous one stays as it was.',
                                 'Save', '.mer', 'Documents'),
                            tile('export_ifc', 'export_ifc', 'IFC4 model',
@@ -80,7 +84,10 @@ def page_sections():
                                 'Export…', '.ifc', 'Models'),
                            tile('export_dxf', 'export_dxf', 'Plan as DXF',
                                 "Buildings, pitches, obstacles, every module with its data and the strings in their order, on named layers: for AutoCAD and the free CAD programs, local, UTM or the imported file's coordinates.",
-                                'Export…', '.dxf', 'Models')]),
+                                'Export…', '.dxf', 'Models'),
+                           tile('export_pv_variant', 'file-text', 'PV variant',
+                                'Placed modules and DC connections of the active variant, with an inventory of omissions.',
+                                'Export…', '.json', 'Models')]),
         'catalogues': dict(title=_('Catalogues'), description=_(
             'The modules, the inverters and the batteries Meridiana knows, with their data sheets: look, filter, add your own.'),
             tiles=[tile('catalog_module', 'library', 'PV modules', '', 'Open…', group='Catalogues'),
@@ -106,6 +113,7 @@ def page_sections():
 class FilesBackend(QObject):
     stateChanged = Signal()
     sectionChanged = Signal()
+    catalogueChanged = Signal()
     commandRequested = Signal(str)
     fileDialogRequested = Signal(str, str, str, list)
     failed = Signal(str)
@@ -137,6 +145,7 @@ class FilesBackend(QObject):
         self._sections = page_sections()
         self._recent = None             # (the list of the settings, the projects of it found): see `recent`
         self._words = None
+        self._catalogue = None
         self._disposed = False
         # R537: the shell writes and reads the files on a thread of their own, so a large project does not stop the
         # window (a copy of a large project: 0.6-1.0 s); alone (the tests of this class) everything is done at once.
@@ -175,6 +184,17 @@ class FilesBackend(QObject):
                                     for p in names if Path(p).is_file()])
         return self._recent[1]
 
+    @Slot()
+    def refreshCatalogue(self):
+        self._catalogue = None
+        self.catalogueChanged.emit()
+
+    @Property('QVariantList', notify=catalogueChanged)
+    def catalogue(self):
+        if self._catalogue is None:
+            self._catalogue = project_index.catalogue(self.registry) if self.registry else []
+        return self._catalogue
+
     @Property('QVariantMap', constant=True)
     def words(self):
         """The words of the page, translated once: read by every button of the column and every title (R630)."""
@@ -190,6 +210,7 @@ class FilesBackend(QObject):
                     settingsLead=_('Every choice applies and is saved at once. Undo the last change or restore the defaults of one section.'),
                     keyboard=_('Keyboard'), assistant=_('Assistant'), report=_('Report'), maps=_('Maps'),
                     performance=_('Performance'), privacy=_('Privacy'), recent=_('Opened recently'), noRecent=_('No project opened yet.'),
+                    imports=_('Imports'), projectSearch=_('Search by client, job or project'), noProjects=_('No projects found.'),
                     unsaved=_('Unsaved changes'), saveFirst=_('Save the changes to the project first?'),
                     saveChanges=_('Save'), discard=_('Discard'), cancel=_('Cancel'),
                     elsewhere=_('The other imports stand where they are used: the IFC model in {model}, the PVsyst '

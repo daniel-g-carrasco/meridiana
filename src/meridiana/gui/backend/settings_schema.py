@@ -11,7 +11,8 @@ from meridiana.gui.style.theme import background_names, colour_names, theme_name
 EXTRA_FLAGS = ('reduced_motion', 'phase_animations')
 
 SECTIONS = {
-    'appearance': ('theme', 'accent', 'backgrounds', 'text_size', 'font', 'density', 'toolbar', 'toolbar_place',
+    'appearance': ('theme', 'accent', 'backgrounds', 'text_size', 'font', 'density', 'icon_stroke', 'icon_ink', 'icon_duo',
+                   'toolbar', 'toolbar_place',
                    'menu_bar', 'language', 'reduced_motion', 'phase_animations', 'strings_view', 'checks_view', 'help_open'),
     'navigation': ('navigation', 'orbit', 'pivot', 'pivot_hint'),
     'keyboard': ('shortcuts',),
@@ -23,7 +24,8 @@ SECTIONS = {
                   'assistant_kokoro_python'),
     'report': ('report_profiles', 'report_profile'),
     'maps': ('background', 'map_sources', 'veil'),
-    'privacy': ('network_geocoding', 'network_pvgis', 'network_tiles', 'check_updates', 'auto_install_updates'),
+    'privacy': ('network_geocoding', 'network_pvgis', 'network_tiles', 'check_updates', 'auto_install_updates',
+                'mcp_reserved_policy'),
     # the 3D's edges (study 41, slice E, config v31), the memory (R548, config v32: in place of the share of R435,
     # config v27) and the year computed again in the background (R461, config v28)
     'performance': ('edges_3d', 'memory_mode', 'background_year', 'background_year_wait_s', 'background_year_workers',
@@ -31,7 +33,7 @@ SECTIONS = {
 }
 # Application bookkeeping is preserved, never presented as a user preference.
 INTERNAL_FIELDS = ('assistant_style', 'extra', 'notices', 'pending_update', 'tour_status', 'tour_step', 'last_update_check',
-                   'last_folder', 'last_project', 'recent', 'inverter_brand_favourites', 'assistant_introduced',
+                   'last_folder', 'last_project', 'recent', 'recent_products', 'inverter_brand_favourites', 'assistant_introduced',
                    'layout_defaults',       # R523: kept from the Plant's Panels card («Keep in the profile»)
                    'memory_share',          # R548: the share of versions 27-31, kept for them (memory_mode now)
                    'tree_folds',            # R575: the groups of the Project tree kept open, per project (v33)
@@ -43,7 +45,7 @@ TABLE_FIELDS = {'shortcuts', 'report_profiles', 'map_sources', 'assistant_cloud_
 
 def toolbar_names() -> dict:
     """The bar of the phase (task 17b, design C1): the words under the icons, or the icons alone."""
-    return {"text": _("Words under the icons"), "icons": _("Icons only")}
+    return {"text": _("Words under the icons"), "icons": _("Icons only"), "small": _("Small buttons on two rows")}
 
 
 def place_names() -> dict:
@@ -58,6 +60,13 @@ def text_size_names() -> dict:
 def density_names() -> dict:
     """The density of the trees and lists (design.Rows, the kit's key «density»)."""
     return {"normal": _("Normal"), "compact": _("Compact")}
+
+
+def icon_names() -> dict:
+    """The icons' choices (gui/style/icons.py, the kit's Icons group): stroke, its colour, the second colour."""
+    return dict(icon_stroke={"regular": _("Normal"), "light": _("Thin"), "auto": _("Automatic: thin from 24 px")},
+                icon_ink={"soft": _("Soft"), "full": _("Full, as the text")},
+                icon_duo={"neutral": _("Neutral"), "warm": _("Warm")})
 
 
 def font_names() -> dict:
@@ -83,6 +92,7 @@ def categories():
 
 def labels():
     return dict(theme=_('Theme'), accent=_('Colour'), backgrounds=_('Backgrounds'), text_size=_('Size of the text'), density=_('Density of the lists'),
+                icon_stroke=_('Stroke of the icons'), icon_ink=_('Colour of the icons'), icon_duo=_('Second colour of the icons'),
                 font=_('Font'), toolbar=_('Bar of the phase'), toolbar_place=_('Where'), menu_bar=_('&Menu bar').replace('&', ''),
                 language=_('Language'), reduced_motion=_('Reduce motion'),
                 phase_animations=_('Animations when changing phase'), strings_view=_('Strings'),
@@ -103,6 +113,7 @@ def labels():
                 network_geocoding=_('Find the site'), network_pvgis=_('Weather and PVGIS'),
                 network_tiles=_('Map tiles'), check_updates=_('Check for updates at start'),
                 auto_install_updates=_('Install signed updates automatically'),
+                mcp_reserved_policy=_('MCP access to reserved projects'),
                 edges_3d=_('Quality of the edges in the 3D'),
                 memory_mode=_('Memory for what is kept and prepared ahead'),
                 background_year=_('Compute the year again by itself when the changes stop'),
@@ -115,13 +126,14 @@ def choices(cfg):
     from meridiana.app.assistant.setup import CLOUD
     from meridiana.app.assistant.speech import voice_names
     return dict(theme=theme_names(), accent=colour_names(), backgrounds=background_names(),
-                text_size=text_size_names(), density=density_names(), font=font_names(), toolbar=toolbar_names(), toolbar_place=place_names(),
+                text_size=text_size_names(), density=density_names(), **icon_names(), font=font_names(), toolbar=toolbar_names(), toolbar_place=place_names(),
                 language={'': _('Desktop language'), 'it': 'Italiano', 'en': 'English'},
                 strings_view={'cards': _('Inputs as cards'), 'diagram': _('Single-line diagram in miniature')},
                 checks_view={'level': _('By level'), 'object': _('By object'), 'area': _('By area'), 'delivery': _('Ready for delivery')},
                 navigation=navigation.style_names(), orbit=orbit_names(), pivot=pivot_names(),
                 edges_3d={'full': _('Highest'), 'moving': _('Reduced while the view moves'), 'low': _('Always reduced')},
                 memory_mode={'save': _('Save memory'), 'auto': _('Automatic'), 'all': _('Use all of it')},
+                mcp_reserved_policy={'ask': _('Ask'), 'block': _('Always block'), 'allow': _('Always allow')},
                 assistant_provider={'local': _('Local model, on this PC'), **{k: v.name for k, v in CLOUD.items()},
                                     'claude': 'Claude / Anthropic'},
                 assistant_local_runtime={'': _('OpenAI-compatible (llama-server, LM Studio, Jan…)'), 'ollama': 'Ollama'},
@@ -138,6 +150,9 @@ def descriptions():
         'assistant_voice_pitch': _('Higher is younger: the voice is resampled, so its pitch and its timbre rise together. Daniel chose +1 with Sara (R492).'),
         'assistant_voice_speed': _('1 is the speed of the model; Daniel chose 1.15. «Listen» reads a sentence with these settings.'),
         'density': _('The air above and below each row of the trees and the lists: Compact shows more rows in the same room.'),
+        'icon_stroke': _('The line of the icons: Normal, Thin, or thin only on the larger icons (from 24 px).'),
+        'icon_ink': _("Soft draws the icons in a tone a little lighter than the text; Full in the text's own colour."),
+        'icon_duo': _('The colour of the soft second layer of every icon: Neutral, a slate grey, or Warm, an ochre.'),
         'phase_animations': _('Off, the new phase shows at once. On, the tab slides and the pages fade in and out; never with Reduce motion.'),
         'assistant': _('Off, nothing of the assistant is left in the window: not the character, not the item in the status bar, not its key (Ctrl+L).'),
         'assistant_prepare_on_start': _('Off by default. Prepare the local model three seconds after the window opens, only when free memory is sufficient. You can already type while it prepares.'),
@@ -145,7 +160,7 @@ def descriptions():
         'assistant_animated': _('Off, or when the desktop asks for less motion, the character only changes expression with its state, and the speech bubble opens and closes at once.'),
         'network_geocoding': _("Find the site: the address typed goes to OpenStreetMap's Nominatim"),
         'network_pvgis': _("Weather and PVGIS estimate: the site's coordinates (five decimals) go to the European Commission's PVGIS"),
-        'network_tiles': _('Map under the plan: the area in view goes to the server of the source in use.'),
+        'mcp_reserved_policy': _('With Always allow, MCP clients can read authorized reserved projects without confirmation and may send data to external services or the cloud. Every reserved reading is logged.'),
         'check_updates': _('Updates: once a day at start, the Windows program asks GitHub whether a newer version is out; nothing about you or your projects is sent'),
         'auto_install_updates': _('Automatic installation waits until your project has no unsaved changes. You can cancel the download or turn this option off at any time.'),
         'font': _('The font of the whole window. The reports keep theirs'),
@@ -186,7 +201,8 @@ def fields_for(section, cfg, memory=True, options=None):
         if key == 'pivot_hint':
             enabled = bool(navigation.orbit_key_text(cfg.navigation))
         note = memory_note(memory) if key == 'memory_mode' else notes.get(key, '')
-        result.append(dict(key=key, label=names[key], kind=kind, description=note, enabled=enabled,
+        help_id = {'network_tiles': 'privacy.tiles', 'mcp_reserved_policy': 'privacy.reserved'}.get(key, '')
+        result.append(dict(key=key, label=names[key], kind=kind, description=note, enabled=enabled, helpId=help_id,
                            options=[dict(value=k, label=v) for k, v in options.get(key, {}).items()],
                            **RANGES.get(key, RANGES['size']),
                            action='listen' if key == 'assistant_voice_speed' else '',

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic as C
 import Meridiana.Theme
 import Meridiana.Controls as M
 
@@ -26,19 +25,15 @@ M.ScrollPage {
         }
         return result
     }
-    Column {
-        id: column
-        x: root.backend.metrics.pageX
-        width: Math.min(Theme.layout.PAGE_WIDTH, root.width - 2*x); spacing: 0     // R578
-        M.CopyLabel { objectName: "fileSectionTitle"; text: root.title; textStyle: "display" }
-        M.ReadableText { width: parent.width; text: root.info.description; textStyle: "description"; wrapMode: Text.WordWrap }
-        Item { width: 1; height: Theme.space.S }
+    component TileGroups: Column {
+        id: tiles
+        required property var groups
         Repeater {
-            model: root.groups()
+            model: tiles.groups
             delegate: Column {
                 id: group
                 required property string modelData
-                width: column.width; spacing: Theme.space.M
+                width: tiles.width; spacing: Theme.space.M
                 Item { width: 1; height: Theme.space.M }
                 M.CopyLabel { text: group.modelData; textStyle: "label" }
                 Repeater {
@@ -46,7 +41,7 @@ M.ScrollPage {
                     delegate: Row {
                         id: row
                         required property var modelData
-                        width: column.width; spacing: Theme.layout.GAP
+                        width: tiles.width; spacing: Theme.layout.GAP
                         property real tallest: {
                             var height = 0
                             for (var i = 0; i < children.length; ++i)
@@ -58,7 +53,7 @@ M.ScrollPage {
                             delegate: FileTile {
                                 required property var modelData
                                 tile: modelData
-                                width: (column.width - Theme.layout.GAP * (root.columns - 1)) / Math.max(1, root.columns)
+                                width: (tiles.width - Theme.layout.GAP * (root.columns - 1)) / Math.max(1, root.columns)
                                 height: row.tallest
                                 onTriggered: action => root.backend.request(action)
                             }
@@ -67,10 +62,19 @@ M.ScrollPage {
                 }
             }
         }
+    }
+    Column {
+        x: root.backend.metrics.pageX
+        width: Math.min(Theme.layout.PAGE_WIDTH, root.width - 2*x); spacing: 0     // R578
+        M.CopyLabel { objectName: "fileSectionTitle"; text: root.title; textStyle: "display" }
+        M.ReadableText { width: parent.width; text: root.info.description; textStyle: "description"; wrapMode: Text.WordWrap }
+        Item { width: 1; height: Theme.space.S }
+        TileGroups {
+            width: parent.width
+            groups: root.groups().filter(name => root.section !== "open" || name !== root.backend.words.imports)
+        }
         Column {
             width: parent.width; spacing: Theme.space.S; visible: root.section === "open"
-            Item { width: 1; height: Theme.space.M }
-            M.ReadableText { width: parent.width; text: root.backend.words.elsewhere; textStyle: "secondary"; wrapMode: Text.WordWrap }
             Item { width: 1; height: Theme.space.M }
             M.CopyLabel { text: root.backend.words.recent; textStyle: "label" }
             // the kit's empty state (docs/22 of the model, row 9) instead of a line of text alone
@@ -84,14 +88,19 @@ M.ScrollPage {
                     objectName: "fileRecent_" + index
                     width: parent.width; height: Theme.size.NAV; flat: true
                     text: modelData.name; tip: modelData.path
-                    contentItem: Row {
-                        spacing: Theme.space.L
-                        M.CopyLabel { text: modelData.name; textStyle: "body" }
-                        M.CopyLabel { copyText: modelData.path; text: modelData.folder; textStyle: "secondary" }
+                    contentItem: M.ListRowContent {
+                        title: modelData.name; detail: modelData.folder; detailCopyText: modelData.path
                     }
                     onClicked: root.backend.openChosen(modelData.path)
                 }
             }
+            Loader {
+                width: parent.width
+                active: root.section === "open"
+                sourceComponent: ProjectCatalogue { backend: root.backend }
+            }
+            TileGroups { width: parent.width; groups: root.section === "open" ? [root.backend.words.imports] : [] }
+            M.ReadableText { width: parent.width; text: root.backend.words.elsewhere; textStyle: "secondary"; wrapMode: Text.WordWrap }
         }
     }
 }

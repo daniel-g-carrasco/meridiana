@@ -23,7 +23,12 @@ from meridiana.app import catalog_compat as compat
 from meridiana.core.rules import registry
 from meridiana.data.catalog import personal, schema
 from meridiana.data.catalog.audit import audit_record, unit_of
-from meridiana.i18n import _, number
+from meridiana.i18n import N_, _, number
+
+CATALOG_SLOT = "catalog"
+READ_TITLE, JUDGE_TITLE = N_("Reading the catalogue"), N_("Checking the products of the catalogue")
+SEARCH_TITLE, SHEET_TITLE = N_("Searching the catalogue"), N_("Reading the datasheet")
+PVSYST_TITLE = N_("Reading the PVsyst product")
 from meridiana.gui.backend.catalog_i18n import field_label
 
 PAGE_URL = QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] /
@@ -343,9 +348,11 @@ class CatalogBackend(QObject):
     fileRequested = Signal(str)             # "datasheet" or "pvsyst": the page asks the user for a file
     positioned = Signal(int)                # the row to bring into view
 
-    def __init__(self, session=None, parent=None, *, records=None, safe_root=None):
+    def __init__(self, session=None, parent=None, *, records=None, safe_root=None, center=None, work_slot=CATALOG_SLOT):
         super().__init__(parent)
         self.session = session
+        self.center, self._work_slot = center, work_slot
+        self._row, self._row_generation = None, None
         self._identity = registry.identity(session.project) if session is not None else None
         self._provided = records
         # With no explicit folder the entries go to the personal catalogue the program loads (catalog.personal.location);
@@ -357,6 +364,7 @@ class CatalogBackend(QObject):
         self._confirm = ''
         self._hidden = {}
         self._review_id = ''
+        self._save_and_use = False
         self._editor_groups = []
         self._editor_checks = []
         self._editor_note = ''
@@ -377,7 +385,7 @@ class CatalogBackend(QObject):
         self._schema = {}
         self._anchor_index = 0
         self._destination, self._error = '', ''
-        self._busy, self._editing = False, False
+        self._busy, self._editing, self._editor_busy = False, False, False
         self._generation = 0
         self._jobs = {}
         self._timer = QTimer(self)
@@ -403,15 +411,19 @@ class CatalogBackend(QObject):
             self.session.listeners.remove(self._profile_changed)
         self._generation += 1
         self._busy = False
+        self._end_row()
 
     model = Property(QObject, lambda self: self._model, constant=True)
     kind = Property(str, lambda self: self._kind, notify=changed)
     filters = Property('QVariantMap', lambda self: dict(self._filters), notify=changed)
     brands = Property('QStringList', lambda self: list(self._brands), notify=changed)
     busy = Property(bool, lambda self: self._busy, notify=changed)
+    editorBusy = Property(bool, lambda self: self._editor_busy, notify=changed)
+    workSlot = Property(str, lambda self: self._work_slot, constant=True)
     error = Property(str, lambda self: self._error, notify=changed)
     destination = Property(str, lambda self: self._destination, notify=changed)
     destinationFolder = Property(str, lambda self: str(self._safe_root), constant=True)
+    saveAndUse = Property(bool, lambda self: self._save_and_use, notify=editorChanged)
     editing = Property(bool, lambda self: self._editing, notify=editorChanged)
     editorFields = Property('QVariantList', lambda self: copy.deepcopy(self._editor_fields), notify=editorChanged)
     editorExtra = Property(str, lambda self: self._extra_json, notify=editorChanged)
@@ -547,22 +559,35 @@ class CatalogBackend(QObject):
         return [dict(key=k, label=field_label(k, labels()),
                      values=[display_field(row, k) for row in self._selected[:4]]) for k in keys]
 
-    def _submit(self, operation, callback):
+    def _submit(self, operation, callback, title, *, editor=False):
         self._generation += 1
         generation = self._generation
+        self._end_row()
+        # Keep catalog records in hand between searches. The common row follows the last request.
+        self._row = self.center.adopt(title, slot=self._work_slot) if self.center is not None else None
+        self._row_generation = generation
         self._busy, self._error = True, ''
+        self._editor_busy = editor
         job = _Job(generation, operation)
         self._jobs[generation] = (job, callback)
         job.signals.done.connect(self._done)
         QThreadPool.globalInstance().start(job)
         self.changed.emit()
 
+    def _end_row(self):
+        row, self._row = self._row, None
+        if row is not None:
+            row.end()
+
     @Slot(int, object, str)
     def _done(self, generation, value, error):
         entry = self._jobs.pop(generation, None)
+        if generation == getattr(self, '_row_generation', None):
+            self._end_row()             # its job is over, even when its answer is no longer wanted
         if generation != self._generation or entry is None:
             return
         self._busy, self._error = False, error
+        self._editor_busy = False
         if not error:
             entry[1](value)
         self.changed.emit()
@@ -582,7 +607,7 @@ class CatalogBackend(QObject):
             return records, schema, _verdicts(kind, records, context, profile_id=profile_id)
         context = dict(self._context)
         profile_id = self._profile_id()
-        self._submit(read, self._loaded)
+        self._submit(read, self._loaded, READ_TITLE)
 
     def _loaded(self, result):
         self._all, self._schema, self._model.verdicts = result
@@ -595,7 +620,7 @@ class CatalogBackend(QObject):
         def judged(verdicts):
             self._model.verdicts = verdicts
             self._search()
-        self._submit(lambda: _verdicts(kind, records, context, profile_id=profile_id), judged)
+        self._submit(lambda: _verdicts(kind, records, context, profile_id=profile_id), judged, JUDGE_TITLE)
 
     def _profile_id(self):
         """The session owns policy; standalone catalogue clients retain legacy defaults."""
@@ -629,7 +654,7 @@ class CatalogBackend(QObject):
                     rows, hidden['fit'] = fitting, len(unfit)
                     hidden['names'] += [str(r.get('model', '')) for r in unfit[:max(0, HIDDEN_NAMES-len(hidden['names']))]]
             return rows, hidden
-        self._submit(work, self._results)
+        self._submit(work, self._results, SEARCH_TITLE)
 
     def _results(self, result):
         rows, self._hidden = result
@@ -856,17 +881,25 @@ class CatalogBackend(QObject):
 
     @Slot(bool)
     def beginEdit(self, copy_selected=False):
+        self._save_and_use = False
         draft = self.selectedRecord if copy_selected else {}
         for key in ('id', 'kind', 'source', 'family_id', 'class_of', 'unread_classes', 'lifecycle', 'classes_read',
                     'efficiency_derived', 'bifaciality_estimated', 'unread_class', 'member_of'):
             draft.pop(key, None)
         self._open_editor(draft, {}, '')
 
+    def beginProduct(self):
+        self.beginEdit(False)
+        self._save_and_use = True
+        self.editorChanged.emit()
+
     def _open_editor(self, record, anchors, note, review_id=''):
         self._draft = copy.deepcopy(record)
         self._anchors = copy.deepcopy(anchors)
         self._editor_note = note
         self._review_id = review_id
+        if review_id:
+            self._save_and_use = False
         self._editor_classes = [self._class_row(c) for c in record.get('classes') or []]
         self._editor_proposals = []
         self._build_editor()
@@ -1083,15 +1116,15 @@ class CatalogBackend(QObject):
     @Slot(str)
     def readDatasheet(self, url):
         """Read a PDF on a worker and fill the window with what it says, each field with its page and how sure."""
+        if self._editor_busy:
+            return
         path = self._local(url)
         kind = self._kind
-        self._editor_note = _("Reading {file}…").format(file=path.name)
-        self.editorChanged.emit()
 
         def read():
             from meridiana.data.catalog import datasheet
             return path, datasheet.read(path, kind)
-        self._submit(read, self._datasheet_read)
+        self._submit(read, self._datasheet_read, SHEET_TITLE, editor=True)
 
     def _datasheet_read(self, result):
         path, reading = result
@@ -1132,6 +1165,8 @@ class CatalogBackend(QObject):
     @Slot(str)
     def importPvsystInto(self, url):
         """A .PAN or .OND in the same window, as the Widgets' import did with its dialog."""
+        if self._editor_busy:
+            return
         path = self._local(url)
         from meridiana.data.catalog import panond
         reader = panond.module if path.suffix.lower() == '.pan' else panond.inverter
@@ -1144,7 +1179,7 @@ class CatalogBackend(QObject):
             anchors = {key: dict(source=source.name, page=0, text='', confidence='high') for key in record}
             self._open_editor({k: v for k, v in record.items() if k not in ('source', 'file')}, anchors,
                               _("Read from {file}: {what}.").format(file=source.name, what='; '.join(notes)), self._review_id)
-        self._submit(read, done)
+        self._submit(read, done, PVSYST_TITLE, editor=True)
 
     @Slot(str, str, 'QVariantMap')
     def reviewProposal(self, review_id, kind, record):
@@ -1159,6 +1194,8 @@ class CatalogBackend(QObject):
 
     @Slot(result=bool)
     def saveEditor(self):
+        if self._editor_busy:
+            return False
         try:
             if self._explicit_root:
                 if not self._destination:
@@ -1202,9 +1239,15 @@ class CatalogBackend(QObject):
 
     @Slot()
     def cancelEdit(self):
+        if self._editor_busy:
+            self._generation += 1
+            self._busy = self._editor_busy = False
+            self._end_row()
+            self.changed.emit()
         review, self._review_id = self._review_id, ''
         if review:
             self.reviewFinished.emit(review, False)
+        self._save_and_use = False
         self._editing = False
         self.editorChanged.emit()
 

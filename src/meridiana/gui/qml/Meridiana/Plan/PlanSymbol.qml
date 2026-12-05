@@ -17,7 +17,6 @@ Item {
     property bool views: false
     // in a round place (a pill's round end): the sign on its enclosing centre, the warning's triangle lower (R515)
     property bool round: false
-    property string fontFamily: Qt.application.font.family
     implicitWidth: size
     implicitHeight: size
     width: implicitWidth
@@ -45,7 +44,7 @@ Item {
             anchors.centerIn: parent
             text: root.countText
             color: Theme.colors.overlay.white
-            font.family: root.fontFamily
+            font.family: Theme.fontFamily
             font.pixelSize: Math.floor(root.size * 0.48)
             font.bold: true
         }

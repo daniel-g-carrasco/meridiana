@@ -1,0 +1,189 @@
+{
+  "format": 1,
+  "group": "risorse-lavori",
+  "upstream_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49",
+  "mappings": [
+    [
+      "comune/src/app/work.py",
+      "src/meridiana/app/work/center.py"
+    ],
+    [
+      "comune/src/core/compute/resources.py",
+      "src/meridiana/core/compute/memory.py"
+    ],
+    [
+      "comune/src/app/workers/job.py",
+      "src/meridiana/app/work/job.py"
+    ],
+    [
+      "comune/src/app/workers/runner.py",
+      "src/meridiana/app/work/runner.py"
+    ],
+    [
+      "comune/src/app/workers/worker.py",
+      "src/meridiana/app/work/worker.py"
+    ],
+    [
+      "comune/src/app/workers/wire.py",
+      "src/meridiana/app/work/wire.py"
+    ],
+    [
+      "comune/src/app/workers/eta.py",
+      "src/meridiana/app/work/eta.py"
+    ],
+    [
+      "comune/src/app/workers/store.py",
+      "src/meridiana/app/work/store.py"
+    ],
+    [
+      "comune/src/app/workers/process.py",
+      "src/meridiana/app/work/process.py"
+    ],
+    [
+      "comune/src/core/compute/processes.py",
+      "src/meridiana/core/compute/processes.py"
+    ],
+    [
+      "comune/src/core/compute/procmem.py",
+      "src/meridiana/core/compute/procmem.py"
+    ],
+    [
+      "comune/src/core/compute/fingerprint.py",
+      "src/meridiana/core/compute/fingerprint.py"
+    ],
+    [
+      "comune/src/core/compute/context.py",
+      "src/meridiana/core/compute/context.py"
+    ]
+  ],
+  "replacements": [
+    [
+      "from ...core.compute.",
+      "from meridiana.core.compute."
+    ],
+    [
+      "from ..core.compute import processes, resources",
+      "from meridiana.core.compute import memory as resources, processes"
+    ],
+    [
+      "from ..i18n import",
+      "from meridiana.i18n import"
+    ],
+    [
+      "from . import log",
+      "from meridiana.app.platform import log"
+    ],
+    [
+      "from .. import log",
+      "from meridiana.app.platform import log"
+    ],
+    [
+      "from .. import disk_cap, log",
+      "from meridiana.app.platform import disk_cap, log"
+    ],
+    [
+      "from .workers.",
+      "from meridiana.app.work."
+    ],
+    [
+      "from ...core.compute import procmem, resources",
+      "from meridiana.core.compute import memory as resources, procmem"
+    ],
+    [
+      "from ...core.compute import processes, procmem, resources",
+      "from meridiana.core.compute import memory as resources, processes, procmem"
+    ],
+    [
+      "from . import resources",
+      "from . import memory as resources"
+    ],
+    [
+      ".app.workers.worker",
+      ".app.work.worker"
+    ],
+    [
+      "\".app.workers\"",
+      "\".app.work\""
+    ]
+  ],
+  "files": [
+    {
+      "source": "comune/src/app/work.py",
+      "target": "src/meridiana/app/work/center.py",
+      "sha256": "1ee426391416a6cd19c28639b89727b9bbcfb5951d2447c4f5a951751ab9a334",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/app/workers/eta.py",
+      "target": "src/meridiana/app/work/eta.py",
+      "sha256": "592abdc68890fa548ee0074ec147300e922ff16bada7c0861623575559268f7b",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/app/workers/job.py",
+      "target": "src/meridiana/app/work/job.py",
+      "sha256": "bd2275194996c9f34bff023552a5c233ef642ec5fbdf145fef882a88c39a143a",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/app/workers/process.py",
+      "target": "src/meridiana/app/work/process.py",
+      "sha256": "54126a639ea4b3646add2e6de0986adce9222f7652475053fb5fb9d9e1c17747",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/app/workers/runner.py",
+      "target": "src/meridiana/app/work/runner.py",
+      "sha256": "093fce3365085c7a44b900bb52b481487a0f0da8022d82111d5e0c53e962f083",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/app/workers/store.py",
+      "target": "src/meridiana/app/work/store.py",
+      "sha256": "5e873ebc07620a5c51b7cf3108ea347591fa889d6f2dc77974948af0596f42ef",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/app/workers/wire.py",
+      "target": "src/meridiana/app/work/wire.py",
+      "sha256": "18bda0531a2574c060bd23d510e3e507f2416b15fd3af03feb2a907005dfc8f2",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/app/workers/worker.py",
+      "target": "src/meridiana/app/work/worker.py",
+      "sha256": "1ba8d682979771123b932fa7de250ef1b2f9ec3e9460184066cb9a865db7123e",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/core/compute/context.py",
+      "target": "src/meridiana/core/compute/context.py",
+      "sha256": "f6c9d47dfb3c5b4a1cc3bfb066b9572faa9739967bf2a7fa18a022401f156862",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/core/compute/fingerprint.py",
+      "target": "src/meridiana/core/compute/fingerprint.py",
+      "sha256": "ba8e0a1d5f154a5eabae6cbb8db17d1e94c9a5c11ae9f206f97531274c9fd1b5",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/core/compute/resources.py",
+      "target": "src/meridiana/core/compute/memory.py",
+      "sha256": "d50b9f22e27078dc79a9f42a73f9f562cb778137c88c41767cdb3b36e3adcf5f",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/core/compute/processes.py",
+      "target": "src/meridiana/core/compute/processes.py",
+      "sha256": "7b8dd09b5b7cb08bff5018675c211e24e9c96b2b39c7e882caeed16edbcea479",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    },
+    {
+      "source": "comune/src/core/compute/procmem.py",
+      "target": "src/meridiana/core/compute/procmem.py",
+      "sha256": "4a941d012eb961786a9945bdfcd1d52dbee05991dbd840813ef8bb1a7ca5d45f",
+      "baseline_version": "a9c9c06dcd92d4da16c2c735e7cdb1cc55ff2b49"
+    }
+  ]
+}

@@ -106,16 +106,5 @@ Rectangle {
     property string lastKind: backend.kind
     // R21-F2: the question before a change that moves the rows is a window (M.Dialog): the title in its header, its
     // buttons in its bar («Adapt» at the left of the bar, as the window's other action, R518)
-    M.Dialog {
-        id: confirmation
-        visible: root.backend.confirmation.action !== undefined
-        title: root.backend.confirmation.title || ""
-        rejectText: root.backend.labels.cancel
-        acceptText: root.backend.confirmation.action === "module" ? root.backend.labels.again : root.backend.labels.accept
-        actions: root.backend.confirmation.action === "module" ? [{text: root.backend.labels.adapt}] : []
-        onActionTriggered: root.backend.confirm("adapt")
-        onAccepted: root.backend.confirm(root.backend.confirmation.action === "module" ? "again" : "accept")
-        onClosed: if (root.backend.confirmation.action !== undefined) root.backend.confirm("cancel")
-        M.ReadableText { text: root.backend.confirmation.text || ""; wrapMode: Text.Wrap }
-    }
+    PropertyConfirmation { backend: root.backend }
 }

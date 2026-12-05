@@ -22,7 +22,11 @@ def install(engine, session, cache, window):
                 window.shell.changed.emit()
 
         def command(name):
-            if name.startswith('canopy_layout:'):
+            if name.startswith('edit_fixed_rack:'):
+                files = window.parts.controllers.get('filePart')
+                if files is not None:
+                    files.edit_rack(name.partition(':')[2])
+            elif name.startswith('canopy_layout:'):
                 # R564: «Modules on a canopy…» from the canopy's menu, that canopy chosen in the window
                 files = window.parts.controllers.get('filePart')
                 if files is not None:

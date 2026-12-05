@@ -17,6 +17,37 @@ from meridiana.app.platform.config import Config, backup_file, load, save
 
 
 class ConfigTest(unittest.TestCase):
+    def test_mcp_policy_migrates_without_losing_profile_settings(self):
+        preferences = {
+            "theme": "dark",
+            "assistant_prepare_on_start": True,
+            "report_outline_open": False,
+            "density": "compact",
+            "icon_ink": "full",
+            "recent_products": {"inverters": [{"model": "Synthetic inverter"}]},
+            "future_field": {"keep": [1, {"text": "example"}]},
+        }
+        for version, choice, expected in (
+            (36, {}, "ask"),
+            (37, {"mcp_reserved_policy": "block"}, "block"),
+            (41, {}, "ask"),
+            (41, {"mcp_reserved_policy": "allow"}, "allow"),
+            (41, {"mcp_reserved_policy": ["invalid"]}, "ask"),
+        ):
+            with self.subTest(version=version, choice=choice), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "config.json"
+                raw = json.dumps({"version": version, **preferences, **choice}).encode()
+                path.write_bytes(raw)
+                for cfg in (config.parse_readonly(raw), load(path)):
+                    self.assertEqual(cfg.mcp_reserved_policy, expected)
+                    self.assertEqual(cfg.notices, [])
+                    for name, value in preferences.items():
+                        self.assertEqual(cfg.to_json()[name], value, name)
+                self.assertEqual(path.read_bytes(), raw)
+                self.assertFalse(backup_file(path).exists())
+                save(cfg, path)
+                self.assertEqual(json.loads(path.read_bytes()), cfg.to_json())
+
     def test_old_solid_profiles_open_and_save_as_stickers(self):
         for version in (34, 35, 36):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
@@ -273,9 +304,10 @@ class ConfigTest(unittest.TestCase):
                              ("text", "top", True, "sticker", 320, 500, "level", True))   # 35: R619
             save(cfg, path)
             self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["version"], config.CONFIG_VERSION)
-            self.assertEqual(config.CONFIG_VERSION, 39)
+            self.assertEqual(config.CONFIG_VERSION, 42)
             self.assertTrue(cfg.report_outline_open)      # 38: the report's contents open (R696)
             self.assertEqual(cfg.density, "normal")       # 39: the density of the trees and lists, as before
+            self.assertEqual((cfg.icon_stroke, cfg.icon_ink, cfg.icon_duo), ("light", "soft", "neutral"))   # 40
             self.assertFalse(cfg.assistant_prepare_on_start)
             self.assertEqual((cfg.sun_map_quantity, cfg.sun_map_colour, cfg.sun_map_step, cfg.sun_map_day,
                               cfg.sun_map_scale), ("loss", "auto", 0.5, "12-21", "amber"))   # 34: the sun map (R588)

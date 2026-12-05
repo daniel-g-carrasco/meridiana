@@ -65,7 +65,7 @@ class SettingsTest(unittest.TestCase):
                 path.write_text(json.dumps({"version": 28, "assistant_voice_name": name}), encoding="utf-8")
                 cfg = config.load(path)
                 self.assertEqual((cfg.assistant_voice_pitch, cfg.assistant_voice_speed), expected, name)
-        self.assertEqual(config.CONFIG_VERSION, 39)          # 29 brought the voice (R492), 30 R523, 31 the 3D's edges, 32 R548, 33 R575, 34 R588, 35 R619, 36 local preparation, 37 sticker only, 38 R696, 39 density
+        self.assertEqual(config.CONFIG_VERSION, 42)          # The voice migration starts at version 29 (R492).
 
 
 class ModelTest(unittest.TestCase):

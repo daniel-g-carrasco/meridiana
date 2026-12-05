@@ -30,7 +30,7 @@ BAR_SIDES = 2 * (Layout.EDGE + CARD_PAD[0])     # what the window takes off its 
 def labels():
     """All shell copy is translated in Python, through the existing catalogue."""
     words = {key: _(value) for key, value in dict(
-        title='Meridiana', file='File', model='Modelling', production='Production',
+        title='Meridiana', file='File', more='More', model='Modelling', production='Production',
         project='Project', properties='Properties', checks='Checks', name='Name', height='Height',
         undo='Undo', redo='Redo', rectangle='Rectangle', select='Select', fit='Fit', calculate='Compute',
         all='All', fail='To fix', warn='To check', ok='Passed', info='To know', calculating='Computing…',
@@ -53,7 +53,7 @@ def labels():
         system='System', backgrounds='Backgrounds',
         selectHint='Click: select · Wheel: zoom · Middle button: pan',
         drawHint='Drag: rectangle · Esc: select',
-        saveAs='Save as…', unsaved='Changes not saved yet: Ctrl+S saves them',
+        saveAs='Save as…', retry='Try again', unsaved='Changes not saved yet: Ctrl+S saves them',
     ).items()}
     locale = QLocale('it_IT') if i18n.language() == 'it' else QLocale('en_GB')
     words.update(jan=locale.monthName(1), dec=locale.monthName(12))
@@ -106,6 +106,7 @@ class ShellController(QObject):
         self._notice = ''
         self._notice_kind = ''          # R537: 'busy', 'done', 'error' or '' (a plain sentence)
         self._notice_fading = False
+        self._notice_generation = 0
         self._notice_of = ''            # the sentence the kind belongs to
         self.checks_provider = None
         from .shell_tips import tips
@@ -363,7 +364,7 @@ class ShellController(QObject):
         if not session.energy:
             return dict(state='none', text='', fingerprint='')
         if not session.year_outdated():
-            return dict(state='current', text=_('Up to date: the numbers answer for the plant as it is now.'), fingerprint=session.year_fingerprint())
+            return dict(state='current', text='', fingerprint=session.year_fingerprint())
         changes = session.year_changes()
         text = (_('Not up to date: {what} changed after this computation. The numbers are those of before.').format(what=', '.join(changes))
                 if changes else _('Not up to date: the project changed after this computation. The numbers are those of before.'))
@@ -396,7 +397,7 @@ class ShellController(QObject):
         QTimer.singleShot(15000, self, clear)
 
     @Slot(str)
-    def show_notice(self, text, ms=15000, kind=''):
+    def show_notice(self, text, ms=15000, kind='', action=''):
         """A sentence of a part in the status bar for a while (QStatusBar.showMessage): one line. R537: `kind`
         'busy' (a save going on), 'done' (the save done: it fades out at its end, Theme.motion.SLOW), 'error' or
         'error-open' (they stay until closed, a plain sentence of another part does not cover them); `ms` 0: until
@@ -405,20 +406,23 @@ class ShellController(QObject):
             return
         self._notice = self._notice_of = ' · '.join(line for line in str(text).splitlines() if line)
         self._notice_kind = kind
+        self._notice_action = action        # R734: a command the sentence offers (a failed job's retry), "" for none
         self._notice_fading = False
-        self.changed.emit()
+        self._notice_generation += 1     # Repeating the same sentence starts a fresh interval.
+        generation = self._notice_generation
         notice = self._notice
+        self.changed.emit()
         if not ms:
             return
         fade = Motion.SLOW if kind == 'done' else 0
 
         def fading():
-            if self._notice == notice:
+            if self._notice_generation == generation and self._notice == notice:
                 self._notice_fading = True
                 self.changed.emit()
 
         def clear():
-            if self._notice == notice:
+            if self._notice_generation == generation and self._notice == notice:
                 self._notice, self._notice_kind, self._notice_fading = '', '', False
                 self.changed.emit()
         if fade:
@@ -435,6 +439,7 @@ class ShellController(QObject):
         return self._notice_kind if self._notice and self._notice == self._notice_of else ''
 
     noticeKind = Property(str, _kind, notify=changed)
+    noticeAction = Property(str, lambda self: getattr(self, '_notice_action', '') if self._kind() else '', notify=changed)
     noticeFading = Property(bool, lambda self: self._notice_fading and bool(self._kind()), notify=changed)
 
     @Slot(str, result=bool)
@@ -460,8 +465,7 @@ class ShellController(QObject):
         strip = _('All of them: {names} (the right button too)').format(names=', '.join([label, *(t['label'] for t in family)]))
         face_tip = tip
         if family:
-            head, separator, rest = tip.partition('\n')
-            face_tip = head + '. ' + ngettext('{n} more in the arrow', '{n} more in the arrow', len(family)).format(n=len(family)) + (separator+rest if rest else '')
+            face_tip += '\n' + ngettext('{n} more in the arrow', '{n} more in the arrow', len(family)).format(n=len(family))
         return dict(command=tool.command, label=label, icon=tool.icon or tool.command, tip=tip,
                     title=command.text.replace('&', '') if command else label,
                     keys=list(self._bindings.get(tool.command, ())), faceTip=face_tip, stripTip=strip,
@@ -471,7 +475,7 @@ class ShellController(QObject):
     @Property('QVariantList', notify=catalogChanged)
     def phases(self):
         return [dict(id=p.id, number=p.number, title=p.title, inspector=p.inspector,
-                     groups=[dict(id=g.id, title=g.title,
+                     groups=[dict(id=g.id, title=g.title, small=phases.small_bar(g.id),
                                   tools=[self._tool(t) for t in g.tools if not t.planned]) for g in p.groups])
                 for p in phases.phases()]
 

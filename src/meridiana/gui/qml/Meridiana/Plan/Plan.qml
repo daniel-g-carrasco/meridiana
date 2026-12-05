@@ -71,6 +71,17 @@ Rectangle {
         backend.moveCorners(step*dx/n,step*dy/n)
     }
     property point vertexDragPoint: Qt.point(0,0)
+    // Daniel 27/11/2026, point 3: a drag the plan loses (Ctrl+Shift+S opens the File page and hides it, a phase
+    // changes, the press is taken by another item) is let go: nothing applied, the guides gone, the next gesture free.
+    function letGestureGo() {
+        vertexDragIndex=-1; cornerGroup=false; hotVertex=-1
+        sideMouse.letGo()
+    }
+    onVisibleChanged: if (!visible) letGestureGo()
+    Connections {
+        target: backend
+        function onPhaseChanged() { plan.letGestureGo() }
+    }
     property var polygons: backend.objects
     property var modules: backend.modules
     property int paintedModules: modules.length
@@ -133,11 +144,10 @@ Rectangle {
         var margin=Math.max(b[2],b[3])*.15+5
         var a=bearing*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
         var w=b[2]+2*margin,h=b[3]+2*margin
-        zoom = Math.max(.00002,Math.min((width-4)/(Math.abs(w*c)+Math.abs(h*s)),
-                                      (height-4)/(Math.abs(w*s)+Math.abs(h*c))))
+        const scale=Math.max(.00002,Math.min((width-4)/(Math.abs(w*c)+Math.abs(h*s)),
+                                           (height-4)/(Math.abs(w*s)+Math.abs(h*c))))
         var cx=b[0]+b[2]/2,cy=b[1]+b[3]/2
-        panX = width/2 - (cx*c-cy*s)*zoom
-        panY = height/2 - (cx*s+cy*c)*zoom
+        setCamera({zoom:scale, x:width/2-(cx*c-cy*s)*scale, y:height/2-(cx*s+cy*c)*scale},false)
         fitted = true
     }
     function zoomAt(factor, x, y) {
@@ -152,6 +162,9 @@ Rectangle {
     }
     function panBy(dx, dy) {
         fitted=false
+        queuePan(dx,dy)
+    }
+    function queuePan(dx,dy) {
         const goal=motionGoal()
         pendingMotion={x:goal.x+dx,y:goal.y+dy,zoom:goal.zoom}
     }
@@ -164,10 +177,15 @@ Rectangle {
         const goal=pendingMotion
         if (!goal) return
         pendingMotion=null
+        setCamera(goal,true)
+    }
+    function setCamera(goal,moving) {
+        if (goal.zoom===zoom && goal.x===panX && goal.y===panY) return
         applyingMotion=true
         zoom=goal.zoom; panX=goal.x; panY=goal.y
         applyingMotion=false
-        followMotion()
+        changedView(moving)
+        if (moving) followMotion()
     }
     // R706: the geometry (map, outlines, modules, strings) is drawn at `renderCamera` into one retained image,
     // which is moved and scaled to the camera in hand at every frame: a step of the fingers costs a quad, not the
@@ -312,10 +330,11 @@ Rectangle {
         var p=world(x,y)
         return backend.vertexAt(p.x,p.y,1/zoom)
     }
-    function changedView() {
+    function changedView(moving=false) {
+        if (applyingMotion) return
         annotationPending=true
         // a camera set at once (framing, a turn, a command, a new size) is drawn at once; a gesture's follows it
-        if (!applyingMotion || !retained) { drawGeometry(); if (!applyingMotion) strokeRest.restart() }
+        if (!moving || !retained) { drawGeometry(); if (!moving) strokeRest.restart() }
         mapDelay.restart()
         if(vertexDragIndex<0) hotVertex=-1
         if (backend.sideEditing) backend.cancelSide()
@@ -397,10 +416,7 @@ Rectangle {
     // R37: a new size keeps the drawing's centre by moving the image already drawn, as a gesture does: it is drawn
     // again once the size rests, or at once if it no longer covers the view
     function keepCentre(dx, dy) {
-        applyingMotion=true
-        panX+=dx; panY+=dy
-        applyingMotion=false
-        followMotion()
+        queuePan(dx,dy)
     }
     Component.onCompleted: Qt.callLater(fit)
     Keys.onShortcutOverride: function(event) {
@@ -457,6 +473,8 @@ Rectangle {
         }
         if (event.key===Qt.Key_N && !event.modifiers && backend.tool==="select") { rotateView(-bearing); event.accepted=true; return }
         if (event.key===Qt.Key_F && !event.modifiers && backend.tool==="select") { fitBounds(backend.targetBounds); event.accepted=true; return }
+        // the arrows move along the screen: the plan's turn of now, also when the pointer has not moved since
+        if ([Qt.Key_Left,Qt.Key_Right,Qt.Key_Up,Qt.Key_Down].indexOf(event.key)>=0) backend.pointerScale(1/zoom,bearing)
         backend.key(keyName(event),event.text,mods(event.modifiers))
         event.accepted=true
     }
@@ -547,6 +565,7 @@ Rectangle {
             PolygonLayer {
                 objectName: "outlineLayer"
                 objects: plan.polygons.filter(function(o){return o.kind!=="prop" && o.kind!=="prop_mark"}); halo: true
+                spanPixels: plan.levels.slopeArrow
                 hatchSource: backend.hatchSource
                 patternTransform: worldLayer.patternTransform
                 // over the sun map the roofs and the sub-fields keep their outlines, not their tint (its colours are read)
@@ -617,7 +636,7 @@ Rectangle {
             // They stay built in every phase and are only shown in Plant (R483): no item made again on the way back.
             // R598: the large layers come as the paths already joined (a few strings, not a row for each module)
             ModuleBatch {
-                objectName: "wireFills"; width: 1; height: 1; preset: backend.wireFillPaths; visible: backend.stringsVisible
+                objectName: "wireFills"; width: 1; height: 1; pathRows: backend.wireRows("wireFills"); visible: backend.stringsVisible
                 // R707: the strings' colours fade out below the scale of the fields
                 shown: plan.modulePixels>plan.levels.colourGone
                 opacity: plan.seen(plan.levels.colourGone, plan.levels.field)
@@ -635,14 +654,14 @@ Rectangle {
             PolygonLayer { objectName: "highlightLayer"; objects: backend.highlights }
             // R707: the strings' lines, their marks and the optimizers from the scale of the strings
             ModuleBatch {
-                objectName: "wiresBatch"; preset: backend.wirePaths; visible: backend.stringsVisible
+                objectName: "wiresBatch"; pathRows: backend.wireRows("wires"); visible: backend.stringsVisible
                 shown: plan.modulePixels>=plan.levels.string*plan.levels.ease
                 opacity: plan.seen(plan.levels.string*plan.levels.ease, plan.levels.string)
             }
-            // R706: what follows the scale among the strings' lines (arrowheads, jumps with a lane), few and apart:
+            // R706: what follows the scale among the strings' lines (face changes, jumps with a lane), few and apart:
             // a new step of the scale draws these again and leaves the lines of every module as they are
             ModuleBatch {
-                objectName: "wireMarks"; preset: backend.wireMarkPaths; visible: backend.stringsVisible
+                objectName: "wireMarks"; pathRows: backend.wireRows("wireMarks"); visible: backend.stringsVisible
                 shown: plan.modulePixels>=plan.levels.string*plan.levels.ease
                 opacity: plan.seen(plan.levels.string*plan.levels.ease, plan.levels.string)
             }
@@ -905,8 +924,35 @@ Rectangle {
     RowHandle { plan: plan; backend: plan.backend }
     readonly property var sidePillBoxes: sidePills.visible ? sidePills.pills.map(function(p) { return p.bounds || p }) : []
     SidePills { id: sidePills; plan: plan; backend: plan.backend; shown: plan.measuresShown }
+    // Daniel 27/11/2026, point 2: the side a press would take is lit while the pointer is on it, before the press
+    // (the cursor alone was the same as on a corner)
     Shape {
-        id: vertexPreview; visible: plan.vertexDragIndex>=0
+        id: sideHover
+        objectName: "sideHover"
+        readonly property int side: sideMouse.side
+        visible: side>=0 && !sideMouse.dragging && plan.vertexDragIndex<0 && plan.hotVertex<0 && sideMouse.enabled
+                 && backend.grips.length>side
+        preferredRendererType: Shape.CurveRenderer
+        readonly property var ends: {
+            var g=backend.grips, n=g.length
+            if (side<0 || side>=n) return [Qt.point(0,0), Qt.point(0,0)]
+            return [plan.screen(g[side].x,g[side].y), plan.screen(g[(side+1)%n].x,g[(side+1)%n].y)]
+        }
+        Controls.ViewPath {
+            surface: sideHover
+            halo: true; pen: 3
+            viewScale: 1; fillColor: "transparent"
+            PathPolyline { path: sideHover.ends }
+        }
+        Controls.ViewPath {
+            surface: sideHover
+            pen: 3
+            viewScale: 1; strokeColor: backend.planColors.sel; fillColor: "transparent"
+            PathPolyline { path: sideHover.ends }
+        }
+    }
+    Shape {
+        id: vertexPreview; objectName: "vertexPreview"; visible: plan.vertexDragIndex>=0
         preferredRendererType: Shape.CurveRenderer
         property var points: backend.grips.map(function(p,i) {
             return plan.cornerAt(i,p.x,p.y)
@@ -990,7 +1036,6 @@ Rectangle {
             shape: summary; name: summary.name || "info"; count: summary.count || 1
             views: true
             size: Controls.ControlMetrics.viewMark*.8
-            fontFamily: Theme.fontFamily
             x: siteMark.size*.2; y: -siteMark.size*2.05
         }
         MouseArea {
@@ -1012,7 +1057,6 @@ Rectangle {
             // R714: one by one only while the drawing is near enough to read them; from far, on the site's drop
             opacity: plan.checkMarksShown
             visible: opacity>0
-            fontFamily: Theme.fontFamily
             property point location: plan.screen(modelData.x,-modelData.y)
             x: location.x-width/2; y: location.y-height/2
             Controls.MarkArea {
@@ -1156,6 +1200,12 @@ Rectangle {
             }
         }
         onExited: if(!pressed) side=-1
+        function letGo() {
+            var held=dragging
+            dragging=false; moved=false; side=-1
+            if(held) backend.cancelSideDrag()
+        }
+        onCanceled: letGo()
         onPressed: function(event) {
             if(event.modifiers & (Qt.ShiftModifier|Qt.ControlModifier)) { event.accepted=false; return }
             var index=sideUnder(event.x,event.y)
@@ -1211,6 +1261,7 @@ Rectangle {
             }
         }
         onExited: if(!pressed) plan.hotVertex=-1
+        onCanceled: plan.letGestureGo()
         onPressed: function(event) {
             var index=plan.vertexAt(event.x,event.y)
             if(index<0) { event.accepted=false; return }
@@ -1412,7 +1463,6 @@ Rectangle {
         plan: plan
         legendBottom: scaleBar.visible ? scaleBar.y : plan.height - Theme.space.M
     }
-    SunMapPanel { id: sunPanel; objectName: "sunMapPopup"; sun: plan.sun }
     onPointerChanged: if (sun && sun.on) {
         const q=world(pointer.x,pointer.y), r=sweep.hovered && sweep.hovered.record && sweep.hovered.record.kind==="module" ? sweep.hovered.record : null
         sun.point(q.x,q.y,r ? String(r.oid) : "",r ? String(r.key) : "")
@@ -1422,7 +1472,7 @@ Rectangle {
         id: viewbar; objectName: "planViewBar"
         z: Theme.stack.VIEW_BAR
         x: Theme.space.M; y: Theme.space.M
-        plan: plan; backend: plan.backend; viewMode: plan.viewMode; backgroundMenu: backgroundMenu; sunPanel: sunPanel
+        plan: plan; backend: plan.backend; viewMode: plan.viewMode; backgroundMenu: backgroundMenu
         onWidthChanged: plan.toolbarBounds=Qt.rect(x,y,width,height)
         onHeightChanged: plan.toolbarBounds=Qt.rect(x,y,width,height)
         Component.onCompleted: plan.toolbarBounds=Qt.rect(x,y,width,height)

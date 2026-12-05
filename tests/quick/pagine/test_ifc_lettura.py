@@ -117,6 +117,8 @@ class Reading(unittest.TestCase):
         got = backend._ifc_found
         self.assertEqual(untimed(got), untimed(reader))
         self.assertGreater(got["read_seconds"], 0)
+        # the dialog then makes the plan of what it read as a job of its own, and takes no file meanwhile
+        self.assertTrue(wait(lambda: not backend.busy, 30))
         # R548: the same file again in the session, at once and without a reader; a copy of its own
         got["buildings"].append("changed")
         backend.readFile(str(SAMPLE))

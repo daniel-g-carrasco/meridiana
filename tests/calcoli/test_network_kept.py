@@ -58,6 +58,80 @@ def same(a, b):
 
 
 class Kept(unittest.TestCase):
+    def test_only_the_tracker_of_a_module_whose_reflected_light_changed_is_recomputed(self):
+        from meridiana.core.energy import nearshade
+        ap = array('s1.0', 1.)
+        keys = [pm.key for pm in ap.a.placed]
+        ap.near = nearshade.Shading(np.zeros((1, 1)), 1., keys=keys, module_sky=np.ones(len(keys)),
+                                    cell_resolved=True, per_module=6)
+        ap.module_ground_eff = np.zeros((len(keys), len(ap.t_cell)))
+        first, wiring = year([ap])
+        initial, _, count = self.solve(first, wiring)
+        ap.a.panels = [nearshade.Solid(np.ones((4, 3)), panel=True)]
+        unchanged, kept, made = self.solve(first, wiring)
+        self.assertEqual((kept, made), (count, 0))
+        same(initial, unchanged)
+        ap.module_ground_eff[0] += 25
+        result, kept, made = self.solve(first, wiring)
+        self.assertEqual((kept, made), (count // 2, count // 2))
+        self.assertTrue(np.any(result.dc[1] != initial.dc[1]))
+        fresh, _, _ = self.solve(first, wiring, fresh=True)
+        same(result, fresh)
+
+    def test_one_changed_hour_of_one_receiver_invalidates_just_its_circuit_and_chunk(self):
+        from meridiana.core.energy import nearshade
+        ap = array('s1.0', 1.)
+        keys = [pm.key for pm in ap.a.placed]
+        ap.near = nearshade.Shading(np.zeros((1, 1)), 1., keys=keys, module_sky=np.ones(len(keys)),
+                                    cell_resolved=True, per_module=6)
+        ap.module_ground_eff = np.zeros((len(keys), len(ap.t_cell)))
+        first, wiring = year([ap])
+        baseline, _, count = self.solve(first, wiring)
+        hour = np.flatnonzero(ap.g_eff > .1)[-1]
+        ap.module_ground_eff[0, hour] += 25
+        updated, kept, made = self.solve(first, wiring)
+        self.assertEqual((kept, made), (count - 1, 1))
+        self.assertNotEqual(baseline.dc[1][hour], updated.dc[1][hour])
+        fresh, _, _ = self.solve(first, wiring, fresh=True)
+        same(updated, fresh)
+
+    def test_only_the_chunk_reading_a_changed_cell_histogram_is_invalidated(self):
+        from meridiana.core.energy import nearshade
+        ap = array('s1.0', 1.)
+        w = len(nearshade.AZIMUTHS)
+        hist = np.zeros((6, nearshade.CELL_LEVELS - 1, len(nearshade.ELEVATIONS) * w), dtype=np.uint16)
+        ap.near = nearshade.Shading(np.zeros((1, 1)), 1., keys=[p.key for p in ap.a.placed],
+                                    cell_histograms={0: hist}, cell_resolved=True, per_module=6)
+        first, wiring = year([ap])
+        hours = np.flatnonzero(ap.g_eff > .1)
+        first.sun_az[:] = 90
+        first.sun_az[hours[:network.CHUNK_HOURS]] = 180
+        baseline, _, count = self.solve(first, wiring)
+        hist[0, -1, 0] = 33000  # no sampled sun position reads this cell
+        unchanged, kept, made = self.solve(first, wiring)
+        self.assertEqual((kept, made), (count, 0))
+        same(unchanged, baseline)
+        i = int((first.sun_el[0] - nearshade.ELEVATIONS[0]) // nearshade.EL_STEP)
+        hist[0, -1, i*w + 180//int(nearshade.AZ_STEP)] = 33000
+        updated, kept, made = self.solve(first, wiring)
+        self.assertEqual((kept, made), (count - 1, 1))
+        self.assertTrue(np.any(updated.dc[1] != baseline.dc[1]))
+        fresh, _, _ = self.solve(first, wiring, fresh=True)
+        same(updated, fresh)
+
+    def test_equal_input_values_at_different_hour_indices_are_distinct_parts(self):
+        ap = array('s1.0', 1.)
+        first, wiring = year([ap])
+        for series in (ap.g_eff, ap.t_cell, ap.diffuse_eff, ap.beam_clear, ap.row_share):
+            series[:] = series.max()
+        first.sun_az[:] = 180.
+        self.solve(first, wiring)
+        ap.g_eff[0] = 0.  # the first chunk now starts at hour 1, with identical sampled values
+        updated, kept, _ = self.solve(first, wiring)
+        self.assertEqual(kept, 0)
+        fresh, _, _ = self.solve(first, wiring, fresh=True)
+        same(updated, fresh)
+
     def setUp(self):
         network._PARTS.clear()
         self.addCleanup(network._PARTS.clear)

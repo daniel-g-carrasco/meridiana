@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 import _setup
-from meridiana.core.compute import resources
+from meridiana.core.compute import memory as resources
 
 GIB, MIB = resources.GIB, resources.MIB
 setUpModule = _setup.keep_global_state         # configure() writes MERIDIANA_MEMORY_MODE
@@ -175,6 +175,25 @@ class Small(Base):
             self.assertEqual(resources.cache_limit("plan"), int(GIB // 2 * 0.08))
             resources.configure("auto")
             self.assertEqual(resources.cache_limit("plan"), 32 * MIB)  # 512 MB / 4 x 0,05 under the floor of a share
+
+
+class JobCeiling(Base):
+    """R777: in a work process the budget never goes above the quota of its job, and so the caches that follow it
+    (the engine's shading cache had a quarter of the machine's budget in the sun map's processes: 3,3 GB against a
+    quota of 716 MB). Without a job the machine decides, as before."""
+
+    def test_the_quota_of_the_job_caps_the_budget_and_the_caches(self):
+        self.machine(32 * resources.GIB, 20 * resources.GIB)
+        self.addCleanup(resources.ceiling, None)
+        free = resources.budget().bytes()
+        resources.ceiling(716 * resources.MIB)
+        self.assertEqual(resources.budget().bytes(), 716 * resources.MIB)
+        self.assertLessEqual(resources.cache_limit("shading"), 716 * resources.MIB // 2)
+        cache = resources.Cache(lambda: resources.cache_limit("shading"), size)
+        cache.put("big", 300 * resources.MIB)
+        self.assertEqual(cache.bytes(), 0, "an entry over the job's share is not kept")
+        resources.ceiling(None)
+        self.assertEqual(resources.budget().bytes(), free)
 
 
 class KeptAndCache(unittest.TestCase):

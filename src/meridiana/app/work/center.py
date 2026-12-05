@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The one owner of the heavy jobs (study 48, chapter 3): it takes them (`submit`, `adopt`), keeps only the last one of
 each slot, cancels, decides what a change of the project does to them (`changed`, the session's listener), hands their
 messages to the owner's thread a few milliseconds at a time (`pump`) and gives the bar its rows (`rows`).
@@ -11,17 +12,19 @@ from __future__ import annotations
 
 import contextlib
 import itertools
+import math
 import pickle
 import threading
 import time
 from dataclasses import dataclass, field
 
+from meridiana.core.compute import memory as resources, processes
+from meridiana.i18n import _, number
 from meridiana.app.platform import log
 from meridiana.app.work.eta import Eta
 from meridiana.app.work.job import Handle, Kind
+from meridiana.app.work.process import call
 from meridiana.app.work.runner import Alarm, Runner
-from meridiana.core.compute import resources
-from meridiana.i18n import _, number
 
 KEEP_AFTER_SETTLE = 5.0         # seconds a process stopped for a restart waits beyond the settle for its next job
 WARM_WAIT = 0.02                # seconds between two looks of a warm job waiting for its busy process (_settled)
@@ -37,6 +40,7 @@ class _Job:
     on_done: object = None
     on_failed: object = None
     cancel: object = None               # an adopted job's own Cancel
+    on_progress: object = None
     count: int = 1                      # its processes
     runs: list = field(default_factory=list)
     shares: dict = field(default_factory=dict)      # index -> (done, total)
@@ -55,11 +59,12 @@ def size_text(n: int) -> str:
 
 
 class Center:
-    def __init__(self, post, clock=time.monotonic, tell=None):
+    def __init__(self, post=None, clock=time.monotonic, tell=None):
         """`post()`: asks the owner to call pump() soon, on its thread; it may be called from any thread. `clock`:
         the time of the settles and of the estimates (the tests give one of their own). `tell(text)`: a sentence for
         the status bar when a job fails (rule 9), beside its own on_failed."""
-        self._post, self.clock, self.tell = post, clock, tell
+        self._post, self.clock, self.tell = post or (lambda: None), clock, tell
+        self.failed_slot = ""              # the slot of the job whose failure `tell` says now (R734: its retry)
         self._lock = threading.Lock()
         self._events: dict = {}             # key -> message, in the order they came; one key per coalesced kind
         self._serial = itertools.count()
@@ -80,8 +85,8 @@ class Center:
 
     # taking jobs
 
-    def submit(self, kind: Kind, request=None, *, build=None, slot=None, on_partial=None, on_done=None,
-               on_failed=None, settle: bool = False) -> Handle:
+    def submit(self, kind=None, request=None, *, build=None, slot=None, on_partial=None, on_done=None,
+               on_failed=None, settle=False, name=None, topics=(), on_event=None, function=None, arguments=None) -> Handle:
         """A job of `kind` on `request` (picklable and small: the project's photo, session.photo(), and the
         options). build(): called on the owner's thread at each restart, gives the new request, and must be cheap.
         slot (kind.name by default): a new job in a slot takes the place of the one there. on_partial(key, data),
@@ -91,6 +96,16 @@ class Center:
         a drag asks again at every step, and only the last one starts); its request is then made by build()."""
         if self._closed:
             raise RuntimeError("the jobs are closed")
+        if function is not None:
+            if kind is not None:
+                raise TypeError("Job function given twice")
+            kind = function
+        if arguments is not None:
+            if request is not None:
+                raise TypeError("Job arguments given twice")
+            request = arguments
+        if not isinstance(kind, Kind):
+            return self._standalone(kind, () if request is None else request, name, slot, build, topics, settle, on_event)
         with self._timed(f"submit:{kind.name}"):
             slot = slot or kind.name
             old = self._slots.get(slot)
@@ -116,9 +131,33 @@ class Center:
             self._touch()
         return handle
 
+    def _standalone(self, function, arguments, name, slot, build, topics, settle, on_event):
+        """Keep the original submit(function, args, name=...) entry on the same center."""
+        if not name or function.__qualname__ != function.__name__ or function.__name__ == '<lambda>':
+            raise ValueError('A named job needs an importable module-level function')
+        if not math.isfinite(settle) or settle < 0:
+            raise ValueError('Settle must be a finite, non-negative delay')
+        kind = Kind(name, name, call.__module__ + ':call', memory=0, low_priority=False, topics=tuple(topics),
+                    settle=settle, on_change='restart' if build else 'discard')
+        def request(values):
+            return function.__module__, function.__name__, tuple(values)
+        emit = on_event or (lambda event: None)
+        handle = self.submit(kind, request(arguments), slot=slot, settle=bool(build or settle),
+                             build=(lambda: request(build())) if build else None,
+                             on_partial=lambda key, data: emit({"kind": 'partial', "key": key, "data": data}),
+                             on_done=lambda result, stale: emit({"kind": 'completed', "result": result}),
+                             on_failed=lambda kind, text: emit({"kind": 'error', "message": text}))
+        if handle.active:
+            self._jobs[handle.id].on_progress = lambda done, total, phase: emit(
+                {"kind": 'progress', "current": done, "total": total, "message": phase})
+        handle.standalone = True
+        return handle
+
     def adopt(self, title: str, cancel=None, slot: str = "") -> Handle:
         """A job that runs elsewhere and only shows here (the year, today): its progress told with Handle.progress,
         its end with Handle.end; `cancel()` is what the bar's Cancel calls; `slot` names its row (rows())."""
+        if self._closed:
+            raise RuntimeError("the jobs are closed")
         handle = Handle(next(self._ids), None, title, center=self, state="running", adopted=True, since=self.clock())
         self._handles[handle.id] = handle
         self._jobs[handle.id] = _Job(cancel=cancel, slot=slot)
@@ -155,9 +194,11 @@ class Center:
     def _launch(self, handle: Handle) -> None:
         job, kind = self._jobs[handle.id], handle.kind
         count = 1
-        if kind.where == "process":
-            count = max(1, min(kind.processes, resources.workers_for(kind.processes, resources.MIN_WEIGHT)))
-        blob = pickle.dumps(job.request, protocol=5) if kind.where == "process" else None
+        if kind.where == "process" and kind.processes > 1:
+            estimate = self.runner.worker_bytes(kind, processes.WORKER_BYTES)
+            count = max(1, min(kind.processes, processes.workers_for(kind.processes, per_worker=estimate)))
+        # A standalone function may have large arguments. Its writer serializes those off the owner thread.
+        blob = pickle.dumps(job.request, protocol=5) if kind.where == "process" and kind.run != call.__module__ + ":call" else None
         job.count, job.runs, job.shares, job.phases, job.results, job.rss = count, [], {}, {}, {}, {}
         job.eta.reset()
         handle.state = "waiting"
@@ -166,7 +207,9 @@ class Center:
             self._runs[run] = (handle, index)
             job.runs.append(run)
             try:
-                self.runner.start(kind, run, job.request, (index, count), kind.memory // count, blob)
+                proc = self.runner.start(kind, run, job.request, (index, count), kind.memory // count, blob)
+                if index == 0:
+                    handle._run = proc
             except (OSError, RuntimeError, ValueError) as error:
                 self._fail(handle, _("{title} could not start: {error}"), f"{type(error).__name__}: {error}")
                 return
@@ -180,6 +223,8 @@ class Center:
             return
         with self._timed(f"cancel:{handle.kind.name if handle.kind else handle.title}"):
             job = self._jobs.get(handle.id)
+            if handle.adopted and job is not None and job.cancel is None:
+                return
             self._drop(handle, "cancelled")
             if handle.adopted and job is not None and job.cancel is not None:
                 self._call(f"{handle.title}.cancel", job.cancel)
@@ -256,10 +301,10 @@ class Center:
                 continue
             job = self._jobs[handle.id]
             fraction = self._fraction(handle) if handle.state in ("running", "waiting") else None
-            out.append(dict(id=handle.id, slot=job.slot, title=handle.title, phase=self._phase(job),
-                            fraction=fraction, left=job.eta.left(now) if fraction is not None else None,
-                            cancellable=(job.cancel is not None) if handle.adopted else handle.kind.cancellable,
-                            state=handle.state, since=handle.since))
+            out.append({"id": handle.id, "slot": job.slot, "title": handle.title, "phase": self._phase(job),
+                            "fraction": fraction, "left": job.eta.left(now) if fraction is not None else None,
+                            "cancellable": (job.cancel is not None) if handle.adopted else handle.kind.cancellable,
+                            "state": handle.status if handle.standalone else handle.state, "since": handle.since})
         return out
 
     def find(self, job_id: int) -> Handle | None:
@@ -296,6 +341,8 @@ class Center:
         self._slots.clear()
         self._runs.clear()
         self.runner.close()
+        self._listeners.clear()
+        resources.release_unused()
 
     # inside
 
@@ -327,7 +374,8 @@ class Center:
 
     def _touch(self) -> None:
         self._dirty = True
-        self._wake()
+        if self._listeners:
+            self._wake()
 
     def _deliver(self, message) -> None:
         word, run = message[0], message[1]
@@ -344,6 +392,8 @@ class Center:
             job.shares[index] = (done, total)
             job.phases[index] = phase
             self._feed(job)
+            if job.on_progress is not None:
+                self._call(f"{name}.progress", job.on_progress, done, total, phase)
             self._dirty = True
         elif word == "partial":
             if job.on_partial is not None:
@@ -407,6 +457,7 @@ class Center:
     def _finish(self, handle: Handle) -> None:
         job = self._jobs[handle.id]
         result = job.results[0] if job.count == 1 else [job.results[i] for i in range(job.count)]
+        handle.result = result
         self._drop(handle, "done", stop=False)
         if handle.kind.where == "process" and job.count > 1:
             self.runner.warm_again(handle.kind.family, handle.kind.keep_warm)
@@ -428,6 +479,7 @@ class Center:
         if job.on_failed is not None:
             self._call(f"{handle.kind.name}.on_failed", job.on_failed, handle.kind, text)
         if self.tell is not None:
+            self.failed_slot = job.slot or handle.kind.name
             self._call("tell", self.tell, text)
 
     def _stop_runs(self, handle: Handle, keep: float = 0.0) -> None:
@@ -520,8 +572,70 @@ class Center:
         start = time.perf_counter()
         try:
             return True, function(*args)
-        except Exception as error:      # the owner's code: said, and the jobs go on
+        except Exception as error:      # noqa: BLE001 - the owner's code: said, and the jobs go on
             log.complain(f"A job's answer failed ({name})", error)
             return False, error
         finally:
             self._note(name, time.perf_counter() - start)
+
+
+class Job:
+    """Compatibility facade for callers that poll one standalone job."""
+
+    def __init__(self, function, arguments=(), *, name):
+        self._center = Center()
+        self._events = []
+        self.status, self.result, self.error = 'running', None, ''
+        self._closed = False
+        self._handle = self._center.submit(function, arguments, name=name, on_event=self._events.append)
+
+    @property
+    def process(self):
+        run = self._handle._run
+        if run is None:
+            return None
+        run.started.wait()
+        return run.popen
+
+    @property
+    def pid(self):
+        process = self.process
+        return process.pid if process else None
+
+    @property
+    def busy(self):
+        return not self._closed and self.status == 'running'
+
+    def poll(self):
+        if self._closed:
+            return []
+        self._center.pump()
+        events = self._events[:]
+        self._events.clear()
+        run = self._handle._run
+        # Polling clients close the job as soon as it stops being busy.
+        cancelling = self._handle.status == 'cancelled' and run is not None and not run.ended.is_set()
+        if self.busy and not self._handle.busy and not cancelling:
+            self.status = self._handle.status
+            self.result, self.error = self._handle.result, self._handle.error
+            if self.status == 'cancelled' and not events:
+                events.append({'kind': 'cancelled'})
+        return events
+
+    def cancel(self):
+        self._handle.cancel()
+
+    def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        self._center.close()
+        self._events.clear()
+        if self.status == 'running':
+            self.status = 'cancelled'
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()

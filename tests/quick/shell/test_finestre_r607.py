@@ -112,7 +112,9 @@ Window { id: top; width: 1000; height: 800; visible: true
 
     def columns(self, where='inside'):
         r = self.named(where)
-        return {name: self.box(self.named(name, r)) for name in ('workText', 'workPhase', 'workBar', 'workPercent', 'workLeft')}
+        # a part not shown has no box (the status bar's form shows no empty phase, Daniel 27/11/2026)
+        found = {name: self.named(name, r) for name in ('workText', 'workPhase', 'workBar', 'workPercent', 'workLeft')}
+        return {name: self.box(part) if part is not None else None for name, part in found.items()}
 
     def polish(self):
         """The layouts laid out now (what the next frame would do), without a wait of a fixed time."""
@@ -137,9 +139,20 @@ Window { id: top; width: 1000; height: 800; visible: true
                     row('', 0.5), row('preparazione', 0.0)):
             self.settle(job)
             now = self.columns(where)
-            for name in first:
+            # in the status bar's form (outside) the phase is as wide as its words and the bar starts after them
+            # (Daniel 27/11/2026, the gap between the words and the bar): there only the title, the percentage and the
+            # time left stand still; in a window (inside) the words are above the bar and nothing moves at all
+            names = first if where == 'inside' else ('workText', 'workPercent', 'workLeft')
+            for name in names:
                 for a, b in zip(first[name], now[name], strict=True):
                     self.assertLessEqual(abs(a - b), 1, (job['phase'], job['percent'], name, first[name], now[name]))
+            if where == 'outside':
+                # a count that runs moves nothing: the digits of the phase are measured at their widest
+                self.settle(row('pagina 1 di 26', job['fraction']))
+                counted = self.columns(where)
+                self.settle(row('pagina 21 di 26', job['fraction']))
+                self.assertEqual(counted['workBar'], self.columns(where)['workBar'])
+                self.settle(job)
 
     def test_r607_the_phase_is_cut_and_whole_in_its_tooltip_and_the_bar_has_the_room_left(self):
         self.settle(row('lettura del file, con più processi insieme, e poi i tetti, gli ostacoli, i solai interni e il terreno', 0.07))

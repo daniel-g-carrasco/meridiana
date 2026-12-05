@@ -632,6 +632,10 @@ def _words(text: str) -> list[str]:
     return [w[:5] for w in re.findall(r"\w+", _fold(text)) if len(w) > 3]
 
 
+def _short_words(text: str) -> list[str]:
+    return re.findall(r"\b\w{2,3}\b", _fold(text))
+
+
 def manual_passages(*, profile_id: str = "it") -> list[tuple[str, str, str]]:
     """Manual paragraphs in the interface language, with Italian section fallback and regulatory scope."""
     from meridiana.app.interface import help as helps
@@ -652,14 +656,19 @@ def manual_passages(*, profile_id: str = "it") -> list[tuple[str, str, str]]:
 
 def search_manual(host, state: State, query: str) -> Outcome:
     words = _words(query)
+    # When there are only short terms (such as FV or MCP), match whole words.
+    searchable = _fold if words else _short_words
+    words = words or _short_words(query)
+    step = _("Searched the manual: «{query}»").format(query=query)
     if not words:
-        raise ValueError("query: write a few words")
+        return Outcome(_json({"passages": [], "commands": []}), step)
     scored = []
     for title, heading, text in manual_passages(profile_id=getattr(getattr(host, "project", None), "regulatory_profile", "it")):
-        hay = _fold(f"{heading} {text}")
-        score = sum(hay.count(w) for w in words) + 2 * sum(w in _fold(heading) for w in words)
+        hay = searchable(f"{heading} {text}")
         hits = sum(w in hay for w in words)
         if hits:
+            heading_terms = searchable(heading)
+            score = sum(hay.count(w) for w in words) + 2 * sum(w in heading_terms for w in words)
             scored.append((hits, score, title, heading, text))
     scored.sort(key=lambda s: (-s[0], -s[1]))
     passages = [{"chapter": t, "heading": h, "text": x[:900]} for _h, _s, t, h, x in scored[:MANUAL_HITS]]
@@ -671,13 +680,13 @@ def search_manual(host, state: State, query: str) -> Outcome:
     commands = []
     for c in shortcuts.commands():
         text = shortcuts.plain(c.text)
-        hits = sum(w in _fold(text) for w in words)
+        terms = searchable(text)
+        hits = sum(w in terms for w in words)
         if hits:
             commands.append((hits, {"command": text, "menu": groups.get(c.group, c.group),
                                     "keys": [native(k) for k in keys.get(c.id, c.keys)]}))
     commands.sort(key=lambda c: -c[0])
-    return Outcome(_json({"passages": passages, "commands": [c for _h, c in commands[:6]]}),
-                   _("Searched the manual: «{query}»").format(query=query))
+    return Outcome(_json({"passages": passages, "commands": [c for _h, c in commands[:6]]}), step)
 
 
 def _value(v):
@@ -973,7 +982,8 @@ EDITABLE = {
                  "fire.roof_fire_resistant": SWITCH},
     "subfield": {"name": TEXT, "params.mounting": tuple(sorted(layout.MOUNTINGS)), "params.portrait": SWITCH,
                  "params.stack": WHOLE, "params.tilt": NUMBER, "params.azimuth": NUMBER, "params.gap": NUMBER,
-                 "params.edge": NUMBER, "params.shade_free": SWITCH, "params.flush_row_gap": NUMBER,
+                 "params.edge": NUMBER, "params.setback": NUMBER, "params.shade_free": SWITCH,
+                 "params.flush_row_gap": NUMBER,
                  "params.table_modules": WHOLE, "params.table_gap": NUMBER, "params.pitch_mode": ("sun", "value", "gcr"),
                  "params.pitch": NUMBER, "params.gcr": NUMBER},
     "exclusion": {"kind": model.EXCLUSION_KINDS, "height": NUMBER, "base": NUMBER, "clearance": NUMBER},

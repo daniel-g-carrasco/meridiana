@@ -11,12 +11,19 @@ M.Dialog {
     required property var backend
     objectName: "catalogEditor"
     implicitWidth: M.ControlMetrics.dialogWidth.page
-    title: backend.texts.copy
+    modal: false; closePolicy: T.Popup.NoAutoClose
+    title: backend.saveAndUse ? backend.texts.new : backend.texts.copy
     rejectText: backend.texts.cancel
-    acceptText: backend.texts.save
+    acceptText: backend.saveAndUse ? qsTr("Save and use") : backend.texts.save
+    acceptEnabled: !backend.editorBusy
     acceptOnReturn: false
     onRejected: backend.cancelEdit()
-    onAccepted: { if (backend.needsDestination) backend.setDestination(destination.text); backend.saveEditor() }
+    acceptCheck: () => {
+        if (backend.needsDestination) backend.setDestination(destination.text)
+        backend.saveEditor()
+        return false
+    }
+    Shortcut { sequence: "Esc"; enabled: root.visible && !root.backend.editorBusy; onActivated: root.backend.cancelEdit() }
     visible: backend.editing
     onClosed: { if (backend.editing) backend.cancelEdit() }
     function chooseFile(pvsyst) {
@@ -50,12 +57,13 @@ M.Dialog {
                     M.ReadableText { text: root.backend.texts.dropTitle; textStyle: "strong"; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     M.ReadableText { text: root.backend.texts.dropHelp; textStyle: "caption"; color: Theme.colors.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                 }
-                M.Button { objectName: "catalogChooseSheet"; text: root.backend.texts.chooseFile; onClicked: root.chooseFile(false) }
-                M.Button { text: root.backend.texts.importPvsyst; visible: ["modules", "inverters"].includes(root.backend.kind); onClicked: root.chooseFile(true) }
+                M.Button { objectName: "catalogChooseSheet"; enabled: !root.backend.editorBusy; text: root.backend.texts.chooseFile; onClicked: root.chooseFile(false) }
+                M.Button { enabled: !root.backend.editorBusy; text: root.backend.texts.importPvsyst; visible: ["modules", "inverters"].includes(root.backend.kind); onClicked: root.chooseFile(true) }
             }
             DropArea {
                 id: drop
                 anchors.fill: parent
+                enabled: !root.backend.editorBusy
                 keys: ["text/uri-list"]
                 onDropped: event => {
                     if (!event.hasUrls || event.urls.length === 0) return
@@ -65,6 +73,11 @@ M.Dialog {
                     event.accept()
                 }
             }
+        }
+        M.WorkRow {
+            objectName: "catalogEditorWork"
+            Layout.fillWidth: true
+            row: root.backend.editorBusy && typeof work !== "undefined" && work !== null ? work.slots[root.backend.workSlot] : ({})
         }
         M.ReadableText { text: root.backend.editorNote || root.backend.texts.note; textStyle: "secondary"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
         RowLayout {

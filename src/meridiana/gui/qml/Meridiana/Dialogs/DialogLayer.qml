@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import Meridiana.Controls as M
 import Meridiana.Catalog
 import QtQuick.Dialogs
@@ -11,28 +10,20 @@ Item {
     z: Theme.stack.DIALOG          // R616: over the views (design.Stack); its windows stand in Qt's overlay (R628)
     property var dialogsBackend: filesDialogsBackend
     M.Dialog {
-        objectName: "fileCatalogDialog"
-        implicitWidth: M.ControlMetrics.dialogWidth.page; implicitHeight: M.ControlMetrics.dialogSize.fileCatalog.height
-        bodyScrolls: false
-        title: fileCatalogBackend.texts.title || ""
-        visible: filePart.catalogVisible
-        rejectText: filesDialogsBackend.labels.cancel
-        onClosed: filePart.closeCatalog()
-        Loader {
-            active: filePart.catalogVisible
-            sourceComponent: CatalogPage {
-                backend: fileCatalogBackend
-                // R23 F6: «Choose» hidden here, in QML (the backend looked it up by name and hid it)
-                Component.onCompleted: {
-                    const pending = [this]
-                    while (pending.length) {
-                        const item = pending.pop()
-                        if (item.objectName === "catalogChoose") { item.visible = false; return }
-                        const kids = item.children || []
-                        for (let i = kids.length - 1; i >= 0; i--) pending.push(kids[i])
-                    }
-                }
-            }
+        objectName: "mcpReview"
+        title: shellTasks.mcpReview.title || ""
+        visible: title !== ""
+        implicitWidth: M.ControlMetrics.dialogSize.dxf.width
+        acceptText: shellTasks.mcpReview.accept || ""
+        rejectText: root.dialogsBackend.labels.cancel
+        acceptOnReturn: false
+        onAccepted: shellTasks.confirmMcp(true)
+        onRejected: shellTasks.confirmMcp(false)
+        M.ReadableText {
+            width: parent.width
+            text: shellTasks.mcpReview.text || ""
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
         }
     }
     Connections { target: fileCatalogBackend; function onImportRequested(kind) { productFile.nameFilters = kind === 'modules' ? ['PVsyst (*.pan *.PAN)'] : ['PVsyst (*.ond *.OND)']; productFile.open() } }
@@ -45,6 +36,26 @@ Item {
         visible: filePart.dialogVisible
         onClosed: if (filePart.dialogVisible) { dialogsBackend.cancel(); filePart.dismissDialog() }
     }
+    M.Dialog {
+        objectName: "fileCatalogDialog"
+        implicitWidth: M.ControlMetrics.dialogWidth.page; implicitHeight: M.ControlMetrics.dialogSize.fileCatalog.height
+        bodyScrolls: false
+        title: fileCatalogBackend.texts.title || ""
+        visible: filePart.catalogVisible
+        rejectText: filesDialogsBackend.labels.cancel
+        acceptText: filePart.catalogChoosing ? fileCatalogBackend.texts.choose : ""
+        acceptEnabled: filePart.catalogChoosing && fileCatalogBackend.canChoose
+        acceptOnReturn: false
+        acceptCheck: () => { fileCatalogBackend.choose(); return false }
+        onClosed: filePart.closeCatalog()
+        Loader {
+            active: filePart.catalogVisible
+            sourceComponent: CatalogPage {
+                backend: fileCatalogBackend
+                embedded: filePart.catalogChoosing; windowButtons: true; showChoose: false
+            }
+        }
+    }
     Connections {
         target: filePart
         function onLogoRequested() { logoFile.open() }
@@ -54,6 +65,9 @@ Item {
         target: filesActions
         function onExportIfcRequested() { exportIfc.open() }
         function onExportDxfRequested() { exportDxf.open() }
+        function onExportPvVariantRequested() { exportPvConfirmation.open() }
+        function onImportPvRequested() { importPv.open() }
+        function onImportPvPreviewReady() { importPvPreview.open() }
     }
     FileDialog {
         id: exportIfc; title: filesActions.labels.exporting; fileMode: FileDialog.SaveFile
@@ -73,16 +87,65 @@ Item {
         id: dxfOptions
         onChosen: (url, frame, parts) => filesActions.exportDxf(url, frame, parts)
     }
-    Rectangle {
-        visible: filesActions.status !== "" && dialogsBackend.kind !== "report_bug"
-        anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 40
-        width: Math.min(parent.width - 40, exportRow.implicitWidth + 24); height: exportRow.implicitHeight + 16
-        color: Theme.colors.panel; border.color: Theme.colors.line; radius: Theme.radius.CARD
-        RowLayout {
-            id: exportRow; anchors.fill: parent; anchors.margins: Theme.space.M
-            M.ReadableText { Layout.fillWidth: true; text: filesActions.status; wrapMode: Text.Wrap }
-            M.Button { visible: filesActions.busy; text: filesActions.labels.cancel; onClicked: filesActions.cancelExport() }
+    M.Dialog {
+        id: exportPvConfirmation
+        objectName: "pvExportConfirmation"
+        implicitWidth: M.ControlMetrics.dialogSize.dxf.width
+        title: filesActions.labels.pvTitle
+        acceptText: filesActions.labels.pvChoose
+        rejectText: filesActions.labels.cancel
+        onAccepted: exportPv.open()
+        M.ReadableText {
+            width: parent.width
+            text: filesActions.labels.pvScope
+            wrapMode: Text.Wrap
         }
+    }
+    FileDialog {
+        id: exportPv
+        objectName: "pvExportPicker"
+        title: filesActions.labels.pvTitle
+        fileMode: FileDialog.SaveFile
+        options: FileDialog.DontConfirmOverwrite
+        nameFilters: [filesActions.labels.pvFilter]
+        defaultSuffix: "json"
+        onAccepted: filesActions.exportPvVariant(selectedFile.toString())
+    }
+    FileDialog {
+        id: importPv
+        objectName: "pvImportPicker"
+        title: filesActions.labels.pvImportTitle
+        nameFilters: [filesActions.labels.pvFilter]
+        onAccepted: filesActions.previewPvImport(selectedFile.toString())
+    }
+    M.Dialog {
+        id: importPvPreview
+        objectName: "pvImportPreview"
+        z: Theme.stack.ASSISTANT_WINDOW  // Keep the review actions above the floating assistant.
+        implicitWidth: M.ControlMetrics.dialogSize.dxf.width
+        title: filesActions.labels.pvImportReview
+        acceptText: filesActions.pvImportCanSave ? filesActions.labels.pvImportSave : ""
+        rejectText: filesActions.labels.cancel
+        acceptOnReturn: false
+        onAccepted: savePvCopy.open()
+        onRejected: filesActions.discardPvImport()
+        M.ReadableText {
+            width: parent.width
+            text: filesActions.pvImportPreview
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+    }
+    FileDialog {
+        id: savePvCopy
+        objectName: "pvImportSavePicker"
+        title: filesActions.labels.pvImportSave
+        fileMode: FileDialog.SaveFile
+        options: FileDialog.DontConfirmOverwrite
+        nameFilters: [filesActions.labels.pvImportMer]
+        defaultSuffix: "mer"
+        onAccepted: filesActions.savePvImport(selectedFile.toString())
+        onRejected: filesActions.discardPvImport()
     }
     FileDialog {
         id: logoFile; title: filesSettingsBackend.text.logo

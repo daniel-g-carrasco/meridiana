@@ -383,7 +383,7 @@ class OffScreen(unittest.TestCase):
     def test_r638_past_the_ends_the_frames_and_heads_follow_the_content(self):
         # R638 (Daniel 15/11/2026: «il rimbalzo che si ha quando si scorre oltre il limite fa sì che i bordi delle
         # sottoschede si sballino completamente»): past the top and the end (a drag, a flick) and while the rebound of
-        # the wheel moves the content (its own shift, Rebound.qml), the frames stand on their sections, on whole pixels
+        # the wheel moves the content (its own shift, Scrolling.qml), the frames stand on their sections, on whole pixels
         from PySide6.QtCore import QObject
         _view, root, _page, flick, _held = self.scene(panel())
         end = flick.property('contentHeight') - flick.height()

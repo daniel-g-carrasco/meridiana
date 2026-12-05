@@ -37,7 +37,9 @@ class ChecksBackend(QObject):
     commandRequested = Signal(str)
     askRequested = Signal(object)
     errorOccurred = Signal(str)
+    notesCopied = Signal()
     scrollRequested = Signal(int)
+    revealRequested = Signal(int)
 
     def __init__(self, session, parent=None):
         super().__init__(parent)
@@ -244,7 +246,7 @@ class ChecksBackend(QObject):
         from meridiana.app.interface import phases
         return {phase.id: phase.title for phase in phases.phases()}
 
-    def _rebuild(self, same_is_quiet=False, spread=False):
+    def _rebuild(self, same_is_quiet=False, spread=False, reveal=None):
         source = self.items + self.extras if self._view == "delivery" else self.items
         titles = self._phase_titles()               # once, not for each row (R598: the rows of an answer in 5 ms)
         mark = self._subset_mark()
@@ -259,6 +261,8 @@ class ChecksBackend(QObject):
                 continue
             included.extend(source[n] for n in indices)
             key = "|".join(group.key)
+            if reveal is not None and reveal in indices:
+                self._closed[key] = False
             opened = not self._closed.get(key, group.closed)
             out.append({"header": True, "key": key, "text": group.name, "level": group.level,
                         "count": len(group.items), "counts": checks.counts([source[n] for n in group.items]),
@@ -368,10 +372,30 @@ class ChecksBackend(QObject):
         self._message = ""
         self._rebuild()
         self.takeFirst()
-        # R663: the check shown again, also when it was already the current one (a second click on the same mark
-        # after Esc): the list brings it in view and shows it selected
         if self._subset is not None and self._current >= 0:
-            self.scrollRequested.emit(self._current)
+            self.revealRequested.emit(self._current)
+
+    def show_mark(self, kind, oid):
+        """Reveal the most serious message represented by a mark (R663)."""
+        mark = checks.tree_marks(self.items).get((kind, oid))
+        if mark is None:
+            return
+        index = min(mark.items, key=lambda n: checks.LEVELS.index(self.items[n].level))
+        item = self.items[index]
+        widen_level = bool(self._levels) and item.level not in self._levels
+        widen_phase = self._phase_only and not checks.shown_in_phase(item, self._phase)
+        filters_changed = self._subset is not None or bool(self._message) or widen_level or widen_phase
+        self._subset, self._message = None, ""
+        # Reveal a hidden target while keeping every level that was already visible.
+        if widen_level:
+            self._levels.discard(NONE)
+            self._levels.add(item.level)
+        if widen_phase:
+            self._phase_only = False
+        self._rebuild(same_is_quiet=not filters_changed, reveal=index)
+        self.selectRow(index)
+        if self._current == index:
+            self.revealRequested.emit(index)
 
     @Slot(str, str)
     def showRelated(self, kind, oid):
@@ -458,8 +482,7 @@ class ChecksBackend(QObject):
     def copyNotes(self):
         if self._notes.strip():
             QGuiApplication.clipboard().setText(self._notes)
-            self._message = _("The notes for the report are in the clipboard: paste them into the document.")
-            self.changed.emit()
+            self.notesCopied.emit()
 
     @Slot(int)
     def requestFix(self, index):

@@ -26,7 +26,8 @@ from PySide6.QtGui import QColor, QFont, QImage, QPageLayout, QPainter, QPdfWrit
 
 from meridiana import __version__
 from meridiana.app.platform import log
-from meridiana.app.report import reports
+from meridiana.gui.style.theme import _font_families
+from meridiana.app.report import attachment_read, reports
 from meridiana.core.rules import registry
 from meridiana.i18n import _, ngettext
 from meridiana.app.report.compose import Picture, compose, with_notes
@@ -53,48 +54,18 @@ class Attachment:
     problem: str = ""            # why it is left out; "" when it goes in
 
 
-_READ: dict = {}                 # (path, size, time) -> (pages, protected, problem): a file read once
-
-
 def _read(path: str) -> tuple[int, bool, str]:
-    """The pages of a PDF file, whether only Qt's PDF module reads it, and the problem that keeps it out."""
-    p = Path(path)
-    try:
-        st = p.stat()
-    except OSError:
-        return 0, False, _("not found: {path}").format(path=path)
-    key = (path, st.st_size, st.st_mtime_ns)
-    if key in _READ:
-        return _READ[key]
-    try:
-        from pypdf import PdfReader
-        from pypdf.errors import DependencyError, PdfReadError
-    except ImportError:
-        return 0, False, _("the pypdf library is missing: install the program's requirements")
-    import logging
-    logging.getLogger("pypdf").setLevel(logging.ERROR)     # what it forgives in a file is not the designer's news
-    out: tuple[int, bool, str]
-    try:
-        reader = PdfReader(path)
-        if reader.is_encrypted and not reader.decrypt(""):
-            out = (0, False, _("protected by a password"))
-        else:
-            out = (len(reader.pages), False, "")
-    except DependencyError:
-        # encrypted against changes with AES, which pypdf opens only with the cryptography package: Qt's PDF module
-        # (PDFium) reads it, and its pages go in drawn
-        from PySide6.QtPdf import QPdfDocument
-        doc = QPdfDocument()
-        doc.load(path)
-        n = doc.pageCount()
-        out = (n, True, "") if n > 0 else (0, False, _("protected by a password"))
-        doc.close()
-    except (PdfReadError, OSError, ValueError, KeyError) as error:
-        out = (0, False, _("not a PDF that can be read: {error}").format(error=error))
-    if not out[2] and out[0] == 0:
-        out = (0, False, _("it has no pages"))
-    _READ[key] = out
-    return out
+    """The pages of a PDF file, whether only Qt's PDF module reads it, and the problem that keeps it out: pypdf
+    (app/report/attachment_read.py), and Qt's PDF module (PDFium) for a file encrypted against changes with AES."""
+    pages, protected, problem = attachment_read.read(path)
+    if pages != attachment_read.NEEDS_QT:
+        return pages, protected, problem
+    from PySide6.QtPdf import QPdfDocument
+    doc = QPdfDocument()
+    doc.load(path)
+    n = doc.pageCount()
+    doc.close()
+    return (n, True, "") if n > 0 else (0, False, _("protected by a password"))
 
 
 def attachments(project) -> list[Attachment]:
@@ -477,7 +448,7 @@ def note_page(text: str, width: int) -> QImage:
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.scale(scale, scale)
-    f = QFont()
+    f = QFont(_font_families("plex")[0])     # the report's family (app/report/editable.FONT_FILES), not the system's
     f.setPixelSize(round(11 * A4.width() / 8.27 / 72))
     painter.setFont(f)
     painter.setPen(QColor(MUTED))

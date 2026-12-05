@@ -8,6 +8,7 @@ import Meridiana.View3D
 Viewport {
     id: view
     sceneBackend: sceneBackendObject
+    moduleTipSource: typeof planBackend !== "undefined" ? planBackend : null
     readonly property QtObject controls: typeof sceneControls !== "undefined" ? sceneControls : null
     property bool applyingControls: false
     commandsLinked: controls !== null
@@ -32,9 +33,15 @@ Viewport {
         snaps = controls.snaps
         applyingControls = false
     }
-    Component.onCompleted: applyControls()
+    Component.onCompleted: {
+        applyControls()
+        if (sunMap) sunMap.setActive(sunMapActive)
+    }
     Connections {
         target: view.controls
+        function onSectionRequested(command) {
+            if (view.visible && view.onShow) view.sectionAction(command)
+        }
         function onToolChanged() { view.applyControls() }
         function onFitRequested() { view.frameSelection() }
         function onZoomRequested(direction) { view.zoomBy(direction) }
@@ -43,6 +50,10 @@ Viewport {
     // R598: the 3D on show (Workbench says whether its phase shows the views, `onShow`): a 3D not on show makes no
     // scene, no outline and no strings; what it left to make is made when it is shown again
     property bool onShow: true
+    sunMap: typeof sunScene !== "undefined" ? sunScene : null
+    readonly property bool sunMapActive: visible && onShow
+    onSunMapActiveChanged: if (sunMap) sunMap.setActive(sunMapActive)
+    Component.onDestruction: if (sunMap) sunMap.setActive(false)
     Binding { target: view.sceneBackend; property: "shown"; value: view.visible && view.onShow; when: !!view.sceneBackend }
     onCommandRequested: command => { if (controls) controls.viewButton(command) }
     onViewRequested: mode => { if (controls) controls.viewWanted(mode) }
@@ -55,6 +66,7 @@ Viewport {
     // input and over it (in the scene's canvas, under it, they took no pointer: no hand, no tooltip, no click)
     Loader {
         parent: view.markLayer; z: Theme.stack.MARK
+        visible: !view.sectionBox.active
         Component.onCompleted: if (typeof inspectors !== "undefined" && inspectors)
             setSource("../Checks/SceneMarks.qml", {view: view, backend: inspectors, symbols: checksBackend.symbols})
     }

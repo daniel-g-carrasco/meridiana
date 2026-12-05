@@ -137,6 +137,31 @@ def sources(registry) -> list[tuple[Path, dict]]:
     return found
 
 
+def catalogue(registry) -> list[dict]:
+    """Group the current index and individually linked files by registry IDs."""
+    by_path = {}
+    for row in registry.list_index():
+        if Path(row["path"]).suffix.casefold() in (".mer", ".meridiana"):
+            by_path[row["path"]] = dict(path=row["path"], name=row.get("title") or row["name"],
+                                        job_id=row["job_id"], revision=row.get("revision", ""),
+                                        address=row.get("address", ""))
+    for row in registry.list_projects():
+        indexed = by_path.get(row["path"], {})
+        by_path[row["path"]] = dict(path=row["path"], name=row["title"] or indexed.get("name") or Path(row["path"]).stem,
+                                    job_id=row["job_id"], revision=row["revision"] or indexed.get("revision", ""),
+                                    address=indexed.get("address", ""))
+    by_job = {}
+    for row in sorted(by_path.values(), key=lambda row: (row["name"].casefold(), row["path"])):
+        by_job.setdefault(row["job_id"], []).append(row)
+    by_client = {}
+    for job in registry.list_jobs(include_archived=True):
+        if job["id"] in by_job:
+            by_client.setdefault(job["client_id"], []).append(
+                dict(code=job["code"], name=job["name"], files=by_job[job["id"]]))
+    return [dict(name=client["name"], jobs=by_client[client["id"]])
+            for client in registry.list_clients(include_archived=True) if client["id"] in by_client]
+
+
 def refresh(database: Path, folders) -> list[dict]:
     """The index brought up to date, in a worker with connections of its own: the rows kept where a file's
     fingerprint has not changed, the others read again, the whole written in one transaction."""

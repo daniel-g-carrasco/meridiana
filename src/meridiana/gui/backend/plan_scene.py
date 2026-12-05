@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 
-from meridiana.core.geometry import geo, roofs
+from meridiana.core.geometry import roofs
 from meridiana.app.interface import view_colours
 from meridiana.i18n import number
 
@@ -19,8 +19,9 @@ def scene_of(project, results: dict) -> dict:
             return
         objects.append(dict(kind=kind, oid=oid, key=key, points=points, stroke=stroke,
                             fill=fill, width=width, closed=closed, **extra))
-        end = ring[1:] + ring[:1] if closed else ring[1:]
-        segments.extend((tuple(a), tuple(b)) for a, b in zip(ring, end, strict=False))
+        if kind != 'slope':                 # R778: an arrow, left out from far, is nothing to snap to
+            end = ring[1:] + ring[:1] if closed else ring[1:]
+            segments.extend((tuple(a), tuple(b)) for a, b in zip(ring, end, strict=False))
 
     c, widths = view_colours.PHOTO, view_colours.WIDTHS
     for b in project.buildings:
@@ -28,16 +29,14 @@ def scene_of(project, results: dict) -> dict:
         for i, pitch in enumerate(b.pitches()):
             if pitch.tilt > 0:
                 add('pitch', f'{b.id}:{i}', pitch.ring, c['pitch'], width=widths['pitch'])
+                # R778: the arrow down the pitch stays on it; `span` (m) lets the plan leave out the ones too short on
+                # screen (plan_levels.SLOPE_ARROW)
                 xs, ys = zip(*pitch.ring, strict=True)
-                cx, cy = sum(xs)/len(xs), sum(ys)/len(ys)
-                fx, fy = geo.facing_vector(pitch.azimuth)
-                size = max(1., .25*min(max(xs)-min(xs), max(ys)-min(ys)))
-                a, end = (cx-fx*size/2, cy-fy*size/2), (cx+fx*size/2, cy+fy*size/2)
-                add('slope', b.id, [a, end], c['pitch'], width=view_colours.Annotation.STROKE, closed=False)
-                angle = math.atan2(end[1]-a[1], end[0]-a[0])
-                for delta in (2.6, -2.6):
-                    tip = (end[0]-.25*size*math.cos(angle+delta/6), end[1]-.25*size*math.sin(angle+delta/6))
-                    add('slope', b.id, [end, tip], c['pitch'], width=view_colours.Annotation.STROKE, closed=False)
+                arrow = roofs.slope_arrow(pitch.ring, pitch.azimuth, max(1., .25*min(max(xs)-min(xs), max(ys)-min(ys))))
+                if arrow is not None:
+                    for line in ([arrow.tail, arrow.tip], list(arrow.head)):
+                        add('slope', b.id, line, c['pitch'], width=view_colours.Annotation.STROKE, closed=False,
+                            span=arrow.length)
         # Ridges are already calculated in the shared roof core.
         for a, z in roofs.ridges(b.pitches(), b.height):
             add('ridge', b.id, [a[:2], z[:2]], c['pitch'], closed=False)

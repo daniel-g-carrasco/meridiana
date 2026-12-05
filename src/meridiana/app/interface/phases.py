@@ -28,7 +28,7 @@ from meridiana.i18n import _, pgettext
 @dataclass(frozen=True)
 class Tool:
     """A button of the bar: the command it starts, the word under its icon (one line: a long name is shortened
-    here and stays whole in the tooltip), the icon (ui/icons.NAMES; the command's id when empty), whether it is
+    here and stays whole in the tooltip), the icon (gui/style/icons.NAMES; the command's id when empty), whether it is
     the one button of the phase that stands out, and the task that brings it when it is not there yet. `more` are the
     commands that share the button, in a menu (R306, as AutoCAD's flyouts; R333: a button in two parts, the command and
     the strip that opens the others, each with its name and key). A mode of drawing chosen goes on the button; a command
@@ -101,6 +101,7 @@ def phases() -> list[Phase]:
                 T("tool_building", icon="building", more=(T("building_template", _("Template")),
                                                           T("import_ifc", _("From IFC")))),
                 T("carport", _("Canopy")),
+                T("fixed_rack", _("Ground racks"), icon="row"),
                 T("tool_pitch", icon="pitch", more=(T("tool_ridge", icon="ridge"),)))),     # R275: the roof from its ridge
             # the objects of the scene (trees, roof obstacles, cars, people: R269, study 22, 3.2 and question 10)
             Group("obstacles", _("Obstacles"), (
@@ -109,8 +110,8 @@ def phases() -> list[Phase]:
             Group("precision", _("Precision"), (
                 # study 46: the measuring modes; the 15° guides are the plan's Ortho (its bar's button and F8), one
                 # setting for drawing and measuring (Daniel, 14/11/2026), not an entry here
-                T("tool_measure", icon="measure", more=(T("measure_distance", pgettext("measure", "Distance"), icon="measure"),
-                                                        T("measure_height", pgettext("measure", "Height"), icon="up"),
+                T("tool_measure", icon="measure", more=(T("measure_distance", pgettext("measure", "Distance"), icon="distance"),
+                                                        T("measure_height", pgettext("measure", "Height"), icon="height"),
                                                         T("measure_clear", _("Remove all measurements"), icon="empty"))),
                 T("square", _("Square")),
                 T("rectangle", _("Rectangle"))))),
@@ -132,12 +133,13 @@ def phases() -> list[Phase]:
                 # (the short words are the button's when one of them is on it, and set its width: the menu says the
                 # catalogue's whole names)
                 T("tool_subfield", icon="subfield", more=(T("tool_row", _("Row"), icon="row"),
+                                                          T("row_new_area", _("New area"), icon="plus"),
                                                           T("fill_area", _("Auto area"), icon="fill_area"),
                                                           T("fill", _("Fill")),
                                                           T("empty", _("Empty")))),)),
+            Group("products", _("Products"), (T("inverter_catalog", _("Catalogue"), icon="book-open"),)),
             Group("inverter", _("Inverter"), (
-                T("inverter_catalog", _("Catalogue")),
-                T("inverter_auto", _("Choose auto."), icon="inverter_auto"))),       # R307: «Scegli in automatico…»
+                T("inverter_auto", _("Choose auto."), icon="inverter_auto"),)),       # R307: «Scegli in automatico…»
             Group("storage", _("Storage"), (T("battery_catalog", _("Configure")),)),
             Group("strings", _("Strings"), (
                 # R308: «Propose» and «Complete» are one command with its options (study 23, M3); «Complete» stays
@@ -157,7 +159,7 @@ def phases() -> list[Phase]:
                 T("compute", _("Compute"), primary=True),
                 T("fetch_pvgis", _("From PVGIS")))),
             Group("compare", _("Comparison"), (
-                T("new_variant", _("New variant"), icon="copy-plus"),
+                T("new_variant", _("New variant")),
                 T("pvgis_side", _("PVGIS beside"), planned="17c"),
                 T("compare_variants", _("Variants"))))),
             "results", ("production", "shade")),
@@ -170,16 +172,16 @@ def phases() -> list[Phase]:
             Group("compute", _("Computation"), (
                 T("compute", _("Compute"), primary=True),)),
             Group("compare", _("Comparison"), (
-                T("new_variant", _("New variant"), icon="copy-plus"),
+                T("new_variant", _("New variant")),
                 T("compare_variants", _("Variants")),))),
             "results", ("economics",)),
         Phase("report", 6, _("Report"), (
             Group("compare", _("Comparison"), (
-                T("new_variant", _("New variant"), icon="copy-plus"),
+                T("new_variant", _("New variant")),
                 T("compare_variants", _("Compare")))),
             Group("signature", _("Signature"), (         # R331: the logo and the profile from the phase itself
-                T("report_logo", _("Logo"), icon="image"),
-                T("report_profile", _("Profile"), icon="user"))),
+                T("report_logo", _("Logo")),
+                T("report_profile", _("Profile")))),
             Group("export", _("Export"), (
                 T("export_report", _("Report")),
                 T("export_dxf", _("DXF")),
@@ -189,6 +191,27 @@ def phases() -> list[Phase]:
                 T("copy_notes", _("Copy the notes"))))),
             "deliverables", ("rules",)),
     ]
+
+
+def small_bar(group: str) -> dict:
+    """Presentation of related phase commands in the two-row bar. Order stays in the phase catalogue."""
+    return {
+        "edit": {"span": "tool_select", "families": [["tool_move", "tool_rotate"]]},
+        "draw": {"labels": ["tool_building", "carport", "tool_pitch"], "families": [["tool_building", "carport", "tool_pitch"]]},
+        "obstacles": {"labels": ["tool_exclusion", "object_3d"]},
+        "precision": {"span": "tool_measure", "labels": ["tool_measure", "square", "rectangle"]},
+        "products": {"labels": ["inverter_catalog"]},
+        "inverter": {"labels": ["inverter_auto"]},
+        "storage": {"labels": ["battery_catalog"]},
+        "modules": {"labels": ["tool_subfield"]},
+        "strings": {"labels": ["strings_auto", "strings_manual", "tool_erase_string"]},
+        "export": {"labels": ["export_report", "export_dxf", "export_ifc", "export_csv", "save_revision", "copy_notes"],
+                   "families": [["export_report", "export_dxf", "export_ifc", "export_csv"]]},
+        "compute": {"labels": ["compute", "fetch_pvgis"]},
+        "compare": {"labels": ["new_variant", "compare_variants"]},
+        "data": {"labels": ["consumption_base", "import_curve"]},
+        "signature": {"labels": ["report_logo", "report_profile"]},
+    }.get(group, {})
 
 
 def ids() -> list[str]:

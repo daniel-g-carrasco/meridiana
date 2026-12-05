@@ -227,11 +227,15 @@ def compose(project, data: dict, *, profile: dict | None = None, only: str = "",
             doc["head"] = {"kicker": _("TECHNICAL REPORT"), "title": project.name or _("Photovoltaic system"),
                            "sub": _what(project, data, ctx) if sim is not None else "",
                            "lines": [f"{a}: {b}" for a, b in _cover_rows(project, settings, profile)], "made": made}
+        sun_chapter = next((c for c in ("production", "monthly", "layout", "overview", "fields") if c in ids), "")
         for n, chapter in enumerate(chosen, 1):
             ctx.chapter, ctx.figures = n, 0
             built = [x for x in C.BUILDERS[chapter.id](ctx) if x]
             body.append(C.in_report(chapter, n, breaks=chapter.id == "summary"))
             body += built
+            if settings["sun_map"] and chapter.id == sun_chapter:
+                from . import sun_map
+                body += sun_map.report_blocks(ctx)
         for k, a in enumerate(attached, 1):
             body.append(_attachment_block(k, a, len(attached), raster_dpi))
     doc["body"] = body

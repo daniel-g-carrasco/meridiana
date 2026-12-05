@@ -1,0 +1,30 @@
+{
+  "it": {
+    "N15": [
+      "I moduli fotovoltaici applicati sopra la copertura (BAPV) sono raggruppati in sottoinsiemi non più grandi di 20 m in ogni direzione, separati da corridoi di almeno 2 m liberi da tutto tranne i cavi, con una fascia di almeno 1 m libera dal bordo della copertura (3.3.5.1 punti 2 e 7).",
+      "Moduli, condutture, inverter e quadri distano almeno 1 m dagli EFC, dalle altre aperture e dagli impianti in copertura (punto 3), in proiezione orizzontale sui tetti a falda (punto 4), e 1 m dalle compartimentazioni verticali sottostanti, salvo coperture resistenti al fuoco (punto 5).",
+      "Sulle coperture a shed i moduli distano 1 m dalle finestre della falda opposta e tengono un franco di 0,1 m sulla falda contigua (punto 6); con zone libere di 2 m in una direzione il sottoinsieme può arrivare a 30 m nell'altra (punto 8).",
+      "Per ridurre quelle distanze, moduli a limitata propagazione dell'incendio (per es. vetro-vetro di classe B-s2,d0) con lucernari resistenti al fuoco sono una misura compensativa, da valutare sul fattore di vista (3.3.5.1 punto 6).",
+      "La propagazione dell'incendio dai moduli all'edificio è limitata secondo il par. 4.2: caso 1, strutture ed elementi di copertura incombustibili (classe A1, EN 13501-1); caso 2, sotto i moduli uno strato almeno EI 30 con layer continuo A1, esteso 2 m oltre i moduli (punti 3-4).",
+      "Altrimenti, caso 3a: moduli almeno di classe E (EN 13501-1) e Broof(T1-T4) su copertura Broof(T3, T4) (EN 13501-5, punto 6), oppure prova del sistema modulo-copertura secondo CEI TS 82-89 con classe non inferiore a Crv (punti 7-8); caso 3b, una valutazione specifica del rischio di incendio (punto 9)."
+    ],
+    "N18": [
+      "Quando i moduli fotovoltaici costituiscono l'unico elemento di copertura di una pensilina, di una tettoia o di un parcheggio (BIPV, ad esempio vetro-vetro), hanno classe di reazione al fuoco almeno B-s2,d0 secondo la EN 13501-1 (par. 4.5).",
+      "Per moduli BAPV sopra coperture di parcheggi non interferenti con l'attività non è richiesta una classe di reazione al fuoco (par. 4.5). Le pensiline interferenti (vicine all'edificio, o con inverter e sezione c.c. nel suo volume) rientrano nelle linee guida (par. 1.2)."
+    ]
+  },
+  "en": {
+    "N15": [
+      "Photovoltaic modules mounted above the roof (BAPV) are grouped in sub-arrays no larger than 20 m in any direction, separated by corridors of at least 2 m free of everything but cables, with a strip of at least 1 m free from the roof edge (3.3.5.1 points 2 and 7).",
+      "Modules, wiring, inverters and switchboards are at least 1 m from smoke vents, other openings and the plant on the roof (point 3), in horizontal projection on pitched roofs (point 4), and 1 m from the fire compartment walls below, except on fire-resistant roofs (point 5).",
+      "On saw-tooth roofs the modules keep 1 m from the windows of the facing pitch and a 0.1 m clearance on the adjacent pitch (point 6); with 2 m zones free in one direction a sub-array may reach 30 m in the other (point 8).",
+      "To reduce those distances, modules of limited fire propagation (e.g. glass-glass of class B-s2,d0) with fire-resistant rooflights are a compensating measure, judged on the view factor (3.3.5.1 point 6).",
+      "The spread of fire from the modules to the building is limited per sect. 4.2: case 1, incombustible roof structure and elements (class A1, EN 13501-1); case 2, under the modules a layer of at least EI 30 with a continuous A1 layer, extended 2 m beyond them (points 3-4).",
+      "Otherwise, case 3a: modules of at least class E (EN 13501-1) and Broof(T1-T4) on a roof Broof(T3, T4) (EN 13501-5, point 6), or a test of the module-roof system per CEI TS 82-89 with a class not below Crv (points 7-8); case 3b, a specific fire risk analysis (point 9)."
+    ],
+    "N18": [
+      "When photovoltaic modules form the sole roof covering of a canopy, shelter or car park (BIPV, e.g. glass-glass), they have a reaction-to-fire class of at least B-s2,d0 per EN 13501-1 (sect. 4.5).",
+      "For BAPV modules above car-park roofs not interfering with the premises no reaction-to-fire class is required (sect. 4.5). Interfering canopies (close to the building, or with inverters and DC section within its volume) fall under the guidelines (sect. 1.2)."
+    ]
+  }
+}

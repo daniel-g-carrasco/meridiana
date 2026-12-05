@@ -68,6 +68,9 @@ BROUGHT = {
     37: set(),                                                # R699: the sticker is the only appearance
     38: {"report_outline_open"},                              # R696: the report's contents, open or folded
     39: {"density"},                                          # the kit's density of the trees and lists
+    41: {"recent_products"},
+    40: {"icon_stroke", "icon_ink", "icon_duo"},                # the kit's choices of the icons (Phosphor Duotone)
+    42: {"mcp_reserved_policy"},
 }
 
 

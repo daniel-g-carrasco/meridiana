@@ -13,6 +13,7 @@ Item {
     readonly property var units: backend.units
     readonly property var chosen: backend.chosen
     required property var actions
+    CatalogEditor { backend: catalogBackend; parent: root.C.Overlay.overlay }
     FileDialog {
         title: qsTr("Import from PVsyst…")
         nameFilters: root.actions.importKind === "modules" ? ["PVsyst (*.pan *.PAN)"] : ["PVsyst (*.ond *.OND)"]
@@ -32,24 +33,38 @@ Item {
     M.Dialog {
         id: catalogue
         objectName: "plant-catalog-dialog"
-        title: qsTr("Catalogue: {what}").replace("{what}", catalogBackend.choices.kinds.find(k=>k.key===catalogBackend.kind).text)
+        modal: false
+        closePolicy: catalogBackend.editing || keyboardAway ? C.Popup.NoAutoClose : C.Popup.CloseOnEscape
+        title: qsTr("Catalogue")
         implicitWidth: M.ControlMetrics.dialogSize.catalog.width; implicitHeight: M.ControlMetrics.dialogSize.catalog.height
         bodyScrolls: false
         visible: root.actions.dialog === "catalog"
         onClosed: if (root.actions.dialog === "catalog") root.actions.dismiss()
         rejectText: qsTr("Close")
-        acceptText: catalogBackend.texts.choose; acceptEnabled: catalogBackend.canChoose; acceptOnReturn: false
+        acceptText: catalogBackend.kind === "inverters" ? qsTr("Add") : ["modules", "batteries"].includes(catalogBackend.kind) ? qsTr("Use") : catalogBackend.texts.choose; acceptEnabled: catalogBackend.canChoose; acceptOnReturn: false
         acceptCheck: () => { catalogBackend.choose(); return false }
         actions: catalogPage.windowActions
-        onActionTriggered: index => catalogPage.windowAction(index)
-        CatalogPage { id: catalogPage; backend: catalogBackend; embedded: true; windowButtons: true }
+        onActionTriggered: index => { if (index === 0) root.actions.newCatalogProduct(); else catalogPage.windowAction(index) }
+        ColumnLayout {
+            spacing: Theme.space.S
+            M.Segments {
+                id: catalogTabs
+                objectName: "catalogProductTabs"
+                model: catalogBackend.choices.kinds.filter(k => ["modules", "inverters", "batteries"].includes(k.key))
+                currentIndex: model.findIndex(k => k.key === catalogBackend.kind)
+                visible: currentIndex >= 0
+                enabled: !catalogBackend.editing
+                onActivated: index => root.actions.catalogTab(model[index].key)
+            }
+            CatalogPage { id: catalogPage; Layout.fillWidth: true; Layout.fillHeight: true
+                backend: catalogBackend; embedded: true; windowButtons: true; localEditor: false }
+        }
     }
     M.Dialog {
         id: storageDialog
         objectName: "plant-storage-dialog"
         title: qsTr("Storage"); rejectText: qsTr("Close")
         implicitWidth: M.ControlMetrics.dialogSize.storage.width; implicitHeight: M.ControlMetrics.dialogSize.storage.height
-        bodyScrolls: false
         visible: root.actions.dialog === "storage"
         onClosed: if (root.actions.dialog === "storage") root.actions.dismiss()
         // R518: apply and remove on the window's row of buttons
@@ -74,7 +89,7 @@ Item {
         visible: root.actions.dialog === "proposal"
         onAboutToShow: { proposal.scope = root.actions.proposalScope; proposal.replace = root.actions.replace; proposal.visible = true }
         Shortcut { sequence: "Esc"; enabled: proposalDialog.visible; onActivated: root.actions.dismiss() }
-        Binding { target: proposalDialog.parent ? proposalDialog.parent.Window.window : null; property: "escTaken"; value: proposalDialog.visible }
+        Binding { target: proposalDialog.parent ? proposalDialog.parent.Window.window : null; property: "escTaken"; value: proposalDialog.visible || catalogue.visible || catalogBackend.editing }
         onClosed: if (root.actions.dialog === "proposal") root.actions.dismiss()
         PlantProposal {
             id: proposal

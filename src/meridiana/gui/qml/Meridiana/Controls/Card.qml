@@ -36,15 +36,25 @@ Rectangle {
     implicitWidth: Theme.size.READING
     // over the hit area a panel lays on its title to carry it (DockPanel's TitleDrag): what takes a click in the head
     // (the «?» beside the title, the cross) takes it, the title's text lets it through
-    // R632: a band taller than the title (the docked cards' tabs) keeps the row's middle where the title's is, so the
-    // tabs stand as high as the Checks' own segments in their head (ChecksPage, toolsRow)
-    Item { id: heading; parent: face; x: Theme.layout.TITLE_X; y: 9-Math.ceil(Math.max(0, height-root.titleHeight)/2); width: parent.width-2*x; z: 2
+    // R740: with a margin of its own (a docked card) the title stands on the body's left line too
+    readonly property real titleX: bodyMargin >= 0 ? bodyMargin : Theme.layout.TITLE_X
+    // R755 (Daniel 22/11/2026: «non era rispettato il margine tra le linguette in alto e il bordo alto della scheda»):
+    // in a card with a margin of its own (a docked card) a band in the head's row (the tabs of a group, the Checks'
+    // segments) stands that margin from the card's top, as the body from its sides; the title alone keeps its line
+    readonly property real headTop: bodyMargin >= 0 ? bodyMargin : 9
+    // the height of a band a page lays in the head's row by itself (the Checks' segments): the row is as tall, its
+    // title on the row's middle
+    property real bandHeight: 0
+    readonly property real _titlePad: Math.max(0, Math.ceil((bandHeight - titleHeight) / 2))
+    Item { id: heading; parent: face; x: root.titleX; width: parent.width-2*x; z: 2
+        y: root.bodyMargin >= 0 && height > root.titleHeight ? root.headTop : 9-Math.ceil(Math.max(0, height-root.titleHeight)/2)
         visible: !root.bare
-        height: !root.bare && (root.title || root.closable || extras.children.length > 1) ? Math.max(root.titleHeight, extras.implicitHeight) : 0
+        height: !root.bare && (root.title || root.closable || extras.children.length > 1) ? Math.max(root.titleHeight, root.bandHeight, extras.implicitHeight) : 0
         Flow { id: extras; width: Math.max(0, parent.width-(root.closable ? close.width+Theme.space.S-4 : 0)
                                            -(help.visible ? help.width+Theme.space.M : 0)); spacing: Theme.space.M
             Label { text: root.title; textStyle: "title"; color: Theme.colors.text; width: Math.min(implicitWidth, extras.width)
-                height: root.titleHeight; elide: Text.ElideRight; visible: text !== "" && root.titleShown }
+                topPadding: root._titlePad; height: root.titleHeight + 2 * root._titlePad
+                elide: Text.ElideRight; visible: text !== "" && root.titleShown }
         }
         HelpMark { id: help; objectName: root.helpName; visible: !root.bare && root.helpShown
             x: Math.round((root.closable ? close.x-Theme.space.S : parent.width)-width); y: Math.round((parent.height-height)/2)

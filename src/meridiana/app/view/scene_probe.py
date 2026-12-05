@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from meridiana.app.view.hit3d import Hits
+from meridiana.app.view.hit3d import Hits, inside_bounds
 from meridiana.app.view.measure_tool import Probe
 
 TOLERANCE_PX = 10.0     # the reach of a snap, in pixels, as in the plan (plan_probe.PlanProbe)
@@ -113,7 +113,7 @@ class SceneProbe:
                         if len(ends) else np.zeros((0, 3)))
         self.middles = self.edges.mean(axis=1) if len(self.edges) else np.zeros((0, 3))
 
-    def probe(self, origin, direction, pixel, wanted, ground: bool = True) -> Probe | None:
+    def probe(self, origin, direction, pixel, wanted, ground: bool = True, section=None) -> Probe | None:
         """`origin`, `direction` the pointer's ray in the view's axes; `pixel` (fixed, spread): a pixel is fixed +
         spread * distance metres at that distance along the ray; `wanted` the tool's Wanted; `ground` False when
         the view shows an IFC model as context (a ray that meets no face of the project gives no probe)."""
@@ -123,7 +123,16 @@ class SceneProbe:
             return None
         d = d / norm
         ray = (tuple(map(float, o)), tuple(map(float, d)))
-        met = self.hits.cast(o, d) if self.hits is not None else None
+        bounds = None
+        if section is not None:
+            low, high = section[:2]
+            if len(section) == 3:
+                frame = section[2]
+                axes = np.array([from_qt(axis) for axis in frame['axes']])
+                bounds = np.array(low), np.array(high), axes, from_qt(frame['origin'])
+            else:
+                bounds = np.array([low[0], -high[2], low[1]]), np.array([high[0], -low[2], high[1]])
+        met = self.hits.cast(o, d, bounds) if self.hits is not None else None
         if met is not None:
             reach, index = met
             point, normal, kind = o + reach * d, tuple(map(float, self.hits.normal[index])), "face"
@@ -132,12 +141,14 @@ class SceneProbe:
             point, normal, kind = o + reach * d, (0.0, 0.0, 1.0), "free"
         else:
             reach, point, normal, kind = None, None, None, None
+        if point is not None and (reach <= 0 or not inside_bounds(point, bounds)):
+            point = normal = None
         fixed, spread = (float(v) for v in pixel)
         snaps = frozenset(wanted.snaps)
-        found = self._snap(o, d, fixed, spread, snaps) if snaps else None
+        found = self._snap(o, d, fixed, spread, snaps, bounds) if snaps else None
         if found is None and point is None:
             return None
-        edge = self._edge(o, d, fixed, spread) if snaps else None
+        edge = self._edge(o, d, fixed, spread, bounds) if snaps else None
         if found is not None:
             kind, point, on = found
             edge = on if on is not None else edge
@@ -150,7 +161,7 @@ class SceneProbe:
         """The tolerance in metres at the distances `t` along the ray."""
         return self.tolerance_px * (fixed + spread * np.maximum(t, 0.0))
 
-    def _visible(self, o, point) -> bool:
+    def _visible(self, o, point, bounds) -> bool:
         """Nothing of the scene between the camera and `point` (the faces it lies on meet the sight at its end)."""
         if self.hits is None:
             return True
@@ -158,18 +169,18 @@ class SceneProbe:
         far = float(np.linalg.norm(sight))
         if far < 1e-9:
             return True
-        met = self.hits.cast(o, sight / far)
+        met = self.hits.cast(o, sight / far, bounds)
         return met is None or met[0] >= far - SEEN
 
-    def _first_seen(self, o, points, t, off, ok):
+    def _first_seen(self, o, points, t, off, ok, bounds):
         """The index of the point nearest the ray among `ok` that the camera sees (the first CHECKED tried), or None."""
-        idx = np.nonzero(ok)[0]
+        idx = np.nonzero(ok & inside_bounds(points, bounds))[0]
         for i in idx[np.lexsort((t[idx], off[idx]))][:CHECKED]:
-            if self._visible(o, points[i]):
+            if self._visible(o, points[i], bounds):
                 return int(i)
         return None
 
-    def _near_points(self, points, o, d, fixed, spread):
+    def _near_points(self, points, o, d, fixed, spread, bounds):
         """The index of the point of `points` nearest the ray within the tolerance and seen, or None."""
         if not len(points):
             return None
@@ -177,9 +188,9 @@ class SceneProbe:
         t = w @ d
         off = np.linalg.norm(w - t[:, None] * d, axis=1)
         ok = (t > 0) & (off <= self._reach(t, fixed, spread))
-        return self._first_seen(o, points, t, off, ok) if ok.any() else None
+        return self._first_seen(o, points, t, off, ok, bounds) if ok.any() else None
 
-    def _near_edges(self, o, d, fixed, spread):
+    def _near_edges(self, o, d, fixed, spread, bounds):
         """(index, point on the edge) of the edge nearest the ray within the tolerance and seen, or None."""
         if not len(self.edges):
             return None
@@ -197,32 +208,35 @@ class SceneProbe:
         t = (on - o) @ d
         off = np.linalg.norm(on - o - t[:, None] * d, axis=1)
         ok = (t > 0) & (off <= self._reach(t, fixed, spread))
-        best = self._first_seen(o, on, t, off, ok) if ok.any() else None
+        best = self._first_seen(o, on, t, off, ok, bounds) if ok.any() else None
         return None if best is None else (best, on[best])
 
-    def _edge_ends(self, index):
-        return tuple(tuple(map(float, end)) for end in self.edges[index])
+    def _edge_ends(self, index, bounds):
+        ends = self.edges[index]
+        if bounds is not None and not inside_bounds(ends, bounds).all():
+            return None
+        return tuple(tuple(map(float, end)) for end in ends)
 
-    def _snap(self, o, d, fixed, spread, snaps):
+    def _snap(self, o, d, fixed, spread, snaps, bounds):
         """(kind, point, edge or None) of the first snap the tool wants that lies near the ray, or None."""
         for kind in SNAP_ORDER:
             if kind not in snaps:
                 continue
             if kind == "vertex":
-                near = self._near_points(self.corners, o, d, fixed, spread)
+                near = self._near_points(self.corners, o, d, fixed, spread, bounds)
                 if near is not None:
                     return kind, self.corners[near], None
             elif kind == "midpoint":
-                near = self._near_points(self.middles, o, d, fixed, spread)
+                near = self._near_points(self.middles, o, d, fixed, spread, bounds)
                 if near is not None:
-                    return kind, self.middles[near], self._edge_ends(near)
+                    return kind, self.middles[near], self._edge_ends(near, bounds)
             else:
-                near = self._near_edges(o, d, fixed, spread)
+                near = self._near_edges(o, d, fixed, spread, bounds)
                 if near is not None:
-                    return kind, near[1], self._edge_ends(near[0])
+                    return kind, near[1], self._edge_ends(near[0], bounds)
         return None
 
-    def _edge(self, o, d, fixed, spread):
+    def _edge(self, o, d, fixed, spread, bounds):
         """The edge the pointer passes over, the reference of the tool's Down (perpendicular, parallel)."""
-        near = self._near_edges(o, d, fixed, spread)
-        return self._edge_ends(near[0]) if near is not None else None
+        near = self._near_edges(o, d, fixed, spread, bounds)
+        return self._edge_ends(near[0], bounds) if near is not None else None

@@ -20,6 +20,19 @@ from meridiana.app.session import ProjectSession, project_from
 # realigned on a layout, the energy, the rules) leaves them as they are.
 SHAPES = {'project:geometry', 'project:subfields', 'project:variants', 'restored'}
 SHOWN = SHAPES | {'project:text'}
+# R759 (Daniel 27/11/2026, point 5, «the arrows are slow»): a change of sub-fields by hand with at most these modules is
+# laid out at once in the window (6 ms at 200 modules, 26 ms at 760, measured), not after the layout job's quiet and
+# its process: a module moved with the arrows was drawn moved only once the presses stopped. Above it, the job.
+QUICK_LAYOUT_MODULES = 600
+
+
+def _same_modules(project, sf) -> tuple:
+    """Which modules a sub-field by hand has, read from its rows without laying it out: the keys of their places (a
+    row exploded keeps them), less those taken out, the ones kept and the module. Equal before and after a change: the
+    same modules, only moved."""
+    halves = 2 if project.fill_params(sf).mounting == 'east_west' else 1
+    keys = {row.slot_key(slot) for row in sf.hand_rows() for slot in range(row.count * halves)}
+    return frozenset(keys - set(sf.removed)), tuple(sf.kept), sf.module
 
 
 class Signals(QObject):
@@ -59,7 +72,7 @@ class Bridge(QObject):
 
     def __init__(self, project, cache: Path, parent=None):
         super().__init__(parent)
-        self.session = ProjectSession(project)
+        self.session = ProjectSession(project, weather_cache=cache)
         self.cache = cache
         self.calls = Counter()
         self.emissions = Counter()
@@ -85,6 +98,9 @@ class Bridge(QObject):
         self.timer.setInterval(120)
         self.timer.timeout.connect(self._launch)
         self.session.subscribe(self._changed)
+        # R759: a small change of sub-fields by hand laid out with the views that draw it (at once, before the frame)
+        self.session.subscribe(self._lay_at_once, at_once=True)
+        self._modules_laid: dict = {}
         # the checks, the window's one job of them (app/checks_job.py, R598): the panel reads the same answer
         self.checks_feed = checks_job.Feed(self.session, lambda: self.work.center)
         self.checks_feed.join('checks.bridge', self._checks_came, self._checks_failed, wants=lambda: self._enabled)
@@ -199,6 +215,8 @@ class Bridge(QObject):
         if topics == {'selection'}:
             self._refresh_selection()
             return
+        if 'weather' in topics:
+            self._emit('stateChanged')
         if 'file' in topics:                        # a layout of the project before is no longer awaited
             self._drop_layout()
         if 'file' in topics and self._enabled:      # another project in hand: its year, kept or to compute
@@ -228,8 +246,53 @@ class Bridge(QObject):
                 # once more (study 41); now only the checks of what changed (their job hears it), and a layout asked
                 # before is no longer needed.
                 self._drop_layout()
-            elif self._enabled:
+            elif self._enabled and not self._lay_now():
                 self._ask_layout()
+
+    def _remember_modules(self):
+        """The modules of each sub-field by hand as the layout just taken has them (_same_modules), for _lay_now."""
+        p = self.session.project
+        self._modules_laid = {sf.id: _same_modules(p, sf) for sf in p.subfields if sf.manual}
+
+    def _lay_at_once(self, topics):
+        """R759: the layout of a small change by hand made while the plan and the 3D hear the change, so that the
+        frame that shows the change shows its modules (the bridge itself hears it after that frame, R547)."""
+        if self._enabled and any(t.startswith('project:') for t in topics) and not self.session.layouts_answer():
+            self._lay_now()
+
+    def _lay_now(self) -> bool:
+        """The layouts of a small change laid out here, at once (QUICK_LAYOUT_MODULES): only when every sub-field it
+        changed is by hand (its rows given: nothing is packed, the modules are where the rows say) and keeps the same
+        modules, so that the strings hold as they are (the job realigns them otherwise, R442). True when taken; False
+        leaves it to the job, as before."""
+        s = self.session
+        expected = s.expected_layout_keys()
+        changed = [sid for sid, key in expected.items() if s.layout_keys.get(sid) != key]
+        by_id = {sf.id: sf for sf in s.project.subfields}
+        if not changed or any(sid not in by_id or not by_id[sid].manual or sid not in s.results for sid in changed):
+            return False
+        if sum(len(r.get('places') or ()) for sid in changed for r in by_id[sid].rows) > QUICK_LAYOUT_MODULES:
+            return False
+        # the same modules as the layout in hand (checked before laying out: a Canc, a module added, an undo of them
+        # change them, and go to the job without costing the window a layout first)
+        if any(self._modules_laid.get(sid) != _same_modules(s.project, by_id[sid]) for sid in changed):
+            return False
+        known = {sid: (s.layout_keys[sid], s.results[sid]) for sid in s.layout_keys if sid in s.results}
+        results, keys, _laid = jobs.layout_of(s.project, known)
+        for sid in changed:
+            new, old = results.get(sid), s.results.get(sid)
+            if isinstance(new, Exception) or isinstance(old, Exception) or new is None or old is None:
+                return False
+            if sorted(m.key for m in new.modules) != sorted(m.key for m in old.modules):
+                return False
+        self._drop_layout()
+        # told at once, not a piece a turn (R598: that spreads a whole layout of thousands of modules): a few hundred
+        # modules by hand are drawn in the same turn, so that the module moved shows at the next frame
+        if not s.layout_done(s.generation, results, keys, pieces=False):
+            return False
+        self._remember_modules()
+        self._piece('bridge.scene', self._rebuild_scene)        # the 3D scene on a turn of its own, as accept_layout
+        return True
 
     def request_checks(self):
         """The checks of the project in hand asked now, even before the window computes (a capture, a pilot): their
@@ -413,6 +476,7 @@ class Bridge(QObject):
         `photo` when there are (session.layout_done), the views told a piece each on the window's turns."""
         if not self.session.layout_done(generation, results, keys, realigned, photo, pieces=True):
             return False
+        self._remember_modules()
         self._piece('bridge.scene', self._rebuild_scene)        # the checks' job hears the layout by itself
         return True
 
@@ -434,8 +498,8 @@ class Bridge(QObject):
             asked = (self._year_energy_generation if generation == self._year_generation
                      and self._year_energy_generation is not None else self.session.energy_asked())
             # told as "energy", the views a piece each on the window's turns (R598): the checks' job hears it
-            self.session.energy_done(asked, energy, pieces=True)
-            self._piece('bridge.year', self._show_year, energy)
+            if self.session.energy_done(asked, energy, pieces=True):
+                self._piece('bridge.year', self._show_year, energy)
         self._piece('bridge.state', self._emit, 'stateChanged')        # what the QML binds to it, a turn of its own
         if self._pending:
             self.timer.start()

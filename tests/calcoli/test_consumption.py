@@ -162,6 +162,89 @@ class Measured(unittest.TestCase):
         self.assertAlmostEqual(float(h[h.index.weekday < 5].mean()), 2.0, delta=0.05)
         self.assertAlmostEqual(float(h[h.index.weekday >= 5].mean()), 0.5, delta=0.05)
 
+    def test_same_year_keeps_the_two_instants_of_the_repeated_hour(self):
+        index = pd.date_range("2026-01-01", periods=8760, freq="h", tz="UTC")
+        for zone, first in (("Europe/Rome", "2026-10-25 00:00"), ("America/New_York", "2026-11-01 05:00"),
+                            ("Asia/Kolkata", "2026-10-25 00:00")):
+            with self.subTest(zone=zone):
+                readings = pd.Series(0.0, index=index)
+                instants = pd.date_range(first, periods=2, freq="h", tz="UTC")
+                readings.loc[instants] = [1.0, 4.0]
+                rows = [[t.isoformat(), v] for t, v in readings.tz_convert(zone).items()]
+                load = consumption.build(Consumption(measured=rows), timezone=zone)
+                self.assertEqual(load.hourly.tz_convert("UTC").loc[instants].tolist(), [1.0, 4.0])
+                self.assertEqual(load.annual_kwh, 5.0)
+
+    def test_compact_measurements_keep_spring_and_autumn_instants(self):
+        index = pd.date_range("2026-01-01", periods=8760, freq="h", tz="UTC")
+        instants = pd.to_datetime(["2026-03-29T00:00Z", "2026-03-29T01:00Z",
+                                  "2026-10-25T00:00Z", "2026-10-25T01:00Z"], utc=True)
+        readings = pd.Series(0.0, index=index)
+        readings.loc[instants] = [2.0, 8.0, 1.0, 4.0]
+        measured = {"start": index.tz_convert("Europe/Rome")[0].isoformat(), "values": readings.tolist()}
+        load = consumption.build(Consumption(measured=measured))
+        self.assertEqual(load.hourly.tz_convert("UTC").loc[instants].tolist(), [2.0, 8.0, 1.0, 4.0])
+        self.assertEqual(load.annual_kwh, 15.0)
+
+    def test_ambiguous_local_times_and_gaps_keep_the_existing_fallback(self):
+        index = pd.date_range("2026-01-01", periods=8760, freq="h", tz="UTC").tz_convert("Europe/Rome")
+        readings = {"2026-10-25T01:00:00": 0.0, "2026-10-25T02:00:00": 27.0, "2026-10-25T03:00:00": 6.0}
+        rows = [[t.isoformat(), readings.get(t.isoformat(), 0.0)] for t in index.tz_localize(None)]
+        rows.append(["2026-03-29T02:15:00", 7.0])
+        load = consumption.build(Consumption(measured=rows)).hourly.tz_convert("UTC")
+        self.assertEqual(load.loc["2026-10-25T00:00Z":"2026-10-25T01:00Z"].tolist(), [2.0, 4.0])
+        self.assertEqual(load.loc[pd.Timestamp("2026-03-29T01:00Z")], 7.0)
+
+    def test_another_year_keeps_the_weekday_mapping_at_the_autumn_change(self):
+        index = pd.date_range("2025-01-01", periods=8760, freq="h", tz="UTC")
+        for zone, source, destination in (
+            ("Europe/Rome", "2025-10-26 00:00", "2026-10-25 00:00"),
+            ("Australia/Lord_Howe", "2025-04-05 14:00", "2026-04-04 14:00"),
+        ):
+            with self.subTest(zone=zone):
+                source_pair = pd.date_range(source, periods=2, freq="h", tz="UTC")
+                target_pair = pd.date_range(destination, periods=2, freq="h", tz="UTC")
+                readings = pd.Series(0.0, index=index)
+                readings.loc[source_pair] = [1.0, 4.0]
+                local = readings.tz_convert(zone)
+                rows = [[t.isoformat(), v] for t, v in local.items()]
+                compact = {"start": rows[0][0], "values": readings.tolist()}
+                for measured in (rows, compact):
+                    with self.subTest(compact=isinstance(measured, dict)):
+                        load = consumption.build(Consumption(measured=measured), timezone=zone)
+                        self.assertEqual(load.hourly.tz_convert("UTC").loc[target_pair].tolist(), [1.0, 4.0])
+                        self.assertEqual(load.annual_kwh, 5.0)
+        with self.assertRaises(ValueError):
+            consumption.build(Consumption(measured=rows[:24]))
+
+    def test_a_source_hour_without_a_known_pair_keeps_the_existing_fallback(self):
+        for year, readings, missing, expected in (
+            (2025, {"2025-10-26T02:00:00+02:00": 3.0}, "2025-10-26T02:00:00+01:00", [3.0, 3.0]),
+            (2021, {"2021-10-24T02:00:00+02:00": 7.0, "2021-10-31T02:00:00+02:00": 1.0,
+                    "2021-10-31T02:00:00+01:00": 4.0}, None, [7.0, 7.0]),
+            (2026, {"2026-10-25T02:00:00+01:00": 3.0}, "2026-10-25T02:00:00+02:00", [3.0, 3.0]),
+        ):
+            with self.subTest(year=year):
+                index = pd.date_range(f"{year}-01-01", periods=8760, freq="h", tz="UTC").tz_convert("Europe/Rome")
+                rows = [[t.isoformat(), readings.get(t.isoformat(), 0.0)] for t in index if t.isoformat() != missing]
+                load = consumption.build(Consumption(measured=rows)).hourly.tz_convert("UTC")
+                self.assertEqual(load.loc["2026-10-25T00:00Z":"2026-10-25T01:00Z"].tolist(), expected)
+
+    def test_csv_keeps_the_offsets_at_the_autumn_change(self):
+        first = "2026-10-25T02:00:00+02:00"
+        second = "2026-10-25T02:00:00+01:00"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "curve.csv"
+            path.write_text(f"data;kWh\n{first};1\n{second};4\n", encoding="utf-8")
+            self.assertEqual(consumption.read_curve(path), [[first, 1.0], [second, 4.0]])
+
+    def test_csv_preserves_fractional_seconds_with_an_explicit_offset(self):
+        timestamp = "2026-01-01T00:00:00.123456789+01:00"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "curve.csv"
+            path.write_text(f"data;kWh\n{timestamp};4\n", encoding="utf-8")
+            self.assertEqual(consumption.read_curve(path), [[timestamp, 4.0]])
+
     def test_a_portal_csv_with_96_quarters_a_day(self):
         days = pd.date_range("2025-03-01", periods=3, freq="D")
         header = ["Data"] + [f"{h:02d}:{m:02d}" for h in range(24) for m in (0, 15, 30, 45)]
@@ -173,12 +256,40 @@ class Measured(unittest.TestCase):
         self.assertAlmostEqual(sum(v for _t, v in rows), 3 * 24.0)
 
     def test_a_csv_of_timestamps_and_kw(self):
-        times = pd.date_range("2025-03-01", periods=8, freq="15min")
-        lines = ["data ora;potenza kW"] + [f"{t.strftime('%d/%m/%Y %H:%M')};4,0" for t in times]
-        path = Path(tempfile.mkdtemp()) / "curva.csv"
-        path.write_text("\n".join(lines), encoding="utf-8")
-        rows = consumption.read_curve(path, unit="kW")
-        self.assertAlmostEqual(sum(v for _t, v in rows), 8 * 1.0)      # 4 kW for a quarter of an hour
+        for order in ((0, 15, 30, 45), (45, 30, 15, 0), (30, 0, 45, 15)):
+            with self.subTest(order=order), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "curve.csv"
+                lines = ["data;potenza"] + [f"01/03/2026 00:{m:02};4,0" for m in order]
+                path.write_text("\n".join(lines), encoding="utf-8")
+                expected = [[f"2026-03-01T00:{m:02}:00", 1.0] for m in order]
+                self.assertEqual(consumption.read_curve(path, unit="kW"), expected)
+
+    def test_power_uses_the_median_spacing_of_distinct_instants(self):
+        times = ["00:00"] * 4 + ["00:15", "00:30", "01:00"]  # one missing quarter and four readings at the start
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "curve.csv"
+            path.write_text("data;potenza\n" + "\n".join(f"01/03/2026 {t};4" for t in times), encoding="utf-8")
+            self.assertEqual(consumption.read_curve(path, unit="kW"),
+                             [[f"2026-03-01T{t}:00", 1.0] for t in times])
+            path.write_text("data;potenza\n01/03/2026 00:00;4\n01/03/2026 00:00;8\n", encoding="utf-8")
+            self.assertEqual(consumption.read_curve(path, unit="kW"),
+                             [["2026-03-01T00:00:00", 4.0], ["2026-03-01T00:00:00", 8.0]])
+
+    def test_power_reads_quarter_hours_across_the_offset_change(self):
+        times = ("2026-10-25T02:15:00+01:00", "2026-10-25T02:00:00+01:00",
+                 "2026-10-25T02:45:00+02:00", "2026-10-25T02:30:00+02:00")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "curve.csv"
+            path.write_text("data;potenza\n" + "\n".join(f"{t};4" for t in times), encoding="utf-8")
+            self.assertEqual(consumption.read_curve(path, unit="kW"), [[t, 1.0] for t in times])
+
+    def test_csv_energy_keeps_sign_order_and_duplicate_rows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "curve.csv"
+            path.write_text("data;energia\n01/03/2026 00:45;4\n01/03/2026 00:15;-2\n01/03/2026 00:15;3\n",
+                            encoding="utf-8")
+            self.assertEqual(consumption.read_curve(path, unit="kWh"), [
+                ["2026-03-01T00:45:00", 4.0], ["2026-03-01T00:15:00", -2.0], ["2026-03-01T00:15:00", 3.0]])
 
     def test_pod(self):
         self.assertTrue(consumption.valid_pod("IT001E12345678"))

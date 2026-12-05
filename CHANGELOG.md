@@ -6,9 +6,21 @@ are `0.x`, development releases, published on GitHub as a signed Windows
 installer (the installed program updates itself), and later as a Flatpak. The same notes, shorter, are in the app's metainfo, which
 software centres show.
 
-## [Unreleased]
+## [0.2.2] - 2026-12-05
 
 ### Added
+- Sun map: the technical report can carry the annual sun map (Report, «Include the sun map»). In the 3D view the
+  map keeps the sun's shadows on the ground, on the buildings and on an imported model, outlines the modules it
+  colours, and colours the roofs of the bodies of an imported model too. While it is on, the strings' lines stay and
+  the strings' colours leave the modules. On a large project the map stays within its memory: a surface that does
+  not fit is left out, and said, while the others are coloured. Its loss is named for what it is, «Loss to the
+  obstacles».
+- New icons: Phosphor Duotone (MIT) for every command, with Meridiana's own photovoltaic signs (pitch, ridge, canopy,
+  sub-field, row, inverter, string, optimizer...) drawn on the same grid. Settings > Appearance has an Icons group:
+  the stroke (Thin by default, Normal, or thin from 24 px), its colour (Soft or as the text) and the second colour (Neutral or
+  Warm). No bar has the same icon on two commands any more. The Lucide icons are gone.
+- Changing the optimizers of an inverter shows the job under the optimizers and in the status bar, cannot be started
+  twice, and ends with one sentence; a small button whose job is running wears the job's ring round its sign.
 - Optional gesture traces include the display refresh rate and the 3D camera. Camera snapshots stay on the GUI
   thread; the render thread records timing data without reading QML properties.
 - Meridiana has its own icon: a blue half disc, a red gnomon standing on it and a small yellow sun, on the
@@ -41,6 +53,13 @@ software centres show.
 
 ### Fixed
 
+- The thin layers of an IFC model (those of a wall) no longer switch material from frame to frame in a close
+  section of the 3D view seen nearly edge-on.
+- Fire safety checks and the report say plainly what their sentences on photovoltaic modules apply to: «Photovoltaic
+  modules mounted above the roof (BAPV) are grouped in sub-arrays...», «When photovoltaic modules form the sole roof
+  covering of a canopy, shelter or car park (BIPV)...».
+- A pasted map link is read as an OpenStreetMap position only when its host is openstreetmap.org or one of its
+  subdomains.
 - Zooming the plan no longer loses resolution: the drawing under the fingers is drawn again as the zoom
   proceeds, instead of one picture stretched up to four times. Deep zooms on plants of thousands of modules
   have far fewer stalls; dashed sub-field outlines are real dashes near the modules, not a ragged line that
@@ -202,6 +221,15 @@ software centres show.
   chosen or under the pointer lie over the strings' fills and under their lines.
 
 ### Changed
+- The year's production takes its shadows from the modules as they are laid, ends of the rows included, together
+  with the obstacles: one geometry for the irradiance and for the electrical model of the strings. Before, the rows
+  shaded one another as rows without an end and the obstacles were added to them statistically. The light reflected
+  onto a module is one diffuse reflection from the surfaces it sees (the ground, the roofs, the obstacles), each as
+  the sun and the shadows light it, in place of the ground of a free plane. **The results change**: on the reference
+  project of the tests the year goes from 23,922 to 23,877 kWh (0.19 % less), and self-consumption, the exchange
+  with the grid and the economic figures follow it. The record of the calculation has the new step «Shading from
+  installed modules», with the irradiation reflected by the visible surfaces and its change from the free ground.
+  The progress of the calculation is measured, array by array.
 - Meridio has smaller symmetric side flaps and rounder tips, and always uses the sticker appearance with a white
   border, including the status-bar icon. The drawing selector is removed from Settings; existing profiles migrate
   automatically.

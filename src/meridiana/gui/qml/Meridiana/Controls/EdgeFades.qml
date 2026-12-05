@@ -11,27 +11,36 @@ import Meridiana.Theme
 // History kept: R161 never over a card's border or bar (the dissolve is inside the viewport, the bar's lane `barRoom`
 // left whole), R177 nothing whole at the edge, R192 short, R590 as tall as what has gone past the edge, whole at the
 // edge from the first pixel.
-// The dissolve is a layer of the flickable with a small shader, on only while the content goes beyond the area. Qt's
-// software renderer (off screen, the tests) draws no shader: there the content stays whole, without dissolve.
+// When the backing colour is opaque and uniform, painting that colour with the inverse curve is
+// equivalent to dissolving the content over it. Other backings still use the original layer.
 Item {
     id: root
     objectName: "edgeFades"
     property Flickable flickable
     // the bar's lane inside the flickable, at its right: left whole
     property real barRoom: 0
+    property color ground: "transparent"
+    // Daniel 21/11/2026, the final choice: the shadow only where the sides are closed (a table, a list or a tree in its
+    // frame: spansSurface false); everywhere else (pages, Settings, panels, columns in the middle) the dissolve. One
+    // rule each area that scrolls applies by its nature; the shadow's level stays ControlMetrics.shadeLevel.
+    // Meridiana has no "edgeFades" choice in the appearance: the kit's default ("shadow") always.
+    readonly property bool undershoot: !spansSurface
+    property bool spansSurface: true
+    // An inset view uses its own content edge. Surface clips the shade with the rest of the viewport.
+    property real contentEdge: width - barRoom
+    readonly property color tone: Theme.colors.undershoot
+    readonly property color shade: Qt.rgba(tone.r, tone.g, tone.b, Math.min(1, tone.a * ControlMetrics.shadeStrength))
     // R633: the heads held at the edges of the area (HeldHeads.qml, M.ScrollPage of a panel): the content under them is
     // not drawn, and it dissolves from their edge (topInset, bottomInset), no taller than they allow (topRoom,
     // bottomRoom: the content gone under them, never over a head in its place)
     property Item held: null
+    // Surface keeps only its corner mask. Meridiana's shader owns the dissolve.
+    readonly property var surface: {
+        for (let up=parent; up; up=up.parent) if (up.surfaceKind !== undefined && up.clippingItem !== undefined) return up
+        return null
+    }
+    Binding { target: root.surface; property: "fade"; value: root; when: root.surface !== null }
     anchors.fill: flickable
-    // The template's kit (Daniel 21/11/2026, the final choice, «approccio ibrido»): the shadow only where the sides are
-    // closed (a table, a list or a tree in its frame: spansSurface false), as GNOME's undershoot (libadwaita: a 6 px
-    // gradient and an unblurred 1 px line, shade_color at level 1, ControlMetrics.shadeLevel); everywhere else (pages,
-    // panels, Settings, dialogs) the dissolve above.
-    property bool spansSurface: true
-    readonly property bool undershoot: !spansSurface
-    readonly property color shade: Theme.dark ? Qt.rgba(0, 0, 0.024, Math.min(1, 0.25 * ControlMetrics.shadeStrength))
-                                              : Qt.rgba(0, 0, 0.024, 0.07 * ControlMetrics.shadeStrength)
     readonly property real band: flickable !== null ? Math.max(0, Math.min(Theme.size.FADE, Math.floor(flickable.height / 5))) : 0
     readonly property real above: flickable !== null ? flickable.contentY - flickable.originY : 0
     readonly property real below: flickable !== null ? flickable.originY + flickable.contentHeight - flickable.contentY - flickable.height : 0
@@ -41,32 +50,60 @@ Item {
     readonly property real topBand: Math.max(0, Math.min(band, above, held !== null ? held.topRoom : band))
     readonly property real bottomBand: Math.max(0, Math.min(band, below, held !== null ? held.bottomRoom : band))
     readonly property bool drawn: GraphicsInfo.api !== GraphicsInfo.Software && GraphicsInfo.api !== GraphicsInfo.Unknown
-    // the content goes beyond the area: the layer is on only then (one surface the size of the area)
     readonly property bool active: drawn && flickable !== null && band > 0 && (above > 0 || below > 0)
+    readonly property bool compact: active && !undershoot && ground.a === 1 && held === null
     Binding { target: root.flickable; property: "layer.effect"; value: dissolve; when: root.flickable !== null }
-    Binding { target: root.flickable; property: "layer.enabled"; value: root.active && !root.undershoot; when: root.flickable !== null }
-    component Undershoot: Item {
+    Binding { target: root.flickable; property: "layer.enabled"; value: root.active && !root.undershoot && !root.compact; when: root.flickable !== null }
+    Loader {
+        active: root.compact
+        sourceComponent: Item {
+            Rectangle { id: backing; width: 1; height: 1; color: root.ground }
+            ShaderEffectSource {
+                id: groundTexture
+                sourceItem: backing; hideSource: true; visible: false
+                textureSize: Qt.size(1, 1)
+            }
+            component DissolveBand: ShaderEffect {
+                required property bool atTop
+                property var source: groundTexture
+                readonly property size area: Qt.size(width, height)
+                readonly property real topBand: atTop ? 0 : height
+                readonly property real bottomBand: atTop ? height : 0
+                readonly property real topInset: 0
+                readonly property real bottomInset: 0
+                readonly property real room: 0
+                width: Math.max(0, root.width - root.barRoom)
+                height: atTop ? root.topBand : root.bottomBand
+                y: atTop ? 0 : root.height - height
+                visible: width > 0 && height > 0
+                fragmentShader: "edgefade.frag.qsb"
+            }
+            DissolveBand { objectName: "topDissolveBand"; atTop: true }
+            DissolveBand { objectName: "bottomDissolveBand"; atTop: false }
+        }
+    }
+    readonly property bool scrolls: flickable !== null && flickable.contentHeight > flickable.height
+    component Undershoot: Rectangle {
         id: shadow
         required property bool atTop
-        readonly property real depth: ControlMetrics.shadeDepth
-        readonly property bool overflow: atTop ? root.above > 0 : root.below > 0
         readonly property real room: root.held === null ? root.height : atTop ? root.held.topRoom : root.held.bottomRoom
-        width: Math.max(0, root.width - root.barRoom)
-        height: Math.max(0, Math.min(depth, root.height / 2, room))
+        readonly property real remaining: atTop ? root.above : root.below
+        readonly property real fraction: height > 0 ? Math.min(1, Math.max(0, remaining / height)) : 0
+        width: Math.max(0, Math.min(root.width - root.barRoom, root.contentEdge))
+        height: Math.max(0, Math.min(ControlMetrics.shadeDepth, root.height / 2, room))
         y: atTop ? root.topInset : root.height - root.bottomInset - height
-        // GTK draws the whole undershoot as soon as the content leaves its limit
-        opacity: root.undershoot && root.flickable !== null && overflow && height > 0 && width > 0 ? 1 : 0
-        visible: opacity > 0
-        clip: height < depth
-        Rectangle {
-            width: shadow.width; height: shadow.depth
-            y: shadow.atTop ? 0 : shadow.height - height
-            gradient: Gradient {
-                GradientStop { position: 0; color: shadow.atTop ? root.shade : "transparent" }
-                GradientStop { position: 1; color: shadow.atTop ? "transparent" : root.shade }
-            }
+        // Meridiana (R743, 22/11/2026), to bring up to the kit: no shadow while nothing scrolls, and a wheel step or a
+        // touchpad update that crosses the whole band at once still fades it in and out
+        opacity: root.undershoot && root.scrolls ? fraction * fraction * (3 - 2 * fraction) : 0
+        Behavior on opacity {
+            enabled: root.undershoot && root.scrolls && !Theme.reducedMotion
+            NumberAnimation { duration: Theme.motion.FAST }
         }
-        Rectangle { width: parent.width; height: Math.min(1, parent.height); y: shadow.atTop ? 0 : shadow.height - height; color: root.shade }
+        visible: opacity > 0 && width > 0
+        gradient: Gradient {
+            GradientStop { position: 0; color: shadow.atTop ? root.shade : "transparent" }
+            GradientStop { position: 1; color: shadow.atTop ? "transparent" : root.shade }
+        }
     }
     Undershoot { objectName: "topUndershoot"; atTop: true }
     Undershoot { objectName: "bottomUndershoot"; atTop: false }

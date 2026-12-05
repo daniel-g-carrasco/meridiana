@@ -425,12 +425,15 @@ class Clipboard(Base):
         self.c.click(30.0, 15.0, 0)
         self.assertEqual(len(self.session.project.exclusions), 2)
 
-    def test_a_module_selected_is_not_a_sub_field_to_cut(self):
+    def test_a_module_selected_is_cut_alone_not_its_sub_field(self):
+        # R759 (Daniel 27/11/2026, point 7): Ctrl+X on a module takes that module, never its sub-field
         self.phase("plant")
-        self.c.click(*self.session.results["s1"].modules[0].centre, 0)
+        m = self.session.results["s1"].modules[0]
+        self.c.click(*m.centre, 0)
         self.c.key("X", "", 1)
         self.assertEqual(len(self.session.project.subfields), 1)
-        self.assertTrue(self.c.error)
+        self.assertFalse(self.c.error)
+        self.assertIn(m.key, self.session.project.subfields[0].removed)
 
     def test_nothing_to_paste_is_said(self):
         self.phase("plant")

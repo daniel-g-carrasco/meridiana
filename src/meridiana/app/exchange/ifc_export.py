@@ -86,10 +86,11 @@ def _rigid(old, new) -> tuple[float, float, float] | None:
     return angle, float(t[0]), float(t[1])
 
 
-def frame_of(project) -> tuple[dict | None, str]:
+def frame_of(project, ref=None) -> tuple[dict | None, str]:
     """The frame of the IFC the buildings came from (ifc_import.reference), valid for the buildings as they are now:
     (the reference with "turn" and "move", the plan's frame in the model's world; "" or why it cannot be used)."""
-    ref = (getattr(project, "resources", None) or {}).get("ifc_reference")
+    if ref is None:
+        ref = (getattr(project, "resources", None) or {}).get("ifc_reference")
     if not isinstance(ref, dict):
         return None, ""
     anchor = ref.get("anchor") or {}

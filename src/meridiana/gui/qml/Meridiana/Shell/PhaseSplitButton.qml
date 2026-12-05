@@ -9,9 +9,14 @@ import Meridiana.Controls as M
 Item {
     id: root
     property alias text: main.text
-    property alias tip: main.tip
+    property alias tip: main.faceTip
+    property alias tipHost: main.tipHost
+    property alias disabledReason: main.disabledReason
+    property alias busyTip: main.busyTip
     property alias iconName: main.iconName
     property alias mode: main.mode
+    property alias inlineLabel: main.inlineLabel
+    property string fullName: text
     property alias mainEnabled: main.enabled
     property alias active: main.active
     property var model: []
@@ -35,7 +40,9 @@ Item {
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: arrow.openMenu() }
     // R614: the command is the plain button of the bar, with its icon and word in the same places and margins
     PhaseToolButton {
-        id: main; width: parent.width-arrow.width; height: parent.height; focusPolicy: Qt.NoFocus
+        id: main; Accessible.name: root.fullName; width: parent.width-arrow.width; height: parent.height; focusPolicy: Qt.NoFocus
+        objectName: root.objectName + "Face"
+        tipMenuShown: popup.visible
         onClicked: root.clicked()
         background: Item {}
     }
@@ -59,9 +66,11 @@ Item {
                 required property var modelData
                 required property int index
                 objectName: "phaseMenu_"+modelData.command
+                readonly property string busyTip: typeof work !== "undefined" && work
+                    ? work.busyCommands[modelData.command] || "" : ""
                 entry: ({text: modelData.title, icon: modelData.icon, keys: modelData.keys, tip: modelData.tip,
-                         danger: modelData.danger, note: shell.commandNote[modelData.command] || "",
-                         enabled: modelData.enabled && shell.commandEnabled[modelData.command]!==false})
+                         danger: modelData.danger, note: busyTip || shell.commandNote[modelData.command] || "",
+                         enabled: !busyTip && modelData.enabled && shell.commandEnabled[modelData.command]!==false})
                 onTriggered: root.chosen(index)
             }
             onObjectAdded: (index, object) => popup.insertItem(index,object)

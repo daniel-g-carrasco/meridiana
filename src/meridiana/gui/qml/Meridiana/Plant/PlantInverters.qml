@@ -15,9 +15,11 @@ Column {
     required property var backend
     // The lists of the backend read and converted once for this component, not at every binding (06/11/2026)
     readonly property var units: backend.units
-    readonly property var strings: backend.strings
     readonly property var plantData: backend.data
     required property var actions
+    // R731 (Daniel 22/11/2026, form B): a command with words that started a job shows the job's row under it, besides
+    // the status bar's; without the jobs' bridge (the gallery) there is no row
+    readonly property bool jobAtCommand: typeof work !== "undefined" && work !== null
     readonly property string view: actions.stringsView
     // R711: of the three views of the strings only the one shown is made, and kept once made (changing back is at
     // once, as before). The three made together were 1141 items at the first strings of 2000 modules (721 of the
@@ -103,18 +105,27 @@ Column {
         Repeater {
             id: units
             property int focusNumber: -1
-            model: root.units.filter(u => u.card)
-            onItemAdded: (index, card) => {
-                if (card.modelData.number === focusNumber) {
-                    focusNumber = -1
-                    Qt.callLater(() => card.forceActiveFocus(Qt.ShortcutFocusReason))
-                }
+            model: root.backend.cards        // R732: changed in place, a card stays while its inverter does
+            // the card that has the number of the inverter just moved takes the focus: a card made for it, or (the cards
+            // stay, R732) the card whose inverter is now that number
+            function claim(card) {
+                if (card.modelData.number !== focusNumber) return
+                focusNumber = -1
+                Qt.callLater(() => card.forceActiveFocus(Qt.ShortcutFocusReason))
             }
+            onItemAdded: (index, card) => claim(card)
             PlantInverterCard { width: parent.width; backend: root.backend; actions: root.actions; list: units
+                onModelDataChanged: units.claim(this)
                 onDatasheet: record => { root.sheet = record; sheetDialog.open() } }
         }
-        PlantCommand { width: parent.width; command: "inverter_catalog"; actions: root.actions; onClicked: root.actions.open("catalog") }
-        PlantCommand { width: parent.width; command: "inverter_auto"; actions: root.actions; onClicked: root.actions.open("sizing") }
+        PlantCommand { objectName: "plant-inverter-auto"; width: parent.width; command: "inverter_auto"; actions: root.actions
+            busy: root.backend.searchKind === "sizing" || root.backend.searchKind === "sizing_free"
+            busyText: qsTr("Choosing the inverters…"); onClicked: root.actions.open("sizing") }
+        // R731, form B: the job's row repeated under the command that started it (the status bar has it too); the search
+        // for the modules in no string has its own, with «Stop», just below
+        M.WorkRow { objectName: "plant-sizing-row"; width: parent.width
+            visible: root.jobAtCommand && !!work.slots.plant_sizing && root.backend.searchKind === "sizing"
+            row: root.jobAtCommand ? work.slots.plant_sizing || ({}) : ({}) }
         // R522: the search for the modules in no string ends within its time limit; «Stop» gives the best one found,
         // «Cancel» throws it away
         Column {
@@ -218,9 +229,14 @@ Column {
         // R631: every string shown, the panel scrolls (nothing scrolls inside it, R601)
         Loader { objectName: "plant-view-table-part"; width: parent.width; active: root.made.table === true; visible: root.view === "table"
             sourceComponent: PlantTable { id: stringsTable; height: stringsTable.wholeHeight; backend: root.backend } }
-        PlantCommand { width: parent.width; command: "strings_auto"; actions: root.actions; onClicked: root.actions.proposal(true) }
+        PlantCommand { objectName: "plant-strings-auto"; width: parent.width; command: "strings_auto"; actions: root.actions
+            busy: root.backend.searchKind === "proposal"; busyText: qsTr("Proposing the strings…")
+            onClicked: root.actions.proposal(true) }
+        M.WorkRow { objectName: "plant-strings-row"; width: parent.width
+            visible: root.jobAtCommand && !!work.slots.plant_strings
+            row: root.jobAtCommand ? work.slots.plant_strings || ({}) : ({}) }
         PlantCommand { width: parent.width; command: "strings_manual"; actions: root.actions; onClicked: root.actions.drawNew() }
-        PlantCommand { width: parent.width; command: "strings_clear"; actions: root.actions; enabled: root.strings.length > 0; onClicked: root.actions.open("clear") }
+        PlantCommand { width: parent.width; command: "strings_clear"; actions: root.actions; enabled: root.backend.stringCount > 0; onClicked: root.actions.open("clear") }
     }
 
     // The conditions of the checks (study 23: what is left of «Proposal and checks»)

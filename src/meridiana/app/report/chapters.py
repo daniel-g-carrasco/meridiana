@@ -132,16 +132,19 @@ def months() -> list[str]:
 
 # what the chapters share
 
-def _modules(project, results: dict) -> list[tuple[str, int, float]]:
-    """The modules laid by model: (name, how many, kWp)."""
+def _laid_module_specs(project, results: dict):
     from meridiana.core.energy.simulate import ModuleSpec
-    out: dict = {}
     for sf in project.subfields:
         r = results.get(sf.id)
         n = len(getattr(r, "modules", None) or []) if sf.filled else 0
-        if not n:
-            continue
-        spec = ModuleSpec.from_record(project.modules.get(sf.module) or {"power_kw": project.module_of(sf).power_kw})
+        if n:
+            yield ModuleSpec.from_record(project.modules.get(sf.module) or {"power_kw": project.module_of(sf).power_kw}), n
+
+
+def _modules(project, results: dict) -> list[tuple[str, int, float]]:
+    """The modules laid by model: (name, how many, kWp)."""
+    out: dict = {}
+    for spec, n in _laid_module_specs(project, results):
         name = f"{spec.manufacturer} {spec.model}".strip()
         count, kwp = out.get(name, (0, 0.0))
         out[name] = (count + n, kwp + n * spec.pmax / 1000)
@@ -438,7 +441,25 @@ def _sheet(ctx: Context) -> list:
     # choice (Daniel, 05/11/2026)
     below_right = ([section(_("Checks"), "slate"), checks_badge(ctx), *checks_note(ctx)]
                    if ctx.get("checks") and ctx.has_chapter("checks") else [])
-    parts = [summary_dash(ctx), para(text), two(left, right)]
+    notes = []
+    if any(spec.source.kind == "default" for spec, _n in _laid_module_specs(ctx.project, ctx.get("results") or {})):
+        notes.append(para([B.mark("warn"), " ", bold(
+            _("Generic modules use typical electrical data. Select the actual modules for the final design."))]))
+    load = ctx.get("load")
+    if load is not None:
+        step = load.record.find("load")
+        basis = load.basis
+        if step is not None and step.formula:
+            if step.result is not None and step.result.source is not None and step.result.source.kind == "default":
+                basis = _("annual consumption and hourly profile estimated from the project")
+            elif basis != _("estimated from the yearly kWh"):
+                basis = _("hourly profile estimated from {basis}").format(basis=basis)
+        notes.append(para(_("Consumption data: {basis}.").format(basis=basis)))
+    if money and any(q.source is not None and q.source.kind == "default"
+                     for step in ctx.get("econ").record.steps if step.key in {"saving", "sale", "npv"}
+                     for q in step.inputs if q.symbol != "d"):
+        notes.append(para(_("Economic results use indicative defaults for some inputs.")))
+    parts = [summary_dash(ctx), para(text), *notes, two(left, right)]
     if below_left or below_right:
         parts.append(two(below_left, below_right) if below_left and below_right
                      else keep(*(below_left or below_right)))
@@ -912,8 +933,8 @@ def annexes(ctx: Context) -> list:
                 (_("European efficiency"), f"{number(100 * s.eta, 1)} %" if s.eta else "–"),
                 (_("Maximum DC voltage"), f"{number(s.vdc_max, 0)} V" if s.vdc_max else "–"),
                 (_("MPPT window"), f"{number(s.vmppt_min, 0)}-{number(s.vmppt_max, 0)} V"
-                 if s.vmppt_min and s.vmppt_max else "–"),
-                (_("MPPT inputs"), str(s.mppt_count) if s.mppt_count else "–")]
+                 if s.vmppt_min and s.vmppt_max else _("not available")),
+                (_("MPPT inputs"), str(s.mppt_count) if s.mppt_count else _("not available"))]
         if s.imax_per_mppt:
             rows.append((_("Maximum current per input"), " / ".join(f"{number(i, 1)} A" for i in s.imax_per_mppt)))
         if s.source is not None:

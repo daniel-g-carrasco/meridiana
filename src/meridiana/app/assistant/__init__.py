@@ -1,5 +1,5 @@
 """The assistant's shell, without a model yet (study 14, sections 7.3 and 8; study 17, theme G; design 3.9):
-Meridio, a sun at noon over the line of the meridian, drawn on a grid of 24 as Lucide's icons, and his pixel
+Meridio, a sun at noon over the line of the meridian, drawn on a grid of 24, and his pixel
 twin on a grid of 17 (R34); the state machine of his small movements (`Mood`: the rays that turn one turn a
 minute and stop a few seconds after the chat is closed, the breath, the blink every 4-8 s, the glance, the gaze
 that follows a point, four brief faces); where the character floats on each tab and where his speech bubble

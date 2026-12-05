@@ -23,16 +23,18 @@ def folder_of(caches) -> Path:
 def groups_in_use(project, folder) -> set:
     """The groups (disk_cap.group_of) of the geometry the project's IFC model is shown with, when it lies in `folder`:
     the mesh and the reading kept beside it («ifc-<key>-m3.npz», «ifc-<key>-m3.read-<code>.json»)."""
-    ref = (getattr(project, "resources", None) or {}).get("ifc_reference")
-    context = ref.get("context") if isinstance(ref, dict) else None
-    mesh = context.get("mesh") if isinstance(context, dict) else None
-    if not mesh:
-        return set()
-    where = os.path.normcase(os.path.abspath(os.path.dirname(str(mesh))))
-    if where != os.path.normcase(os.path.abspath(str(folder))):
-        return set()                        # a geometry kept elsewhere is not this store's
-    group = disk_cap.group_of(os.path.basename(str(mesh)))
-    return {group} if group else set()
+    resources = getattr(project, "resources", None) or {}
+    refs = [resources.get("ifc_reference"), *(resources.get("ifc_previous_contexts") or [])]
+    root = os.path.normcase(os.path.abspath(str(folder)))
+    groups = set()
+    for ref in refs:
+        context = ref.get("context") if isinstance(ref, dict) else None
+        path = context.get("mesh") if isinstance(context, dict) else None
+        if path and os.path.normcase(os.path.abspath(os.path.dirname(path))) == root:
+            group = disk_cap.group_of(os.path.basename(path))
+            if group:
+                groups.add(group)
+    return groups
 
 
 class Follow:

@@ -37,65 +37,45 @@ T.ScrollBar {
     // the soft ends of every area that scrolls (EdgeFades, R624): the bar brings them. False where the list has its own
     // (List, Tree, Table, ScrollPage, Dialog) or is a popup's.
     property bool fades: true
+    // the list sits in a frame of its own (closed sides): the shadow at its ends instead of the dissolve (EdgeFades)
+    property bool framed: false
     // the list it scrolls (`flickable`: its parent, or the list it was given when moved out of it, R637)
     readonly property Item fadesOf: fades && orientation === Qt.Vertical ? flickable : null
     property Item _fades: null
     function _attach() {
         if (_fades) { _fades.destroy(); _fades = null }
-        if (fadesOf) _fades = fadeMaker.createObject(fadesOf, {flickable: fadesOf, barRoom: parent === fadesOf ? Theme.size.SCROLLBAR : 0})
+        if (fadesOf) _fades = fadeMaker.createObject(fadesOf, {flickable: fadesOf, spansSurface: Qt.binding(() => !root.framed), barRoom: parent === fadesOf ? Theme.size.SCROLLBAR : 0})
     }
     onFadesOfChanged: if (_made) _attach()
-    // R530: the list the bar scrolls (its parent, unless the bar was moved out of it: then the list says it), with the
-    // rebound at its ends (Rebound.qml)
+    // R530, R741: the list the bar scrolls (its parent, unless the bar was moved out of it: then the list says it),
+    // with the one way of scrolling of every area (Scrolling.qml): the wheel, the touchpad, the finger, the rebound
     property Item flickable: orientation === Qt.Vertical && parent ? (parent.contentY !== undefined ? parent
         : parent.contentItem && parent.contentItem.contentY !== undefined ? parent.contentItem : null) : null
-    property QtObject _rebound: null
-    // R638: how far the rebound moves the content at this moment (Rebound.qml's shift, a transform the list's contentY
-    // does not tell): what is drawn over the content follows it (HeldHeads.qml)
-    readonly property real reboundShift: _rebound && _rebound.shift ? _rebound.shift.y : 0
-    function _bounce() {
-        if (_rebound) { _rebound.destroy(); _rebound = null }
+    property QtObject scrolling: null
+    // R638: how far the rebound moves the content at this moment (Scrolling.qml's shift, a transform the list's
+    // contentY does not tell): what is drawn over the content follows it (HeldHeads.qml)
+    readonly property real reboundShift: scrolling && scrolling.shift ? scrolling.shift.y : 0
+    function _scroll() {
+        if (scrolling) { scrolling.destroy(); scrolling = null }
         if (flickable && flickable.contentItem && flickable.boundsMovement !== undefined)
-            _rebound = reboundMaker.createObject(flickable, {flickable: flickable})
+            scrolling = scrollingMaker.createObject(flickable, {flickable: flickable})
     }
-    onFlickableChanged: if (_made) _bounce()
-    Component { id: reboundMaker; Rebound { } }
+    onFlickableChanged: if (_made) _scroll()
+    Component { id: scrollingMaker; Scrolling { } }
     // R638: made once the bar is complete. A change of the list's binding while the bar was being made called these
-    // before the properties above had their first values: `_rebound` and `_fades` were then set back to null and the
-    // first Rebound and EdgeFades stayed, unknown to the bar, beside the second (two rebounds moved a panel's page
-    // twice as far as the bar said, and the held heads followed only one)
+    // before the properties above had their first values: `scrolling` and `_fades` were then set back to null and the
+    // first ones stayed, unknown to the bar, beside the second (two rebounds moved a panel's page twice as far as the
+    // bar said, and the held heads followed only one)
     property bool _made: false
-    Component.onCompleted: { _made = true; _attach(); _bounce() }
+    Component.onCompleted: { _made = true; _attach(); _scroll() }
     Component { id: fadeMaker; EdgeFades { } }
     // R654 (Daniel 15/11/2026: «quando ho il puntatore sopra la barra di scorrimento e questa va in hover, non posso
     // muoverla facendo scrolling con due dita»): the wheel and the touchpad over the bar, its lane too, scroll the list
-    // it belongs to, as over the list: a touchpad's pixels at once, a wheel's notch by ControlMetrics.wheelNotch in a
-    // short glide (Qt's Flickable over its content: the bar took the event and did nothing with it, the list beside or
-    // under it never had it). At an end the list's rebound answers, once (Rebound.kick).
+    // it belongs to, as over the list
     WheelHandler {
-        enabled: root.flickable !== null && root.orientation === Qt.Vertical
+        enabled: root.scrolling !== null && root.orientation === Qt.Vertical
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onWheel: event => root._wheel(event)
-    }
-    NumberAnimation { id: glide; target: root.flickable; property: "contentY"; duration: Theme.reducedMotion ? 0 : Theme.motion.FAST
-        easing.type: Theme.motion.EASE }
-    function _wheel(event) {
-        const view = flickable
-        if (!view || view.contentHeight <= view.height) return
-        const top = view.originY, end = view.originY + view.contentHeight - view.height
-        const pixels = event.pixelDelta.y !== 0
-        const delta = pixels ? -event.pixelDelta.y : -event.angleDelta.y / 120 * ControlMetrics.wheelNotch
-        const from = glide.running ? glide.to : view.contentY
-        if ((delta < 0 && from <= top) || (delta > 0 && from >= end)) {
-            if (_rebound) _rebound.kick(delta < 0 ? 1 : -1)
-            return
-        }
-        const to = Math.max(top, Math.min(end, from + delta))
-        if (pixels) { glide.stop(); view.contentY = to; return }
-        glide.stop()
-        glide.from = view.contentY
-        glide.to = to
-        glide.start()
+        onWheel: event => { event.accepted = root.scrolling.take(event) }
     }
     // libadwaita 1.8 (_scrolling.scss, overlay-indicator): the thumb in the text's colour at 20 %, 40 % under the
     // pointer, 60 % dragged; the lane at 10 % while the bar is under the pointer; a line of the ground around the thumb

@@ -30,6 +30,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from meridiana.core.compute import resources
+from meridiana.i18n import _
+from .year_progress import QUIET
 
 AZ_STEP, EL_STEP = 5.0, 4.0
 AZIMUTHS = np.arange(0.0, 360.0, AZ_STEP)            # of the sun, from North clockwise
@@ -41,6 +43,7 @@ CELL_LEVELS = 17                 # nine cohorts gave a 19% error in the partial-
 class Solid:
     corners: np.ndarray             # (k, 3): x East, y North, z up, local metres
     name: str = ""
+    panel: bool = False
 
 
 @dataclass
@@ -56,6 +59,8 @@ class Shading:
     block_fractions: np.ndarray | None = None          # uint16/65535, module x block x elevation x azimuth
     cell_histograms: dict = field(default_factory=dict)  # shaded module index -> block x cohort x solar grid
     cell_resolved: bool = False
+    panels: np.ndarray | None = None  # panel-only baseline for incremental obstacle loss
+    module_sky: np.ndarray | None = None  # local visible fractions of isotropic sky
 
 
 def _pieces(ring) -> list[list[int]]:
@@ -133,13 +138,11 @@ def modules_corners(modules: list) -> np.ndarray:
     return np.concatenate([xy, zc[..., None]], axis=2)
 
 
-def _hulls(solid: Solid, n, d: float, axes: np.ndarray, suns: np.ndarray):
-    """The shadow of a convex solid on the plane n.x = d, in the plane's coordinates, for each sun
-    direction (all in front of the plane): an array of polygons, or None when nothing is in front."""
-    import shapely
+def _projected_vertices(solid: Solid, n, d: float, axes: np.ndarray, suns: np.ndarray):
+    """Vertices of a convex solid's shadow, clipped to the front of the receiving plane."""
     v = solid.corners
     dist = v @ n - d
-    front = dist > 1e-9
+    front = dist > 1e-7
     if not front.any():
         return None
     vf, df = v[front], dist[front]
@@ -155,31 +158,20 @@ def _hulls(solid: Solid, n, d: float, axes: np.ndarray, suns: np.ndarray):
     if len(cross):
         on_plane = np.broadcast_to(cross @ axes.T, (len(suns), len(cross), 2))
         uv = np.concatenate([uv, on_plane], axis=1)
+    return uv
+
+
+def _projection_hulls(uv):
+    import shapely
+
     # the hull of the points as a line's vertices: the same polygon as from a multipoint, without a point
     # geometry for each corner
     return shapely.convex_hull(shapely.linestrings(uv) if uv.shape[1] >= 2 else shapely.multipoints(uv))
 
 
-def _runs(rects: np.ndarray, gap: float = 0.1) -> tuple[np.ndarray, np.ndarray]:
-    """The modules of a plane (rectangles umin, vmin, umax, vmax on the plane's axes) merged into runs of
-    modules side by side: the runs' rectangles and, for each, the share of it the modules cover (the gaps
-    for the clamps are left out of the area)."""
-    out, cover = [], []
-    order = np.lexsort((rects[:, 0], np.round(rects[:, 3], 3), np.round(rects[:, 1], 3)))
-    cur = None
-    for umin, vmin, umax, vmax in rects[order]:
-        if (cur is not None and abs(vmin - cur[1]) < 1e-3 and abs(vmax - cur[3]) < 1e-3
-                and umin - cur[2] <= gap):
-            cur[2] = max(cur[2], umax)
-            cur[4] += (umax - umin) * (vmax - vmin)
-            continue
-        if cur is not None:
-            out.append(cur[:4])
-            cover.append(cur[4] / ((cur[2] - cur[0]) * (cur[3] - cur[1])))
-        cur = [umin, vmin, umax, vmax, (umax - umin) * (vmax - vmin)]
-    out.append(cur[:4])
-    cover.append(cur[4] / ((cur[2] - cur[0]) * (cur[3] - cur[1])))
-    return np.array(out), np.array(cover)
+def _hulls(solid: Solid, n, d: float, axes: np.ndarray, suns: np.ndarray):
+    uv = _projected_vertices(solid, n, d, axes, suns)
+    return None if uv is None else _projection_hulls(uv)
 
 
 def needed_cells(azimuth, elevation) -> np.ndarray:
@@ -241,6 +233,16 @@ def blocks_of(cells: int, diodes: int | None = None, twin: bool | None = None) -
 CLIP_BUDGET = 100_000         # edge x rectangle terms held at once: bounds the memory of the measuring
 
 
+def _polygon_parts(geometries):
+    import shapely
+    parts,owner=shapely.get_parts(geometries,return_index=True)
+    while np.any(np.isin(shapely.get_type_id(parts),(6,7))):
+        parts,parent=shapely.get_parts(parts,return_index=True)
+        owner=owner[parent]
+    poly=shapely.get_type_id(parts)==3
+    return parts[poly],owner[poly]
+
+
 class _Rings:
     """The rings of an object array of geometries, flat: the coordinates of every ring one after the other,
     each ring's start, length and sign (+1 an outer ring, -1 a hole), and for each geometry where its rings
@@ -249,9 +251,7 @@ class _Rings:
 
     def __init__(self, geoms: np.ndarray):
         import shapely
-        parts, owner = shapely.get_parts(geoms, return_index=True)
-        poly = shapely.get_type_id(parts) == 3
-        parts, owner = parts[poly], owner[poly]
+        parts, owner = _polygon_parts(geoms)
         rings = [shapely.get_exterior_ring(parts)]
         owners = [owner]
         signs = [np.ones(len(parts))]
@@ -285,6 +285,7 @@ class _Rings:
             sel = np.flatnonzero(lengths == k)
             step = max(1, CLIP_BUDGET // (int(k) * width))
             for s in range(0, len(sel), step):
+                resources.checkpoint()
                 part = sel[s:s + step]
                 yield part, self.coords[self.start[ring[part]][:, None] + np.arange(k)[None, :]]
 
@@ -377,41 +378,26 @@ def _lit_suns(n: np.ndarray, needed: np.ndarray | None) -> tuple[np.ndarray, np.
     return suns_all, lit
 
 
-def _module_rects(modules: list, n: np.ndarray, axes: np.ndarray) -> tuple[np.ndarray, dict[float, list[int]]]:
-    """The modules on each plane (one for a roof, one per row of tilted tables), as rectangles on its axes
-    (umin, vmin, umax, vmax), and the planes by their distance n.x rounded to the millimetre: their modules."""
-    corners = modules_corners(modules)                                   # (modules, 4, 3)
-    uv = corners @ axes.T
-    rects_all = np.concatenate([uv.min(axis=1), uv.max(axis=1)], axis=1)   # umin, vmin, umax, vmax
-    planes: dict[float, list[int]] = {}
-    for i, d in enumerate(corners.mean(axis=1) @ n):
-        planes.setdefault(round(float(d), 3), []).append(i)
-    return rects_all, planes
-
-
 def shading(modules: list, solids: list[Solid], tilt: float, azimuth: float,
-            needed: np.ndarray | None = None, layout: tuple[int, int] = (3, 1), cell_count: int = 0) -> Shading:
+            needed: np.ndarray | None = None, layout: tuple[int, int] = (3, 1), cell_count: int = 0, *, detail=QUIET) -> Shading:
     """The near shading of an array: `modules` are its placed modules (layout.PlacedModule), all with
     `tilt` and `azimuth`; `solids` what can shade them; `needed` the cells of the grid to compute
     (needed_cells), all of them when not given; `layout` the blocks of a module (block_boxes).
 
-    For each plane of modules the shadows of every cell of the sun grid are built together (one convex
-    hull per solid and cell, the union where several solids shade), the (cell, run) and (cell, module)
-    pairs that meet come from one query of a spatial index, and the shaded areas of the runs, the
-    modules and their blocks are cut in numpy (_Rings): no Python loop over the cells, and shapely only
-    for the hulls, the unions and the index."""
+    Project the finite faces and solids onto each distinct receiver plane. Measure their union on the
+    actual module rectangles, bypass blocks and cell cohorts. The panel-only reference attributes the
+    incremental obstacle loss without multiplying the two masks."""
     import shapely
     table = np.zeros((len(ELEVATIONS), len(AZIMUTHS)))
     names = sorted({s.name for s in solids if s.name})
     if not modules or not solids:
         return Shading(table, 1.0, names)
-    n, e1, e2 = plane_axes(tilt, azimuth)
-    axes = np.stack([e1, e2])
+    n = plane_axes(tilt, azimuth)[0]
     suns_all, lit = _lit_suns(n, needed)
     suns = suns_all[lit]
-    rects_all, planes = _module_rects(modules, n, axes)
-    total = float(((rects_all[:, 2] - rects_all[:, 0]) * (rects_all[:, 3] - rects_all[:, 1])).sum())
-    shaded = np.zeros(len(suns))
+    areas = np.zeros(len(modules))
+    panel_tables = None
+    only_panels = all(s.panel for s in solids)
     per_module = np.zeros((len(modules), len(suns)), dtype=np.float32)
     touched = np.zeros((len(modules), len(suns)), dtype=np.float32)
     nb = layout[0] * layout[1]
@@ -420,58 +406,49 @@ def shading(modules: list, solids: list[Solid], tilt: float, azimuth: float,
     histograms = {}
     cells_per_block = cell_count // nb if cell_count and cell_count % nb == 0 else 0
     inset = np.array([1e-3, 1e-3, -1e-3, -1e-3])
-    for d, idx in planes.items():
-        mods_index = np.array(idx)
-        rects_a = rects_all[mods_index]
-        runs, cover = _runs(rects_a)
-        boxes = shapely.box(runs[:, 0], runs[:, 1], runs[:, 2], runs[:, 3])
-        mods = shapely.box(rects_a[:, 0], rects_a[:, 1], rects_a[:, 2], rects_a[:, 3])
+    planes = module_planes(modules, tilt, azimuth)
+    for i, plane in enumerate(planes, 1):
+        plane_detail = detail.within(_("Plane {n} of {total}").format(n=i, total=len(planes)))
+        mods_index, rects_a = plane.index, plane.rects
+        mods = shapely.box(*rects_a.T)
         mods_area = shapely.area(mods)
+        areas[mods_index] = mods_area
         tree = shapely.STRtree(mods)
-        runs_tree = shapely.STRtree(boxes)
-        # each module's blocks, a millimetre inside their edges: a shadow that only grazes a block's edge
-        # does not count it
-        blocks = _block_rects(rects_a, layout) + inset                   # (modules, blocks, 4)
         area_blocks = _block_rects(rects_a, layout)
-        reach = shapely.box(*shapely.total_bounds(boxes))
-        hulls, hits = [], []
-        for s in solids:
-            resources.checkpoint()      # a stop asked: here, between two solids (R478)
-            h = _hulls(s, n, d, axes, suns)
-            if h is None:
-                continue
-            hit = shapely.intersects(h, reach)
-            if hit.any():
-                hulls.append(h)
-                hits.append(hit)
-        if not hulls:
+        blocks = area_blocks + inset
+        union = cast(solids, tilt, azimuth, plane.d, plane.bounds, needed, spin=plane.spin, detail=plane_detail)
+        if union.panels is not None:
+            if panel_tables is None:
+                panel_tables = np.zeros((len(modules), len(ELEVATIONS), len(AZIMUTHS)), dtype=np.float32)
+            panel_label = _("Shadows from neighbouring panels on modules")
+            plane_detail.report(panel_label, 0, len(rects_a))
+            for start, tables in shares(union.panels, rects_a):
+                end = start + len(tables)
+                panel_tables[mods_index[start:end]] = tables
+                plane_detail.report(panel_label, end, len(rects_a))
+        cells, shadow = union.cells, union.shadow
+        if not len(cells):
             continue
-        hulls_a, hits_a = np.array(hulls), np.array(hits)
-        # the shadow of each cell: the one solid's hull, or the union of the solids that reach the modules
-        count = hits_a.sum(axis=0)
-        cells = np.flatnonzero(count > 0)
-        one = count[cells] == 1
-        shadow = np.empty(len(cells), dtype=object)
-        shadow[one] = hulls_a[hits_a[:, cells[one]].argmax(axis=0), cells[one]]
-        if not one.all():
-            many = cells[~one]
-            shadow[~one] = shapely.union_all(np.where(hits_a[:, many], hulls_a[:, many], None), axis=0)
-        rings = _Rings(shadow)
-        # the linear share: every (cell, run) pair the index finds, measured at once
-        ci, ri = runs_tree.query(shadow, predicate="intersects")
-        if len(ci):
-            area = rings.areas_in(ci, runs[ri])
-            shaded[cells] += np.bincount(ci, weights=area * cover[ri], minlength=len(cells))
-        # each module's share, from every (cell, module) pair; and the blocks the shadow touches, read on
-        # the hulls of the solids that reach the cell (the union touches a block when one of them does)
         ci, mi = tree.query(shadow, predicate="intersects")
         if len(ci):
-            share = rings.areas_in(ci, rects_a[mi]) / mods_area[mi]
+            pair = ci
+            if union.geos:
+                # Clip the union to each receiver once. Measurements of its cells do not need the
+                # contours of all the neighbouring rows. Bound the number of GEOS objects in each call.
+                cut = np.empty(len(ci), dtype=object)
+                for start in plane_detail.counted(_("Clipping shadows to modules (batches)"), range(0, len(ci), 1024)):
+                    batch = slice(start,start+1024)
+                    # clip_by_rect can return the complementary area on a boundary-coincident hole.
+                    cut[batch] = shapely.intersection(shadow[ci[batch]],mods[mi[batch]])
+                rings, pair = _Rings(cut), np.arange(len(ci))
+            else:
+                rings = union.rings()
+            share = rings.areas_in(pair, rects_a[mi]) / mods_area[mi]
             per_module[mods_index[mi], cells[ci]] = np.clip(share, 0.0, 1.0)
             # Real union area per bypass block, not only whether an obstacle touches it. Quantized to
             # 1/65535 to keep the annual geometric cache bounded without a material irradiance error.
-            for b in range(nb):
-                block_area = rings.areas_in(ci, area_blocks[mi, b]) / (mods_area[mi] / nb)
+            for b in plane_detail.counted(_("Measuring cell shadows (bypass blocks)"), range(nb)):
+                block_area = rings.areas_in(pair, area_blocks[mi, b]) / (mods_area[mi] / nb)
                 block_fraction[mods_index[mi], b, lit_indices[cells[ci]]] = np.rint(
                     np.clip(block_area, 0, 1) * 65535).astype(np.uint16)
                 if cells_per_block:
@@ -485,7 +462,7 @@ def shading(modules: list, solids: list[Solid], tilt: float, azimuth: float,
                         # reads the grid off the first block it is given, and that must stay the first pair's
                         cell_rects = cell_boxes(area_blocks[mi, b], cells_per_block)[partial]
                         cell_area = (mods_area[mi[partial]] / nb / cells_per_block)[:, None]
-                        cut = rings.areas_in(np.repeat(ci[partial], cells_per_block), cell_rects.reshape(-1, 4))
+                        cut = rings.areas_in(np.repeat(pair[partial], cells_per_block), cell_rects.reshape(-1, 4))
                         fractions[partial] = np.clip(cut.reshape(-1, cells_per_block) / cell_area, 0, 1)
                     hist = cell_histogram(fractions, CELL_LEVELS)
                     for local in np.unique(mi):
@@ -495,24 +472,22 @@ def shading(modules: list, solids: list[Solid], tilt: float, azimuth: float,
                             histograms[key] = np.zeros((nb, CELL_LEVELS - 1, len(suns_all)), dtype=np.uint16)
                         histograms[key][b][:, lit_indices[cells[ci[selected]]]] = np.rint(
                             hist[selected, 1:].T * 65535).astype(np.uint16)
-            pi, hi = np.nonzero(hits_a[:, cells[ci]].T)                    # (pair, solid) where it reaches
-            hull_rings = _Rings(hulls_a.ravel())
-            met = hull_rings.touches(hi * hits_a.shape[1] + cells[ci][pi], blocks[mi[pi]])
-            hit_blocks = np.bincount((pi[:, None] * nb + np.arange(nb)[None, :]).ravel(), weights=met.ravel(),
-                                     minlength=len(ci) * nb) > 0
-            touched[mods_index[mi], cells[ci]] = hit_blocks.reshape(-1, nb).sum(axis=1)
-    flat = np.zeros(len(suns_all))
-    flat[lit] = np.clip(shaded / total, 0.0, 1.0) if total > 0 else 0.0
-    table = flat.reshape(len(ELEVATIONS), len(AZIMUTHS))
+            for block in range(nb):
+                touched[mods_index[mi], cells[ci]] += rings.areas_in(pair, blocks[mi, block]) > 1e-10
+    table = np.zeros(len(suns_all))
+    table[lit] = np.average(per_module, axis=0, weights=areas)
+    table = table.reshape(len(ELEVATIONS), len(AZIMUTHS))
     each = np.zeros((len(modules), len(suns_all)), dtype=np.float32)
     each[:, lit] = per_module
     hit = np.zeros((len(modules), len(suns_all)), dtype=np.float32)
     hit[:, lit] = touched
     shape = (len(modules), len(ELEVATIONS), len(AZIMUTHS))
+    each = each.reshape(shape)
+    module_sky = np.array([diffuse_factor(t, tilt, azimuth, coarse=needed is not None) for t in each])
     return Shading(table, diffuse_factor(table, tilt, azimuth, coarse=needed is not None), names,
-                   [pm.key for pm in modules], each.reshape(shape), hit.reshape(shape), nb,
+                   [pm.key for pm in modules], each, hit.reshape(shape), nb,
                    block_fraction.reshape(len(modules), nb, len(ELEVATIONS), len(AZIMUTHS)), histograms,
-                   bool(cells_per_block))
+                   bool(cells_per_block), each if only_panels else panel_tables, module_sky)
 
 
 # The light way (study 45, chapter 10): only the shaded share of rectangles on a plane (the tiles of a map, or
@@ -532,27 +507,39 @@ GEOS_VERTICES = 100
 
 @dataclass
 class ModulePlane:
-    """The modules of an array on one plane, as shading() groups them: the plane's distance (to the
-    millimetre), the modules' indices, their rectangles on the plane's axes and the box the shadows must reach."""
+    """The modules of an array on one plane, as shading() groups them: the plane's true distance, the modules' indices, their rectangles on the plane's axes and the box the shadows must reach."""
     d: float
     index: np.ndarray
     rects: np.ndarray               # (modules, 4): umin, vmin, umax, vmax
     bounds: tuple
+    spin: float = 0.0
 
 
 def module_planes(modules: list, tilt: float, azimuth: float) -> list[ModulePlane]:
     """The planes of an array's placed modules with their rectangles, as shading() reads them: to cast their
     shadows (cast) and read the modules' shares (shares) the light way."""
-    import shapely
     n, e1, e2 = plane_axes(tilt, azimuth)
-    rects_all, planes = _module_rects(modules, n, np.stack([e1, e2]))
+    if not modules:
+        return []
+    corners = modules_corners(modules)
+    distances = corners.mean(axis=1) @ n
+    groups = {}
+    for i, pm in enumerate(modules):
+        groups.setdefault((round(float(distances[i]), 7), getattr(pm, "spin", 0.0)), []).append(i)
     out = []
-    for d, idx in planes.items():
-        index = np.array(idx)
-        runs, _cover = _runs(rects_all[index])
-        bounds = tuple(float(x) for x in shapely.total_bounds(shapely.box(runs[:, 0], runs[:, 1], runs[:, 2], runs[:, 3])))
-        out.append(ModulePlane(d, index, rects_all[index], bounds))
+    for (_distance, spin), group in groups.items():
+        idx = np.array(group)
+        uv = corners[idx] @ _axes(e1, e2, spin).T
+        rects = np.concatenate([uv.min(axis=1), uv.max(axis=1)], axis=1)
+        bounds = (*rects[:, :2].min(axis=0), *rects[:, 2:].max(axis=0))
+        out.append(ModulePlane(float(distances[idx].mean()), idx, rects, bounds, spin))
     return out
+
+
+def _axes(e1, e2, spin):
+    angle = math.radians(spin)
+    c, s = math.cos(angle), math.sin(angle)
+    return np.stack([c * e1 + s * e2, -s * e1 + c * e2])
 
 
 @dataclass
@@ -570,7 +557,13 @@ class Cast:
     used: int = 0
     vertices: float = 0.0           # mean vertices of the shadows
     geos: bool = False
+    panels: Cast | None = field(default=None, repr=False)
+    only_panels: bool = False
+    other: Cast | None = field(default=None,repr=False)
+    extra: Cast | None = field(default=None,repr=False)
     _rings: object = field(default=None, repr=False)
+
+    _parts: object = field(default=None, repr=False)
 
     def rings(self) -> _Rings:
         if self._rings is None:
@@ -578,28 +571,83 @@ class Cast:
         return self._rings
 
 
-def cast(solids: list[Solid], tilt: float, azimuth: float, d: float, bounds, needed: np.ndarray | None = None) -> Cast:
-    """The shadows of `solids` on the plane of `tilt` and `azimuth` (as plane_axes takes them) at distance `d` (n.x, rounded to the
-    millimetre as shading() names its planes) for every cell of the grid computed (needed_cells; all when None),
+def cast(solids: list[Solid], tilt: float, azimuth: float, d: float, bounds, needed: np.ndarray | None = None,
+         *, spin: float = 0.0, detail=QUIET) -> Cast:
+    """Union of all shadows; retain the module-only reference when there are two sources of loss."""
+    import shapely
+    panels = [s for s in solids if s.panel]
+    others = [s for s in solids if not s.panel]
+    common = tilt, azimuth, d, bounds, needed, spin
+    if not panels or not others:
+        out = _cast(solids, *common, detail=detail)
+        out.only_panels = bool(panels)
+        return out
+    baseline = _cast(panels, *common, detail=detail)
+    scene = _cast(others, *common, detail=detail)
+    cells = np.union1d(baseline.cells, scene.cells)
+    combined = np.empty(len(cells), dtype=object)
+    combined[np.searchsorted(cells, baseline.cells)] = baseline.shadow
+    combined[np.searchsorted(cells, scene.cells)] = scene.shadow
+    both, a, b = np.intersect1d(baseline.cells, scene.cells, return_indices=True)
+    combined[np.searchsorted(cells, both)] = shapely.union(baseline.shadow[a], scene.shadow[b])
+    vertices = float(np.mean(shapely.get_num_coordinates(combined))) if len(cells) else 0.0
+    return Cast(tilt, azimuth, d, scene.lit, cells, combined, len(solids), baseline.used + scene.used,
+                vertices, vertices > GEOS_VERTICES, panels=baseline, other=scene)
+
+
+def obstacle_increment(total):
+    """The additional obstacle shadow after the panels. The two disjoint areas add to the union."""
+    import shapely
+    if total.extra is None:
+        panel,other=total.panels,total.other
+        _,p,o=np.intersect1d(panel.cells,other.cells,return_indices=True)
+        geom=other.shadow.copy()
+        geom[o]=shapely.difference(geom[o],panel.shadow[p])
+        present=~shapely.is_empty(geom)
+        geom=geom[present]
+        vertices=float(shapely.get_num_coordinates(geom).mean()) if len(geom) else 0
+        total.extra=Cast(total.tilt,total.azimuth,total.d,total.lit,other.cells[present],geom,
+                         vertices=vertices,geos=vertices>GEOS_VERTICES)
+    return total.extra
+
+
+def _cast_bytes(cast):
+    size = int(len(cast.shadow) * (256 + 80 * cast.vertices)) + cast.lit.nbytes
+    return size + sum(_cast_bytes(c) for c in (cast.panels,cast.other,cast.extra) if c is not None)
+
+
+_MAP_CASTS = resources.cache("shading",_cast_bytes)
+
+
+def module_cast(scene_key, solids, tilt, azimuth, plane, needed):
+    key = resources.fingerprint(scene_key, tilt, azimuth, plane.d, plane.bounds, plane.spin, needed)
+    found = _MAP_CASTS.get(key)
+    if found is None:
+        start = time.perf_counter()
+        found = cast(solids, tilt, azimuth, plane.d, plane.bounds, needed, spin=plane.spin)
+        _MAP_CASTS.put(key, found, cost=time.perf_counter() - start)
+    return found
+
+
+def _cast(solids, tilt, azimuth, d, bounds, needed, spin, *, detail=QUIET):
+    """The shadows of `solids` on the plane of `tilt` and `azimuth` (as plane_axes takes them) at the actual distance `d` (n.x) for every cell of the grid computed (needed_cells; all when None),
     within the box `bounds` (umin, vmin, umax, vmax on the plane's axes): as shading() makes them, one hull per solid
     and cell, the union of the hulls in the solids' order where several reach. Only the hulls that reach are kept."""
     import shapely
-    d = round(float(d), 3)
     n, e1, e2 = plane_axes(tilt, azimuth)
-    axes = np.stack([e1, e2])
+    axes = _axes(e1, e2, spin)
     suns_all, lit = _lit_suns(n, needed)
     suns = suns_all[lit]
-    reach = shapely.box(*bounds)
+    reach = shapely.box(*bounds) if bounds is not None else None
     count = np.zeros(len(suns), dtype=int)
     first = np.empty(len(suns), dtype=object)
     more: dict[int, list] = {}
     used = 0
-    for s in solids:
-        resources.checkpoint()          # a stop asked: between two solids
+    for s in detail.counted(_("Projecting shadows of solids"), solids):
         h = _hulls(s, n, d, axes, suns)
         if h is None:
             continue
-        hit = np.flatnonzero(shapely.intersects(h, reach))
+        hit = np.flatnonzero(shapely.intersects(h, reach)) if reach is not None else np.arange(len(h))
         if not len(hit):
             continue
         used += 1
@@ -611,13 +659,50 @@ def cast(solids: list[Solid], tilt: float, azimuth: float, d: float, bounds, nee
             count[c] += 1
     cells = np.flatnonzero(count > 0)
     shadow = first[cells]
-    for i, c in enumerate(cells):
+    for i, c in enumerate(detail.counted(_("Combining shadows at sun positions"), cells)):
         if count[c] > 1:
-            resources.checkpoint()      # and between two unions (about 20 ms each on a large model)
-            shadow[i] = shapely.union_all(np.array(more[int(c)], dtype=object))
+            parts=np.asarray(more[int(c)],dtype=object)
+            combine=shapely.union_all
+            if len(parts)>=16 and shapely.geos_version>=(3,12,0):
+                combine=getattr(shapely,"disjoint_subset_union_all",combine)
+            shadow[i]=combine(parts)
     vertices = float(np.mean(shapely.get_num_coordinates(shadow))) if len(shadow) else 0.0
     return Cast(float(tilt), float(azimuth), d, lit, cells, shadow, len(solids), used, vertices,
                 vertices > GEOS_VERTICES)
+
+
+def _part_shares(shadows, rects, chunk):
+    """Cut only the components that reach each tile. A roof-wide union can contain hundreds of disjoint panels."""
+    import shapely
+
+    if shadows._parts is None:
+        parts,owner = _polygon_parts(shadows.shadow)
+        shapely.prepare(parts)
+        shadows._parts = (parts, owner, shapely.STRtree(parts), _Rings(parts), shapely.get_num_coordinates(parts))
+    parts, owner, tree, rings, vertices = shadows._parts
+    cells = np.flatnonzero(shadows.lit)[shadows.cells]
+    grid = len(ELEVATIONS) * len(AZIMUTHS)
+    for start in range(0, len(rects), chunk):
+        resources.checkpoint()
+        r = rects[start : start + chunk]
+        tables = np.zeros((len(r), grid))
+        boxes = shapely.box(*r.T)
+        mi, ci = tree.query(boxes, predicate="intersects")
+        if len(ci):
+            area = shapely.area(boxes)
+            whole = shapely.contains_properly(parts[ci], boxes[mi])
+            np.add.at(tables, (mi[whole], cells[owner[ci[whole]]]), 1.0)
+            mi, ci = mi[~whole], ci[~whole]
+            small = vertices[ci] <= GEOS_VERTICES
+            if small.any():
+                hit = rings.areas_in(ci[small], r[mi[small]]) / area[mi[small]]
+                np.add.at(tables, (mi[small], cells[owner[ci[small]]]), hit)
+            large_q, large_c = mi[~small], ci[~small]
+            for j in np.unique(large_q):
+                ids = large_c[large_q == j]
+                hit = shapely.area(shapely.intersection(parts[ids], boxes[j])) / area[j]
+                np.add.at(tables[j], cells[owner[ids]], hit)
+        yield start,np.clip(tables,0,1).astype(np.float32).reshape(len(r),len(ELEVATIONS),len(AZIMUTHS))
 
 
 def shares(shadows: Cast, rects: np.ndarray, chunk: int = SHARE_CHUNK, geos: bool | None = None):
@@ -628,6 +713,9 @@ def shares(shadows: Cast, rects: np.ndarray, chunk: int = SHARE_CHUNK, geos: boo
     import shapely
     rects = np.asarray(rects, dtype=float).reshape(-1, 4)
     use_geos = shadows.geos if geos is None else geos
+    if use_geos and shadows.geos:
+        yield from _part_shares(shadows,rects,chunk)
+        return
     lit_index = np.flatnonzero(shadows.lit)
     grid = len(ELEVATIONS) * len(AZIMUTHS)
     rings = shadows.rings() if len(shadows.shadow) and not use_geos else None
@@ -655,25 +743,63 @@ def shares(shadows: Cast, rects: np.ndarray, chunk: int = SHARE_CHUNK, geos: boo
 
 
 def _cache_bytes(sh):
-    return (sum(a.nbytes for a in (sh.table, sh.modules, sh.blocks, sh.block_fractions) if a is not None)
+    return (sum(a.nbytes for a in (sh.table, sh.modules, sh.blocks, sh.block_fractions,
+                                   sh.panels if sh.panels is not sh.modules else None, sh.module_sky) if a is not None)
             + sum(a.nbytes for a in sh.cell_histograms.values()))
 
 
 # the shadings kept, within the memory the machine can give (R435): the limit follows resources.Budget, and a
 # shading that took a minute outlives the quick ones used after it (resources.Cache)
-_CACHE = resources.Cache(lambda: resources.cache_limit("shading"), _cache_bytes)
+_CACHE = resources.cache("shading", _cache_bytes)
+
+
+def _panels_reaching(modules, solids, tilt, azimuth):
+    """Conservative bounds for every beam and diffuse direction sampled by the shadow table."""
+    planes = module_planes(modules, tilt, azimuth)
+    if not planes:
+        return []
+    normal, east, north = plane_axes(tilt, azimuth)
+    corners = []
+    for plane in planes:
+        axes = _axes(east, north, plane.spin)
+        u0, v0, u1, v1 = plane.bounds
+        corners.extend(np.array([[u0, v0], [u0, v1], [u1, v0], [u1, v1]]) @ axes + plane.d * normal)
+    return shadow_candidates(solids, corners, normal, min(plane.d for plane in planes), panels_only=True)
+
+
+def shadow_candidates(solids, points, normal, plane_d, *, panels_only=False):
+    """Keep every solid that can meet an upward grid ray from this receiver envelope."""
+    lower = np.min(points, axis=0) - 1e-6
+    upper = np.max(points, axis=0) + 1e-6
+    slope = math.tan(math.radians(ELEVATIONS[0]))
+    relevant = []
+    for solid in solids:
+        if solid.panel or not panels_only:
+            pts = solid.corners
+            if (pts @ normal).max() < plane_d - 1e-6:
+                continue
+            delta = np.maximum(lower[:2] - pts[:, :2].max(axis=0), pts[:, :2].min(axis=0) - upper[:2])
+            distance = np.linalg.norm(np.maximum(delta, 0))
+            if pts[:, 2].max() - lower[2] < distance * slope:
+                continue
+        relevant.append(solid)
+    return relevant
 
 
 def cached_shading(modules: list, solids: list[Solid], tilt: float, azimuth: float,
-                   needed: np.ndarray | None = None, layout: tuple[int, int] = (3, 1), cell_count: int = 0) -> Shading:
+                   needed: np.ndarray | None = None, layout: tuple[int, int] = (3, 1), cell_count: int = 0, *, detail=QUIET) -> Shading:
     """shading(), kept for the same scene: a change of the money or of the losses does not cast the
     shadows again."""
     h = hashlib.sha1(np.array([tilt, azimuth, *layout, cell_count], dtype=float).tobytes())
     for pm in modules:
-        h.update(np.array([*np.ravel(pm.corners), pm.z, pm.tilt, pm.azimuth], dtype=float).tobytes())
-    for sol in solids:
+        h.update(str((pm.key, getattr(pm, "spin", 0.0))).encode())
+        h.update(np.array([*np.ravel(pm.corners), *pm.centre, pm.z, pm.tilt, pm.azimuth], dtype=float).tobytes())
+    # Keep the original result's source labels and panel-only/mixed representation, including an empty scene.
+    h.update(resources.fingerprint(bool(solids), any(s.panel for s in solids), sorted({s.name for s in solids if s.name})))
+    for sol in _panels_reaching(modules, solids, tilt, azimuth):
         h.update(sol.corners.tobytes())
         h.update(sol.name.encode())
+        h.update(bytes([sol.panel]))
     if needed is not None:
         h.update(needed.tobytes())
     key = h.hexdigest()
@@ -681,7 +807,7 @@ def cached_shading(modules: list, solids: list[Solid], tilt: float, azimuth: flo
     if found is not None:
         return found
     start = time.perf_counter()
-    out = shading(modules, solids, tilt, azimuth, needed, layout, cell_count)
+    out = shading(modules, solids, tilt, azimuth, needed, layout, cell_count, detail=detail)
     _CACHE.put(key, out, cost=time.perf_counter() - start)
     return out
 
@@ -730,9 +856,9 @@ def cell_cohorts(sh: Shading, module_index: int, azimuth, elevation):
     data = sh.cell_histograms.get(module_index)
     if data is not None:
         i0, i1, j0, j1, ti, tj, up = _corners(azimuth, elevation)
-        w = len(AZIMUTHS)
-        values = ((1 - ti) * ((1 - tj) * data[..., i0 * w + j0] + tj * data[..., i0 * w + j1])
-                  + ti * ((1 - tj) * data[..., i1 * w + j0] + tj * data[..., i1 * w + j1])) * up / 65535
+        c00, c01, c10, c11 = corner_cells(i0, i1, j0, j1)
+        values = ((1 - ti) * ((1 - tj) * data[..., c00] + tj * data[..., c01])
+                  + ti * ((1 - tj) * data[..., c10] + tj * data[..., c11])) * up / 65535
         out[..., 1:] = values.transpose(2, 0, 1)
     elif not sh.cell_resolved and sh.block_fractions is not None:
         # No usable cell count: preserve the block's mean shading instead of silently treating it as clear.
@@ -825,6 +951,12 @@ def rows_electrical(shaded, stack: int = 1, upright: bool = True, layout: tuple[
     return out / max(1, stack)
 
 
+def corner_cells(i0, i1, j0, j1):
+    """Flat angular cells read by a bilinear sample, including the azimuth wrap."""
+    width = len(AZIMUTHS)
+    return i0 * width + j0, i0 * width + j1, i1 * width + j0, i1 * width + j1
+
+
 def _weights(corners):
     """The bilinear reading of at() as a sparse matrix (cells of the grid x hours): four weights an hour,
     none for the hours with the sun below the horizon."""
@@ -832,7 +964,7 @@ def _weights(corners):
     i0, i1, j0, j1, ti, tj, up = corners
     w = len(AZIMUTHS)
     hours = len(np.atleast_1d(i0))
-    cells = np.stack([i0 * w + j0, i0 * w + j1, i1 * w + j0, i1 * w + j1]).ravel()
+    cells = np.stack(corner_cells(i0, i1, j0, j1)).ravel()
     weights = np.stack([(1 - ti) * (1 - tj), (1 - ti) * tj, ti * (1 - tj), ti * tj]) * up[None, :]
     hour = np.tile(np.arange(hours), 4)
     return csc_matrix((weights.ravel(), (cells, hour)), shape=(len(ELEVATIONS) * w, hours))

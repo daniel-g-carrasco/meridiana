@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """What a job is (study 48, chapter 3): its kind (`Kind`), the job in hand (`Handle`), what its function receives
 (`Context`) and how the processes of one job share its parts (`mine`)."""
 
@@ -6,9 +7,9 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
-from meridiana.core.compute import resources
+from meridiana.core.compute.context import Cancelled
+from meridiana.core.compute.procmem import GIB
 
-GIB = resources.GIB
 WHERE = ("process", "thread")
 ON_CHANGE = ("restart", "discard", "finish")
 PROGRESS_EVERY = 0.05           # seconds: a job that tells its progress more often is told on at this pace
@@ -23,7 +24,7 @@ class Refused(Exception):
 @dataclass(frozen=True)
 class Kind:
     """A kind of job. `run` is "package.module:function", imported where the job runs: run(request, ctx) -> result,
-    a module of meridiana.app or meridiana.core (the worker has no Qt). The defaults are those of a computation."""
+    a module in the application or computation layer (the worker has no Qt). The defaults are those of a computation."""
     name: str                       # the default slot, the name in the log and in the guard's report
     title: str                      # msgid of what the bar says; the bar translates it
     run: str
@@ -42,6 +43,7 @@ class Kind:
     # the name of another kind whose processes run this one too, with their ctx.kept: what that kind keeps serves
     # this one without travelling (the checks in the layout's process, which holds the layouts); "" for its own
     home: str = ""
+    worker_bytes: int = 0       # estimate per worker for this input; zero uses previous observations or the default
 
     @property
     def family(self) -> str:
@@ -53,6 +55,8 @@ class Kind:
             raise ValueError(f"where: {self.where!r}, not one of {WHERE}")
         if self.on_change not in ON_CHANGE:
             raise ValueError(f"on_change: {self.on_change!r}, not one of {ON_CHANGE}")
+        if self.worker_bytes < 0:
+            raise ValueError("worker_bytes must be non-negative")
         if ":" not in self.run:
             raise ValueError(f"run: {self.run!r} is not «package.module:function»")
 
@@ -70,29 +74,41 @@ class Kind:
         return False
 
 
-def resolve(run: str):
-    """The function named by Kind.run, imported: only from meridiana.app or meridiana.core (a job never brings the
-    window's modules, nor Qt, into a worker)."""
+def resolve(run: str, *, standalone=False):
+    """Resolve an app job in its computation layers. A standalone caller may supply a function from another package."""
     import pkgutil
     module = run.partition(":")[0]
-    if not module.startswith(("meridiana.app.", "meridiana.core.")):
-        raise ValueError(f"a job's function lives in meridiana.app or meridiana.core, not in {module}")
+    package = __package__.partition(".")[0]
+    external = module.partition(".")[0] != package
+    if not (standalone and external) and not module.startswith((package + ".app.", package + ".core.")):
+        raise ValueError(f"a job's function must live in the app or core layer: {module}")
     return pkgutil.resolve_name(run)
 
 
 class Context:
     """What the job's function receives, in its process or in its thread. `share` is (index, count): this process
-    among those of the job; `kept` lives as long as the process (Kind.keep_warm)."""
+    among those of the job; `kept` lives as long as the process (Kind.keep_warm); `memory` the bytes this process may
+    hold before the worker stops it (Kind.memory // processes; 0: no quota, in a thread), for a job that keeps what
+    it made to stay under it (R777)."""
 
-    def __init__(self, run: int, share: tuple[int, int], kept: dict, send, stop=None, clock=time.monotonic):
-        self.run, self.share, self.kept = run, tuple(share), kept
+    def __init__(self, run: int, share: tuple[int, int], kept: dict, send, stop=None, clock=time.monotonic,
+                 memory: int = 0):
+        self.run, self.share, self.kept, self.memory = run, tuple(share), kept, int(memory)
         self._send, self._stop, self._clock = send, stop, clock
         self._told = 0.0
         self._waiting = None            # the last progress not yet sent (PROGRESS_EVERY)
         self._phase = None              # the phase of the last progress sent
+        self.cancel_on_publish = False   # standalone API treats progress and partials as safe checkpoints
 
-    def progress(self, done: float, total: float, phase: str = "") -> None:
+    def progress(self, done: float | None = None, total: float = 0, phase: str = "", *,
+                 current: float | None = None, message: str | None = None) -> None:
         """Units the job chooses; the total may grow. `phase` is a msgid, translated by the bar."""
+        if self.cancel_on_publish:
+            self.checkpoint()
+        if done is None:
+            done = current
+        if message is not None:
+            phase = message
         message = ("progress", self.run, float(done), float(total), phase)
         now = self._clock()
         # a new phase goes at once: held back, it was replaced by the next progress and never seen (the IFC's
@@ -105,15 +121,16 @@ class Context:
 
     def partial(self, key: str, data) -> None:
         """A result on the way (picklable, small: the window takes it in pieces of 3 ms)."""
+        if self.cancel_on_publish:
+            self.checkpoint()
         self._send(("partial", self.run, key, data))
 
     def checkpoint(self) -> None:
-        """resources.Stopped once Cancel was asked: the job ends there, what it finished stays where it put it."""
-        if self._stop is not None:
-            if self._stop.is_set():
-                raise resources.Stopped()
-        else:
-            resources.checkpoint()
+        """Stop the computation at a safe checkpoint."""
+        if self._stop is not None and self._stop.is_set():
+            raise Cancelled()
+
+    check_cancelled = checkpoint
 
     def flush(self) -> None:
         """The last progress held back, sent (before the result)."""
@@ -142,6 +159,9 @@ class Handle:
     state: str = "waiting"
     peak_memory: int = 0                # the most the processes held together, bytes
     since: float = 0.0
+    result: object = field(repr=False, default=None)
+    _run: object = field(repr=False, default=None)
+    standalone: bool = False
     adopted: bool = False
     stale: bool = False                 # the project changed after the job's photo (on_change "finish")
     error: str = ""
@@ -160,3 +180,23 @@ class Handle:
     @property
     def active(self) -> bool:
         return self.state in ("waiting", "running", "settling")
+
+
+    @property
+    def status(self):
+        return {"waiting": "running", "settling": "queued", "done": "completed", "failed": "error"}.get(
+            self.state, self.state)
+
+    @property
+    def busy(self):
+        return self.active
+
+    @property
+    def pid(self):
+        process = self._run.popen if self._run else None
+        return process.pid if process else None
+
+    @property
+    def process_alive(self):
+        process = self._run.popen if self._run else None
+        return bool(process and process.is_alive())

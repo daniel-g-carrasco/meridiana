@@ -31,6 +31,23 @@ YEAR_TITLE = N_("Production")       # the year on its way: its steps are the pha
 WAIT_TITLE = N_("Computing…")       # the bridge busy without the year: the wait before a year (the checks are a
                                     # job of their own, app/checks_job.py, with their own row)
 YEAR_SLOT = "year"
+# R731 (Daniel 22/11/2026): the commands a job in a slot was started by; while it runs they show it in progress and
+# cannot start it twice (Shell/PhaseToolButton.qml `busy`, Plant/PlantCommand.qml). A job that a command starts
+# names its slot here.
+SLOT_COMMANDS = {
+    'plant_sizing': ('inverter_auto',),
+    'plant_strings': ('strings_auto', 'strings_complete'),
+    'export': ('export_ifc', 'export_dxf', 'export_pv_variant', 'import_pv_connections'),
+    'weather_auto': ('fetch_pvgis',),
+}
+# R731: the slots a page or a dialog shows the row of (`work.slots.<slot>`, QML): `slots` is told again when a job comes
+# or goes and when the row of one of these changes, so a step of another job (the sun map's) re-reads no page
+SHOWN_SLOTS = {'ifc_read', 'import_preview', 'catalog', 'file_catalog',
+               'plant_sizing', 'plant_strings', 'plant_optimizers', 'report', 'year', 'weather_auto'}
+# R734: the command that tries a failed job again, by its slot: the status bar's sentence has «Try again»
+RETRY_COMMANDS = {
+    'weather_auto': 'fetch_pvgis',
+}
 YEAR_STEP = N_("Production: {what} ({n} of {total})")      # shell_compute's words for a step, the title in front
 
 
@@ -59,7 +76,11 @@ def rest_after(spent_ms: float) -> int:
 
 class WorkBackend(QObject):
     rowsChanged = Signal()
-    noticed = Signal(str)           # a job failed: its sentence, for the status bar
+    # R731: told only when the commands in progress change, not at every step of a job: every button of the toolbar
+    # reads busyCommands (on rowsChanged a step of a job re-read them all, 99 ms on the window, test_weather_free)
+    busyChanged = Signal()
+    slotsChanged = Signal()
+    noticed = Signal(str, str)      # a job failed: its sentence for the status bar, and the command that retries it
     _woken = Signal()               # from any thread: the window's thread pumps soon
 
     def __init__(self, session, bridge=None, parent=None):
@@ -107,7 +128,7 @@ class WorkBackend(QObject):
             self.timer.start(rest_after((time.perf_counter() - start) * 1000))
 
     def _tell(self, text):
-        self.noticed.emit(text)
+        self.noticed.emit(text, RETRY_COMMANDS.get(self.center.failed_slot, ''))
 
     # what the bar shows
 
@@ -128,14 +149,27 @@ class WorkBackend(QObject):
                          'state': row['state']})
         if rows != self._rows:
             self._rows = rows
-            self._slots = {r['slot']: r for r in rows if r['slot']}
+            slots, before = {r['slot']: r for r in rows if r['slot']}, self._slots
+            self._slots = slots
+            if slots.keys() != before.keys() or any(slots.get(k) != before.get(k) for k in SHOWN_SLOTS):
+                self.slotsChanged.emit()
+            busy = {c: _('{job} in progress: Cancel in the status bar').format(job=r['title'])
+                    for r in rows for c in SLOT_COMMANDS.get(r['slot'], ())}
             self.rowsChanged.emit()
+            if busy != getattr(self, '_busy', {}):
+                self._busy = busy
+                self.busyChanged.emit()
 
     @Property('QVariantList', notify=rowsChanged)
     def rows(self):
         return self._rows
 
-    @Property('QVariantMap', notify=rowsChanged)
+    @Property('QVariantMap', notify=busyChanged)
+    def busyCommands(self):
+        """R731: the commands whose job is in progress (SLOT_COMMANDS), command id -> what their tooltip says then."""
+        return getattr(self, '_busy', {})
+
+    @Property('QVariantMap', notify=slotsChanged)
     def slots(self):
         """The row of each job by its slot (Center.submit's `slot`, the kind's name by default): what a page or a
         dialog shows of its own job, `M.WorkRow { row: work.slots.ifc_read }`; no key while the job is not there."""
@@ -203,9 +237,17 @@ def install(engine, session, cache, window):
     backend = bridge.work if hasattr(bridge, 'work') else WorkBackend(session, bridge)
     shell = getattr(window, 'shell', None)
     if shell is not None:
-        backend.noticed.connect(lambda text: shell.show_notice(text, ERROR_MS, 'error'))
+        # 'error-job': stays until closed, as an error of a save, but its button is the job's retry, not «Save as»
+        backend.noticed.connect(lambda text, retry: shell.show_notice(text, ERROR_MS, 'error-job', retry))
     engine.rootContext().setContextProperty('work', backend)
     closes = [backend.close]
+    cfg, shell = getattr(window, 'cfg', None), getattr(window, 'shell', None)
+    if cache is not None and cfg is not None:
+        # The year waits for this slot before choosing its weather inputs (R670).
+        from meridiana.app.weather_auto import Auto
+        auto = Auto(session, backend.center, getattr(getattr(window, 'bridge', None), 'cache', None) or cache,
+                    lambda: bool(getattr(cfg, 'network_pvgis', True)))
+        closes.append(auto.close)
     if cache is not None:
         # the IFC reader writes under the window's own caches (DialogsBackend.paths.cache), inside this root
         paths = getattr(window, 'paths', None)

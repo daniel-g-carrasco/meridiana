@@ -9,6 +9,9 @@ Item {
     id: root
     property var backend
     readonly property bool newProject: backend && backend.kind === "new"
+    readonly property bool rack: backend && backend.kind === "fixed-rack"
+    readonly property bool canopy: backend && backend.kind === "canopy"
+    readonly property bool geometry: rack || canopy || (!!backend && backend.kind === "template")
     implicitWidth: M.ControlMetrics.pageSize.dialogs.width
     // the height the content asks: the window takes it when this kind of dialog has no size of its own
     // R586: the content of the window of File (DialogWindow, M.Dialog): its title, its margins and its buttons are the
@@ -75,81 +78,100 @@ Item {
             }
             Component {
                 id: generic
-                GridLayout {
-                    columns: root.backend && root.backend.kind === "canopy" ? 2 : 1
-                    columnSpacing: Theme.space.S; rowSpacing: Theme.space.S
-                    // R601: the form whole, in its height; when the window is shorter its body scrolls (no scroll in a
-                    // scroll)
-                    Item {
-                        id: formHolder
-                        Layout.preferredWidth: root.backend && root.backend.kind === "canopy" ? M.ControlMetrics.dialogParts.sideForm : -1
-                        Layout.maximumWidth: root.backend && root.backend.kind === "canopy" ? M.ControlMetrics.dialogParts.sideForm : Infinity
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignTop
-                        Layout.preferredHeight: formColumn.implicitHeight
-                        Layout.minimumHeight: formColumn.implicitHeight
-                        Column {
-                            id: formColumn
-                            width: formHolder.width
-                            spacing: Theme.space.M
-                            FormFields {
-                                visible: root.backend && root.backend.kind !== "canopy"
-                                width: parent.width
-                                backend: root.backend
-                            }
-                            M.Section {
-                                visible: root.backend && root.backend.kind === "canopy"
-                                width: parent.width; title: root.backend.labels.parkingSpaces; collapsible: false; nested: true
-                                FormFields { width: parent.width; backend: root.backend; fields: root.backend.kind === "canopy" ? root.backend.fields.slice(0,4) : [] }
-                            }
-                            M.Section {
-                                visible: root.backend && root.backend.kind === "canopy"
-                                width: parent.width; title: root.backend.labels.structure; collapsible: false; nested: true
-                                FormFields { width: parent.width; backend: root.backend; fields: root.backend.kind === "canopy" ? root.backend.fields.slice(4) : [] }
-                            }
-                            Repeater {
-                                model: root.backend ? root.backend.state.variants : []
-                                delegate: M.CheckBox {
-                                    required property var modelData
-                                    text: modelData.label + "\n" + modelData.detail
-                                    checked: root.backend.state.selectedVariants.includes(modelData.index)
-                                    onToggled: root.backend.selectVariant(modelData.index, checked)
-                                }
-                            }
-                            M.Button {
-                                visible: root.backend && root.backend.kind === "update"
-                                text: root.backend ? root.backend.labels.search : ""
-                                enabled: root.backend && !root.backend.busy
-                                onClicked: root.backend.checkUpdate()
-                            }
-                            M.ReadableText {
-                                width: parent.width
-                                text: root.backend ? root.backend.state.releaseNotes : ""
-                                textFormat: Text.MarkdownText
-                                wrapMode: Text.WordWrap
-                                onLinkActivated: link => Qt.openUrlExternally(link)
-                            }
-                            M.Button {
-                                visible: root.backend && !!root.backend.state.releaseUrl
-                                text: root.backend ? root.backend.labels.release : ""
-                                onClicked: Qt.openUrlExternally(root.backend.state.releaseUrl)
-                            }
-                            M.Button {
-                                visible: root.backend && root.backend.state.hasInstaller
-                                text: root.backend ? root.backend.labels.download : ""
-                                enabled: root.backend && !root.backend.busy
-                                onClicked: root.backend.downloadUpdate()
+                FormPreviewLayout {
+                    form: Column {
+                        spacing: Theme.space.M
+                        FormFields {
+                            visible: !root.canopy && !root.rack
+                            width: parent.width
+                            backend: root.backend
+                        }
+                        M.Section {
+                            visible: root.backend && root.backend.kind === "canopy"
+                            width: parent.width; title: root.backend.labels.parkingSpaces; collapsible: false; nested: true
+                            FormFields { width: parent.width; backend: root.backend; fields: root.backend.kind === "canopy" ? root.backend.fields.slice(0,4) : [] }
+                        }
+                        M.Section {
+                            visible: root.backend && root.backend.kind === "canopy"
+                            width: parent.width; title: root.backend.labels.structure; collapsible: false; nested: true
+                            FormFields { width: parent.width; backend: root.backend; fields: root.canopy ? root.backend.fields.slice(4, 9) : [] }
+                        }
+                        FormFields {
+                            width: parent.width; visible: root.canopy || root.rack; backend: root.backend
+                            fields: root.canopy ? root.backend.fields.slice(9) : root.rack ? root.backend.fields : []
+                        }
+                        Repeater {
+                            model: root.backend ? root.backend.state.variants : []
+                            delegate: M.CheckBox {
+                                required property var modelData
+                                text: modelData.label + "\n" + modelData.detail
+                                checked: root.backend.state.selectedVariants.includes(modelData.index)
+                                enabled: !root.backend.busy
+                                onToggled: root.backend.selectVariant(modelData.index, checked)
                             }
                         }
+                        M.Button {
+                            visible: root.backend && root.backend.kind === "update"
+                            text: root.backend ? root.backend.labels.search : ""
+                            enabled: root.backend && !root.backend.busy
+                            onClicked: root.backend.checkUpdate()
+                        }
+                        M.ReadableText {
+                            width: parent.width
+                            text: root.backend ? root.backend.state.releaseNotes : ""
+                            textFormat: Text.MarkdownText
+                            wrapMode: Text.WordWrap
+                            onLinkActivated: link => Qt.openUrlExternally(link)
+                        }
+                        M.Button {
+                            visible: root.backend && !!root.backend.state.releaseUrl
+                            text: root.backend ? root.backend.labels.release : ""
+                            onClicked: Qt.openUrlExternally(root.backend.state.releaseUrl)
+                        }
+                        M.Button {
+                            visible: root.backend && root.backend.state.hasInstaller
+                            text: root.backend ? root.backend.labels.download : ""
+                            enabled: root.backend && !root.backend.busy
+                            onClicked: root.backend.downloadUpdate()
+                        }
                     }
-                    GeometryPreview {
-                        Layout.preferredWidth: M.ControlMetrics.dialogParts.geometry.width
-                        Layout.preferredHeight: M.ControlMetrics.dialogParts.geometry.height
-                        Layout.minimumWidth: M.ControlMetrics.dialogParts.geometry.least
-                        Layout.fillHeight: true
-                        Layout.fillWidth: true
-                        visible: root.backend && ["canopy", "template"].includes(root.backend.kind)
-                        backend: root.backend
+                    preview: root.geometry ? previewContents : null
+                    Component {
+                        id: previewContents
+                        ColumnLayout {
+                            GeometryPreview {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: M.ControlMetrics.previewForm.previewHeight
+                                backend: root.backend
+                            }
+                            M.ReadableText {
+                                Layout.fillWidth: true
+                                visible: root.rack && text.length > 0
+                                text: root.rack ? root.backend.status : ""
+                                wrapMode: Text.WordWrap
+                            }
+                            Repeater {
+                                model: root.canopy || root.rack ? root.backend.state.summary : []
+                                delegate: M.ReadableText {
+                                    required property string modelData
+                                    Layout.fillWidth: true
+                                    text: modelData
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                            M.ReadableText {
+                                Layout.fillWidth: true
+                                visible: root.rack || (root.canopy && root.backend.state.modules)
+                                text: visible ? root.backend.state.moduleLabel + " · " + root.backend.state.moduleSize : ""
+                                wrapMode: Text.WordWrap
+                            }
+                            M.Button {
+                                objectName: "previewChooseModule"
+                                visible: root.rack || (root.canopy && root.backend.state.modules)
+                                text: visible ? root.backend.labels.chooseModule : ""
+                                onClicked: filePart.choosePreviewModule()
+                            }
+                        }
                     }
                 }
             }
@@ -159,7 +181,7 @@ Item {
             id: summaryHolder
             Layout.fillWidth: true
             Layout.preferredHeight: summary.implicitHeight
-            visible: root.backend && root.backend.kind !== "ifc" && root.backend.state.summary.length > 0
+            visible: root.backend && !root.canopy && !root.rack && root.backend.kind !== "ifc" && root.backend.state.summary.length > 0
             Column {
                 id: summary
                 width: summaryHolder.width
@@ -187,12 +209,12 @@ Item {
         M.ReadableText {
             Layout.fillWidth: true
             text: root.backend ? root.backend.status : ""
-            visible: text.length > 0 && root.backend.kind !== "ifc"
+            visible: text.length > 0 && !root.rack && root.backend.kind !== "ifc"
             wrapMode: Text.WordWrap
         }
         M.ProgressBar {
             Layout.fillWidth: true
-            visible: root.backend && root.backend.busy && root.backend.kind !== "ifc"
+            visible: root.backend && root.backend.busy && !["ifc", "pvsyst"].includes(root.backend.kind)
             indeterminate: !root.backend || root.backend.state.progress === 0
             value: root.backend ? root.backend.state.progress : 0
         }

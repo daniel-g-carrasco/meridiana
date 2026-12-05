@@ -58,6 +58,18 @@ def texts(*, profile_id: str = "it") -> dict[str, Help]:
               "changed, to make, or not yet available. The PDF report carries every calculation with its source; "
               "the notes of the rules can be copied into the technical report."),
             manual="6-relazione.md#6-relazione"),
+        'privacy.reserved': h(
+            _("Reserved project"), _("Use Meridio's local model and keep address searches offline."),
+            _("Meridio uses its local model, including for attachments. Online address search is disabled. "
+              "Map tiles and PVGIS require separate project permissions. Authorized MCP clients may send data "
+              "externally. Updates are independent, and you review what a problem report shares."),
+            manual="README.md#impostazioni"),
+        'privacy.tiles': h(
+            _("Online map tiles"), _("The map provider receives the area shown at the current zoom."),
+            _("OpenStreetMap supplies the site preview. Offline it shows a plain map, while the plan can show cached tiles. "
+              "Settings control online tiles for all projects. Reserved projects also need consent. "
+              "Address searches (Nominatim) and weather (PVGIS) have separate settings."),
+            manual="README.md#impostazioni"),
         'site': h(
             _("Site"), _("Where the project is: the drawing and the sun are measured from it."),
             _("The site gives the latitude and longitude of the drawing's origin: the sun, the weather from PVGIS "
@@ -88,6 +100,12 @@ def texts(*, profile_id: str = "it") -> dict[str, Help]:
               "comes after it, as the stretch of the CAD programs; a double click on a side's measure on the plan "
               "does the same."),
             manual="1-modello.md#lati"),
+        'plant.defaults': h(
+            _("Defaults for the next sub-fields"), _("Mounting"),
+            _('No sub-field is selected: these settings hold for the sub-fields you draw from now on, '
+              'for «Fill an area» and for «A sub-field on each pitch». The sub-fields already drawn '
+              'do not change; select one to change it.'),
+            manual="2-impianto.md#il-pannello-di-destra"),
         'subfield.mounting': h(
             _("Mounting"), _("How the modules stand: flush, tilted rows, east-west, ground, canopy."),
             _("How the modules stand on the surface: flush with the pitch, integrated in the roof, on tilted rows "
@@ -257,7 +275,7 @@ def texts(*, profile_id: str = "it") -> dict[str, Help]:
             manual="verifiche.md#fonte"),
     }
     values.update(registry.get(profile_id).help_texts())
-    return {key: values[key] for key in ('phase.model', 'phase.plant', 'phase.production', 'phase.consumption', 'phase.economics', 'phase.report', 'site', 'subfield.sun_window', 'subfield.sun_window.day', 'site.network', 'site.rules', 'building', 'building.roof', 'building.fire', 'sides', 'subfield', 'subfield.mounting', 'subfield.stack', 'subfield.support', 'subfield.placement', 'subfield.gaps', 'subfield.edge', 'subfield.row_gap', 'subfield.pitch', 'subfield.shade_free', 'exclusion', 'plant.inverters', 'plant.strings', 'plant.conditions', 'plant.string', 'plant.subfield', 'production.energy', 'production.specific_yield', 'production.pr', 'production.power', 'production.pvgis', 'production.losses', 'consumption.year', 'consumption.bands', 'consumption.shape', 'economics.self_consumption', 'economics.self_sufficiency', 'economics.first_year', 'economics.npv', 'economics.return', 'economics.prices', 'checks', 'checks.fail', 'checks.warn', 'checks.info', 'checks.ok', 'checks.source') if key in values}
+    return {key: values[key] for key in ('phase.model', 'phase.plant', 'phase.production', 'phase.consumption', 'phase.economics', 'phase.report', 'site', 'privacy.reserved', 'privacy.tiles', 'subfield.sun_window', 'subfield.sun_window.day', 'site.network', 'site.rules', 'building', 'building.roof', 'building.fire', 'sides', 'subfield', 'subfield.mounting', 'subfield.stack', 'subfield.support', 'subfield.placement', 'subfield.gaps', 'subfield.edge', 'subfield.row_gap', 'subfield.pitch', 'subfield.shade_free', 'exclusion', 'plant.defaults', 'plant.inverters', 'plant.strings', 'plant.conditions', 'plant.string', 'plant.subfield', 'production.energy', 'production.specific_yield', 'production.pr', 'production.power', 'production.pvgis', 'production.losses', 'consumption.year', 'consumption.bands', 'consumption.shape', 'economics.self_consumption', 'economics.self_sufficiency', 'economics.first_year', 'economics.npv', 'economics.return', 'economics.prices', 'checks', 'checks.fail', 'checks.warn', 'checks.info', 'checks.ok', 'checks.source') if key in values}
 
 
 

@@ -143,7 +143,7 @@ def make_wiring(answers, serial, photo, results, keys, options, scene, turn):
 
 
 class WiringScheduler(QObject):
-    """R706: the strings' scene of a new scale (lines, lanes, arrows, dots and names for the zoom the view settled
+    """R706: the strings' scene of a new scale (lines, lanes, dots and names for the zoom the view settled
     on) is made off the window's thread and offered to the plan as the layout's job offers its own (R598,
     session.wiring_offer): made on the window it stopped it for 90-140 ms at 2000 modules and five times that at
     10 000, each time the hand rested at a new scale. Only the last request counts: a view that moved on while
@@ -167,7 +167,7 @@ class WiringScheduler(QObject):
         self.threads = []
         # R706: one maker of scenes for all the scales asked (it was a new one each time, which found the strings'
         # ways and made every module's fill again: 190-530 ms at 2000 modules, for a scene equal to the last but
-        # for its arrowheads). It keeps what does not follow the scale; the scenes themselves are kept by the plan.
+        # for its scale-dependent marks). It keeps what does not follow the scale; the scenes themselves are kept by the plan.
         self.scene = plan_wiring.WiringScene(limit=lambda: 0)
         self.turn = threading.Lock()
         self.timer = QTimer(self)

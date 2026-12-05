@@ -84,7 +84,6 @@ FREE_OF_QT: dict[str, str] = {
     "gui/backend/plan_marks.py": "the symbols and the checks' marks of the plan",
     "gui/backend/plan_place.py": "placing an IFC model on the plan",
     "gui/backend/plan_scene.py": "the scene of the plan, as the QML draws it",
-    "gui/backend/plan_shadows.py": "the shadows on the plan, from the solids of the energy model",
     "gui/backend/plan_tools.py": "the tools of the plan (Daniel 10/11: stays in gui for now, study 43 choice 4)",
     "gui/backend/plant_presenter.py": "the plant as its page shows it",
     "gui/backend/properties_schema.py": "the scheme of the properties' fields",

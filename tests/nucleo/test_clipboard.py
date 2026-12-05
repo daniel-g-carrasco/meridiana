@@ -111,6 +111,41 @@ class SubField(unittest.TestCase):
         new = s.subfield(made[0])
         self.assertEqual((new.manual, new.rows, new.removed), (False, [], []))
 
+    def test_rows_by_hand_come_with_it_on_a_plane_alike(self):
+        """Daniel 27/11/2026, point 7: the rows by hand and the modules taken out stay, moved with the sub-field."""
+        p = project()
+        sf = p.subfields[0]
+        sf.manual, sf.removed = True, ["f1:0"]
+        sf.rows = [layout.Row("f1", 11.0, 3.0, p.surface_of(sf).azimuth, [0.0, 1.2]).as_dict()]
+        s = session.ProjectSession(p)
+        clip = clipboard.take(s.project, "subfield", "s1")
+        made = paste(s, clip, (25.0, 5.0))          # the same pitch, 10 m East
+        new = s.subfield(made[0])
+        self.assertTrue(clipboard.kept_layout(clip))
+        self.assertTrue(new.manual)
+        self.assertEqual(new.removed, ["f1:0"])
+        self.assertEqual(len(new.rows), 1)
+        self.assertAlmostEqual(new.rows[0]["x"], 21.0, places=4)
+        self.assertAlmostEqual(new.rows[0]["y"], 3.0, places=4)
+        self.assertEqual(new.rows[0]["places"], [0.0, 1.2])
+        again = model.Project.from_json(s.project.to_json())
+        self.assertEqual(next(x for x in again.subfields if x.id == made[0]).rows, new.rows)
+
+    def test_a_cut_with_rows_by_hand_and_its_undo_lose_nothing(self):
+        p = project()
+        sf = p.subfields[0]
+        sf.manual, sf.removed = True, ["f1:0"]
+        sf.rows = [layout.Row("f1", 11.0, 3.0, p.surface_of(sf).azimuth, [0.0, 1.2]).as_dict()]
+        s = session.ProjectSession(p)
+        before = s.snapshot()
+        clip = clipboard.take(s.project, "subfield", "s1")
+        s.edit("Cut", clipboard.cut(clip))
+        self.assertIsNone(s.subfield("s1"))
+        paste(s, clip, (25.0, 5.0))
+        s.undo.undo()
+        s.undo.undo()
+        self.assertEqual(s.snapshot(), before)
+
     def test_the_parts_of_a_split_are_taken_together(self):
         from meridiana.core.model import move
         p = project()

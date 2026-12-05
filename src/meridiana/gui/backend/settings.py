@@ -73,6 +73,7 @@ class SettingsBackend(QObject):
         self.metadataChanged.connect(self._forget_fields)
         self.stateChanged.connect(self._forget_values)
         from .settings_services import SettingsServices
+        self.center = None              # the window's jobs' center, set by the File part (Meridio's services' rows)
         self._services = SettingsServices(self)
         self._apply_theme()
 
@@ -217,7 +218,7 @@ class SettingsBackend(QObject):
                     layout=_('Restore the panel layout'), panels=_('Panels'), search=_('Search'), command=_('Command'), keys=_('Keys'),
                     building=_('Building 1'), south=_('Sub-field South'), east=_('Sub-field East'),
                     lay=_('Fill'), warning=_('To check: the row pitch is below the limit angle'),
-                    additional=_('Other settings'),
+                    additional=_('Other settings'), icons=_('Icons'),
                     privacyChannel=_('Automatic installation is available for installed Windows builds. Flatpak updates come from your desktop software centre; portable and source builds are updated manually.'),
                     privacyRecovery=_('The project file keeps the images you import (without their metadata) and the recovery copy in the state folder keeps the whole project until it is saved.'),
                     newKeys=_('New keys'), defaults=_('Default'), allDefaults=_('All defaults'),
@@ -343,7 +344,8 @@ class SettingsBackend(QObject):
     def _apply_theme(self):
         if self.theme is not None:
             self.theme.configure({key: getattr(self.cfg, key) for key in
-                                  ('theme', 'accent', 'backgrounds', 'font', 'text_size', 'density')} |
+                                  ('theme', 'accent', 'backgrounds', 'font', 'text_size', 'density', 'icon_stroke',
+                                   'icon_ink', 'icon_duo')} |
                                  {key: bool(self.cfg.extra.get(key, False)) for key in EXTRA_FLAGS})
 
     def _validate(self, key, value):

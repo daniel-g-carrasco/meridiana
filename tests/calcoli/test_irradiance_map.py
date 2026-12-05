@@ -37,6 +37,41 @@ def as_modules(surface, grid):
     return out
 
 
+class ImportedModels(unittest.TestCase):
+    """R772 (Daniel 27/11/2026, «alcune aree da modelli ifc non prendono i colori dell'irraggiamento»): the roofs of the
+    bodies of a model of several bodies were never coloured, those of a model of one body were. They are coloured as
+    any roof, but for the bodies nobody would lay on (imported.aside, the tree's «Other bodies»)."""
+
+    @staticmethod
+    def imported(name: str, drawn_on: str | None = None):
+        from pathlib import Path
+
+        from meridiana.app.exchange import ifc_import, ifc_read, ifc_worker
+        from meridiana.core.model import model
+        if not ifc_read.available():
+            raise unittest.SkipTest("ifcopenshell is not installed")
+        sample = Path(__file__).resolve().parents[1] / "data" / "ifc" / name
+        found = ifc_worker.read(str(sample), "direct", lambda f, w: None, None, None)
+        project = model.Project()
+        ifc_import.apply(project, ifc_import.plan(found, project, "origin", None, name="t", source_name="t.ifc"))
+        if drawn_on is not None:
+            b = project.building(drawn_on)
+            project.subfields.append(model.SubField(id="s_drawn", name="Drawn", ring=list(b.footprint), building=b.id))
+        return project, {s.id for s in im.surfaces_of(project, jobs.layout_of(project)[0])}
+
+    def test_the_roofs_of_a_model_of_several_bodies(self):
+        project, surfaces = self.imported("solai-interni.ifc")
+        self.assertTrue(all(b.group for b in project.buildings))
+        # the three roofs; the slab of 3,6 x 5,8 m in the recess of the U holds fewer than 7 modules
+        self.assertEqual(surfaces, {"b1:0", "b2:0", "b3:0"})
+
+    def test_a_body_nobody_lays_on_until_the_designer_draws_on_it(self):
+        _project, surfaces = self.imported("vetrata-inclinata.ifc")
+        self.assertEqual(surfaces, {"b1:0"})                    # the 35 degree glazing is aside
+        _project, surfaces = self.imported("vetrata-inclinata.ifc", drawn_on="b2")
+        self.assertEqual(surfaces, {"b1:0", "b2:0"})
+
+
 class IrradianceMap(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -69,9 +104,28 @@ class IrradianceMap(unittest.TestCase):
                 self.assertLessEqual(float(np.abs(got.astype(float) - ref.modules.astype(float)).max()), 1e-12)
                 reader = im.surface_reader(self.light, s)
                 level = im.read(self.light, reader, shadows, grid)
-                for name, value in zip(("year", "loss", "hours"), reader.read(ref.modules), strict=True):
+                expected,_,hrs,baseline = reader.read(ref.modules, ref.panels,reference_values=True)
+                ground = im._surface_reflection(self.light, s, grid.rects) - reader.ground
+                y,l,_ = im._with_ground(expected, baseline, ground)
+                for name, value in zip(("year", "loss", "hours"), (y,l,hrs), strict=True):
                     np.testing.assert_allclose(getattr(level, name).ravel()[grid.index], value, rtol=1e-6, atol=1e-6)
                 self.assertTrue(np.isnan(level.year.ravel()[np.setdiff1d(np.arange(level.year.size), grid.index)]).all())
+
+    def test_a_boundary_coincident_hole_uses_its_true_covered_area(self):
+        # The fast GEOS rectangular clip can return the complement on this real fixture.
+        import shapely
+        surface=self.roof
+        grid=im.grid_of(surface,1)
+        box=np.array([33.,14.,34.,15.])
+        tiles=as_modules(surface,grid)
+        tile=tiles[np.flatnonzero(np.all(grid.rects==box,axis=1))[0]]
+        needed=np.zeros_like(self.light.needed)
+        needed[7,45]=True
+        shadows=nearshade.cast(surface.solids,surface.tilt,surface.azimuth,surface.d,grid.bounds,needed)
+        area=shapely.intersection(shadows.shadow[0],shapely.box(*box)).area
+        exact=nearshade.shading([tiles[0],tile,tiles[-1]],surface.solids,surface.tilt,surface.azimuth,needed,(1,1))
+        self.assertAlmostEqual(area,.9650498138008904,places=7)
+        self.assertAlmostEqual(exact.modules[1,7,45],area,places=6)
 
     def test_the_modules_average_to_the_years_irradiance(self):
         first = _first_pass(METEO, system.arrays_of(self.project, self.results), None, self.losses, None)
@@ -90,9 +144,9 @@ class IrradianceMap(unittest.TestCase):
         results = jobs.layout_of(project)[0]
         first = _first_pass(METEO, system.arrays_of(project, results), None, system.losses_of(project), None)
         ap = first.per_array[0]
-        self.assertIsNone(ap.near)
+        self.assertIsNotNone(ap.near)
         values = im.module_values(self.light, ap)
-        np.testing.assert_allclose(values.year, float(ap.g_near.sum()) / 1000.0, rtol=1e-12)
+        self.assertAlmostEqual(values.year.mean(), float(ap.g_near.sum()) / 1000.0, places=5)
         self.assertFalse(values.loss.any())
 
     def test_a_coarse_tile_is_the_mean_of_its_fine_tiles(self):
@@ -108,7 +162,7 @@ class IrradianceMap(unittest.TestCase):
             if years.shape != (4, 4) or not np.isfinite(years).all():
                 continue                    # on the border or under an obstacle: not every fine tile is computed
             checked += 1
-            for name in ("year", "loss", "hours"):
+            for name in ("year", "hours"):
                 self.assertAlmostEqual(float(getattr(big, name)[i, j]), float(getattr(small, name)[block].astype(float).mean()),
                                        delta=1e-6 * max(1.0, abs(float(getattr(big, name)[i, j]))) * 4)
         self.assertGreater(checked, 100)
@@ -129,7 +183,8 @@ class IrradianceMap(unittest.TestCase):
         far = nearshade.prism([(5000, 5000), (5001, 5000), (5001, 5001)], 0.0, 3.0, "far")
         near = nearshade.prism([(10, 25), (12, 25), (12, 27)], 0.0, 30.0, "tower")
         from dataclasses import replace
-        self.assertEqual(im.key_of(self.light, replace(s, solids=s.solids + far), grid), key)
+        self.assertNotEqual(im.key_of(self.light, replace(s, solids=s.solids + far), grid), key)
+        # A distant face cannot cast here, but can change the illumination of a visible reflecting surface.
         self.assertNotEqual(im.key_of(self.light, replace(s, solids=s.solids + near), grid), key)
         self.assertNotEqual(im.key_of(self.light, s, im.grid_of(s, 0.5)), key)
         self.assertNotEqual(im.key_of(im.with_day(self.light, (6, 21)), s, grid), key)

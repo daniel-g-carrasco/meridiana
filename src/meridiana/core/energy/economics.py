@@ -93,11 +93,17 @@ def dispatch(prod: np.ndarray, cons: np.ndarray, b: Battery) -> tuple[np.ndarray
     stored (kWh into the battery from the system) and given (kWh to the loads) of each hour, and the
     state of charge at the end of it."""
     eta = b.efficiency ** 0.5
-    stored = np.zeros_like(prod)
-    given = np.zeros_like(prod)
-    soc = np.zeros_like(prod)
+    dtype = float if prod.dtype.kind in "iu" else None
+    stored = np.zeros_like(prod, dtype=dtype)
+    given = np.zeros_like(prod, dtype=dtype)
+    soc = np.zeros_like(prod, dtype=dtype)
     level = 0.0
-    surplus = prod - cons
+    if prod.dtype.kind == cons.dtype.kind == "u":
+        # Subtract before converting to float to keep small differences between large integers.
+        surplus = (np.maximum(prod, cons) - np.minimum(prod, cons)).astype(float)
+        surplus[prod < cons] *= -1
+    else:
+        surplus = prod - cons
     for h in range(len(prod)):
         x = surplus[h]
         if x > 0:
@@ -321,8 +327,10 @@ def evaluate(production: pd.Series, load: pd.Series, p_stc_kw: float, p_ac_kw: f
     # the pedigree: the balance, the battery and the limit, then the money
     computed_ = computed("")
     rec.add(Step("balance", _("Hourly balance"),
-                 r"E_{auto} = \sum_h \min(P_h, C_h),\quad E_{imm} = \sum_h (P_h - C_h)^+,\quad E_{rete} = \sum_h (C_h - P_h)^+",
-                 policy.text("balance_explanation"),
+                 r"E_{auto,h} = \min(P_h, C_h) + D_h,\quad "
+                 r"E_{imm,h} = P_h - \min(P_h, C_h) - B_h - E_{tagliata,h},\quad E_{rete,h} = C_h - E_{auto,h}",
+                 policy.text("balance_explanation") + " " +
+                 _("B and D are the energy into and out of storage. The yearly totals sum the hourly results."),
                  [Quantity(r"\sum P_h", _("production, first year"), year1["production"], "kWh", computed_, 0),
                   Quantity(r"\sum C_h", _("consumption"), year1["consumption"], "kWh", computed_, 0)],
                  Quantity(r"E_{auto}", _("energy self-consumed"), year1["self"], "kWh", computed_, 0), registry.get(profile_id).calendar().source))
@@ -348,8 +356,10 @@ def evaluate(production: pd.Series, load: pd.Series, p_stc_kw: float, p_ac_kw: f
                      ""))
     if s.export_limit_kw >= 0:
         rec.add(Step("export_limit", _("Export limit at the injection point"),
-                     r"E_{imm,h} = \min(E_{imm,h},\ P_{lim}\,\Delta t),\quad E_{tagliata} = \sum_h (E_{imm,h} - P_{lim}\,\Delta t)^+",
-                     _("Above the power the grid may take, the inverters hold the production back: that energy is lost."),
+                     r"E_{imm,h} = \min(E_{disp,h}, P_{lim}\,\Delta t),\quad "
+                     r"E_{tagliata,h} = \max(0, E_{disp,h} - P_{lim}\,\Delta t)",
+                     _("Above the power the grid may take, the inverters hold the production back: that energy is lost.") +
+                     " " + _("The energy available for export is what remains after direct use and battery charging."),
                      [Quantity(r"P_{lim}", _("export limit"), s.export_limit_kw, "kW", s.source("export_limit_kw"), 1)],
                      Quantity(r"E_{tagliata}", _("energy curtailed, first year"), year1["curtailed"], "kWh", computed_, 0),
                      ""))
@@ -371,7 +381,7 @@ def evaluate(production: pd.Series, load: pd.Series, p_stc_kw: float, p_ac_kw: f
                  [Quantity(r"E_{imm}", _("energy fed in"), year1["export"], "kWh", computed_, 0),
                   Quantity(r"p_{RID}", _("value of the energy fed in"), s.sell, "€/kWh", s.source("sell"), 3)],
                  Quantity(r"V_1", _("sale, first year"), float(sale[0]), "€", computed_, 0), ""))
-    for item in policy.community_steps(s, year1, zone, tariff):
+    for item in policy.community_steps(s, year1, zone, tariff, p_stc_kw, float(incentive[0])):
         rec.add(item)
     rec.add(Step("npv", _("Net present value"), r"VAN = -I_0 + \sum_{y=1}^{N} \frac{F_y}{(1 + r)^y}",
                  policy.text("npv_explanation"),
@@ -390,18 +400,59 @@ def evaluate(production: pd.Series, load: pd.Series, p_stc_kw: float, p_ac_kw: f
                  r"LCOE = \frac{I_0 + \sum_y \frac{O_y}{(1 + r)^y}}{\sum_y \frac{E_y}{(1 + r)^y}}",
                  _("What each kWh produced costs over the life of the system, at today's money."), [],
                  Quantity("LCOE", _("levelised cost of energy"), lcoe, "€/kWh", computed_, 3), ""))
+    _worked_hourly(rec, hb, battery, s.export_limit_kw)
     _worked(rec, flows, s.discount, rate, float(np.sum((opex + replacement) / dfac)), discounted_production)
     return Result(hourly=hb, monthly=monthly, years=years, kpi=kpi, record=rec)
 
 
+def _worked_hourly(rec: Record, hourly: pd.DataFrame, battery: Battery | None, limit: float) -> None:
+    """Use operating hours from the first-year balance. The tables keep the annual totals."""
+    from .worked import Lines, V, hour_text
+
+    if hourly.empty:
+        return
+
+    def energy(value):
+        return V(value, 3, "kWh")
+
+    def add(lines, formula, column, hour, expression, **values):
+        result = energy(hourly.iloc[hour][column])
+        lines.add(formula, result, ["economics", column], expression, hour, **values)
+
+    h = int(hourly["production"].to_numpy().argmax())
+    row = hourly.iloc[h]
+    prod, load = energy(row.production), energy(row.consumption)
+    w = Lines()
+    add(w, r"E_{auto,h} = \min(@p, @c) + @d", "self", h, "min(p, c) + d",
+        p=prod, c=load, d=energy(row.given))
+    add(w, r"E_{imm,h} = @p - \min(@p, @c) - @b - @t", "export", h,
+        "p - min(p, c) - b - t", p=prod, c=load, b=energy(row.stored), t=energy(row.curtailed))
+    add(w, r"E_{rete,h} = @c - @a", "import", h, "c - a", c=load, a=energy(row["self"]))
+    w.put(rec.find("balance"), hour_text(hourly.index, h))
+
+    if battery is not None:
+        h = int((hourly["stored"] + hourly["given"]).to_numpy().argmax())
+        row = hourly.iloc[h]
+        previous = hourly["soc"].iloc[h - 1] if h else 0.0
+        w = Lines()
+        add(w, r"S_h = @s + \sqrt{@eta}\,@c - \frac{@d}{\sqrt{@eta}}", "soc", h,
+            "s + eta ** 0.5 * c - d / eta ** 0.5", s=energy(previous), eta=V(100 * battery.efficiency, 3, "%"),
+            c=energy(row.stored), d=energy(row.given))
+        w.put(rec.find("battery"), hour_text(hourly.index, h))
+
+    if limit >= 0:
+        available = hourly["production"] - hourly["direct"] - hourly["stored"]
+        h = int(available.to_numpy().argmax())
+        e, p, dt = energy(available.iloc[h]), V(limit, 3, "kW"), V(1, 0, "h")
+        w = Lines()
+        add(w, r"E_{imm,h} = \min(@e, @p \cdot @dt)", "export", h, "min(e, p * dt)", e=e, p=p, dt=dt)
+        add(w, r"E_{tagliata,h} = \max(0, @e - @p \cdot @dt)", "curtailed", h,
+            "max(0, e - p * dt)", e=e, p=p, dt=dt)
+        w.put(rec.find("export_limit"), hour_text(hourly.index, h))
+
+
 def _worked(rec: Record, flows, discount_pct: float, rate, costs_discounted: float, production_discounted: float) -> None:
-    """R661 (Daniel 15/11/2026: «come mai per ogni formula dopo quella con i simboli sotto non c'è quella con i valori
-    sostituiti??»): the money's formulas written again with the numbers (energy/worked.py, R479), each number the
-    table's of its step (its value at the decimals the table shows, so the line and the table never differ) or one
-    the calculation kept (the cash flows, the discounted sums); the sums over the years as their first two terms, the
-    dots and the last. The steps over the hours (the balance, the battery, the export limit) are sums of the year's
-    8760 hours, whose result is their table's; the community's tariff has its figures in the rules (tip): neither has
-    a line."""
+    """R661: show the table values and the cash flows at their displayed precision."""
     from .worked import Lines, V
 
     def table(step, symbol):
@@ -426,7 +477,7 @@ def _worked(rec: Record, flows, discount_pct: float, rate, costs_discounted: flo
         w.put(step)
 
     def series(head: str, count: int, rate_symbol: str) -> str:
-        """−I0 + F1/(1+r)^1 + F2/(1+r)^2 + … + FN/(1+r)^N, or every term when there are three or fewer."""
+        """Show every discounted cash flow for up to three years, otherwise the first two and the last."""
         term = r"\frac{@f%d}{(1 + @" + rate_symbol + r")^{%d}}"
         years = list(range(1, count + 1))
         shown = years if count <= 3 else [1, 2]

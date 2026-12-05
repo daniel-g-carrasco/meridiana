@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Templates as T
 import Meridiana.Theme
-Item {
+Surface {
     id: root
     property bool framed: true
-    // the kit, 20/11/2026: the rows of the tree (Tree.qml): the density chosen in the appearance settings, the inset shape
+    // 20/11/2026: the rows of the tree (Tree.qml): the density chosen in the appearance settings, the inset shape
     property real rowHeight: Math.ceil(Theme.measureText("Ag", "body").height) + Theme.rowAir
     property alias model: view.model
     property alias currentIndex: view.currentIndex
@@ -24,8 +24,11 @@ Item {
     Keys.onDownPressed: { view.incrementCurrentIndex(); root.activated(view.currentIndex) }
     Keys.onUpPressed: { view.decrementCurrentIndex(); root.activated(view.currentIndex) }
     Keys.onReturnPressed: root.activated(view.currentIndex)
-    Rectangle { anchors.fill: parent; visible: root.framed; color: Theme.colors.card; radius: Theme.radius.CONTROL; border.width: 1; border.color: Theme.colors.card_line }
-    ListView { id: view; anchors.fill: parent; anchors.margins: root.framed ? 1 : 0
+    surfaceKind: "control"
+    fill: framed ? Theme.colors.card : "transparent"
+    borderWidth: framed ? Theme.line.HAIR : 0
+    rounded: framed
+    ListView { id: view; objectName: "surfaceScroll"; anchors.fill: parent; anchors.margins: root.framed ? 1 : 0
         anchors.rightMargin: root.framed ? 1 + Theme.size.SCROLLBAR : 0; clip: true; currentIndex: -1; boundsBehavior: Flickable.StopAtBounds
         onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
         delegate: MenuItem { required property var model; required property int index
@@ -50,5 +53,5 @@ Item {
             x: root.framed ? root.width-width-1 : root.width
             y: root.framed ? 1 : 0; height: root.height-2*y }
     }
-    EdgeFades { flickable: view; spansSurface: !root.framed }   // in its frame the shadow, else the dissolve (the kit)
+    EdgeFades { flickable: view; ground: root.fill; spansSurface: !root.framed }
 }

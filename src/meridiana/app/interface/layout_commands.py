@@ -30,6 +30,13 @@ WORDS = {"fill": "fill", "relayout": "refill", "empty": "empty", "fill_area": "f
          "canopy_layout": "canopy_layout", "tool_subfield": "tool_subfield"}
 
 
+def relayout_question() -> str:
+    """The question of «Lay again automatically» on a sub-field by hand, the same in its panel, the plan's menu and
+    the project tree (manual.relayout; Daniel 28/11/2026, D2: what was taken out by hand stays out)."""
+    return _("The rows by hand give way to the automatic layout; the modules taken out by hand stay out where a "
+             "module of the new layout stands in their place. Undo brings the rows back. Go on?")
+
+
 def text(action: str) -> str:
     """The words of an action as the menus write them (the catalogue's, without the access key)."""
     if action == "explode":
@@ -74,6 +81,9 @@ def entries(sf) -> list[dict]:
     of «Fill»; explode and empty only once it is laid."""
     if sf is None:
         return []
+    if sf.fixed_rack:
+        action = "empty" if sf.filled else "fill"
+        return [dict(action=action, text=text(action), enabled=True, note="")]
     if sf.manual and sf.filled:
         out = [dict(action="relayout", text=text("relayout"), enabled=True, note="")]
     else:

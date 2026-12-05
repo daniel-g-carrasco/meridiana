@@ -14,8 +14,8 @@ M.Dialog {
     readonly property var size: M.ControlMetrics.dialogSize.file[kind] || M.ControlMetrics.dialogSize.file.other
     // R628: the size given by hand is kept for each kind of File's window
     sizeKey: kind ? "file-" + kind : ""
-    implicitWidth: size[0]
-    implicitHeight: size[1] || fitHeight
+    implicitWidth: page.geometry ? M.ControlMetrics.previewDialogWidth : size[0]
+    implicitHeight: page.geometry ? fitHeight : size[1] || fitHeight
     title: backend ? backend.state.title || "" : ""
     // R607: the file a window reads (IFC, PVsyst) by its short name in the head, its whole path in the tooltip
     subtitle: backend ? backend.state.fileShort || "" : ""
@@ -23,10 +23,13 @@ M.Dialog {
     // New project has its own «Create» under its form (NewProjectPage); the registry, the update, about and the report
     // of a bug have nothing to accept
     acceptText: !backend || kind === "new" || ["registry", "update", "about", "report_bug"].includes(kind) ? ""
-        : ["template", "canopy"].includes(kind) ? backend.labels.place : kind === "ifc" ? backend.labels.addModel
+        : (["template", "canopy"].includes(kind) || (kind === "fixed-rack" && !backend.state.editing)) ? backend.labels.place : kind === "ifc" ? backend.labels.addModel
         : kind === "pvsyst" ? backend.labels.importProject : backend.labels.accept
     acceptEnabled: !!backend && !!backend.state.valid && !backend.busy
     acceptOnReturn: false
+    // Keep the import's work visible while the body scrolls through its options.
+    footerJob: ["ifc", "pvsyst"].includes(kind) && typeof work !== "undefined" && work !== null
+        ? work.slots.import_preview : ({})
     // R601 (r35-segni): the shortcuts' list is the only thing that scrolls in its window, the search above it and the
     // new keys under it always in sight; the body does not scroll round it (a low window took the list inside it)
     bodyScrolls: kind !== "shortcuts"

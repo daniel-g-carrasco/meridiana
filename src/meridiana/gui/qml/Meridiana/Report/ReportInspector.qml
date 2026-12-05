@@ -73,6 +73,12 @@ Item {
                         implicitHeight: Math.max(Theme.size.CONTROL, contentItem.implicitHeight)
                         onToggled: root.backend.setSetting("register", checked)
                     }
+                    M.CheckBox {
+                        objectName: "reportSunMap"
+                        text: root.words.sunMap || ""
+                        checked: root.backend && root.backend.settings.sun_map
+                        onToggled: root.backend.setSetting("sun_map", checked)
+                    }
                     M.CopyLabel { text: root.words.chapters || ""; textStyle: "strong" }
                     Repeater {
                         model: root.backend ? root.backend.chapters : []

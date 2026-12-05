@@ -32,6 +32,7 @@ class ShellActions(QObject):
                 'measure_clear': self.plan.measure.removeAll,     # the tool in hand stays; none made: nothing
                 # R564: the area of the automatic layout, in Layout's menu as in the roof's (layout_commands.AREA)
                 'fill_area': lambda: self.activate('tool_' + layout_commands.AREA[0], dict(layout_commands.AREA[1])),
+                'row_new_area': lambda: self.activate('tool_row', {'new_area': True}),
             }.items():
                 self.shell.register_command(cid, handler)
             if 'plan-interaction' not in host.parts.installed:
@@ -73,6 +74,7 @@ class ShellActions(QObject):
         if settings is not None:
             settings.changed.connect(self.setting_changed)
             self.shell.register_command('menu_bar', lambda: settings.setValue('menu_bar', not host.cfg.menu_bar))
+            self.shell.register_command('toolbar_small', lambda: settings.setValue('toolbar', 'text' if host.cfg.toolbar == 'small' else 'small'))
             self.shell.register_command('toolbar_text', lambda: settings.setValue('toolbar', 'text' if host.cfg.toolbar == 'icons' else 'icons'))
             for key in ('toolbar', 'toolbar_place', 'shortcuts', 'menu_bar'):
                 self.setting_changed(key, getattr(host.cfg, key))
@@ -183,7 +185,7 @@ class ShellActions(QObject):
 
     def setting_changed(self, key, value):
         if key == 'toolbar':
-            self.shell.toolbarModeRequested.emit({'icons': 'icons', 'beside': 'beside'}.get(value, 'auto'))
+            self.shell.toolbarModeRequested.emit({'icons': 'icons', 'beside': 'beside', 'small': 'small'}.get(value, 'auto'))
         elif key == 'toolbar_place':
             self.shell.toolbarPositionRequested.emit(value)
         elif key == 'shortcuts':

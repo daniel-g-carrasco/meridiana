@@ -10,12 +10,13 @@ import os
 import sys
 from pathlib import Path
 
-from . import REPO_ROOT, TEXTDOMAIN
+from . import PACKAGE_RESOURCES, REPO_ROOT, TEXTDOMAIN
 
 _translation: gettext.NullTranslations = gettext.NullTranslations()
 
 
 def _locale_dirs():
+    yield PACKAGE_RESOURCES / "locale"       # installed wheel
     yield REPO_ROOT / "locale"                # source checkout
     if getattr(sys, "frozen", False):          # the Windows build
         yield Path(getattr(sys, "_MEIPASS", "")) / "share" / "locale"

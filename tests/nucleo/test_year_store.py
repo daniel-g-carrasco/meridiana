@@ -65,7 +65,11 @@ class AfterTheMove(unittest.TestCase):
             stream.write(raw)
 
     def test_the_version_changed_with_the_frames(self):
-        self.assertEqual(year_store.VERSION, 3)
+        self.assertEqual(year_store.VERSION, 5)
+
+    def test_a_year_before_finite_optics_is_not_read(self):
+        self.put(pickle.dumps(dict(version=4,key="k",energy={},results={},layout_keys={})))
+        self.assertIsNone(year_store.read_light(self.cache,"f"))
 
     def test_a_year_of_version_2_is_not_read(self):
         self.put(pickle.dumps(dict(version=2, key="k", energy={}, results={}, layout_keys={})))
@@ -106,7 +110,7 @@ class AfterTheMove(unittest.TestCase):
     def test_corrupt_or_truncated_gzip_is_absent_for_both_readers(self):
         # Stored DEFLATE blocks make the flipped array bit independent of compression.
         first, second = io.BytesIO(), io.BytesIO()
-        frames.dump(dict(version=3, key="k", energy={"a": np.ones(4096)}, results={}, layout_keys={}), first)
+        frames.dump(dict(version=year_store.VERSION, key="k", energy={"a": np.ones(4096)}, results={}, layout_keys={}), first)
         frames.dump(np.ones(4096), second)
         a, b = first.getvalue(), second.getvalue()
         raw = gzip.compress(a + b, compresslevel=0)

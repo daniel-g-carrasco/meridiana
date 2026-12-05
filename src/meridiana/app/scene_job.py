@@ -80,6 +80,16 @@ def ribbons(segments) -> tuple:
     return endpoints, positions-endpoints, colours, bounds
 
 
+def wires(segments, colours) -> tuple:
+    """`ribbons` with a colour for each segment ((M, 3) in 0..1): the strings in their own colours (R730)."""
+    segs = np.asarray(segments, dtype=np.float64).reshape(-1, 2, 3)
+    cols = np.asarray(colours, dtype=np.float64).reshape(-1, 3)
+    keep = np.linalg.norm(segs[:, 1]-segs[:, 0], axis=1) > 1e-9
+    endpoints, displacements, _white, bounds = ribbons(segs[keep])
+    per = np.repeat(cols[keep], 3, axis=0)                  # mesh.ribbons: 8 triangles of each segment, side by side
+    return endpoints, displacements, np.tile(per, (8, 1)) if len(per) else np.zeros((0, 3)), bounds
+
+
 def made(project, results: dict, props=None, cache=None) -> dict:
     """The scene of `project` on these layouts: mesh.project_scene, the props of `props` (indices) alone when given,
     and the modules' instance file under `cache` when given (its path as text, "" without)."""
@@ -117,15 +127,23 @@ def run(request: dict, ctx) -> dict:
 
 
 def run_strings(request: dict, ctx) -> dict:
-    """In the layout's process: the strings of the Plant in 3D (viewaids.string_segments: the segments between the
-    modules of each string and the crosses of the optimizers) and their tubes for the GPU (`ribbons`), or what is
-    missing to make them."""
-    from meridiana.app.view import viewaids
+    """In the layout's process: the strings of the Plant in 3D (string_routes.scene, R730: the paths over the modules
+    in each string's colour, the + and - of the ends, the modules' tints; viewaids.string_segments for the crosses of
+    the optimizers) and their tubes for the GPU, or what is missing to make them."""
     project, results, missing = _inputs(request, ctx)
     if missing:
         return {"missing": missing}
-    lines, crosses = viewaids.string_segments(project, results)
-    return {"lines": lines, "crosses": crosses, "ribbons": (ribbons(lines), ribbons(crosses))}
+    return strings_of(project, results)
+
+
+def strings_of(project, results: dict) -> dict:
+    """The answer of `run_strings` for these layouts (made here, or by the window when there is no process)."""
+    from meridiana.app.view import string_routes, viewaids
+    made = string_routes.scene(project, results)
+    crosses = viewaids.optimizer_crosses(project, results)
+    return {"lines": made["lines"], "crosses": crosses, "tints": made["tints"],
+            "ribbons": (wires(made["lines"], made["line_colours"]), ribbons(crosses),
+                        wires(made["marks"], made["mark_colours"]))}
 
 
 class Scenes:

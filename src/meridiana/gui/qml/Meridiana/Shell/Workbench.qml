@@ -5,6 +5,7 @@ import QtQuick.Shapes
 import QtQml.Models
 import Meridiana.Theme
 import Meridiana.Controls as M
+import Meridiana.Plan as P
 import "../../.." as Prototype
 
 T.ApplicationWindow {
@@ -19,6 +20,9 @@ T.ApplicationWindow {
     }
     font.family: Theme.fontFamily; font.pixelSize: Theme.type.BODY
     property string phase: "model"
+    readonly property bool sunMapPhase: phase === "model" || phase === "plant"
+    readonly property var solarMap: (planSource.toString() || view3dSource.toString()) && typeof sunMap !== "undefined"
+                                    ? sunMap : null
     property string leavingPhase: ""
     property string displayedPhase: "model"
     function phaseChanging() {
@@ -323,6 +327,9 @@ T.ApplicationWindow {
         else if(command==="view_plan") viewMode=viewMode==="plan" ? "both" : "plan"
         else if(command==="view_3d") viewMode=viewMode==="3d" ? "both" : "3d"
         else if(command==="view_both") viewMode="both"
+        else if(command==="sun_map") {
+            if (sunMapPhase && !fileShown && solarMap) solarMap.toggle()
+        }
         else if(command==="panel_help") helpOpen=!helpOpen
         else if(command==="side_left") workspace.toggleEdge("left")         // R549: Ctrl+B, the left side as in VS Code
         else if(command.startsWith("panel_")) workspace.togglePanel(command.substring(6))
@@ -335,12 +342,19 @@ T.ApplicationWindow {
         else if(command==="next_phase") cyclePhase(1)
         else if(command==="previous_phase") cyclePhase(-1)
         else if(command==="preferences") fileOpen=true
+        else if(command==="toolbar_small") toolbarMode=toolbarMode==="small" ? "auto" : "small"
         else if(command==="toolbar_text") toolbarMode=toolbarMode==="icons" ? "auto" : "icons"
         else if(command==="focus_checks") { checks.opened=true; workspace.selectPanel("checks") }
           else if(command==="focus_properties") { properties.opened=true; workspace.selectPanel("properties"); properties.forceActiveFocus() }
         else if(command==="assistant") helpOpen=!helpOpen
         else if(command==="context_help") contextHelp()
         else if(command==="menu_bar") menuOpen=!menuOpen
+    }
+    function sectionAvailable(command) {
+        if (command !== "section_toggle" && command !== "section_reset") return true
+        const scene = root.sceneItem
+        if (!scene || !scene.sectionBox || !scene.visible || !scene.onShow || root.fileShown) return false
+        return command === "section_toggle" ? scene.sectionBox.available : scene.sectionBox.changed
     }
     // A little window of a page that stays open beside the work takes Esc for itself.
     property bool escTaken: false
@@ -351,7 +365,9 @@ T.ApplicationWindow {
             required property var modelData
             Shortcut {
                 sequences: modelData.keys
-                enabled: !modelData.keys.some(k => k.length===1) || !root.activeFocusItem || root.activeFocusItem.cursorPosition===undefined
+                enabled: root.sectionAvailable(modelData.id)
+                         && (modelData.id !== "sun_map" || (!!root.solarMap && root.sunMapPhase && !root.fileShown && !root.escTaken))
+                         && (!modelData.keys.some(k => k.length===1) || !root.activeFocusItem || root.activeFocusItem.cursorPosition===undefined)
                 onActivated: shell.trigger(modelData.id)
             }
         }
@@ -405,10 +421,12 @@ T.ApplicationWindow {
                         Repeater {
                             model: menuButton.modelData.commands
                             M.MenuItem { required property var modelData
-                                text: modelData.text; shortcutText: modelData.keys.join(", "); tip: modelData.tip; enabled: modelData.enabled && shell.commandEnabled[modelData.id]!==false
+                                objectName: "mainMenuCommand_" + modelData.id
+                                text: modelData.text; shortcutText: modelData.keys.join(", "); tip: modelData.tip; enabled: modelData.enabled && shell.commandEnabled[modelData.id]!==false && root.sectionAvailable(modelData.id)
                                 // R646: Full screen says it is on with the check of the menus
                                 // (not checkable: a click would break the binding; the window's state says it)
-                                checked: modelData.id==="fullscreen" && root.visibility===Window.FullScreen
+                                checked: (modelData.id==="fullscreen" && root.visibility===Window.FullScreen) ||
+                                         (modelData.id==="section_toggle" && !!root.sceneItem?.sectionBox?.active)
                                 onTriggered: { shell.trigger(modelData.id); root.menuOpen=root.menuAlways } }
                         }
                         Instantiator {
@@ -435,11 +453,16 @@ T.ApplicationWindow {
             phase: root.phase; fileOpen: root.fileShown; dirty: root.projectDirty
             leavingPhase: root.leavingPhase
             trailingSource: root.partSources[root.phase+"Trailing"] || ""
+            // The production summary can lose its QML context while incubating across a phase change.
+            synchronousTrailingSource: root.partSources.productionTrailing || ""
             trailingCanMove: views.shown         // R553: above the views when the bar has no room; no views, it stays
             onLayoutNeedsChanged: arrangeTimer.restart()
             selectedTool: root.planItem ? root.planItem.tool : ""
+            solar: root.solarMap
             barVisible: !root.fileShown && !root.cleanScreen && root.toolbarPosition==="top" && root.toolsShown
-            barMode: root.toolbarMode==="auto" ? (root.arrangementInfo.bar || (root.height < shell.metrics.lowWindow ? "beside" : "under")) : root.toolbarMode
+            property string preferredMode: root.toolbarMode==="auto" ? (root.arrangementInfo.bar || (root.height < shell.metrics.lowWindow ? "beside" : "under")) : root.toolbarMode
+            barMode: preferredMode !== "small" && (layoutNeeds[preferredMode]?.[phase] || 0) > width - 2 * pad
+                     ? "small" : preferredMode
             onPhaseChosen: phase => root.showPhase(phase)
             onFileRequested: root.fileOpen=!root.fileOpen
         }
@@ -451,6 +474,8 @@ T.ApplicationWindow {
         x: 0; y: 0; width: buttonExtent+2*Theme.space.XXS
         height: parent.height
         Flickable { anchors.fill: parent; anchors.margins: Theme.space.XXS; contentHeight: sideColumn.height; clip: true
+            id: sideFlick
+            M.Scrolling { flickable: sideFlick }       // R741: as every area that scrolls (it has no bar)
             Column { id: sideColumn; spacing: Theme.space.XXS
                 // Built only while the tools stand on the left (06/11/2026): hidden, they were rebuilt at every phase.
                 Repeater { model: sideTools.visible ? shell.phases.find(p=>p.id===root.phase).groups : []
@@ -461,15 +486,22 @@ T.ApplicationWindow {
                                 required property var modelData
                                 property var family: [modelData].concat(modelData.more)
                                 property var face: !modelData.fixed ? (family.find(t=>phaseHeader.toolMatches(t.command)) || modelData) : modelData
+                                readonly property string busyTip: typeof work !== "undefined" && work
+                                    ? work.busyCommands[face.command] || "" : ""
+                                readonly property string disabledReason: shell.commandNote[face.command] || ""
                                 sourceComponent: modelData.more.length ? sideSplit : sidePlain
                                 Component {
                                     id: sidePlain
                                     PhaseToolButton {
                                         objectName: "sideTool_"+sideLoader.modelData.command
+                                        Accessible.name: sideLoader.face.title
+                                        tipHost: sideLoader
+                                        disabledReason: sideLoader.disabledReason
+                                        busyTip: sideLoader.busyTip
                                         mode: "icons"; width: sideTools.buttonExtent; height: width
                                         text: sideLoader.face.label
-                                        iconName: sideLoader.face.icon; tip: sideLoader.face.tip
-                                        enabled: sideLoader.face.enabled && shell.commandEnabled[sideLoader.face.command]!==false
+                                        iconName: sideLoader.face.icon; faceTip: sideLoader.face.tip
+                                        enabled: !busy && sideLoader.face.enabled && shell.commandEnabled[sideLoader.face.command]!==false
                                         active: phaseHeader.toolMatches(sideLoader.face.command)
                                         onClicked: shell.trigger(sideLoader.face.command)
                                     }
@@ -478,12 +510,16 @@ T.ApplicationWindow {
                                     id: sideSplit
                                     PhaseSplitButton {
                                         objectName: "sideTool_"+sideLoader.modelData.command
+                                        tipHost: sideLoader
+                                        disabledReason: sideLoader.disabledReason
+                                        busyTip: sideLoader.busyTip
+                                        fullName: sideLoader.face.title
                                         mode: "icons"; width: sideTools.buttonExtent; height: width; stripWidth: Theme.space.M
                                         text: sideLoader.face.label
                                         iconName: sideLoader.face.icon; tip: sideLoader.face.faceTip
                                         stripTip: sideLoader.modelData.stripTip
                                         enabled: sideLoader.family.some(t=>t.enabled)
-                                        mainEnabled: sideLoader.face.enabled && shell.commandEnabled[sideLoader.face.command]!==false
+                                        mainEnabled: !busyTip && sideLoader.face.enabled && shell.commandEnabled[sideLoader.face.command]!==false
                                         active: phaseHeader.toolMatches(sideLoader.face.command)
                                         stripActive: sideLoader.family.some(t=>t.command!==sideLoader.face.command && phaseHeader.toolMatches(t.command))
                                         model: sideLoader.family
@@ -498,6 +534,13 @@ T.ApplicationWindow {
                         }
                     }
                 }
+                Loader {
+                    active: sideTools.visible && root.sunMapPhase && !!root.solarMap
+                    sourceComponent: SunMapCommand {
+                        sun: root.solarMap; mode: "icons"; compact: true
+                        width: sideTools.buttonExtent; height: width
+                    }
+                }
             }
         }
     }
@@ -507,7 +550,7 @@ T.ApplicationWindow {
         anchors.fill: parent; anchors.leftMargin: Theme.layout.EDGE+(sideTools.visible ? sideTools.width : 0); anchors.rightMargin: Theme.layout.EDGE
         // R645: no gap at the foot: the bar under the cards keeps its words and signs as far from the cards above as
         // from the window's foot (its own half height)
-        anchors.topMargin: Theme.layout.GAP; anchors.bottomMargin: 0
+        anchors.topMargin: phaseHeader.barVisible ? Theme.layout.GAP : Theme.layout.TOP; anchors.bottomMargin: 0
         visible: !root.fileShown
         focus: true
         Keys.onPressed: event => root.altPressed(event)
@@ -532,23 +575,25 @@ T.ApplicationWindow {
         property bool resizing: false
         // The kit (31b789a, a76c485, 8d0ac5e, f8673ae; Daniel 21/11/2026: «vorrei che il contenuto si spostasse
         // dinamicamente... come Electron»): the content follows the border live. Only when a step still costs past
-        // 33 ms, the median of the last five after the first eight (from the new size to its frame drawn: `stepCosts`),
-        // the cards and the page hold their content for the rest of the drag (`holdContent`, DockPanel.held), as R37
-        // did always. Not the time between frames: a hand moving slowly leaves long gaps with little work.
+        // 33 ms, the median of the last five after the first eight, the cards and the page hold their content for
+        // the rest of the drag. Two consecutive steps over twice that budget start holding sooner, since an entire
+        // short drag can present fewer than eight frames. Measure from the first input to each swap, not between swaps.
         property bool holdContent: false
         property real stepAt: 0
         property var stepCosts: []
         readonly property real stepCost: stepCosts.length ? stepCosts[stepCosts.length-1] : 0
-        onResizingChanged: { holdContent=false; stepAt=0; if(resizing) stepCosts=[] }
-        function stepped() { if(resizing) { stepAt=Date.now(); root.requestUpdate() } }
+        onResizingChanged: { holdContent=false; stepAt=0; if(resizing) stepCosts=[]; M.ControlMetrics.resizing=resizing }
+        function stepped() { if(resizing && stepAt===0) { stepAt=Date.now(); root.requestUpdate() } }
         Connections {
             target: workspace.resizing && workspace.stepAt>0 ? root : null
             function onFrameSwapped() {
                 if(workspace.stepAt<=0) return
                 workspace.stepCosts=workspace.stepCosts.concat([Date.now()-workspace.stepAt])
                 workspace.stepAt=0
-                const last=workspace.stepCosts.slice(-5).sort((a,b)=>a-b)
-                if(!workspace.holdContent && workspace.stepCosts.length>=8 && last[2]>33) workspace.holdContent=true
+                const costs=workspace.stepCosts, n=costs.length
+                const severe=n>=2 && costs[n-2]>66 && costs[n-1]>66
+                const sustained=n>=8 && costs.slice(-5).sort((a,b)=>a-b)[2]>33
+                if(severe || sustained) workspace.holdContent=true
             }
         }
         property var panels: [project, contents, properties, checks]
@@ -570,7 +615,17 @@ T.ApplicationWindow {
         function tabLine(line, anchor) {
             return line.includes("*") ? line.filter(id=>id!==anchor) : line.map(id=>id===anchor ? "*" : id)
         }
+        // The topology changes when panels move, open or close. The extents change on every resize step.
+        // Share each calculation between the handles, cards and centre instead of refiltering for each binding.
+        readonly property var zoneSlices: {
+            const target=dragTarget
+            return {left:makeSliceList("left",target), right:makeSliceList("right",target),
+                    bottom:makeSliceList("bottom",target)}
+        }
         function sliceList(zone, target=dragTarget) {
+            return target===dragTarget && zoneSlices[zone] ? zoneSlices[zone] : makeSliceList(zone,target)
+        }
+        function makeSliceList(zone, target) {
             const r=revision
             const here=panels.filter(p=>p && p.opened && p.phaseAllowed && p.zone===zone && (!target || p.panelId!==draggedPanel))
             const ids=here.map(p=>p.panelId), own=(stacks[zone] || []).filter(id=>ids.includes(id))
@@ -622,16 +677,24 @@ T.ApplicationWindow {
             }
             return liveSlot(zone,target)
         }
+        readonly property var liveSlots: makeSlots(dragTarget)
         function liveSlot(zone, target=dragTarget) {
+            const slots=target===dragTarget ? liveSlots : makeSlots(target)
+            return slots[zone] || slots.center
+        }
+        function makeSlots(target) {
             // Whole pixels: the 3D renders to a texture, and a texture at a fraction is resampled and blurred.
             const l=has("left",target) ? Math.round(Math.min(leftExtent,width*0.32)) : 0
-            const r=has("right",target) ? Math.round(Math.max(root.panelMinimum,Math.min(rightExtent,width*0.34))) : 0
+            const lg=l>0 ? Theme.layout.GAP : 0
+            // At the minimum window width, 34% alone can be less than the right panel's minimum.
+            // Leave it room to grow when the centre can still fit one view.
+            const rightRoom=width-l-lg-Theme.layout.GAP-2*Theme.layout.PAD-Theme.size.PANEL_MIN
+            const rightLimit=Math.min(rightRoom,Math.max(width*0.34,root.panelMinimum+2*Theme.space.XXL))
+            const r=has("right",target) ? Math.round(Math.max(root.panelMinimum,Math.min(rightExtent,rightLimit))) : 0
             const b=has("bottom",target) ? Math.round(Math.min(bottomExtent,height*0.48)) : 0
-            const lg=l>0 ? Theme.layout.GAP : 0, rg=r>0 ? Theme.layout.GAP : 0, bg=b>0 ? Theme.layout.GAP : 0
-            if(zone==="left") return Qt.rect(0,0,l,height-b-bg)
-            if(zone==="right") return Qt.rect(width-r,0,r,height)
-            if(zone==="bottom") return Qt.rect(0,height-b,width-r-rg,b)
-            return Qt.rect(l+lg,0,width-l-lg-r-rg,height-b-bg)
+            const rg=r>0 ? Theme.layout.GAP : 0, bg=b>0 ? Theme.layout.GAP : 0
+            return {left:Qt.rect(0,0,l,height-b-bg), right:Qt.rect(width-r,0,r,height),
+                    bottom:Qt.rect(0,height-b,width-r-rg,b), center:Qt.rect(l+lg,0,width-l-lg-r-rg,height-b-bg)}
         }
         function selectPanel(id) { const p=panels.find(p => p.panelId===id); const next=Object.assign({},selected); next[p.zone]=id; selected=next; arrangementChanged() }
         function togglePanel(id) { const p=panels.find(p => p.panelId===id); if(p) { if(p.opened && !p.selected) selectPanel(id); else p.opened=!p.opened; if(p.opened) selectPanel(id); arrangementChanged() } }
@@ -928,6 +991,12 @@ T.ApplicationWindow {
                     DockView { id: sceneLoader; frozen: workspace.draggedPanel!==""; anchors.fill: !frozen && parent.visible ? parent : null; source: root.view3dSource }
                     // R598: the views of a phase that does not show them are only transparent: the 3D is told
                     Binding { target: sceneLoader.item; property: "onShow"; value: views.shown; when: !!sceneLoader.item && sceneLoader.item.onShow !== undefined }
+                    P.SunMapLegend {
+                        objectName: "sunMapLegend3D"
+                        sun: root.viewMode === "3d" && views.shown ? root.solarMap : null
+                        x: Theme.space.M
+                        y: parent.height - (sceneLoader.item ? sceneLoader.item.sunBarHeight : 0) - height - Theme.space.S
+                    }
                     Column { anchors.centerIn: parent; spacing: Theme.space.M; visible: !root.view3dSource.toString()
                         M.Icon { anchors.horizontalCenter: parent.horizontalCenter; iconName: "3d"; width: Theme.icon.TILE; height: width }
                         M.CopyLabel { text: L.view3d; textStyle: "title"; anchors.horizontalCenter: parent.horizontalCenter }
@@ -998,7 +1067,7 @@ T.ApplicationWindow {
                 onReleased: workspace.resizing=false
                 onCanceled: workspace.resizing=false
                 onPressed: mouse => { workspace.settling=false; workspace.resizing=true; start=mapToItem(workspace,mouse.x,mouse.y)
-                    extent=modelData==="left" ? workspace.leftExtent : modelData==="right" ? workspace.rightExtent : workspace.bottomExtent }
+                    extent=modelData==="left" ? workspace.leftExtent : modelData==="right" ? workspace.slot("right").width : workspace.bottomExtent }
                 onPositionChanged: mouse => {
                     if(!pressed) return
                     workspace.stepped()
@@ -1108,7 +1177,7 @@ T.ApplicationWindow {
         Keys.onPressed: event => root.altPressed(event)
         Keys.onReleased: event => root.altReleased(event)
         anchors.fill: parent; anchors.leftMargin: Theme.layout.EDGE; anchors.rightMargin: Theme.layout.EDGE
-        anchors.topMargin: Theme.layout.GAP; anchors.bottomMargin: 0       // R645, as the cards
+        anchors.topMargin: Theme.layout.TOP; anchors.bottomMargin: 0       // R645, as the cards
         Loader { objectName: "filePartLoader"; anchors.fill: parent; source: root.partSources.file || "FallbackFile.qml" }
     }
     // R536 (Daniel: «le schede che si spostano devono superare le scritte al fondo»): the bar at the foot under the
@@ -1119,9 +1188,9 @@ T.ApplicationWindow {
         Keys.onPressed: event => root.altPressed(event)
         Keys.onReleased: event => root.altReleased(event)
         // R645 (Daniel 15/11/2026: «il testo e i simboli fuori scheda vorrei che avessero margine sopra quanto ne hanno
-        // sotto»): a control's height and Theme.space.XS above and under it, and no gap over it (the cards end at its
-        // top): its signs 10 from the cards and 10 from the window's foot (until R645 19 and 10)
-        height: Theme.size.CONTROL+2*Theme.space.XS; spacing: Theme.space.XXS
+        // sotto»): a control's height and Theme.layout.FOOT above and under it, and no gap over it (the cards end at its
+        // top): its signs as far from the cards as from the window's foot (until R645 19 and 10, until R756 10 and 10)
+        height: Theme.size.CONTROL+2*Theme.layout.FOOT; spacing: Theme.space.XXS
         // R486: as far from the window's side as the panels above and the bar's right end (Theme.layout.EDGE)
         // R537 (study 38): a save told as Office and Blender do, in this bar: the tick of the checks when done, their
         // stop sign for an error (in red, until its cross); the sentence of a save fades at its end (noticeFading).
@@ -1138,10 +1207,10 @@ T.ApplicationWindow {
             // a sentence cut by a narrow window, whole under the pointer
             HoverHandler { id: statusHintHover }
             M.ToolTip { visible: statusHintHover.hovered && statusHint.truncated; text: statusHint.text } }
-        M.ProgressBar { objectName: "statusSaving"; visible: parent.noticeKind==="busy"; indeterminate: true
-            Layout.preferredWidth: 80; Layout.alignment: Qt.AlignVCenter }
         M.Button { objectName: "statusSaveAs"; flat: true; text: L.saveAs; visible: parent.noticeKind==="error"; padding: Theme.space.S
             onClicked: { shell.dismissNotice(); shell.trigger("save_as") } }
+        M.Button { objectName: "statusNoticeAction"; flat: true; text: L.retry; visible: shell.noticeAction !== ""; padding: Theme.space.S
+            onClicked: { const command = shell.noticeAction; shell.dismissNotice(); shell.trigger(command) } }
         M.Button { objectName: "statusNoticeClose"; flat: true; iconName: "x"; tip: L.close; visible: parent.noticeKind.startsWith("error")
             padding: Theme.space.S; onClicked: shell.dismissNotice() }
         M.Button { objectName: "arrangeUndo"; flat: true; text: L.undo; visible: root.arrangeUndo!==null; padding: Theme.space.S; onClicked: root.undoArrange() }
@@ -1179,7 +1248,7 @@ T.ApplicationWindow {
                 M.CopyLabel { id: meridioWord; text: L.meridio; textStyle: "secondary"; color: Theme.colors.text; anchors.verticalCenter: parent.verticalCenter }
             }
         }
-        Item { Layout.preferredWidth: Theme.space.L }
+        Item { Layout.preferredWidth: Theme.layout.EDGE }       // R486: Meridio's button ends where the cards do
     }
     // R628 (Daniel 15/11/2026: «non mi piace il fatto che non sia utilizzabile meridio» with a window open; his choice:
     // the windows stay inside the program and Meridio stays over them, usable): Meridio's stage (M.Stage), in Qt's

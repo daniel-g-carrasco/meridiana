@@ -10,6 +10,7 @@ import Meridiana.ChartBackend 1.0
 Rectangle {
     id: root
     property var chartData: ({kind: "message", message: "", table: {headers: [], rows: []}})
+    property string emptyTitle: ""
     property bool tableMode: false
     property real viewStart: 0
     property real viewEnd: 1
@@ -242,12 +243,12 @@ Rectangle {
     FontMetrics { id: unitMetrics; font.family: Theme.fontFamily; font.pixelSize: Theme.type.SMALL }
 
     Text {
-        id: heading; x: 0; y: (buttons.height-height)/2; width: parent.width-buttons.width-Theme.space.M
+        id: heading; objectName: "chartTitle"; x: 0; y: (buttons.height-height)/2; width: parent.width-buttons.width-Theme.space.M
         text: root.chartData.title || ""; color: root.ink; font.family: Theme.fontFamily
         font.pixelSize: root.textSize; font.weight: Font.DemiBold; elide: Text.ElideRight
     }
     M.Segments {
-        id: buttons; anchors.right: parent.right; y: 0
+        id: buttons; objectName: "chartSwitch"; anchors.right: parent.right; y: 0; visible: !root.isEmpty
         model: [services.labels.graph, services.labels.table]
         currentIndex: root.tableMode ? 1 : 0
         onActivated: index => root.tableMode = index === 1
@@ -257,7 +258,8 @@ Rectangle {
     Rectangle {
         id: drawing; objectName: "chartDrawing"; anchors { left: parent.left; right: parent.right; top: buttons.bottom; bottom: parent.bottom; topMargin: Theme.space.S }
         color: "transparent"
-        visible: opacity>0
+        // R740: an empty chart draws no axis, grid or line: the empty state alone
+        visible: opacity>0 && !root.isEmpty
         opacity: root.isEmpty || !root.tableMode || tableLoader.status!==Loader.Ready ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.reducedMotion ? 0 : 90 } }
         Text {
@@ -291,7 +293,7 @@ Rectangle {
             id: plot; objectName: "plotArea"
             anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom
                 leftMargin: root.geometry ? Math.min(root.geometry.left,parent.width*.43) : 64
-                rightMargin: root.chartData.kind === "heatmap" ? 76 : 10
+                rightMargin: root.chartData.kind === "heatmap" ? 76 : 0
                 topMargin: (root.lk("legendTop", false) && legend.visible ? legend.implicitHeight + 10 : 0) + (root.lk("unitTop", false) ? unitMetrics.height + 12 : 22)
                 bottomMargin: tickMetrics.height + 10 + (root.chartData.xlabel ? unitMetrics.height+2 : 0) + (legend.visible && !root.lk("legendTop", false) ? legend.implicitHeight+4 : 0) }
             Text {
@@ -601,11 +603,13 @@ Rectangle {
         Behavior on opacity { NumberAnimation { duration: Theme.reducedMotion ? 0 : 90 } }
         sourceComponent: ResultTable { tableData: root.chartData.table; decimals: root.chartData.decimals || 0 }
     }
-    Column {
-        anchors.centerIn: parent; spacing: Theme.space.L; visible: root.isEmpty
-        Text { text: root.chartData.message || services.labels.empty; color: root.ink2; font.family: Theme.fontFamily; font.pixelSize: root.textSize }
-        M.Button { anchors.horizontalCenter: parent.horizontalCenter; text: services.labels.calculate
-            visible: !!root.chartData.action; font.family: Theme.fontFamily; onClicked: root.actionRequested(root.chartData.action) }
+    // R740: the kit's empty state, its sign, a short title, why, and the command that gives what is missing
+    M.EmptyState {
+        objectName: "chartEmpty"; anchors.fill: drawing; visible: root.isEmpty; iconName: "sun"
+        title: root.emptyTitle || services.labels.empty
+        description: root.emptyTitle ? "" : root.chartData.message || ""
+        actionText: root.chartData.action ? services.labels[root.chartData.action] || services.labels.calculate : ""
+        onTriggered: root.actionRequested(root.chartData.action)
     }
     Text { anchors { bottom: parent.bottom; left: parent.left; margins: 10 } text: root.error; visible: !!text
         color: root.colors.text; font.family: Theme.fontFamily; font.pixelSize: root.textSize }

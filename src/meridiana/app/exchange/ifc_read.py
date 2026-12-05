@@ -34,8 +34,13 @@ from __future__ import annotations
 import itertools
 import math
 import re
+import shutil
+import tempfile
 import time
+import traceback
+import zipfile
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 
@@ -117,36 +122,62 @@ def available() -> str:
 
 # the file
 
-_UNZIPPED: list = []                # the folders of the .ifczip read in this process: gone when it ends
+ARCHIVE_MAX_BYTES = 4 << 30           # above the 1.6 GB IFC benchmark, within a bounded scratch allocation
+ARCHIVE_RESERVE_BYTES = 64 << 20      # leave room for other small writes on the scratch volume
+ARCHIVE_CHUNK_BYTES = 1 << 20
+_OPEN_ARCHIVES: list[tempfile.TemporaryDirectory] = []  # standalone open_model callers keep the lazy model
 
 
-def _unzipped(path) -> str:
-    """The .ifc inside a .ifczip, extracted to a folder of this process: IfcOpenShell opens a zip without `lazy`
-    (study 20, 3.2), and a lazy model reads its file until the end, so the file stays until the process ends."""
-    import atexit
-    import shutil
-    import tempfile
-    import zipfile
-    from pathlib import Path
+def _unzipped(path, folder, checkpoint) -> Path:
+    """Copy the first IFC member to a fixed name in a directory owned by the reading job."""
+    target = Path(folder) / "model.ifc"
     try:
         with zipfile.ZipFile(path) as zf:
-            name = next((n for n in zf.namelist() if Path(n).suffix.lower() == ".ifc"), None)
+            name = next((m.filename for m in zf.infolist()
+                         if not m.is_dir() and Path(m.filename).suffix.lower() == ".ifc"), None)
             if name is None:
                 raise IfcError("no .ifc file inside the .ifczip")
-            folder = tempfile.mkdtemp(prefix="meridiana-ifc-")
-            if not _UNZIPPED:
-                atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in _UNZIPPED])
-            _UNZIPPED.append(folder)
-            return zf.extract(name, folder)
+            member = zf.getinfo(name)  # keep ZipFile's by-name lookup when a name occurs more than once
+            too_large = "the IFC member exceeds the extraction size limit"
+            if member.file_size > ARCHIVE_MAX_BYTES:
+                raise IfcError(too_large)
+            free = max(0, shutil.disk_usage(folder).free - ARCHIVE_RESERVE_BYTES)
+            remaining = min(ARCHIVE_MAX_BYTES, free)
+            reason = too_large if ARCHIVE_MAX_BYTES <= free else "not enough free space on the IFC scratch volume"
+            if member.file_size > remaining:
+                raise IfcError(reason)
+            with zf.open(member) as source, target.open("xb") as output:
+                while True:
+                    checkpoint()
+                    data = source.read(min(ARCHIVE_CHUNK_BYTES, remaining + 1))
+                    if not data:
+                        break
+                    if len(data) > remaining:
+                        raise IfcError(reason)
+                    output.write(data)
+                    remaining -= len(data)
     except (zipfile.BadZipFile, OSError) as error:
         raise IfcError(f"not a readable .ifczip: {error}") from None
+    return target
 
 
 def open_model(path, lazy: bool = True):
     """The model of a .ifc or .ifczip file; IfcError with the reason when it is not one."""
-    import ifcopenshell
     if str(path).lower().endswith(".ifczip"):
-        path = _unzipped(path)
+        # This inspection API returns the live native model. Unlike read(), it cannot know when a caller is done.
+        folder = tempfile.TemporaryDirectory(prefix="meridiana-ifc-", ignore_cleanup_errors=True)
+        try:
+            loaded = _open_ifc(_unzipped(path, folder.name, lambda: None), lazy)
+        except BaseException:
+            folder.cleanup()
+            raise
+        _OPEN_ARCHIVES.append(folder)
+        return loaded
+    return _open_ifc(path, lazy)
+
+
+def _open_ifc(path, lazy):
+    import ifcopenshell
     try:
         return ifcopenshell.open(str(path), lazy=lazy)
     except FileNotFoundError as error:
@@ -1610,7 +1641,8 @@ _STEP_ERRORS = _step_errors()
 
 def read(path, mode: str = "direct", lazy: bool = True, threads: int = 1,
          progress: Callable[[float, str], None] | None = None, budget_s: float | None = None,
-         points: Callable[[int], np.ndarray | None] | None = None, checkpoint: Callable[[], None] | None = None) -> dict:
+         points: Callable[[int], np.ndarray | None] | None = None, checkpoint: Callable[[], None] | None = None,
+         *, archive_workdir: str | None = None) -> dict:
     """What `path` holds for a photovoltaic design, as plain data (the module's docstring). `mode` is the way of study
     20: "direct" (the program's: read the simple shapes, tessellate the rest), "filtered" (tessellate only what is
     needed), "all" (tessellate everything, the baseline), "boxes" (the points only, no faces), "simple" (the simple
@@ -1625,13 +1657,28 @@ def read(path, mode: str = "direct", lazy: bool = True, threads: int = 1,
     goes out of here as it is."""
     if mode not in MODES:
         raise ValueError(f"mode: {mode!r}")
+    if str(path).lower().endswith(".ifczip") and archive_workdir is None:
+        with tempfile.TemporaryDirectory(prefix="meridiana-ifc-") as folder:
+            try:
+                return _read(path, mode, lazy, threads, progress, budget_s, points, checkpoint, folder)
+            except BaseException as error:
+                # Failed or cancelled reads keep the native model in traceback locals. Release its Windows file
+                # handle before removing the directory, while retaining the traceback locations.
+                traceback.clear_frames(error.__traceback__)
+                raise
+    return _read(path, mode, lazy, threads, progress, budget_s, points, checkpoint, archive_workdir)
+
+
+def _read(path, mode, lazy, threads, progress, budget_s, points, checkpoint, archive_workdir):
     tell = progress or (lambda _f, _w: None)
     check = checkpoint or (lambda: None)
     times: dict = {}
     t0 = time.perf_counter()
     deadline = t0 + budget_s if budget_s else math.inf
     tell(0.0, "open")
-    f = open_model(path, lazy=lazy and mode != "all")
+    if archive_workdir is not None and str(path).lower().endswith(".ifczip"):
+        path = _unzipped(path, archive_workdir, check)
+    f = _open_ifc(path, lazy=lazy and mode != "all")
     times["open"] = time.perf_counter() - t0
     check()
     scale = unit_scale(f)

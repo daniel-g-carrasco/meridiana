@@ -22,15 +22,19 @@ Item {
     }
     // the last row starting at or before the page shown; the row chosen stays if it starts on the same page
     function follow() {
-        if (!backend || backend.replacingPages) return
+        if (!visible || !backend || backend.replacingPages) return
         const page = backend.shownPage, rows = contentsTree.flattened
         let found = -1
         for (let i = 0; i < rows.length; ++i) if (rows[i].node.page <= page) found = i
         const now = contentsTree.currentIndex
         if (found >= 0 && now >= 0 && now < rows.length && rows[now].node.page === rows[found].node.page) return
-        contentsTree.currentIndex = found
+        // the kit's tree keeps the cursor and the row lit by the node's id: here they go together
+        const id = found >= 0 ? rows[found].node.id : undefined
+        contentsTree.cursorId = id
+        contentsTree.selectedId = id
     }
     onOutlineRowsChanged: sync()
+    onVisibleChanged: if (visible) follow()
     Component.onCompleted: sync()
     Connections {
         target: root.backend; ignoreUnknownSignals: true
@@ -39,7 +43,7 @@ Item {
     }
     M.Tree {
         id: contentsTree; objectName: "reportOutline"
-        anchors.fill: parent; framed: false; sideSelection: true
+        anchors.fill: parent; framed: false
         onActivated: node => { if (root.backend) root.backend.askPage(node.page) }
         onFlattenedChanged: root.follow()
     }

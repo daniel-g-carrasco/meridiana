@@ -81,7 +81,8 @@ class TheMeasuresAreThePlansPills(unittest.TestCase):
 
     def test_a_click_on_a_measure_opens_the_plans_field_in_its_place(self):
         for kind, key, unit, typed in (('template', '1', 'm', '24'), ('canopy', '1', 'm', '12'),
-                                       ('canopy', 'tilt', '°', '6')):
+                                       ('canopy', 'tilt', '°', '6'), ('fixed-rack', 'clearance', 'm', '2'),
+                                       ('fixed-rack', 'high', 'm', '2')):
             with self.subTest(kind=kind, key=key):
                 self.backend.open(kind)
                 wait_for(lambda key=key: self.pill(key) is not None)
@@ -98,7 +99,7 @@ class TheMeasuresAreThePlansPills(unittest.TestCase):
                 self.assertAlmostEqual(field.height(), box.height(), delta=.01)
                 self.assertFalse(self.pill(key).isVisible(), 'the field stands in the pill\'s place')
                 self.assertEqual(field.property('unit'), unit)
-                self.assertEqual(field.property('badge'), '' if key == 'tilt' else key)
+                self.assertEqual(field.property('badge'), key if key.isdigit() else '')
                 before = dict(self.backend.state)
                 self.write(typed)
                 QTest.keyClick(self.view, Qt.Key.Key_Return)

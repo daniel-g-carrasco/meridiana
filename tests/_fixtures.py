@@ -17,7 +17,10 @@
 - `flat()`: the tokens of a theme in one level;
 - `differences(a, b)`: where two objects differ by value, bit for bit (the year taken by the window and the one
   computed directly, R598);
-- `view3d()` and `plan_view()`: the 3D view and the plan alone, showing a project as the window shows it (Qt)."""
+- `view3d()` and `plan_view()`: the 3D view and the plan alone, showing a project as the window shows it (Qt);
+- `modules_on_modules()`, `modules_out()`, `outline_drift()`: the invariants of the laying (PIANO_POSA_R00, section
+  4) measured on their own, with plain shapely, not with the program's rules; `laying_project()`, `laying_draw()`,
+  `laying_mountings()`, `layouts()`: the surfaces, mountings and ways of laying of its matrix."""
 
 import tempfile
 from pathlib import Path
@@ -120,6 +123,24 @@ def generated(n_buildings: int, subfields_per_building: int, exclusions_per_buil
     return p
 
 
+def solaredge_shed() -> model.Project:
+    """R754: the shed of Rho laid with a 460 W module of the catalogue and one SolarEdge SE50K, its optimizers proposed by
+    Meridiana (two modules on an S1000), no strings yet: the card of Daniel's screenshot of 22/11/2026."""
+    from meridiana.data import catalog
+    p = capannone_rho()
+    module = dict(next(r for r in catalog.search("modules", manufacturer="3Sun", limit=None)
+                       if r["model"] == "3SHBGA-AF-460"))
+    module.setdefault("power_kw", float(module["pmax"]) / 1000)
+    p.modules["m460"] = module
+    for sf in p.subfields:
+        sf.module, sf.filled = "m460", True
+    inverter = next(r for r in catalog.search("inverters", manufacturer="SolarEdge", limit=None)
+                    if r["model"] == "SE50K")
+    p.energy["inverters"] = [{"record": inverter, "count": 1, "name": ""}]
+    p.energy["strings"] = {}
+    return p
+
+
 def mixed() -> model.Project:
     """The shed of Rho (flat, parapet, smoke vent, plant), a gable house with a chimney and a sub-field, a hip villa, a
     mono-pitch shelter, a tree on the ground; three inverters, so that the modules have strings (the IFC tests)."""
@@ -191,6 +212,58 @@ def synthetic_plant(strings: int = 80, per_string: int = 25) -> model.Project:
     p.energy = {"inverters": [{"record": dict(record), "count": 1, "name": ""} for _ in range(units)],
                 "strings": {"auto": False, "runs": [{"inverter": n // 10 + 1, "mppt": n % 10 + 1, "modules": modules}
                                                      for n, modules in enumerate(runs)]}}
+    return p
+
+
+def east_west_strings(turn: float = 0.0) -> model.Project:
+    """R730: one flat roof of 34 x 20 m, east-west tables at 10 degrees; strings of 12 that go up the east half of a ridge
+    and back down its west half, and some that go on to the next ridge (the jumps over the ridge and the aisle).
+    `turn`: the roof and its sub-field turned by so many degrees about the origin (R771: a roof not set on the north)."""
+    import math
+
+    from meridiana.app import jobs
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+
+    def turned(ring):
+        return [[x * c - y * s, x * s + y * c] for x, y in ring]
+    p = model.Project(name="Synthetic east-west")
+    p.site = model.Site(**RHO)
+    b = model.Building(id="b1", name="Roof", height=8.0, parapet=0.6,
+                       footprint=turned([[0, 0], [34, 0], [34, 20], [0, 20]]))
+    p.buildings.append(b)
+    p.subfields.append(model.SubField(id="s1", name="East-west", building="b1", filled=True,
+                                      ring=turned([[1, 1], [33, 1], [33, 19], [1, 19]]),
+                                      params={"mounting": "east_west", "tilt": 10.0}))
+    results, _keys, _laid = jobs.layout_of(p)
+    mods = results["s1"].modules
+    # each ridge: its modules facing east and west, in order along the ridge
+    ridges = {}
+    for m in mods:
+        ridges.setdefault(m.rid or m.row, {}).setdefault("e" if m.azimuth < 0 else "w", []).append(m)
+    lines = []
+    for rid in sorted(ridges, key=lambda r: min(m.centre[1] for h in ridges[r].values() for m in h)):
+        halves = ridges[rid]
+        axis = 0 if abs(math.sin(math.radians(halves["e"][0].azimuth))) > .5 else 1
+        for h in halves.values():
+            h.sort(key=lambda m: m.centre[1 - axis])
+        lines.append(halves)
+    runs = []
+    for at, halves in enumerate(lines):
+        e, w = halves["e"], halves["w"]
+        for start in range(0, min(len(e), len(w)) - 8, 6):                 # the last 3 left to the aisle"s string
+            chunk = e[start:start + 6] + w[start:start + 6][::-1]          # up the east half, back down the west
+            runs.append([f"s1/{m.key}" for m in chunk])
+        if at + 1 < len(lines) and at % 2 == 0:                            # one string over the aisle to the next ridge
+            nxt = lines[at + 1]["e"]
+            runs.append([f"s1/{m.key}" for m in e[-3:] + nxt[-3:][::-1]])
+    keep = {k.split("/", 1)[1] for r in runs for k in r}
+    p.subfields[0].removed = [m.key for m in mods if m.key not in keep]
+    record = inverter_record(manufacturer="Synthetic", model="SYN-50K", ac_power_nominal_w=50000, mppt_count=10,
+                             dc_current_max_per_mppt_a=[26] * 10, dc_isc_max_per_mppt_a=[40] * 10)
+    units = -(-len(runs) // 10)
+    p.energy = {"inverters": [{"record": dict(record), "count": 1, "name": ""} for _ in range(units)],
+                "strings": {"auto": False, "runs": [{"inverter": n // 10 + 1, "mppt": n % 10 + 1, "modules": r}
+                                                    for n, r in enumerate(runs)]}}
     return p
 
 
@@ -464,3 +537,157 @@ def differences(a, b, path: str = "", skip: tuple = (), most: int = 10) -> list:
             out.append(f"{at}: {x!r} != {y!r}")
     walk(a, b, path)
     return out
+
+
+# The invariants of the laying (Daniel 27/11/2026: «queste cose devono essere gestite in modo molto solido»;
+# PIANO_POSA_R00, section 4), measured here on their own: the program finds modules on modules with the separating
+# axes of two quads (layout.overlapping), the tests shrink each module by half the tolerance and intersect, pair by pair.
+
+HALF_TOUCH = 0.0005         # m: half the depth two modules may share and still only touch (layout.DISTANCE_TOLERANCE)
+
+
+def laid_modules(project, results) -> list:
+    """The modules laid, (sub-field id, key, plan polygon, surface): the surface is the building, None the ground."""
+    from shapely.geometry import Polygon
+    out = []
+    for sf in project.subfields:
+        r = results.get(sf.id)
+        if r is None or isinstance(r, Exception):
+            continue
+        out += [(sf.id, m.key, Polygon(m.corners), sf.building) for m in r.modules]
+    return out
+
+
+def modules_on_modules(project, results) -> list:
+    """I1: the pairs of modules laid on one surface that lie on each other, in their sub-field or across two:
+    (sub-field, key, sub-field, key, m2 shared once each is shrunk by HALF_TOUCH)."""
+    laid = laid_modules(project, results)
+    small = [poly.buffer(-HALF_TOUCH, join_style="mitre") for _s, _k, poly, _b in laid]
+    out = []
+    for i in range(len(laid)):
+        for j in range(i + 1, len(laid)):
+            if laid[i][3] != laid[j][3] or not small[i].intersects(small[j]):
+                continue
+            shared = small[i].intersection(small[j]).area
+            if shared > 1e-9:
+                out.append((laid[i][0], laid[i][1], laid[j][0], laid[j][1], round(shared, 4)))
+    return out
+
+
+def modules_out(project, sf, result) -> list:
+    """I2: the keys of the modules of `sf` out of their room: the roof (a sub-field drawn as modules) or the
+    sub-field's outline (any other), a millimetre given."""
+    from shapely.geometry import Polygon
+    if result is None or isinstance(result, Exception):
+        return []
+    ring = project.host_ring(sf) if sf.flush else sf.ring
+    if not ring:
+        return []
+    room = Polygon(ring).buffer(0).buffer(2 * HALF_TOUCH)
+    return [m.key for m in result.modules if Polygon(m.corners).difference(room).area > 1e-9]
+
+
+def outline_drift(project, sf) -> float:
+    """I3: the area (m2) between the outline of a sub-field drawn as modules and the one its modules give now; 0
+    for any other."""
+    from shapely.geometry import Polygon
+    from meridiana.core.layout import manual
+    if not sf.flush or not sf.rows:
+        return 0.0
+    ring = manual.outline(project, sf, sf.hand_rows(), sf.removed)
+    if not ring:
+        return 0.0
+    return Polygon(sf.ring).buffer(0).symmetric_difference(Polygon(ring).buffer(0)).area
+
+
+# The matrix of the laying (PIANO_POSA_R00, section 5): its surfaces, the mountings that stand on them, the ways of
+# laying a sub-field, as the window draws them (nucleo.test_posa_matrice, nucleo.test_posa_verifiche).
+
+LAYING_BIG = {"manufacturer": "Prova", "model": "2384 x 1303", "length": 2.384, "width": 1.303, "power_kw": 0.62}
+LAYING_SMALL = {"manufacturer": "Prova", "model": "1722 x 1134", "length": 1.722, "width": 1.134, "power_kw": 0.43}
+SIX_MODULES = 6 * 1.154 - 0.01          # six generic modules in portrait side by side, with the gaps of the defaults
+
+# the surfaces: (building or None, the depth of the outline drawn, from y0); the rows run along x on all of them
+LAYING_SURFACES = {
+    "pitch30": (dict(footprint=[[0, 0], [24, 0], [24, 16], [0, 16]], height=6.0,
+                     roof=dict(type="gable", tilt=30.0)), 0.3, 7.2),
+    "pitch6": (dict(footprint=[[0, 0], [24, 0], [24, 16], [0, 16]], height=6.0,
+                    roof=dict(type="mono", tilt=6.0, eave_side=0)), 0.3, 9.5),
+    "flat": (dict(footprint=[[0, 0], [30, 0], [30, 20], [0, 20]], height=8.0), 2.0, 9.5),
+    "ground": (None, 2.0, 9.5),
+}
+LAYING_WAYS = ("modules", "area", "hand")
+
+
+def legacy_format(data: dict) -> dict:
+    """A project's snapshot (canonical JSON) of format 31 or later read as format 30, in place, for the records made
+    before them (quick/aiuti/riferimenti, profili/test_it_parity): each later format adds only what is written when
+    set, checked absent here. 31: the regulatory profile and the timezone (Italian, Rome or none); 32: an obstacle's
+    base (the callers); 33: the names of the imported models; then a module bound to a sub-field and a fixed rack;
+    36: a sub-field's distance from the perimeter and the slopes of the defaults (PIANO_POSA_R00, D4, D5)."""
+    if not 31 <= data.get("version", 0) <= model.FORMAT_VERSION:
+        raise AssertionError(f"Legacy records are projects of formats 31 to {model.FORMAT_VERSION}")
+    if data.get("regulatory_profile") != "it" or data["site"].get("timezone") not in ("", "Europe/Rome"):
+        raise AssertionError("Legacy records require the original Italian policy and timezone")
+    subfields = [sf for v in data.get("variants", []) for sf in v.get("design", {}).get("subfields", [])]
+    if any("module_override" in sf for sf in subfields):
+        raise AssertionError("Legacy records hold no explicit module binding")
+    if any(sf.get("fixed_rack") for sf in subfields):
+        raise AssertionError("Legacy records hold no fixed rack")
+    if "model_names" in data:
+        raise AssertionError("Legacy records name no imported model")
+    if any("setback" in (sf.get("params") or {}) for sf in subfields):
+        raise AssertionError("Legacy records hold no distance from the perimeter")
+    if {"slope_limit", "flat_slope"} & set(data.get("layout_defaults") or {}):
+        raise AssertionError("Legacy records hold no slope of the defaults")
+    data.pop("regulatory_profile")
+    data["site"].pop("timezone")
+    data["version"] = 30
+    return data
+
+
+def laying_project(surface):
+    p = model.Project(name="Matrice posa")
+    p.site = model.Site(**RHO)
+    building, _y0, _depth = LAYING_SURFACES[surface]
+    if building is not None:
+        raw = dict(building)
+        roof = raw.pop("roof", None)
+        p.buildings.append(model.Building(id="b1", name="Tetto", **raw,
+                                          **({"roof": model.Roof(**roof)} if roof else {})))
+    p.modules["big"], p.modules["small"] = dict(LAYING_BIG), dict(LAYING_SMALL)
+    return p
+
+
+def laying_mountings(surface):
+    """The mountings that stand on the surface, as the drawing gives them (model.chosen_mounting)."""
+    from meridiana.core.layout import layout
+    p = laying_project(surface)
+    b = p.buildings[0] if p.buildings else None
+    return sorted({model.chosen_mounting(m, b, b.pitch_ref(0) if b is not None else None) for m in layout.MOUNTINGS
+                   if m != "canopy"})
+
+
+def laying_draw(p, surface, mounting, way, x0=1.0, width=SIX_MODULES):
+    """A sub-field drawn as the window draws it (plan_edit._polygon): with the defaults, here the mounting."""
+    from meridiana.core.layout import manual
+    from meridiana.core.model import move
+    _b, y0, depth = LAYING_SURFACES[surface]
+    ring = [[x0, y0], [x0 + width, y0], [x0 + width, y0 + depth], [x0, y0 + depth]]
+    p.layout_defaults = {"params": {"mounting": mounting}}
+    b, pitch = move.host(p, ring)
+    sf = p.new_subfield(p.new_id("s"), "", ring, b.id if b else None, pitch)
+    p.add_subfield(sf)
+    if way == "modules":
+        manual.make_flush(p, sf, drawn=True)
+    else:
+        sf.filled = True
+        if way == "hand":
+            manual.take(p, sf.id, p.fill(sf))(p)
+    return sf.id
+
+
+def layouts(p):
+    """The layouts of every sub-field filled, as the window's job makes them."""
+    from meridiana.app import jobs
+    return jobs.layout_of(p)[0]

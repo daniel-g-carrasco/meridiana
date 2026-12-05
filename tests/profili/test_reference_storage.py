@@ -33,6 +33,17 @@ class ReferenceStorage(unittest.TestCase):
             after = storage.document(actual, {})
             self.assertIn(f"$/data/{key}", storage.differences(before, after)[0])
 
+    def test_full_diagnostics_show_text_suffixes_and_later_differences(self):
+        common = "Same opening. " * 20
+        expected = {"details": [common + "original"] * 9, "value": 1}
+        actual = {"details": [common + "changed"] * 9, "value": 2}
+        self.assertEqual(len(storage.differences(expected, actual)), 8)
+        full = storage.differences(expected, actual, limit=None)
+        self.assertEqual(len(full), 10)
+        self.assertIn("original", full[8])
+        self.assertIn("changed", full[8])
+        self.assertEqual(full[9], "$/value: expected 1, got 2")
+
     def test_gzip_is_deterministic_and_roundtrips(self):
         value = storage.document({"z": "Text", "a": [1, 2]}, {})
         first = storage.pack(value)

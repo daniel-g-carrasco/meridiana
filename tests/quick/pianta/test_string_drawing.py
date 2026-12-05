@@ -8,7 +8,7 @@ from PySide6.QtTest import QTest
 import _setup
 from meridiana.app.session import ProjectSession
 from meridiana.gui.backend.plan_edit import PlanEditor
-from quick.aiuti.puntini import assert_dots_follow, dots_layer
+from quick.aiuti.puntini import assert_dots_follow, dots_layer, drawn_dots
 from quick.pianta import test_edit
 from quick.pianta import test_edit_window as edit
 
@@ -53,15 +53,10 @@ class DraftScene(unittest.TestCase):
         for m in self.row[:3]:
             self.assertNotIn([[float(x), -float(y)] for x, y in m.corners], red, "being wired: not red")
 
-    def test_draft_shows_its_direction_with_one_arrow_for_each_leg(self):
+    def test_draft_connects_the_modules_without_arrowheads(self):
         scene = self.draft_of(3)
-        arrows = [o for o in scene["objects"] if o["kind"] == "string_arrow"]
-        self.assertEqual(len(arrows), 2)
-        for arrow, (a, b) in zip(arrows, zip(self.row, self.row[1:], strict=False), strict=False):
-            tip = arrow["points"][0]
-            ax, ay, bx, by = a.centre[0], -a.centre[1], b.centre[0], -b.centre[1]
-            self.assertLess(math.dist(tip, (bx, by)), math.dist(tip, (ax, ay)), "the tip points to the next module")
-            self.assertTrue(arrow["closed"])
+        self.assertNotIn("string_arrow", {o["kind"] for o in scene["objects"]})
+        self.assertTrue(any(o["kind"] == "string_line" and o.get("draft") for o in scene["objects"]))
 
     def test_numbers_carry_the_string_direction(self):
         scene = self.draft_of(3)
@@ -73,15 +68,15 @@ class DraftScene(unittest.TestCase):
             self.assertAlmostEqual(math.hypot(x["dirX"], x["dirY"]), 1.0)
             self.assertAlmostEqual(x["dirX"]*along[0]+x["dirY"]*along[1], 1.0, places=6)
 
-    def test_a_finished_chosen_string_gets_arrows_too_the_others_do_not(self):
+    def test_selected_and_unselected_strings_show_their_routes_without_arrowheads(self):
         rows = rows_of(self.result)
         self.session.project.energy["strings"] = {"runs": [
             {"inverter": 1, "mppt": 1, "modules": ["s1/" + m.key for m in rows[0][:4]]},
             {"inverter": 1, "mppt": 2, "modules": ["s1/" + m.key for m in rows[1][:4]]}]}
         self.editor.chosen_string = 0
-        arrows = [o for o in self.editor.wiring_scene(.02)["objects"] if o["kind"] == "string_arrow"]
-        self.assertEqual(len(arrows), 3)
-        self.assertEqual({o["run"] for o in arrows}, {0})
+        objects = self.editor.wiring_scene(.02)["objects"]
+        self.assertNotIn("string_arrow", {o["kind"] for o in objects})
+        self.assertEqual({o["run"] for o in objects if o["kind"] == "string_line"}, {0, 1})
 
 
 def covers(rect, centre, radius=4.0):
@@ -189,7 +184,10 @@ class LabelsWindow(unittest.TestCase):
                 _setup.wait_until(edit.APP, lambda: not hits(), 3.0)
                 dots = self.dots()
                 self.assertTrue(dots)
-                # R706: the dots are a layer of the drawing; the labels' layer stands over the drawing's
+                # R706: the dots are a layer of the drawing; the labels' layer stands over the drawing's. R732: the
+                # pills stay, so the three names can show before the dots of the chosen string are drawn: wait for those
+                self.assertTrue(_setup.wait_until(edit.APP, lambda: len(drawn_dots(self.plan)) == len(self.controller.dots), 5.0),
+                                (angle, zoom, len(drawn_dots(self.plan)), len(self.controller.dots)))
                 assert_dots_follow(self, self.plan, self.controller.dots)
                 dot_items = [dots_layer(self.plan)]
                 def layer(item):

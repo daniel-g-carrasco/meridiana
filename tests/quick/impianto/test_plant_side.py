@@ -16,7 +16,7 @@ from meridiana.gui.application import QuickWindow, create_app
 from meridiana.gui.backend import plant_presenter as presenter
 from quick import confini
 from quick.aiuti import riferimenti
-from quick.gestures import click, item, key, point, pump, wait_for
+from quick.gestures import click, item, key, point, pump, wait_for, wheel
 from quick.aiuti.differential import connected_fixture
 
 setUpModule = _setup.keep_global_state
@@ -102,6 +102,27 @@ class Panel(unittest.TestCase):
         self.plant.selectString(-1)
         pump(350)
 
+    def test_selection_title_above_products_follows_string_and_subfield_across_sections(self):
+        head = item(self.win, 'panelContextTitle')
+        products = item(self.win, 'plant-section-products')
+        self.assertLessEqual(head.mapToScene(QPointF(0, head.height())).y(),
+                             products.mapToScene(QPointF(0, 0)).y())
+        self.plant.selectString(0)
+        string = self.plant.strings[0]
+        expected = f"Stringa {string['label']} · Inverter {string['inverter']}"
+        for section in ('storage', 'panels', 'inverter'):
+            self.actions.openSection(section)
+            pump(80)
+            self.assertTrue(head.isVisible())
+            self.assertEqual(head.property('text'), expected)
+        sf = self.plant.session.project.subfields[0]
+        self.plant.session.select('subfield', sf.id)
+        pump(200)
+        self.assertEqual(head.property('text'), f'Sottocampo «{sf.name}»')
+        self.plant.session.select('site', '')
+        pump(200)
+        self.assertEqual(head.property('text'), 'Prossimi sottocampi')
+
     def assertInBounds(self):
         found = confini.audit(self.win)
         self.assertEqual([str(f) for f in found if 'plant' in f.where], [])
@@ -175,7 +196,15 @@ class Panel(unittest.TestCase):
         self.assertInBounds()
         for name in ('plant-string-redraw', 'plant-string-move', 'plant-string-delete'):
             self.assertTrue(item(self.win, name).isVisible(), name)
-        click(self.app, self.win, point(item(self.win, 'plant-string-move')))
+        panel = item(self.win, 'plant-page')
+        held = next(c for c in panel.childItems() if c.objectName() == 'heldHeads')
+        button = item(self.win, 'plant-string-move')
+        for _attempt in range(30):
+            y = button.mapToItem(panel, QPointF(button.width()/2, button.height()/2)).y()
+            if held.property('topInset') < y < panel.height() - held.property('bottomInset'):
+                break
+            wheel(self.app, self.win, point(panel), notches=1, dy=-120 if y > panel.height()/2 else 120)
+        click(self.app, self.win, point(button))
         pump(250)
         shown = [t for p in _popups(self.win) for t in _texts(p)]
         name = strings[0]['label']
@@ -215,6 +244,8 @@ class Panel(unittest.TestCase):
 
     def test_r297_the_cards_only_of_the_inverters_chosen_and_the_working_one_filled(self):
         cards = [u for u in self.plant.units if u['card']]
+        # R732 adds the cards to their model over several event-loop turns.
+        wait_for(lambda: self.plant.cards.rowCount() == len(cards), 10)
         for unit in cards:
             self.assertIsNotNone(item(self.win, f"inverter-card-{unit['number']}"))
         self.plant.selectUnit(cards[0]['number'])

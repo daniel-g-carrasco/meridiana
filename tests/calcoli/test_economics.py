@@ -119,6 +119,47 @@ class Storage(unittest.TestCase):
         self.assertAlmostEqual(float(hb.given.sum()), 0.9 * float(hb.stored.sum()) - 0.9 ** 0.5 * float(hb.soc.iloc[-1]),
                                delta=1e-6)
 
+    def test_integral_inputs_keep_fractional_battery_energy(self):
+        idx = pd.date_range("2026-01-01", periods=2, freq="h", tz="UTC")
+        battery = economics.Battery(1, 1, 1, 0.81)
+        # One kWh in leaves 0.9 kWh in the battery and supplies 0.81 kWh the next hour.
+        columns = ["stored", "given", "soc"]
+        expected = [[1.0, 0.0, 0.9], [0.0, 0.81, 0.0]]
+        # Absolute tolerance for rounding in the two efficiency conversions at the 1 kWh scale.
+        tolerance = {"rtol": 0, "atol": 1e-12}
+        batch = economics.dispatch_many(np.array([1, -1]), [battery])
+        np.testing.assert_allclose(np.column_stack([a[0, 0] for a in batch]), expected, **tolerance)
+        for dtype, direct in (("int64", 0), ("uint64", 0), ("float64", 0),
+                              ("int64", 2**53), ("uint64", 2**53)):
+            with self.subTest(dtype=dtype, direct=direct):
+                # The net kWh is the same even when adjacent integers round to the same float.
+                prod = pd.Series([direct + 1, direct], idx, dtype=dtype)
+                load = pd.Series([direct, direct + 1], idx, dtype=dtype)
+                hb = economics.balance(prod, load, battery)
+                np.testing.assert_allclose(hb[columns], expected, **tolerance)
+                np.testing.assert_allclose(hb["import"], [0.0, 0.19], **tolerance)
+                np.testing.assert_allclose(hb.direct + hb.stored + hb.export + hb.curtailed, prod, **tolerance)
+                np.testing.assert_allclose(hb.direct + hb.given + hb["import"], load, **tolerance)
+
+    def test_battery_limits_with_integral_inputs_and_unit_efficiency(self):
+        idx = pd.date_range("2026-01-01", periods=2, freq="h", tz="UTC")
+        prod = pd.Series([2, 0], idx)
+        load = pd.Series([1, 1], idx)
+        columns = ["direct", "stored", "given", "soc", "export", "curtailed", "import"]
+        # Capacity binds at 0.5 kWh and charge power binds at 0.75 kW when capacity is 2 kWh.
+        # Discharge is 0.25 kWh in both cases. Out of the surplus, the grid takes at most 0.25 kWh.
+        for capacity, first, second in (
+            (0.5, [1, 0.5, 0, 0.5, 0.25, 0.25, 0], [0, 0, 0.25, 0.25, 0, 0, 0.75]),
+            (2.0, [1, 0.75, 0, 0.75, 0.25, 0, 0], [0, 0, 0.25, 0.5, 0, 0, 0.75]),
+        ):
+            with self.subTest(capacity=capacity):
+                battery = economics.Battery(capacity, 0.75, 0.25, 1)
+                hb = economics.balance(prod, load, battery, export_limit_kw=0.25)
+                # Every energy here is a multiple of a quarter kWh, exactly representable in binary.
+                np.testing.assert_array_equal(hb[columns], [first, second])
+                np.testing.assert_array_equal(hb.direct + hb.stored + hb.export + hb.curtailed, prod)
+                np.testing.assert_array_equal(hb.direct + hb.given + hb["import"], load)
+
     def test_a_battery_raises_self_consumption_and_costs(self):
         prod, load = self.day_and_evening()
         without = economics.evaluate(prod, load, 6.0, 5.0, Settings.from_dict({}))

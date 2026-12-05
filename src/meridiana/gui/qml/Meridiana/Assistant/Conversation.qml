@@ -96,6 +96,7 @@ ColumnLayout {
         bar.objectName: "assistantScrollBar"
         bar.y: 6; bar.height: height - 12
         property bool follow: true
+        function atEnd(y) { return y >= contentHeight - availableHeight - 24 }      // the end, or nearly
         function followEnd() {
             if (follow) Qt.callLater(function() {
                 if (conversationScroll.follow)
@@ -198,9 +199,11 @@ ColumnLayout {
         Connections {
             target: conversationScroll.contentItem
             function onMovementStarted() { conversationScroll.follow = false }
-            function onMovementEnded() {
-                conversationScroll.follow = conversationScroll.contentY >= conversationScroll.contentHeight - conversationScroll.availableHeight - 24
-            }
+            function onMovementEnded() { conversationScroll.follow = conversationScroll.atEnd(conversationScroll.contentY) }
+        }
+        Connections {           // R741: the wheel and the touchpad move it through Scrolling.qml, not the Flickable
+            target: conversationScroll.bar.scrolling
+            function onScrolled(to) { conversationScroll.follow = conversationScroll.atEnd(to) }
         }
     }
     }
@@ -283,13 +286,7 @@ ColumnLayout {
         // conversation above it
         WheelHandler {
             enabled: !question.scrolls
-            onWheel: event => {
-                const f = conversationScroll.flickable
-                const step = event.pixelDelta.y !== 0 ? event.pixelDelta.y
-                    : event.angleDelta.y / 120 * Qt.styleHints.wheelScrollLines * question.lineHeight
-                f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, f.contentY - step))
-                conversationScroll.follow = f.contentY >= f.contentHeight - f.height - 24
-            }
+            onWheel: event => conversationScroll.bar.scrolling.take(event)      // R741: as every area scrolls
         }
         // nothing of spaces and empty lines alone is sent
         function submit() { if (root.backend && !root.backend.busy && text.trim()) { root.backend.ask(text); text = "" } }
@@ -297,7 +294,7 @@ ColumnLayout {
             objectName: "assistantSend"
             anchors.right: parent.right; anchors.bottom: parent.bottom
             width: 28; height: question.oneLine; flat: true
-            iconName: root.backend && root.backend.busy ? "square" : "arrow-up"
+            iconName: root.backend && root.backend.busy ? "stop" : "arrow-up"
             tip: root.backend && root.backend.busy ? root.texts.stopAnswer : root.texts.sendMessage
             enabled: !!root.backend
             onClicked: root.backend.busy ? root.backend.stop() : question.submit()

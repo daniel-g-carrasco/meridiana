@@ -13,6 +13,9 @@ from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 
 from meridiana.core.rules import checks
+from meridiana.core.compute import resources
+from meridiana.core.energy.year_progress import Detail, HOURLY_PHASE, PHASE_COUNT
+from meridiana.app import year_weather
 from meridiana.app.platform import log
 from meridiana.i18n import _, number
 from meridiana.core.energy import consumption as consumption_model
@@ -30,6 +33,7 @@ class EnergyResult:
 
     notes: list = field(default_factory=list)
     error_sim: str | None = None
+    missing_sim: str = ""           # what error_sim lacks: "weather" or "modules" (the empty charts' command, R740)
     meteo_text: str | None = None
     meteo_brief: tuple | None = None    # the same in two short lines, for the bar of the Production (R313)
     load: object = None             # consumption.Load
@@ -44,6 +48,7 @@ class EnergyResult:
     storage: object = None
     battery_kwh: float | None = None
     basis: CalculationBasis | None = None    # immutable context of this result, never today's edited plant
+    weather_key: tuple[str, str] | None = None    # identities of the offline TMY and horizon actually read
 
     def as_dict(self) -> dict:
         """The keys with a value, `notes` always: `.get("sim") is None` means what it meant."""
@@ -55,7 +60,7 @@ class EnergyResult:
         return out
 
 
-STEPS = 4         # what `progress` counts: the typical year, the horizon, the year hour by hour, PVGIS's estimate
+STEPS = PHASE_COUNT
 
 
 class Interrupted(Exception):
@@ -63,12 +68,7 @@ class Interrupted(Exception):
     two steps, so between two requests to PVGIS; nothing to show and nothing to say."""
 
 
-def _embedded(project, refresh: bool = False) -> tuple[dict, dict | None]:
-    """The project's climate block and the typical year kept in it, when it is of this site (not on a refresh)."""
-    lat, lon = project.site.lat, project.site.lon
-    climate = getattr(project, "climate", {}) or (getattr(project, "resources", {}) or {}).get("weather") or {}
-    embedded = climate.get("tmy") if not refresh and meteo.usable(climate.get("tmy"), lat, lon) else None
-    return climate, embedded
+_embedded = year_weather.embedded
 
 
 def weather_at_hand(project, cache: Path, refresh: bool = False) -> bool:
@@ -89,34 +89,39 @@ def horizon_of(project, cache: Path, fetch: bool, refresh: bool = False):
     (`fetch`) PVGIS's; None when it is not at hand and the network is not allowed. MeteoError when it could not be
     had."""
     lat, lon = project.site.lat, project.site.lon
-    climate, embedded = _embedded(project, refresh)
-    embedded_horizon = climate.get("horizon") if not refresh and embedded is not None else None
-    has_horizon = embedded_horizon is not None or meteo.cached(lat, lon, cache, "horizon")
-    return meteo.horizon(lat, lon, cache, refresh=refresh, embedded=embedded_horizon) if (fetch or has_horizon) else None
+    far = None if refresh else year_weather.Weather().horizon(project, cache)
+    if far is not None:
+        return meteo.horizon(lat, lon, cache, embedded=far.raw)
+    return meteo.horizon(lat, lon, cache, refresh=True) if fetch else None
 
 
-def compute(project, results: dict, cache: Path, fetch: bool, progress=None, refresh: bool = False) -> EnergyResult:
+def compute(project, results: dict, cache: Path, fetch: bool, progress=None, refresh: bool = False, *, detail=None) -> EnergyResult:
     """The pipeline on `project` (a copy of the window's, or any project) with the layouts of its sub-fields
     (`results`: id -> layout.Result, the good ones). MeteoError when the weather asked for could not be had;
     any other error is the caller's to say. `progress(done, STEPS, what)` is called before each step (the
     window's bar for PVGIS), and may raise Interrupted to stop there; inside the electrical network `done` is a
-    fraction between 2 and 3, told before each chunk of hours, so that a Cancel stops it there too. `fetch` allows the network; `refresh`
-    downloads again even when the project or cache already has the data."""
+    fraction between 2 and 3 when no detail listener is supplied. A detail(done, total, what) listener receives
+    local units of the hourly step. A total of zero indicates indivisible work. Either listener may interrupt.
+    `fetch` allows the network. `refresh` downloads again even when the project or cache already has the data."""
     step = progress or (lambda *_a: None)
     out = EnergyResult()
     lat, lon = project.site.lat, project.site.lon
-    cached = weather_at_hand(project, cache, refresh)
+    typical = far = None
+    if not fetch:
+        typical, far = year_weather.Weather().inputs(project, cache)
+        out.weather_key = year_weather.mark(typical, far)
     arrays = system.arrays_of(project, results)
     ctx = consumption_model.Context(p_stc_kw=sum(a.p_stc for a in arrays) / 1000.0)
     wanted = consumption_model.Consumption.from_dict(project.consumption, profile_id=project.regulatory_profile)
     out.load = consumption_model.build(wanted, ctx, profile_id=project.regulatory_profile, timezone=registry.effective_timezone(project))
-    if not (fetch or cached):
+    if not (fetch or typical is not None):
         out.meteo_text = _("Not fetched yet: PVGIS gives the typical year of the site for free, with the network.")
         out.meteo_brief = (_("Not fetched yet."), "")
-        out.error_sim = _("Fetch the weather of the site first (button above).")
+        out.error_sim = _("The weather of the site has not been fetched yet: the production is computed on it.")
+        out.missing_sim = "weather"
         return out
     step(0, STEPS, _("the typical year"))
-    m = weather_of(project, cache, refresh)
+    m = weather_of(project, cache, refresh) if fetch else meteo.typical_year(lat, lon, cache, embedded=typical.raw)
     s = m.summary
     out.meteo_text = _("{source}, fetched {date}. Global horizontal irradiation {ghi} kWh/m², mean "
                        "temperature {t} °C (from {tmin} to {tmax} °C).").format(
@@ -130,22 +135,33 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
     step(1, STEPS, _("the horizon"))
     if losses.use_horizon:
         try:
-            hor = horizon_of(project, cache, fetch, refresh)
+            if fetch:
+                hor = horizon_of(project, cache, fetch=True, refresh=refresh)
+            elif far is not None:
+                hor = meteo.horizon(lat, lon, cache, embedded=far.raw)
         except meteo.MeteoError as error:
             out.notes.append(str(error))
     if not arrays:
         out.error_sim = _("Lay the modules of a sub-field first: the production is computed on the modules laid.")
+        out.missing_sim = "modules"
         return out
     p_stc = sum(a.p_stc for a in arrays)
     inverters = system.inverters_of(project, p_stc)
     inverter = system.combined(inverters)          # the AC side of the year: every inverter together
-    step(2, STEPS, _("the year hour by hour"))
-    sim = simulate(m, arrays, inverter, losses, hor, timezone=registry.effective_timezone(project), profile_id=project.regulatory_profile)
+    step(HOURLY_PHASE - 1, STEPS, _("the year hour by hour"))
+    hourly = Detail(detail)
+
+    def simulate_year(scope):
+        return simulate(m, arrays, inverter, losses, hor, timezone=registry.effective_timezone(project),
+                        profile_id=project.regulatory_profile, detail=hourly.within(scope))
+
+    sim = simulate_year(_("Laid modules"))
     # the strings, from the temperatures of the year; laid on the modules, they give the shade of the
     # obstacles its electrical effect. A partial connection needs a second pass for its contributing panels;
     # a fully connected plant reuses this pass (task 18c, step 3).
     t_cell_max = max(a["t_cell_max"] for a in sim.arrays)
     t_air_min = float(m.data.temp_air.min())
+    hourly.report(_("Checking string connections"))
     out.plant = plant.build(project, groups=plant.groups_from_arrays(project, arrays), t_cell_max_year=t_cell_max,
                             t_min_year=t_air_min, p_dc_hourly=sim.hourly.p_dc.to_numpy())
     out.strings = ({"error": out.plant.notes[0]} if out.plant.notes else
@@ -164,7 +180,10 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
     limited = any(a.generating_modules != a.modules for a in arrays)
     if limited or (active_inverter.pac_total, active_inverter.eta) != (inverter.pac_total, inverter.eta):
         inverter = active_inverter
-        sim = simulate(m, arrays, inverter, losses, hor, timezone=registry.effective_timezone(project), profile_id=project.regulatory_profile)
+        # The potential year has supplied its checking temperatures. Release its per-module hourly
+        # data before allocating the restricted year on the right-hand side.
+        del sim
+        sim = simulate_year(_("Connected modules"))
     if limited:
         out.notes.append(_("Only modules connected to an existing inverter input contribute to production; "
                            "unconnected modules produce zero."))
@@ -174,9 +193,14 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
                          for a in arrays if a.generating_modules]
     optimized = plant.optimizers_of(out.plant, generating_arrays)
     # the longest step on a large plant (R266): told at each chunk of hours with how far it is, 2 to 3 of STEPS
-    sim = with_network(sim, out.plant, optimized,
-                       progress=lambda share: step(2 + share, STEPS, _("the electrical network")))
+    hourly.report(_("Preparing the electrical network"))
+
+    def legacy_network_step(share):
+        step(HOURLY_PHASE - 1 + share, STEPS, _("the electrical network"))
+
+    sim = with_network(sim, out.plant, optimized, progress=legacy_network_step if detail is None else None, detail=hourly)
     out.sim = sim
+    hourly.report(_("Checking the connected plant"))
     # Overload checks receive the connected DC year, not the preliminary potential year.
     out.plant = plant.build(project, groups=plant.groups_from_arrays(project, arrays), t_cell_max_year=t_cell_max,
                             t_min_year=t_air_min, p_dc_hourly=sim.hourly.p_dc.to_numpy(), p_dc_connected=True,
@@ -191,6 +215,7 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
             continue
         sf = next((s for s in project.subfields if s.id == sfid), None)
         if sf is not None and not sf.layout_params(profile_id=project.regulatory_profile).shade_free and not sf.manual:      # by hand: no such fix
+            hourly.report(_("Checking layouts outside obstacle shadows"))
             counts[sfid] = checks.count_out_of_shadows(project, sf)
     out.shade_free_counts = counts
     if wanted.follows_production(ctx, profile_id=project.regulatory_profile):
@@ -205,7 +230,7 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
         yearly = 0.0
         estimate = None
         for a in generating_arrays:
-            step(3, STEPS, _("PVGIS's estimate"))           # before each request: a Cancel stops between them
+            step(3, STEPS, _("PVGIS's estimate") if fetch else _("Checking for a stored PVGIS estimate"))
             estimate = pvgis.pvcalc(lat, lon, a.p_stc / 1000.0, a.tilt, a.azimuth,
                                     system.pvgis_loss(losses, inverter.eta, a.module), cache,
                                     building=a.thermal != "open", network=fetch, horizon=losses.use_horizon)
@@ -237,13 +262,13 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
 
 
 def compute_or_say(project, results: dict, cache: Path, fetch: bool, progress=None,
-                   refresh: bool = False) -> EnergyResult:
+                   refresh: bool = False, *, detail=None) -> EnergyResult:
     """`compute`, with what went wrong in `error_sim` instead of an exception: the weather that could not be
     had in the designer's words, anything else logged and named (a thread's boundary: said out loud, not lost).
     Interrupted goes on to the caller: it asked for it."""
     try:
-        return compute(project, results, cache, fetch, progress, refresh=refresh)
-    except Interrupted:
+        return compute(project, results, cache, fetch, progress, refresh=refresh, detail=detail)
+    except (Interrupted, resources.Stopped):
         raise
     except meteo.MeteoError as error:
         return EnergyResult(error_sim=_("The weather could not be had: {error}").format(error=error))

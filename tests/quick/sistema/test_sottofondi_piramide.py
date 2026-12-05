@@ -61,7 +61,7 @@ class Pyramid(unittest.TestCase):
         self.assertEqual(underlays.level(key, 4096).width(), 1024)       # never more than the picture
         self.assertEqual(len(underlays.decoded) - before, 2)
         self.assertIn(underlays._LEVELS, resources.registered())
-        with mock.patch.object(resources, "cache_limit", lambda kind: 1):
+        with mock.patch.object(resources.memory, "_share", lambda kind, total: 1):
             resources.give_back()
         self.assertLessEqual(len(underlays._LEVELS), 1)                  # the last entry of a Cache stays
         self.assertTrue(underlays.level("unknown-key", 256).isNull())

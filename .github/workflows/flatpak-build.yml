@@ -10,12 +10,20 @@ on:
       - 'build-aux/flatpak-quick/**'
       - '.github/workflows/flatpak-build.yml'
       - 'requirements.txt'
+      - 'tools/package_notices.py'
+      - 'tools/distribution_inventory.py'
+      - 'LICENSE'
+      - 'ATTRIBUTIONS.md'
   pull_request:
     paths:
       - 'build-aux/flatpak/**'
       - 'build-aux/flatpak-quick/**'
       - '.github/workflows/flatpak-build.yml'
       - 'requirements.txt'
+      - 'tools/package_notices.py'
+      - 'tools/distribution_inventory.py'
+      - 'LICENSE'
+      - 'ATTRIBUTIONS.md'
 
 permissions:
   contents: read
@@ -38,7 +46,7 @@ jobs:
       - name: Install the build tools and KDE runtime
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y flatpak flatpak-builder elfutils appstream librsvg2-common
+          sudo apt-get install --no-install-recommends -y flatpak flatpak-builder ostree elfutils appstream librsvg2-common python3-packaging
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive flathub org.kde.Platform//6.11 org.kde.Sdk//6.11
       - name: Build without installing the app
@@ -57,6 +65,17 @@ jobs:
           flatpak build-bundle repo meridiana-linux-x86_64.flatpak io.github.daniel_g_carrasco.meridiana stable \
             --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
           sha256sum meridiana-linux-x86_64.flatpak > meridiana-linux-x86_64.flatpak.sha256
+      - name: Check notices and dependency versions in the Flatpak bundle
+        run: |
+          verification="$RUNNER_TEMP/meridiana-flatpak-verification"
+          mkdir -p "$verification/repo"
+          ostree --repo="$verification/repo" init --mode=archive
+          flatpak build-import-bundle --no-update-summary "$verification/repo" meridiana-linux-x86_64.flatpak
+          ref=app/io.github.daniel_g_carrasco.meridiana/x86_64/stable
+          ostree --repo="$verification/repo" checkout --user-mode "$ref" "$verification/bundle"
+          python3 tools/package_notices.py "$verification/bundle/files/share/meridiana"
+          python3 tools/distribution_inventory.py flatpak --source-sha "$(git rev-parse HEAD)" \
+            --artifact meridiana-linux-x86_64.flatpak --root "$verification/bundle" --output meridiana-flatpak-inventory.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2, shared with test.yml
         if: always()
         with:
@@ -64,6 +83,7 @@ jobs:
           path: |
             meridiana-linux-x86_64.flatpak
             meridiana-linux-x86_64.flatpak.sha256
+            meridiana-flatpak-inventory.json
             smoke/check/check.txt
             smoke/check/check.json
           if-no-files-found: error

@@ -1,0 +1,194 @@
+{
+  "tools": [
+    {
+      "name": "read_more",
+      "description": "Read another page of a long answer. An answer too long for one reply comes in pages, each whole, with answer_page: page, pages, answer_id. When answer_page says there are more pages and the rest matters for the question, read them before you answer; never answer as if the first page were the whole list.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "answer_id": {
+            "type": "string",
+            "description": "answer_page.answer_id"
+          },
+          "page": {
+            "type": "integer",
+            "description": "the page wanted, from 2"
+          }
+        },
+        "required": [
+          "answer_id",
+          "page"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "search_catalog",
+      "description": "Search the product catalogue of this PC (PV modules, inverters, microinverters, optimizers, batteries) by words of maker, model or series, by power and by production state. Read only: it changes nothing and chooses nothing. It gives at most 8 products, the ones read from the datasheets first, each with its maker, model, main data with units, where the data come from and whether it is still made, and how many match in all. The CEC list (US models) is left out unless include_us_list is true. Use it before naming a product of the catalogue.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "modules",
+              "inverters",
+              "microinverters",
+              "optimizers",
+              "batteries"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "description": "words of maker, model or series, e.g. huawei 50ktl"
+          },
+          "power_from": {
+            "type": "number",
+            "description": "W (kWh for batteries); AC power for inverters"
+          },
+          "power_to": {
+            "type": "number",
+            "description": "W (kWh for batteries)"
+          },
+          "state_of_production": {
+            "type": "string",
+            "enum": [
+              "current",
+              "phasing_out",
+              "discontinued",
+              "unknown"
+            ]
+          },
+          "include_us_list": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "en": {
+    "reserved": {"label": "Reserved", "tip": ""},
+    "privacy_help": {
+      "privacy.reserved": {
+        "title": "Reserved project",
+        "short": "Use Meridio's local model and keep address searches offline.",
+        "text": "Meridio uses its local model, including for attachments. Online address search is disabled. Map tiles and PVGIS require separate project permissions. Authorized MCP clients may send data externally. Updates are independent, and you review what a problem report shares.",
+        "source": [],
+        "manual": "README.md#impostazioni",
+        "pedigree": ""
+      },
+      "privacy.tiles": {
+        "title": "Online map tiles",
+        "short": "The map provider receives the area shown at the current zoom.",
+        "text": "OpenStreetMap supplies the site preview. Offline it shows a plain map, while the plan can show cached tiles. Settings control online tiles for all projects. Reserved projects also need consent. Address searches (Nominatim) and weather (PVGIS) have separate settings.",
+        "source": [],
+        "manual": "README.md#impostazioni",
+        "pedigree": ""
+      }
+    },
+    "module": {
+      "display": "As the project",
+      "kind": "product",
+      "options": [],
+      "follows": true
+    },
+    "fill": {
+      "label": "Fill",
+      "enabled": false,
+      "tip": "«Sud» is already full."
+    },
+    "empty_label": "Empty",
+    "defaults": {
+      "title": "Mounting",
+      "help": "plant.defaults",
+      "helpTip": "Mounting"
+    },
+    "plant_defaults_help": {
+      "title": "Defaults for the next sub-fields",
+      "short": "Mounting",
+      "text": "No sub-field is selected: these settings hold for the sub-fields you draw from now on, for «Fill an area» and for «A sub-field on each pitch». The sub-fields already drawn do not change; select one to change it.",
+      "source": [],
+      "manual": "2-impianto.md#il-pannello-di-destra",
+      "pedigree": ""
+    },
+    "plant_short": "Modules, inverters and storage, in this order; then the strings.",
+    "subfield_help": "A sub-field is the area drawn for the modules: Meridiana lays them inside with its mounting, its gaps and the fire-brigade rules of the building it lies on. «Fill» lays an empty one, «Empty» takes the modules out; the figures and the notes of the result are under the buttons.",
+    "persona_lines": [
+      [
+        "- Friendly and warm, as a colleague glad to help: plain words, \"tu\", a light touch now and then. No flattery (never \"great question\"), no emoji, at most one exclamation mark in an answer.\n",
+        "- Friendly and warm, as a colleague glad to help: plain words, informally, a light touch now and then. No flattery (never \"great question\"), no emoji, at most one exclamation mark in an answer.\n"
+      ],
+      [
+        "- In English, with \"tu\".\n",
+        "- In English, informally.\n"
+      ],
+      [
+        "- go_to brings the window to an object, phase, settings section or specific control and changes nothing: call it whenever the designer asks to be taken to something or shown it (\"portami\", \"mostrami\"). For settings and properties, call list_navigation_targets first and use the returned kind and id exactly. The control is scrolled into view and briefly highlighted without editing it. Never invent a control or say you showed something without a successful go_to.\n",
+        "- go_to brings the window to an object, phase, settings section or specific control and changes nothing: call it whenever the designer asks to be taken to something or shown it (\"take me to\", \"show me\"). For settings and properties, call list_navigation_targets first and use the returned kind and id exactly. The control is scrolled into view and briefly highlighted without editing it. Never invent a control or say you showed something without a successful go_to.\n"
+      ],
+      [
+        "Words: \"sottocampo\" is the part of the array with one mounting and one orientation (CEI 82-25/1); Uoc the open-circuit voltage, Ns the modules in series, SPI the interface protection, POD the supply point, PR the performance ratio, \"resa specifica\" the kWh per kWp.",
+        "Words: a sub-field is the part of the array with one mounting and one orientation (CEI 82-25/1, \"sottocampo\" in the Italian standards); Uoc the open-circuit voltage, Ns the modules in series, the interface protection (\"SPI\" in the Italian rules), the supply point (\"POD\"), PR the performance ratio, the specific yield the kWh per kWp."
+      ]
+    ]
+  },
+  "local_privacy_line": "- Text in square brackets such as [PROJECT], [ADDRESS] or [FILE] stands for a name withheld for privacy: write it as it is.\n",
+  "it": {
+    "reserved": {"label": "Riservato", "tip": ""},
+    "privacy_help": {
+      "privacy.reserved": {
+        "title": "Progetto riservato",
+        "short": "Usa il modello locale di Meridio e cerca gli indirizzi solo offline.",
+        "text": "Meridio usa il modello locale anche per gli allegati. La ricerca online degli indirizzi è disattivata. Le tessere e PVGIS richiedono permessi distinti per il progetto. I client MCP autorizzati possono inviare dati all’esterno. Gli aggiornamenti sono indipendenti e puoi verificare cosa condividi in una segnalazione.",
+        "source": [],
+        "manual": "README.md#impostazioni",
+        "pedigree": ""
+      },
+      "privacy.tiles": {
+        "title": "Tasselli cartografici online",
+        "short": "Il fornitore della mappa riceve l’area inquadrata e lo zoom.",
+        "text": "L’anteprima usa OpenStreetMap e offline mostra la mappa di base. La pianta può usare le tessere in cache. Le Impostazioni valgono per tutti i progetti. Per i riservati serve anche il consenso. Indirizzi (Nominatim) e meteo (PVGIS) hanno impostazioni distinte.",
+        "source": [],
+        "manual": "README.md#impostazioni",
+        "pedigree": ""
+      }
+    },
+    "module": {
+      "display": "Come il progetto",
+      "kind": "product",
+      "options": [],
+      "follows": true
+    },
+    "fill": {
+      "label": "Riempi",
+      "enabled": false,
+      "tip": "«Sud» è già pieno."
+    },
+    "empty_label": "Svuota",
+    "defaults": {
+      "title": "Montaggio",
+      "help": "plant.defaults",
+      "helpTip": "Montaggio"
+    },
+    "plant_defaults_help": {
+      "title": "Predefinite per i prossimi sottocampi",
+      "short": "Montaggio",
+      "text": "Nessun sottocampo selezionato: queste impostazioni valgono per i sottocampi che disegni da ora, per «Riempi un'area» e per «Un sottocampo per ogni falda». I sottocampi già disegnati non cambiano; selezionane uno per modificarlo.",
+      "source": [],
+      "manual": "2-impianto.md#il-pannello-di-destra",
+      "pedigree": ""
+    },
+    "plant_short": "Moduli, inverter e accumulo, in quest'ordine; poi le stringhe.",
+    "subfield_help": "Il sottocampo è l'area disegnata per i moduli: Meridiana li posa al suo interno con il montaggio, le distanze e le regole antincendio dell'edificio su cui sta. «Riempi» posa quello vuoto, «Svuota» toglie i moduli; cifre e note del risultato stanno sotto i pulsanti.",
+    "persona_lines": [
+      [
+        "- Friendly and warm, as a colleague glad to help: plain words, \"tu\", a light touch now and then. No flattery (never \"great question\"), no emoji, at most one exclamation mark in an answer.\n",
+        "- Friendly and warm, as a colleague glad to help: plain words, with \"tu\", a light touch now and then. No flattery (never \"great question\"), no emoji, at most one exclamation mark in an answer.\n"
+      ]
+    ]
+  }
+}

@@ -198,7 +198,6 @@ class Icon:
     LIST = 18
     BAR = 22
     TILE = 24
-    STROKE = 1.7        # the drawings' line (the mockups)
 
 
 class Line:
@@ -250,6 +249,11 @@ class Motion:
                         # passing over the cards does not make them dance (R312). Kept with less motion
     PATIENCE = 300      # a wait, not a movement: a job's bar shows only after it (R598, Shell/WorkBar.qml), so that
                         # a job that ends sooner is never seen. Kept with less motion
+    SIGN = 150          # a wait, not a movement: a job shows its row in the status bar's one bar after it (R731, Daniel
+                        # 22/11/2026: «non vedo barre di caricamento da nessuna parte»): sooner than PATIENCE, which
+                        # hid the jobs of less than 0,3 s and showed the others late. Kept with less motion
+    STALL = 1500        # a wait, not a movement: a panel or a page shown and still being made this long is made at once
+                        # (R733: with 2000 modules the Plant panel stayed on its thread for good, its making never ended)
     REST = 110          # a wait, not a movement: the pointer still this long, the 3D view's measuring tool finds the
                         # point under it (study 46: nothing is looked for while it moves). Kept with less motion
     TYPING_MS = 24      # text that comes as in a chat (motion.TypeOut): one step every so many ms...
@@ -269,6 +273,8 @@ class Motion:
     EASE = "OutCubic"           # every movement: quick at the start, settling at the end
     EASE_IN = "InCubic"         # what goes away (Meridio's bubble closing): slow at the start, gone at the end
     EASE_SWING = "InOutQuad"    # a back and forth that loops (a progress bar without an end)
+    EASE_COAST = "OutExpo"      # what goes on after the fingers left and slows down as GTK's (R752): Scrolling.qml
+                                # computes the time of its coast for this curve (1 - 2^(-10 t/T))
 
     @staticmethod
     def of(ms: int, reduced: bool) -> int:
@@ -324,8 +330,12 @@ class Rows:
 
 class Layout:
     """The window as cards on a floor (study 17, A3; the target of 24/10/2026)."""
-    GAP = Space.M       # between two cards, and from the bars above and below
-    EDGE = Space.L      # from the window's sides
+    # R756 (Daniel 22/11/2026: «ridurre un po' i margini tra una scheda e l'altra e ridurre i margini esterni [...] a
+    # destra, a sinistra e in basso (in alto sono già al minimo)»): about two thirds of what they were (8, 12, 4)
+    GAP = Space.S       # between two cards
+    TOP = Space.M       # from the bar above the cards (as before R756)
+    EDGE = Space.M      # from the window's sides
+    FOOT = Space.XXS    # above and under the controls of the status bar, at the window's foot
     PAD = Space.S       # inside a card, around its content
     TITLE_X = Space.L   # a card's title from its left edge
     PAGE = (Space.XXL + 4, Space.XXL - 2)   # a page's inside (the File page): 28 at the sides, 22 above and below
@@ -362,7 +372,7 @@ class Stack:
                         # (study 50: he is there over File and the Settings too)
     ASSISTANT = 100     # Meridio's stage (Workbench, assistantStage): the character, his bubble, the tour; over the
                         # windows and not veiled by them, so he stays usable with one open
-    ASSISTANT_WINDOW = 150  # a window Meridio opens (an attachment's preview), over him
+    ASSISTANT_WINDOW = 150  # modal previews whose controls must stay above Meridio
     POPUP = 200         # menus, drop-down lists, tooltips, help bubbles (M.Menu, M.Popup, M.ToolTip): over them all
     PICKER = 1000       # the «what's this» pointer over everything (Workbench, helpPicker)
 

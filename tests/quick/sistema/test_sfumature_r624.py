@@ -22,13 +22,19 @@ PLACERS = {'Controls/ScrollPage.qml', 'Controls/ScrollBar.qml', 'Controls/List.q
 ALLOWED = {
     ('View3D/Viewport.qml', 'Gradient'): "the sky behind the 3D scene, a background, nothing scrolls under it",
     ('Controls/ViewMask.qml', 'ShaderEffect'): "the selection's highlight on the plan (selection.frag)",
+    ('Controls/Surface.qml', 'ShaderEffect'): "the kit's Surface masks its corners (surface.frag); EdgeFades dissolves",
+    ('Controls/Surface.qml', 'layer.effect'): "the kit's Surface masks its corners (surface.frag); EdgeFades dissolves",
 }
 SHADERS_ALLOWED = {
     'Controls/edgefade.frag': "the dissolve of EdgeFades itself",
+    'Controls/surface.frag': "the corner mask of the kit's Surface (R658), without a dissolve of its own",
     'Plan/selection.frag': "the selection's highlight on the plan",
     'View3D/context.frag': "the material of the 3D context",
     'View3D/dots.frag': "the 3D view's dots",
     'View3D/ribbon.frag': "the 3D view's ribbons",
+    'View3D/sun_map_surface.frag': "sun map texture on the 3D surfaces",
+    'View3D/sun_map_section_instance.frag': "sun map colours on instanced modules",
+    'View3D/wire.frag': "the 3D strings' lines, a width in pixels at each point's depth (R730); nothing dissolves",
 }
 PATTERNS = {
     'Gradient': re.compile(r'\bGradient\s*\{'),
@@ -78,7 +84,9 @@ class OneSoftEnd(unittest.TestCase):
                     names = set(re.findall(r'(\w+)\s*:', match.group(1)))
                     # R633: `held`, the heads M.ScrollPage holds at the edges of a panel's page (HeldHeads.qml)
                     # spansSurface (r39, the kit's hybrid): false where the sides are closed, the shadow instead of the dissolve
-                    self.assertLessEqual(names, {'flickable', 'barRoom', 'held', 'spansSurface'}, f'{name}: {match.group(0)}')
+                    # ground (the kit's List and Tree on a Surface): the opaque fill the dissolve is painted with
+                    self.assertLessEqual(names, {'flickable', 'barRoom', 'held', 'spansSurface', 'ground'},
+                                         f'{name}: {match.group(0)}')
 
     def test_the_length_is_a_token(self):
         text = (QML / COMPONENT).read_text(encoding='utf-8')

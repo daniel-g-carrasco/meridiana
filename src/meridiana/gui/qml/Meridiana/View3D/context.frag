@@ -5,10 +5,13 @@
 // sun is at shadeLevel + sunLevel (Viewport.qml, the tokens d3 light_*). Qt's lights only say where the sun's shadow
 // falls: their own diffuse and specular light is not used, so the look stays the file's colours.
 VARYING vec3 worldPos;
+VARYING vec3 sectionPos;
 VARYING vec3 toCamera;
 void MAIN()
 {
     vec3 n = normalize(cross(dFdx(worldPos), dFdy(worldPos)));
+    if (clipActive && (any(lessThan(sectionPos, clipLow)) || any(greaterThan(sectionPos, clipHigh))))
+        discard;
     if (dot(n, toCamera) < 0.0) n = -n;
     NORMAL = n;
     float light = 0.48 + 0.30 * max(n.y, 0.0) + 0.24 * abs(dot(n, normalize(vec3(0.45, 0.35, 0.82))))

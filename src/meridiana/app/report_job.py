@@ -35,7 +35,7 @@ YEAR_WAIT_S = 300.0             # a year file the window is still writing (year_
 TAIL = 12000                    # bytes of the report process's standard error kept
 NAME = "report"                 # one name: the preview and the export share the process kept warm
 # what the report is made of: every change but the selection (the page's rule before)
-TOPICS = ("project", "restored", "file", "layout", "energy", "checks")
+TOPICS = ("project", "restored", "file", "layout", "energy", "checks", "weather")
 PAUSED = N_("waiting while you work")
 
 PREVIEW = Kind(name=NAME, title=N_("Report preview"), run="meridiana.app.report_job:make", memory=procmem.limit(),
@@ -58,6 +58,7 @@ def year_spec(session, cache) -> dict | None:
         return None
     from meridiana.app import year_key
     from meridiana.app.layout_job import held
+    key = year_key.stored_key(session.project, key, cache) or key
     return {"store": {"cache": str(cache), "fingerprint": year_key.fingerprint(key), "key": key,
                       "layouts": held(session)}}
 
@@ -79,7 +80,7 @@ def make(req: dict, ctx) -> dict:
     from meridiana.app import year_key
     from meridiana.app.session import project_from
     project = project_from(req["photo"])
-    fingerprint = year_key.fingerprint(year_key.expected(project))
+    fingerprint = year_key.fingerprint(req.get("year_key") or year_key.expected(project))
     targets = [Path(t) for t in req.get("targets") or ()]
     for target in targets[:1]:
         _writable(target)
@@ -164,6 +165,44 @@ def remember(path, name: str, target, fingerprint: str, date: str) -> None:
         records = {}
     records[name] = dict(file=str(target), fingerprint=fingerprint, date=date)
     atomic.write_json(path, records)
+
+
+def recorded(path, project_path, records: dict):
+    """The record of the last export of the project at `project_path` in the file `path`, or what the export's job
+    wrote just now (`records`); None when there is none."""
+    name = str(project_path) if project_path else ""
+    if name and name in records:      # what the export's job wrote just now: not read again
+        return records[name]
+    if path is None or not name or not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get(name)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def export_state(session, record, waiting) -> dict:
+    """R437: what the page says of the last export: whether the numbers are up to date, and whether the report
+    exported last (`record`) still answers for the project; `waiting`: an export waits for the year."""
+    from meridiana.app import year_key
+    if not session.energy:
+        numbers, stale = _("Nothing computed yet: the report needs the production."), True
+    elif session.year_outdated():
+        numbers, stale = _("Numbers not up to date: compute before exporting."), True
+    else:
+        numbers, stale = "", False      # nothing to say (R743: no reassuring sentences)
+    exported = ""
+    behind = False
+    if record:
+        marks = ("",)
+        if session.energy:
+            keys = year_key.compatible_keys(session.project, session.expected_key())
+            marks = (year_key.fingerprint(key) for key in keys)
+        behind = record.get("fingerprint") not in marks
+        exported = (_("Report exported on {date}: it no longer answers for the project.") if behind
+                    else _("Report exported on {date}.")).format(date=record.get("date", ""))
+    return dict(numbers=numbers, stale=stale, exported=exported, behind=behind, waiting=waiting,
+                file=record.get("file", "") if record else "")
 
 
 # the year

@@ -35,6 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from meridiana.core.geometry import roof_vertices
+from meridiana.core.layout import room
 from meridiana.i18n import _
 
 KINDS = ("building", "subfield", "exclusion", "pitch", "row", "prop")
@@ -346,9 +347,12 @@ def _keep_on_its_ground(project, sf, before) -> None:
         raise ValueError(_("the sub-field would leave its building: it moves on its roof only"))
 
 
-def _lay_on_pitch(b, sf, index: int) -> None:
+def _lay_on_pitch(b, sf, index: int, limit: float | None = None, flat: float | None = None) -> None:
     """A sub-field put on pitches()[index]: what faces the plane it left turns as much, a level roof and a sloped one
-    have their own mounting."""
+    have their own mounting; tilted rows and east-west pairs stay only up to the slope limit (`limit`, D5)."""
+    from . import model
+    limit = model.SLOPE_LIMIT if limit is None else limit
+    flat = model.FLAT_SLOPE if flat is None else flat
     pitches = b.pitches()
     now = b.pitch_index(sf.pitch)
     old = pitches[now if now is not None else 0]
@@ -361,8 +365,11 @@ def _lay_on_pitch(b, sf, index: int) -> None:
         if sf.rows:
             middle = _polygon(sf.ring).centroid
             sf.rows = moved_rows(sf.rows, turn(float(middle.x), float(middle.y), degrees), degrees)
-    if (old.tilt > 0) != (new.tilt > 0) and sf.params.get("mounting") in ("coplanar", "tilted_anchored"):
-        sf.params = {**sf.params, "mounting": "coplanar" if new.tilt > 0 else "tilted_anchored"}
+    mounting = sf.params.get("mounting")
+    if (old.tilt > flat) != (new.tilt > flat) and mounting in ("coplanar", "tilted_anchored"):
+        sf.params = {**sf.params, "mounting": model.proposed_mounting(float(new.tilt), flat)}
+    elif mounting and model.fitted(mounting, float(new.tilt), limit, flat) != mounting:     # D5, as the paste
+        sf.params = {**sf.params, "mounting": model.fitted(mounting, float(new.tilt), limit, flat)}
 
 
 def _settle_on_pitch(project, sf) -> None:
@@ -379,7 +386,13 @@ def _settle_on_pitch(project, sf) -> None:
     now = now if now is not None else 0
     best = max(range(len(areas)), key=lambda i: areas[i])
     if areas[best] > areas[now] + 1e-9:
-        _lay_on_pitch(b, sf, best)
+        _lay_on_pitch(b, sf, best, *_limits(project))
+
+
+def _limits(project) -> tuple[float, float]:
+    """The slope limit and the slope of a flat roof of the project's defaults (D5; Daniel 28/11/2026)."""
+    from . import model
+    return model.slope_limit(project), model.flat_slope(project)
 
 
 def _move_support(support, f, degrees: float) -> None:
@@ -439,6 +452,8 @@ def _apply(p, kind: str, oid: str, f, degrees: float) -> None:
             _move_support(sf.support, f, degrees)
             _keep_on_its_ground(p, sf, before)
             _settle_on_pitch(p, sf)
+        for sf in parts:                    # PIANO_POSA_R00 P1: not onto the modules of another sub-field
+            room.refuse_others(p, sf)
         return
     if kind == "exclusion":
         e = next((x for x in p.exclusions if x.id == oid), None)
@@ -581,7 +596,7 @@ def split_on_pitches(project, oid: str) -> Callable:
             part.name = _("{name}, pitch {n}").format(name=name, n=index + 1)
             if place:
                 p.subfields.append(part)
-            _lay_on_pitch(b, part, index)
+            _lay_on_pitch(b, part, index, *_limits(p))
             made.append(part.id)
         return made
     return change
@@ -656,11 +671,18 @@ def angle_step(mods: set) -> float:
     return ANGLE_STEPS[""]
 
 
-def nudge(key: str, mods: set) -> Point | None:
+def nudge(key: str, mods: set, bearing: float = 0.0) -> Point | None:
     """The move of an arrow of the keyboard ("left", "right", "up", "down"): 10 cm, 1 m with Shift, 1 cm with
-    Ctrl; North is up on the plan."""
+    Ctrl, along the screen: `bearing` is the plan's turn (degrees, Plan.qml's `bearing`, 0 with North up). With the
+    plan turned the arrows moved along North and East, diagonally on the screen (Daniel 27/11/2026, point 5)."""
     d = NUDGE["shift"] if "shift" in mods else NUDGE["ctrl"] if "ctrl" in mods else NUDGE[""]
-    return {"left": (-d, 0.0), "right": (d, 0.0), "up": (0.0, d), "down": (0.0, -d)}.get(key)
+    found = {"left": (-d, 0.0), "right": (d, 0.0), "up": (0.0, d), "down": (0.0, -d)}.get(key)
+    if found is None or not bearing:
+        return found
+    a = math.radians(bearing)
+    c, s = math.cos(a), math.sin(a)
+    sx, sy = found          # along the screen's right and up: Plan.qml's world() of those two directions
+    return (round(sx * c - sy * s, 9), round(sx * s + sy * c, 9))
 
 
 @dataclass

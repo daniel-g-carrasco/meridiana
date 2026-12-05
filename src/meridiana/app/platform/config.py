@@ -29,7 +29,7 @@ from pathlib import Path
 
 from meridiana import SLUG
 
-CONFIG_VERSION = 39
+CONFIG_VERSION = 42
 
 
 def _v1_to_v2(data: dict) -> dict:
@@ -304,6 +304,17 @@ def _v38_to_v39(data: dict) -> dict:
     return {**data, "density": data.get("density", "normal")}
 
 
+def _v39_to_v40(data: dict) -> dict:
+    """Version 40 has the icons' choices of the template's kit (Phosphor Duotone, Daniel 22/11/2026): the stroke (thin),
+    its colour and the second colour, at their defaults."""
+    return {"icon_stroke": "light", "icon_ink": "soft", "icon_duo": "neutral", **data}
+
+
+def _v41_to_v42(data: dict) -> dict:
+    """Keep any existing MCP choice and ask by default on older profiles."""
+    return {"mcp_reserved_policy": "ask", **data}
+
+
 # from one format version to the next, in order: {from_version: step}
 MIGRATIONS: dict[int, Callable[[dict], dict]] = {1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4, 4: _v4_to_v5,
                                                  5: _v5_to_v6, 6: _v6_to_v7, 7: _v7_to_v8, 8: _v8_to_v9,
@@ -317,7 +328,9 @@ MIGRATIONS: dict[int, Callable[[dict], dict]] = {1: _v1_to_v2, 2: _v2_to_v3, 3: 
                                                  29: _v29_to_v30, 30: _v30_to_v31,
                                                  31: _v31_to_v32, 32: _v32_to_v33, 33: _v33_to_v34,
                                                  34: _v34_to_v35, 35: _v35_to_v36, 36: _v36_to_v37,
-                                                 37: _v37_to_v38, 38: _v38_to_v39}
+                                                 37: _v37_to_v38, 38: _v38_to_v39,
+                                                 39: _v39_to_v40, 40: lambda data: {"recent_products": {}, **data},
+                                                 41: _v41_to_v42}
 
 
 @dataclass
@@ -390,6 +403,7 @@ class Config:
     checks_view: str = "level"           # the Checks panel grouped by "level", "object", "area" or for "delivery"
     help_open: bool = True               # the help box at the foot of the right panel open, or folded to its title
     menu_bar: bool = False               # the menu bar always shown; off, Alt shows it (ui/menubar.py)
+    recent_products: dict = field(default_factory=dict)  # last catalogue selections by kind
     recent: list = field(default_factory=list)      # the projects opened last, newest first (the File page)
     # the author of the reports (Preferences > Report, reports.PROFILE_KEYS each): no name is in the program; the
     # one a project's report is signed with when the project chose none
@@ -397,6 +411,11 @@ class Config:
     report_profile: str = ""
     report_outline_open: bool = True    # the contents beside the report preview
     density: str = "normal"             # "normal", "compact": the air of the rows of the trees and lists (design.Rows)
+    # the icons (the kit's iconStroke, iconInk, iconDuo): "regular", "light", "auto" (thin from 24 px); "soft", "full"
+    # (the text's colour); "neutral", "warm"
+    icon_stroke: str = "light"            # Thin, Daniel 22/11/2026 night
+    icon_ink: str = "soft"
+    icon_duo: str = "neutral"
     # the inverter makers starred in the picker of the automatic sizing (R268), in the order they were starred: the
     # user's favourites, apart from the maker a project was sized with (project.energy["inverter_maker"])
     inverter_brand_favourites: list = field(default_factory=list)
@@ -408,6 +427,7 @@ class Config:
     network_geocoding: bool = True
     network_pvgis: bool = True
     network_tiles: bool = True
+    mcp_reserved_policy: str = "ask"       # "ask", "block", "allow": reserved documents in the stdio worker
     # the keys changed by the designer, command id -> keys (shortcuts.py); only what differs from the defaults
     shortcuts: dict = field(default_factory=dict)
     # the groups of the Project tree opened or closed by the designer, for each project: its bim_id -> the groups that
@@ -441,7 +461,10 @@ class Config:
             raise ValueError(f"not a {SLUG} configuration")
         own = {"extra", "notices", "version"}
         known = {f.name for f in fields(cls)} - own
-        cfg = cls(**_typed(cls, {k: v for k, v in data.items() if k in known}))
+        values = {k: v for k, v in data.items() if k in known}
+        if values.get("mcp_reserved_policy") not in ("ask", "block", "allow"):
+            values["mcp_reserved_policy"] = "ask"
+        cfg = cls(**_typed(cls, values))
         cfg.extra = {k: v for k, v in data.items() if k not in known and k not in own}
         return cfg
 
@@ -473,6 +496,12 @@ def _typed(cls, kwargs: dict) -> dict:
             if f.name in _FREE_TABLES:
                 if value.__class__ is not dict:
                     raise ValueError(f"{f.name}: {value!r} is not a table")
+            elif f.name == "recent_products":
+                if not isinstance(value, dict) or any(
+                        kind not in ("modules", "inverters", "batteries") or not isinstance(rows, list)
+                        or any(not isinstance(row, dict) or not isinstance(row.get("model"), str) for row in rows)
+                        for kind, rows in value.items()):
+                    raise ValueError(f"{f.name}: expected lists of product records")
             elif f.name in _TEXT_TABLES:
                 if value.__class__ is not dict or any(v.__class__ is not str for v in value.values()):
                     raise ValueError(f"{f.name}: {value!r} is not a table of text")
@@ -532,6 +561,18 @@ def migrate(data: dict) -> dict:
         version += 1
         data["version"] = version
     return data
+
+
+def parse_readonly(raw: bytes) -> Config:
+    """Parse and migrate explicit settings in memory, without repairs or backup fallback."""
+    if len(raw) > 1024 * 1024:
+        raise ValueError("configuration exceeds the size limit")
+    data = json.loads(raw)
+    if not isinstance(data, dict) or type(data.get("version", 1)) is not int:
+        raise ValueError("invalid configuration")
+    if not 1 <= data.get("version", 1) <= CONFIG_VERSION:
+        raise ValueError("unsupported configuration version")
+    return Config.from_json(migrate(data))
 
 
 def _read(path: Path) -> tuple[Config, int]:

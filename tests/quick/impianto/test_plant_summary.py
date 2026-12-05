@@ -29,6 +29,35 @@ def values(columns):
     return {r['label']: r['value'] for c in columns for r in c['rows']}
 
 
+class ModuleTips(unittest.TestCase):
+    def test_module_tip_identifies_wired_and_unwired_instances(self):
+        _setup.qt_or_skip()
+        from meridiana.app.session import ProjectSession
+        from meridiana.core.energy.plant import Plant, String
+        from meridiana.gui.backend.plan import PlanController
+        i18n.setup("it")
+        project = connected_fixture()
+        plan = PlanController(ProjectSession(project), manage_layout=False)
+        self.addCleanup(plan.close)
+        results, _, _ = jobs.layout_of(project)
+        wired, unwired = results["s1"].modules[:2]
+        string = String(1, 2, [("s1", wired.key, wired.centre)], index=3)
+        state = Plant(strings=[string], left=[("s1", unwired.key, unwired.centre)])
+        plan.set_string_details(*summary.module_words(state))
+        for module in (wired, unwired):
+            with self.subTest(key=module.key):
+                words = plan.moduleTip("s1", module.key)
+                self.assertIn(project.subfields[0].name, words)
+                self.assertIn("Generico", words)
+                self.assertIn("450 Wp", words)
+                if module == wired:
+                    self.assertIn("1.2.3", words)
+                    self.assertIn("inverter 1", words.lower())
+                else:
+                    self.assertIn("Fuori stringa", words)
+                    self.assertIn(module.key, words)
+
+
 class Bar(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

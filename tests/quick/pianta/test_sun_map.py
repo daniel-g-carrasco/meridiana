@@ -1,4 +1,4 @@
-"""The sun map in the plan (study 45, package 5): the button of the plan's bar turns it on and off (off cancels its job),
+"""The sun map in the plan (study 45, package 5): the I shortcut toggles it (off cancels its job),
 the images of the surfaces come and are laid on the plan, the legend has the six classes of the loss with the limits
 decided, the figures under the pointer are SunMap.value_at's, changing what is shown or the scale starts no job, a
 change of the project leaves the old map dimmed until the new one comes, and the window stays free while the map is
@@ -76,16 +76,15 @@ class SunMapInThePlan(unittest.TestCase):
         self.assertTrue(found, f'{name} is in the window')
         return found[0]
 
-    def click(self, item, x=None):
-        at = item.mapToScene(QPointF(item.width() / 2 if x is None else x, item.height() / 2))
-        QTest.mouseClick(self.win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at.toPoint())
-
     def on_and_done(self):
         if not self.sun.on:
-            self.click(self.item('planView-sun_map'), 4)
+            self.toggle_map()
         self.assertTrue(_setup.wait_for(lambda: self.sun.done or bool(self.sun.error), COMPUTE_MS), 'the map is done')
         self.assertEqual(self.sun.error, '')
         self.drawn()
+
+    def toggle_map(self):
+        QTest.keyClick(self.win, Qt.Key.Key_I)
 
     def drawn(self):
         """What SunMap told is drawn a piece per turn of the events (plan_map._told): until nothing is left."""
@@ -111,13 +110,13 @@ class SunMapInThePlan(unittest.TestCase):
         import time
         from unittest import mock
         from meridiana.app import session as session_module
-        button, layer = self.item('planView-sun_map'), self.item('sunMapLayer')
+        layer = self.item('sunMapLayer')
         self.assertTrue(settled(self.win), 'the window has drawn the frames of its opening')
         beat = None if software_frames(self.win) else 50
         start = time.perf_counter()
         with mock.patch.object(session_module, 'CHECK_PHOTO', False), \
                 window_stays_free(self.center, call_ms=5, beat_ms=beat) as seen:
-            self.click(button, 4)
+            self.toggle_map()
             self.assertTrue(self.sun.on, 'the button turned it on')
             self.assertTrue(self.bridge.busy, 'the job is in hand')
             self.assertTrue(layer.isVisible(), 'the layer is in view')
@@ -184,7 +183,7 @@ class SunMapInThePlan(unittest.TestCase):
         self.assertTrue(_setup.wait_for(lambda: self.bridge.pointerText != ''), 'the figures are said')
         px, py = self.bridge.last                         # where the plan put the pointer: within a pixel of (x, y)
         self.assertLess(abs(px - x) + abs(py - y), 0.5)
-        self.assertEqual(self.bridge.pointerText, self.bridge._figures(self.sun.value_at(px, py)))
+        self.assertEqual(self.bridge.pointerText, self.bridge.format_values(self.sun.value_at(px, py)))
         tip = self.win.findChild(QObject, 'moduleTip')
         self.assertEqual(tip.property('text'), self.bridge.pointerText, 'said at the pointer, as the modules are')
 
@@ -241,13 +240,13 @@ class SunMapInThePlan(unittest.TestCase):
 
     def test_8_off_cancels_the_job(self):
         if self.sun.on:
-            self.click(self.item('planView-sun_map'), 4)
+            self.toggle_map()
         self.assertFalse(self.sun.on)
         self.bridge.setDay('06-21')
-        self.click(self.item('planView-sun_map'), 4)
+        self.toggle_map()
         self.assertTrue(self.sun.on and self.sun.busy)
         handle = self.sun.handle
-        self.click(self.item('planView-sun_map'), 4)
+        self.toggle_map()
         self.assertFalse(self.sun.on)
         self.assertFalse(handle.active, 'the job is cancelled')
         self.assertTrue(_setup.wait_for(lambda: not self.host.work.rows), 'its row is gone from the bar')
@@ -271,7 +270,7 @@ class SunMapInThePlan(unittest.TestCase):
             return real(*args)
         with mock.patch.object(plan_map, 'image_of', slow):
             with self.assertRaises(AssertionError) as caught:
-                with window_stays_free(self.center, call_ms=5, beat_ms=None, only=('sun_map.surface',), strict=True):
+                with window_stays_free(self.center, call_ms=5, beat_ms=None, strict=True):
                     self.bridge.setScale('viridis')
                     self.drawn()
         self.assertIn('sun_map.surface', str(caught.exception))
@@ -311,6 +310,20 @@ class SunMapInThePlan(unittest.TestCase):
         self.bridge.setQuantity('loss')
         self.drawn()
         self.assertEqual(told, ['year', 'loss'], 'once for each change of the state')
+
+    def test_9c_the_visible_views_share_the_legend(self):
+        self.on_and_done()
+        handle = self.sun.handle
+        plan = self.item('sunMapLegend')
+        scene = self.item('sunMapLegend3D')
+        self.assertTrue(plan.isVisible())
+        self.assertFalse(scene.isVisible())
+        self.addCleanup(self.host.shell.trigger, 'view_plan')
+        self.host.shell.trigger('view_3d')
+        self.assertTrue(_setup.wait_for(scene.isVisible))
+        self.assertFalse(plan.isVisible())
+        self.assertEqual(list(plan.property('limits')), list(scene.property('limits')))
+        self.assertIs(self.sun.handle, handle, 'switching views does not ask for another map')
 
 
 class TheImage(unittest.TestCase):

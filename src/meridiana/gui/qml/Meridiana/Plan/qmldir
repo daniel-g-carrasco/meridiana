@@ -13,3 +13,5 @@ SidePills 1.0 SidePills.qml
 StringLabels 1.0 StringLabels.qml
 MapSources 1.0 MapSources.qml
 MapNotice 1.0 MapNotice.qml
+SunMapLegend 1.0 SunMapLegend.qml
+SunMapPanel 1.0 SunMapPanel.qml

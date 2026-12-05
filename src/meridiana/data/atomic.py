@@ -11,10 +11,35 @@ import json
 import os
 import shutil
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 
-def write_json(path: Path, data, keep_backup: bool = True) -> None:
+def publish_new(staged: Path, target: Path) -> None:
+    """Publish complete bytes to a new name, with an exclusive filesystem operation."""
+    if os.name == "nt":
+        staged.rename(target)
+    else:
+        os.link(staged, target)
+
+
+def _checked_backup(path: Path, backup: Path, backup_ok: Callable[[Path], bool]) -> None:
+    fd, temporary = tempfile.mkstemp(prefix=f".{backup.name}.", suffix=".tmp", dir=path.parent)
+    staged = Path(temporary)
+    try:
+        with os.fdopen(fd, "wb") as destination, path.open("rb") as source:
+            shutil.copyfileobj(source, destination)
+            destination.flush()
+            os.fsync(destination.fileno())
+        if backup_ok(staged):
+            os.replace(staged, backup)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def write_json(path: Path, data, keep_backup: bool = True, *,
+               backup_ok: Callable[[Path], bool] | None = None) -> None:
+    """With backup_ok, promote only a complete copy accepted by the caller's reader."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
@@ -25,7 +50,11 @@ def write_json(path: Path, data, keep_backup: bool = True) -> None:
             f.flush()
             os.fsync(f.fileno())
         if keep_backup and path.exists():
-            shutil.copy2(path, path.with_name(path.name + ".bak"))
+            backup = path.with_name(path.name + ".bak")
+            if backup_ok is None:
+                shutil.copy2(path, backup)
+            else:
+                _checked_backup(path, backup, backup_ok)
         os.replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):

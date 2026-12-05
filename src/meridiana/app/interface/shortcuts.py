@@ -51,12 +51,14 @@ def commands() -> list[Command]:
         # was Ctrl+Alt+S: Ctrl+Alt is AltGr on an Italian keyboard (study 12a, 1.9)
         c("save_revision", _("Save as a new &revision"), ("Ctrl+Shift+R",), "file"),
         c("import_pvsyst", _("&Import a PVsyst project…"), ("Ctrl+I",), "file"),
+        c("import_pv_connections", _("Import PV connections (JSON)…"), (), "file"),
         # the buildings of an architect's model (study 20), and the project as a model for the architect (study 15)
         c("import_ifc", _("Import an IFC &model…"), (), "file"),
         c("export_report", _("&Export the report (PDF)…"), ("Ctrl+E",), "file"),
         c("export_csv", _("Export the &hourly series (CSV)…"), (), "file"),
         c("export_ifc", _("Export the model as IF&C4…"), (), "file"),
         c("export_dxf", _("Export the plan as D&XF…"), (), "file"),
+        c("export_pv_variant", _("Export the PV variant (JSON)…"), (), "file"),
         c("copy_notes", _("Copy the notes for the &report"), (), "file"),
         c("report_logo", _("&Logo…"), (), "file"),
         c("report_profile", _("The designer's &profile…"), (), "file"),
@@ -75,6 +77,7 @@ def commands() -> list[Command]:
         c("object_3d", _("3D object…"), ("O",), "draw"),                # R269: a tree, an obstacle, a person, a car
         # a row of modules drawn by hand (task 16c): L was free (design 2.2)
         c("tool_row", _("Row of modules"), ("L",), "draw"),
+        c("row_new_area", _("Row in a new area"), (), "draw"),
         # M moves (and R inside Move turns), D measures: study 16, B; Daniel, 23/10/2026 (config version 14 moves a
         # Measure on M to D)
         c("tool_move", _("Move"), ("M",), "draw"),
@@ -88,6 +91,7 @@ def commands() -> list[Command]:
         c("square", _("S&quare the corners"), ("Q",), "draw"),
         c("building_template", _("Building from a &template…"), (), "draw"),
         c("carport", _("Parking canopy…"), (), "draw"),
+        c("fixed_rack", _("Fixed ground racks…"), (), "draw"),
         # R281; R564: in the canopy's own menu in the Plant (plan and 3D view), no longer on the bar
         c("canopy_layout", _("Modules on a canopy…"), (), "draw"),
         # R564: the East-west tool left the bar and its menu; its code stays (plan_tools «east_west», manual.draw)
@@ -102,13 +106,17 @@ def commands() -> list[Command]:
         c("view_plan", _("Plan"), ("Ctrl+Shift+2",), "view"),
         c("view_3d", _("3D"), ("Ctrl+Shift+3",), "view"),
         c("view_both", _("Side by side"), (), "view"),
+        c("sun_map", _("Sun map"), ("I",), "view"),
         c("fit", _("&Fit to the drawing"), ("F",), "view"),
         c("zoom_in", _("Zoom &in"), ("+", "Ctrl++"), "view"),
         c("zoom_out", _("Zoom &out"), ("-", "Ctrl+-"), "view"),
+        c("section_toggle", _("Section box"), ("Ctrl+Shift+X",), "view"),
+        c("section_reset", _("Reset section box"), ("Ctrl+Shift+Y",), "view"),
         # A and N (R174, Daniel 26/10/2026: «non bisognerebbe andare sul menu su alt per aprirlo»)
         c("view_align", _("&Align the view to a side…"), ("A",), "view"),
         c("view_north", _("&North up"), ("N",), "view"),
         c("strings", _("&Strings on the plan"), ("W",), "view"),
+        c("toolbar_small", _("Small buttons on two rows"), (), "view"),
         c("toolbar_text", _("&Text under the icons"), (), "view"),
         # the menu bar hidden until Alt, or always there (R53; Daniel, 24/10/2026)
         c("menu_bar", _("&Menu bar"), (), "view"),
@@ -139,7 +147,7 @@ def commands() -> list[Command]:
         # the commands of the phases of the results (design 2.4-2.6): F5 as «recompute», and in the Compute menu
         c("compute", _("&Compute"), ("F5",), "compute"),
         c("fetch_pvgis", _("Fetch the weather from &PVGIS"), (), "compute"),
-        c("inverter_catalog", _("Add an &inverter from the catalogue…"), (), "compute"),
+        c("inverter_catalog", _("Product &catalogue…"), (), "compute"),
         c("inverter_auto", _("Choose the inverters &automatically…"), (), "compute"),      # R307
         # the strings of the Plant phase (task 16d; R114-R116): proposed by Meridiana only when asked (R308: one
         # command with its options, «String automatically…»), completed for the modules left out (in its options; the

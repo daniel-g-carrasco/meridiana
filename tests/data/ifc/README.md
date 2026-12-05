@@ -32,6 +32,10 @@ by a sloping plane (`IfcHalfSpaceSolid`) and a beam whose end is notched by a ha
 (`IfcPolygonalBoundedHalfSpace`). Their areas and volumes are exact, and IfcOpenShell 0.9 gives the same. GPL-3.0-or-later,
 as Meridiana.
 
+`engine-synthetic.ifc` is a hand-written IFC4 model in millimetres. It contains a grating with a translucent style,
+rotated and placed on a storey of a translated building, and a triangular terrain surface. It is used by
+`tools/check_ifc_engine.py` with only the IFC engine on the script's path. GPL-3.0-or-later, as Meridiana.
+
 `r575-falda-montante.ifc` (3 kB) is made by hand for Meridiana's tests (13/11/2026), no data of any real model: IFC4 in
 metres, a roof slab of 12 x 8 m whose plane falls towards no side of its outline (the import offers that plane as a
 placement area of its own), a sloping mullion of 5 x 5 cm, 2.8 m long in plan, standing on it (a slender element

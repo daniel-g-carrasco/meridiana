@@ -25,7 +25,7 @@ dependencies = [
     "pvlib==0.16.1",
     "scipy>=1.15",
     "matplotlib>=3.9",
-    "pypdf>=6.0",
+    "pypdf>=6.21.4",
     "typst==0.15.0",
     "odfpy==1.4.1",
     "python-docx==1.2.0",
@@ -37,6 +37,10 @@ dependencies = [
 [project.optional-dependencies]
 # imported only when used (requirements.txt says why): the IFC models (studies 15 and 20)
 ifc = ["ifcopenshell>=0.9.0.post1"]
+# Explicit local stdio MCP. Windows uses pywin32 to verify the allowlist ACL and lock reads.
+mcp = ["mcp==2.3.0", "pywin32>=312; sys_platform == 'win32'"]
+# Optional cloud provider and system key storage for Meridio.
+meridio = ["anthropic>=2.3", "opentelemetry-api>=1.45.2,<2", "keyring>=25.7"]
 
 [project.urls]
 Homepage = "https://github.com/daniel-g-carrasco/meridiana"
@@ -50,6 +54,10 @@ version = { attr = "meridiana.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+meridiana = ["app/assistant/*.json", "app/report/*.typ", "data/catalog/data/*", "gui/*.qml", "gui/paper/*.qml", "gui/qml/**/*"]
+meridiana_ifc = ["requirements.txt"]
 
 [tool.ruff]
 target-version = "py312"
