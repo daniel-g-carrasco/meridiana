@@ -47,7 +47,15 @@ M.ScrollPage {
         tileRepeater.model = []
         tileRepeater.model = Qt.binding(() => root.tilesMade ? Math.max(root.tilesKept, root.tileCount) : 0)
     }
-    onVisibleChanged: if (visible) Qt.callLater(mendTiles)
+    // Keep the preloaded shell and create the nested tab loaders on first show.
+    // Once opened, the delegates stay when another phase is shown.
+    property bool tabsOpened: false
+    function pageShown() {
+        if (!visible) return
+        tabsOpened = true
+        mendTiles()
+    }
+    onVisibleChanged: if (visible) Qt.callLater(pageShown)
     // the tiles are made once the page is whole, a turn of events after it, not a slice at a time with it: a page
     // warmed in the background whose results changed (or that was closed) half way through threw away the tiles
     // still being made («Cannot create delegate», «Object or context destroyed during incubation», on Linux)
@@ -55,7 +63,11 @@ M.ScrollPage {
     readonly property int tileCount: (root.pageData.tiles || []).length
     property int tilesKept: 0
     onTileCountChanged: tilesKept = Math.max(tilesKept, tileCount)
-    Component.onCompleted: Qt.callLater(() => { root.tilesMade = true; mendCheck.restart() })
+    Component.onCompleted: Qt.callLater(() => {
+        root.tilesMade = true
+        root.pageShown()
+        mendCheck.restart()
+    })
     component Copy: M.CopyLabel {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
@@ -177,11 +189,15 @@ M.ScrollPage {
             text: root.pageData.action === "choose_battery" ? (services.labels.chooseBattery || services.labels.source) : services.labels.calculate
             onClicked: root.actionRequested(root.pageData.action)
         }
-        M.WorkRow {
+        Loader {
             id: calculation
-            objectName: "results-production-job"
             width: parent.width
-            row: root.productionJob
+            active: root.productionPage
+            visible: active && root.productionJob.id !== undefined
+            sourceComponent: M.WorkRow {
+                objectName: "results-production-job"
+                row: root.productionJob
+            }
         }
         Rectangle {
           id: chartCard
@@ -233,14 +249,15 @@ M.ScrollPage {
             height: implicitHeight
             Repeater {
                 id: pages
-                model: root.tabs
+                model: root.tabsOpened ? root.tabs : []
                 delegate: M.WholeLoader {
                     id: pageLoader
                     required property var modelData
                     required property int index
                     width: tabBody.width
                     wanted: root.visited.indexOf(index) >= 0
-                    asynchronous: true
+                    // The initial Production tab without results holds a message and no chart data.
+                    asynchronous: !(index === 0 && root.productionPage && root.pageData.empty)
                     visible: index === root.displayedIndex || index === root.currentIndex || opacity > 0
                     opacity: index === root.displayedIndex ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Theme.reducedMotion ? 0 : Theme.motion.QUICK } }
@@ -279,6 +296,7 @@ M.ScrollPage {
                                 wanted: wasVisible
                                 // The software render loop can discard a chart during nested incubation.
                                 asynchronous: GraphicsInfo.api !== GraphicsInfo.Software
+                                    && chartLoader.modelData.kind !== "message"
                                 onIntersectsChanged: activation.restart()
                                 Component.onCompleted: activation.restart()
                                 Timer {

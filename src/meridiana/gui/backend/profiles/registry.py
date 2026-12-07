@@ -3,7 +3,9 @@ from meridiana.gui.backend.profiles.it.profile import ItalianGuiProfile
 
 from meridiana.gui.backend.profiles.generic.profile import GenericGuiProfile
 
-_PROFILES = {"it": ItalianGuiProfile(), "generic": GenericGuiProfile()}
+from meridiana.gui.backend.profiles.pl.profile import PolishGuiProfile
+
+_PROFILES = {"it": ItalianGuiProfile(), "generic": GenericGuiProfile(), "pl": PolishGuiProfile()}
 
 def get(profile_id):
     try:

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic as C
-import QtQuick.Dialogs
 import Meridiana.Theme
 import Meridiana.Controls as M
 import Meridiana.Settings
@@ -9,6 +8,11 @@ Rectangle {
     id: root
     objectName: "filePage"
     required property var backend
+    property bool ownProjectPicker: true
+    Loader {
+        active: root.ownProjectPicker
+        sourceComponent: ProjectFilePicker { backend: root.backend }
+    }
     property var settingsBackend: null
     property var dialogsBackend: null
     property string displayedSection: backend.section
@@ -81,15 +85,6 @@ Rectangle {
             else root.applySection()
         }
         function onClosed() { root.closed() }
-        function onFileDialogRequested(kind, title, start, filters) {
-            nativePicker.active = true
-            nativePicker.item.operation = kind
-            nativePicker.item.title = title
-            nativePicker.item.nameFilters = filters
-            nativePicker.item.fileMode = kind === "save" ? FileDialog.SaveFile : FileDialog.OpenFile
-            nativePicker.item.selectedFile = "file:///" + start.replace(/\\/g, "/")
-            nativePicker.item.open()
-        }
     }
     ParallelAnimation {
         id: entrance
@@ -286,15 +281,5 @@ Rectangle {
         anchors.margins: Theme.space.M
         text: root.backend.error || root.backend.status; textStyle: "secondary"; wrapMode: Text.WordWrap
         visible: text !== ""
-    }
-    Loader {
-        id: nativePicker; active: false
-        sourceComponent: Component {
-            FileDialog {
-                property string operation: "open"
-                onAccepted: root.backend.fileChosen(operation, selectedFile.toString())
-                onRejected: root.backend.cancelFileDialog()
-            }
-        }
     }
 }

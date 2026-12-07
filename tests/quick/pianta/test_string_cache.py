@@ -405,6 +405,30 @@ class ControllerLayers(unittest.TestCase):
         self.assertTrue(gc.isenabled(), 'and let go with its answer')
         self.assertEqual(jobs.serial, asked + 1)
 
+    def test_new_large_wiring_scale_is_prepared_while_the_plan_is_in_modelling(self):
+        from unittest.mock import patch
+
+        import _setup
+        from PySide6.QtCore import QCoreApplication
+
+        keys = [m.key for m in self.modules[:3]]
+        self.c.session.edit('Strings', lambda p: p.energy.update(
+            strings={"runs": [{"inverter": 1, "mppt": 1, "modules": ["s1/" + k for k in keys]}]}))
+        self.c.setPhase('model')
+        self.c.session.pieces = lambda _name, call, *args: call(*args)
+        scene = self.c.editor._wiring_scene
+        built = scene.builds
+        self.c._mpp = .5
+        with patch('meridiana.gui.backend.plan.ELSEWHERE_MODULES', 1):
+            self.c._changed({'selection'})
+            self.assertIsNotNone(self.c._wiring_jobs, 'A large layout requests the existing worker')
+            self.assertTrue(self.c.editor.scene_coming)
+            self.assertEqual(scene.builds, built, 'No full wiring scene is built in the overlay callback')
+            app = QCoreApplication.instance()
+            self.assertTrue(_setup.wait_until(app, lambda: not self.c._wiring_jobs.busy, 10))
+        self.assertTrue(self.c.editor.wiring_kept(self.c._mpp, self.c._string_states))
+        self.assertEqual(scene.builds, built, 'The hidden view keeps the result from the worker')
+
     def test_a_move_changes_the_band_alone(self):
         self.draft()
         m = self.modules[0]

@@ -17,9 +17,7 @@ def install(engine, session, cache, window):
         def status():
             visible = root.property('phase') in ('model', 'plant') and not root.property('fileOpen')
             text = window.shell.planStatus if visible else ''
-            if window.shell._notice != text:
-                window.shell._notice = text
-                window.shell.changed.emit()
+            window.shell.set_notice_text(text)
 
         def command(name):
             if name.startswith('edit_fixed_rack:'):

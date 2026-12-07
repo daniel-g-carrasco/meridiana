@@ -22,7 +22,7 @@ from meridiana.app.profiles import registry as profiles
 from meridiana.core.rules import registry as core_profiles
 from meridiana.core.energy.pedigree import limits
 from meridiana.app.interface.fields import mounting_names
-from meridiana.i18n import _, ngettext, number
+from meridiana.i18n import _, ngettext, number, unit_label
 from . import blocks as B
 from . import figures, look
 from . import steps as STEPS
@@ -167,7 +167,7 @@ def _payback(k: dict) -> str:
 def _plant_rows(ctx: Context) -> list[tuple]:
     """What the system is made of, each with its source."""
     sim, plant = ctx.get("sim"), ctx.get("plant")
-    rows = [(_("Power at STC"), f"{number(sim.p_stc_kw, 2)} kWp", "module")]
+    rows = [(_("Power at STC"), f"{number(sim.p_stc_kw, 2)} {unit_label('kWp')}", "module")]
     mods = _modules(ctx.project, ctx.get("results") or {})
     if mods:
         rows.append((_("Modules"), "; ".join(f"{n} × {name}" for name, n, _p in mods), "module"))
@@ -188,7 +188,7 @@ def _plant_rows(ctx: Context) -> list[tuple]:
 def _yield_rows(ctx: Context) -> list[tuple]:
     sim = ctx.get("sim")
     return [(_("Energy a year (typical year)"), f"{kwh(sim.energy_kwh)} kWh", "ac"),
-            (_("Specific yield"), f"{kwh(sim.specific_yield)} kWh/kWp", "ac"),
+            (_("Specific yield"), f"{kwh(sim.specific_yield)} {unit_label('kWh/kWp')}", "ac"),
             (_("Performance ratio"), f"{number(100 * sim.pr, 1)} %", "pr")]
 
 
@@ -214,9 +214,9 @@ def tiles(ctx: Context, details: bool = True) -> dict:
     mods = _modules(ctx.project, ctx.get("results") or {})
     invs = _inverters(ctx.get("plant"))
     made = ", ".join(f"{n} × {name}" for name, n, _p in mods + invs) if details else ""
-    items = [{"n": number(sim.p_stc_kw, 2), "u": "kWp", "l": _("Power at STC"), "s": made, "c": "acc"},
+    items = [{"n": number(sim.p_stc_kw, 2), "u": unit_label("kWp"), "l": _("Power at STC"), "s": made, "c": "acc"},
              {"n": kwh(sim.energy_kwh), "u": "kWh", "l": _("Energy a year (typical year)"),
-              "s": f"{kwh(sim.specific_yield)} kWh/kWp" if details else "", "c": "sun"},
+              "s": f"{kwh(sim.specific_yield)} {unit_label('kWh/kWp')}" if details else "", "c": "sun"},
              {"n": number(100 * sim.pr, 1), "u": "%", "l": _("Performance ratio"),
               "s": _("from the sun to the grid") if details else "", "c": "sun"}]
     if econ is not None and econ.kpi["payback"] is not None:
@@ -225,7 +225,7 @@ def tiles(ctx: Context, details: bool = True) -> dict:
                       "s": (_("investment {c} €, saving {s} € in the first year").format(
                           c=kwh(k["capex"]), s=kwh(k["saving_1"])) if details else ""), "c": "leaf"})
     else:
-        items.append({"n": kwh(sim.specific_yield), "u": "kWh/kWp", "l": _("Specific yield"),
+        items.append({"n": kwh(sim.specific_yield), "u": unit_label("kWh/kWp"), "l": _("Specific yield"),
                       "s": _("for each kWp installed") if details else "", "c": "leaf"})
     return {"k": "tiles", "items": items}
 
@@ -237,10 +237,10 @@ def _box(label: str, value: str, unit: str, colour: str, sub: str = "") -> dict:
 def summary_dash(ctx: Context) -> dict:
     """The eight results at the head of the summary: the plant, its energy, its yield and what it is worth."""
     sim, econ = ctx.get("sim"), ctx.get("econ")
-    items = [_box(_("Power at STC"), number(sim.p_stc_kw, 2), "kWp", "acc"),
+    items = [_box(_("Power at STC"), number(sim.p_stc_kw, 2), unit_label("kWp"), "acc"),
              _box(_("Energy a year"), kwh(sim.energy_kwh), "kWh", "sun", _("typical year")),
              _box(_("Performance ratio"), number(100 * sim.pr, 1), "%", "sun", _("from the sun to the grid")),
-             _box(_("Specific yield"), kwh(sim.specific_yield), "kWh/kWp", "sun")]
+             _box(_("Specific yield"), kwh(sim.specific_yield), unit_label("kWh/kWp"), "sun")]
     k = econ.kpi if econ is not None else None
     if k:
         if k.get("payback") is not None:
@@ -261,7 +261,7 @@ def chapter_dash(ctx: Context, cid: str) -> dict | None:
     k = econ.kpi if econ is not None else None
     items: list = []
     if cid == "plant":
-        items = [_box(_("Power at STC"), number(sim.p_stc_kw, 2), "kWp", "acc"),
+        items = [_box(_("Power at STC"), number(sim.p_stc_kw, 2), unit_label("kWp"), "acc"),
                  _box(_("AC power"), number(sim.p_ac_kw, 1), "kW", "acc")]
         if pl is not None and getattr(pl, "strings", None):
             items.append(_box(_("Strings"), str(len(pl.strings)), "", "acc"))
@@ -273,9 +273,9 @@ def chapter_dash(ctx: Context, cid: str) -> dict | None:
                 items.append(_box(_("DC/AC ratio"), number(ratio, 2), "", "slate"))
     elif cid == "production":
         items = [_box(_("Energy a year"), kwh(sim.energy_kwh), "kWh", "sun", _("typical year")),
-                 _box(_("Specific yield"), kwh(sim.specific_yield), "kWh/kWp", "sun"),
+                 _box(_("Specific yield"), kwh(sim.specific_yield), unit_label("kWh/kWp"), "sun"),
                  _box(_("Performance ratio"), number(100 * sim.pr, 1), "%", "sun", _("from the sun to the grid")),
-                 _box(_("Power at STC"), number(sim.p_stc_kw, 2), "kWp", "acc")]
+                 _box(_("Power at STC"), number(sim.p_stc_kw, 2), unit_label("kWp"), "acc")]
     elif cid == "consumption" and k:
         items = [_box(_("Demand"), kwh(k["consumption"]), "kWh", "slate", _("a year")),
                  _box(_("Self-consumed"), kwh(k["self"]), "kWh", "leaf"),
@@ -535,7 +535,7 @@ def layout(ctx: Context) -> list:
         if r.pitch:
             rules.append(profiles.for_project(ctx.project).report_text('layout_pitch').format(
                 name=names.subfield(sf), pitch=number(r.pitch, 2), gap=number(r.clearance, 2), angle=number(r.limit_angle, 1)))
-    parts = ctx.tabled(rows, [_("Sub-field"), _("On"), _("Area, m²"), _("Modules"), "kWp", _("Mounting"),
+    parts = ctx.tabled(rows, [_("Sub-field"), _("On"), _("Area, m²"), _("Modules"), unit_label("kWp"), _("Mounting"),
                               f"{_('Azimuth')}, °", f"{_('Tilt')}, °", _("Pitch, m")], right=(2, 3, 4, 6, 7, 8),
                        widths=("14%", "14%", "8%", "9%", "8%", "13%", "10%", "15%", "9%"),
                        group=_("Roofs and layout"), where=_("the layout of the project"))
@@ -652,7 +652,7 @@ def production(ctx: Context) -> list:
                                           "energy, in the unit written on them.").format(p=number(FULL_SCALE, 0))),
                           "caption"))
     rows = [(_("Energy a year (typical year)"), f"{kwh(sim.energy_kwh)} kWh", "ac"),
-            (_("Specific yield"), f"{kwh(sim.specific_yield)} kWh/kWp", "ac"),
+            (_("Specific yield"), f"{kwh(sim.specific_yield)} {unit_label('kWh/kWp')}", "ac"),
             (_("Performance ratio"), f"{number(100 * sim.pr, 1)} %", "pr")]
     if pv is not None:
         rows.append((_("PVGIS, second opinion"), f"{kwh(pv.yearly_kwh)} kWh ({pv.source.label})", pv.source.label))
@@ -669,7 +669,7 @@ def production(ctx: Context) -> list:
     if pv is not None:
         total.append(kwh(pv.yearly_kwh))
     body.append(total)
-    head = [_("Month"), _("On the plane, kWh/m²"), _("Energy, kWh"), "kWh/kWp", "PR, %"] + (["PVGIS, kWh"] if pv else [])
+    head = [_("Month"), _("On the plane, kWh/m²"), _("Energy, kWh"), unit_label("kWh/kWp"), "PR, %"] + (["PVGIS, kWh"] if pv else [])
     parts.append(section(_("Month by month"), "sun"))
     parts += ctx.tabled(body, head, right=tuple(range(1, len(head))), mark_row=len(body) - 1,
                         group=_("Energy yield") + ", " + _("Month by month"), where="ac")
@@ -805,7 +805,7 @@ def economics(ctx: Context) -> list:
                 here = len(body)
             body.append((number(float(row.kwp), 1), number(100 * float(row.self_ratio), 0),
                          number(100 * float(row.self_sufficiency), 0), kwh(float(row.npv))))
-        first = ctx.tabled(body, ["kWp", f"{_('Self-consumption')}, %", f"{_('Self-sufficiency')}, %",
+        first = ctx.tabled(body, [unit_label("kWp"), f"{_('Self-consumption')}, %", f"{_('Self-sufficiency')}, %",
                                   f"{_('Net present value')}, €"], right=(0, 1, 2, 3), mark_row=here,
                            group=_("Size of the system and of the storage"), where="npv")
         first.append(para(_("The highlighted row is this project."), "caption"))
@@ -995,7 +995,7 @@ def monthly(ctx: Context) -> list:
     body = [(names[i], kwh(m.e_ac.iloc[i]), kwh(m.e_ac.iloc[i] / sim.p_stc_kw if sim.p_stc_kw else 0))
             for i in range(min(12, len(m)))]
     body.append((_("Year"), kwh(sim.energy_kwh), kwh(sim.specific_yield)))
-    left = ctx.tabled(body, [_("Month"), _("Energy, kWh"), "kWh/kWp"], right=(1, 2), widths=("40%", "30%", "30%"),
+    left = ctx.tabled(body, [_("Month"), _("Energy, kWh"), unit_label("kWh/kWp")], right=(1, 2), widths=("40%", "30%", "30%"),
                       mark_row=len(body) - 1, group=_("Estimated monthly energy"), where="ac")
     chart = monthly_bars(ctx, 42.0)
     right = [chart]
@@ -1024,7 +1024,7 @@ def fields(ctx: Context) -> list:
         rows.append((names.subfield(sf), f"{spec.manufacturer} {spec.model}".strip(), str(len(mods)),
                      number(len(mods) * spec.pmax / 1000, 2), mounts.get(params.mounting, params.mounting),
                      number(r.azimuth, 0), number(r.tilt, 0)))
-    parts = ctx.tabled(rows, [_("Sub-field"), _("Module"), _("Modules"), "kWp", _("Mounting"), f"{_('Azimuth')}, °",
+    parts = ctx.tabled(rows, [_("Sub-field"), _("Module"), _("Modules"), unit_label("kWp"), _("Mounting"), f"{_('Azimuth')}, °",
                               f"{_('Tilt')}, °"], right=(2, 3, 5, 6),
                        widths=("16%", "28%", "9%", "9%", "18%", "10%", "10%"),
                        group=_("Modules by sub-field"), where=_("the layout of the project"))
@@ -1170,7 +1170,7 @@ def _optimized_parts(plant_state, u, ctx=None) -> list:
         for s in mine:
             if s.plan is not None and (len(s.modules), round(s.plan.power_w)) not in [(n, w) for n, w, _p in plans]:
                 plans.append((len(s.modules), round(s.plan.power_w), s.plan))
-    parts += _tabled(ctx, rows, [_("Input"), _("Strings"), _("Modules"), _("Optimizers"), "kWp", _("State")],
+    parts += _tabled(ctx, rows, [_("Input"), _("Strings"), _("Modules"), _("Optimizers"), unit_label("kWp"), _("State")],
                      right=(1, 2, 3, 4), group=_("Strings of power optimizers (SolarEdge)"),
                      where=_("SolarEdge's tables"))
     for n, _w, p in plans:

@@ -59,6 +59,17 @@ class PlacementProperties(unittest.TestCase):
         self.assertIn("10", self.data("target")["value"])
         self.assertIn(str(self.session.results[self.sf.id].capacity), self.data("target")["value"])
 
+    def test_the_power_asked_displays_and_accepts_the_french_unit(self):
+        from meridiana import i18n
+
+        self.addCleanup(i18n.setup, i18n.language())
+        i18n.setup("fr")
+        self.assertTrue(self.backend.commit("params.target_kwp", "4,5"))
+        self.backend.refresh()
+        self.assertEqual(self.data("params.target_kwp")["display"], "4,50 kWc")
+        self.assertTrue(self.backend.commit("params.target_kwp", "6,5 kWc"))
+        self.assertEqual(self.session.project.subfields[0].params["target_kwp"], 6.5)
+
     def test_too_much_power_says_how_many_are_short(self):
         self.assertTrue(self.backend.commit("params.target_kwp", "90000"))
         self.lay()

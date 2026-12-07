@@ -23,7 +23,25 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from meridiana.i18n import _
+from meridiana.i18n import _, pgettext
+
+
+KINDS = ("pdf", "odt", "docx")           # the report as a PDF, or editable (R460: ODT first, then DOCX)
+
+
+def kind_of(path: Path, kind: str = "") -> str:
+    """The format of a report: the one asked, else the file's extension, else PDF."""
+    kind = (kind or Path(path).suffix.lstrip(".")).lower()
+    return kind if kind in KINDS else "pdf"
+
+
+def register_paths(path: Path) -> tuple[Path, Path]:
+    """The register's two files beside the report at `path`: the hours as a CSV file, «How it is computed» as a
+    PDF."""
+    stem = Path(path).with_suffix("")
+    return (stem.with_name(f"{stem.name} - {_('register of the calculations')}.csv"),
+            stem.with_name(f"{stem.name} - {_('how it is computed')}.pdf"))
+
 
 DEFAULT = "complete"
 
@@ -89,7 +107,7 @@ def chapters(*, profile_id: str = "it") -> dict[str, Chapter]:
 
 def templates() -> dict[str, Template]:
     items = [
-        Template("complete", _("Complete"),
+        Template("complete", pgettext("report template", "Complete"),
                  _("Cover, contents and the chapters from the summary to the register of the calculations: the "
                    "technical report."),
                  ("summary", "site", "layout", "plant", "production", "consumption", "economics", "checks",
@@ -186,6 +204,22 @@ def has(data: dict, key: str) -> bool:
     if key == "checks":
         return bool(value) or bool(data.get("rules_notes"))
     return value is not None
+
+
+def chapter_choices(profile_id: str, settings: dict, data: dict) -> list[dict]:
+    """The selected template's choices and the data each disabled chapter still needs."""
+    known = chapters(profile_id=profile_id)
+    labels = {"sim": _("the production"), "results": _("modules laid"), "plant": _("inverters"),
+              "load": _("the consumption"), "econ": _("the economics"), "checks": _("checks")}
+    rows = []
+    for order, ident in enumerate(templates()[settings["template"]].chapters, 1):
+        chapter = known[ident]
+        needed = missing(chapter, data)
+        reason = _("Left out: it needs {what}.").format(
+            what=", ".join(labels.get(key, key) for key in needed)) if needed else ""
+        rows.append({"id": ident, "title": f"{order}. {chapter.title}", "checked": ident not in settings["off"],
+                     "enabled": not needed, "note": chapter.note, "reason": reason})
+    return rows
 
 
 def missing(chapter: Chapter, data: dict) -> list[str]:

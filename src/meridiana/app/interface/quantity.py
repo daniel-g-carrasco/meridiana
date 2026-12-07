@@ -21,19 +21,19 @@ import math
 import re
 from dataclasses import dataclass
 
-from meridiana.i18n import _
+from meridiana.i18n import _, unit_label, unit_spellings
 
 # kind -> {unit as typed, lower case: factor to the kind's base unit}; the base is m, °, kW, %
 UNITS = {
     "length": {"mm": 0.001, "cm": 0.01, "m": 1.0, "km": 1000.0},
     "angle": {"°": 1.0, "deg": 1.0, "rad": 180.0 / math.pi},
-    "power": {"w": 0.001, "kw": 1.0, "kwp": 1.0},
+    "power": {"w": 0.001, "kw": 1.0, "kwp": 1.0, "wp": 0.001},
     "percent": {"%": 1.0},
     "number": {},
 }
 # how each unit is written back, for the messages
 SHOWN = {"mm": "mm", "cm": "cm", "m": "m", "km": "km", "°": "°", "deg": "deg", "rad": "rad", "w": "W", "kw": "kW",
-         "kwp": "kWp", "%": "%"}
+         "kwp": "kWp", "wp": "Wp", "%": "%"}
 
 MAX_DEPTH = 50
 _AMBIGUOUS = re.compile(r"[1-9]\d{0,2}\.\d{3}")
@@ -55,7 +55,15 @@ class _Q:
     dim: int            # 0 a number, 1 a quantity of the field's kind, 2 or -1 something else
 
 
-def _tokens(text: str, kind: str) -> list[tuple[str, object]]:
+def _unit_factors(kind: str) -> dict[str, float]:
+    units = UNITS[kind]
+    if kind == "power":
+        return units | {spelling.lower(): units[key] for key in ("kwp", "wp")
+                        for spelling in unit_spellings(SHOWN[key])}
+    return units
+
+
+def _tokens(text: str, kind: str, units: dict[str, float]) -> list[tuple[str, object]]:
     out, i = [], 0
     text = text.replace("\u2212", "-").rstrip()
     while i < len(text):
@@ -74,12 +82,11 @@ def _tokens(text: str, kind: str) -> list[tuple[str, object]]:
             out.append(("number", value, raw))
         elif m.group("unit") is not None:
             unit = m.group("unit").lower()
-            units = UNITS[kind]
             if unit not in units:
                 if units:
                     raise QuantityError(_("«{unit}» is not a unit for {kind}: use {units}").format(
                         unit=m.group("unit"), kind=kind_names()[kind],
-                        units=", ".join(SHOWN[u] for u in units if u != "deg")))
+                        units=", ".join(unit_label(SHOWN[u]) for u in UNITS[kind] if u != "deg")))
                 raise QuantityError(_("«{unit}»: this field takes a number without a unit").format(
                     unit=m.group("unit")))
             out.append(("unit", units[unit], m.group("unit")))
@@ -194,9 +201,9 @@ def parse(text: str, kind: str = "length", unit: str = "") -> float:
     QuantityError says what is wrong."""
     if kind not in UNITS:
         raise ValueError(f"unknown kind {kind!r}")
-    units = UNITS[kind]
+    units = _unit_factors(kind)
     factor = units[unit.lower()] if unit else 1.0
-    tokens = _tokens(text, kind)
+    tokens = _tokens(text, kind, units)
     if not tokens:
         raise QuantityError(_("Nothing written"))
     parser = _Parser(tokens, kind, factor)

@@ -838,7 +838,7 @@ msgid ""
 msgstr ""
 "Una stringa porta al più la corrente d'uscita dei suoi ottimizzatori alla "
 "tensione fissa dell'inverter: oltre, i picchi sono tagliati. SolarEdge "
-"consiglia due stringhe quando la potenza CA dell'inverter è oltre quel "
+"consiglia due stringhe quando la potenza AC dell'inverter è oltre quel "
 "limite."
 
 #: src/meridiana/core/rules/checks.py:101
@@ -857,7 +857,7 @@ msgid ""
 "takes SolarEdge's neutral links instead of them. Check the inverter's part "
 "number."
 msgstr ""
-"L'S1400 dà fino a 24 A: un inverter con fusibili CC integrati da 25 o 30 A "
+"L'S1400 dà fino a 24 A: un inverter con fusibili DC integrati da 25 o 30 A "
 "vuole al loro posto i collegamenti di neutro di SolarEdge. Verificare il "
 "codice dell'inverter."
 
@@ -874,7 +874,7 @@ msgid ""
 "The modules' power at STC is above the inverter's maximum DC power of its "
 "datasheet. Fewer modules, or a larger inverter."
 msgstr ""
-"La potenza dei moduli a STC è oltre la potenza CC massima della scheda "
+"La potenza dei moduli a STC è oltre la potenza DC massima della scheda "
 "dell'inverter. Meno moduli, oppure un inverter più grande."
 
 #: src/meridiana/core/rules/checks.py:109
@@ -2341,7 +2341,7 @@ msgstr ""
 
 #: src/meridiana/core/energy/optimizers.py:320
 msgid "S1400: an inverter without DC fuses"
-msgstr "S1400: un inverter senza fusibili CC"
+msgstr "S1400: un inverter senza fusibili DC"
 
 #: src/meridiana/core/energy/optimizers.py:321
 msgid ""
@@ -2349,7 +2349,7 @@ msgid ""
 "DC fuses (part numbers ending in A4, B4, C4, D4, E4, F4, L4, S4, X4, Z4): "
 "they take neutral links instead"
 msgstr ""
-"I suoi 24 A d'uscita sono troppi per gli inverter con fusibili CC integrati "
+"I suoi 24 A d'uscita sono troppi per gli inverter con fusibili DC integrati "
 "da 25 o 30 A (codici che finiscono in A4, B4, C4, D4, E4, F4, L4, S4, X4, "
 "Z4): al loro posto vanno i collegamenti di neutro"
 
@@ -2627,7 +2627,7 @@ msgstr "potenza che si può collegare a una stringa qui"
 
 #: src/meridiana/core/energy/optimizers.py:499
 msgid "the inverter's maximum DC power"
-msgstr "la potenza CC massima dell'inverter"
+msgstr "la potenza DC massima dell'inverter"
 
 #: src/meridiana/core/energy/optimizers.py:500
 msgid "power of the string at STC"
@@ -2646,7 +2646,7 @@ msgstr "da {lo} a {hi} ottimizzatori"
 #: src/meridiana/core/energy/optimizers.py:516
 #, python-brace-format
 msgid "{name}: strings on its DC inputs"
-msgstr "{name}: stringhe sui suoi ingressi CC"
+msgstr "{name}: stringhe sui suoi ingressi DC"
 
 #: src/meridiana/core/energy/optimizers.py:517
 #, python-brace-format
@@ -2664,7 +2664,7 @@ msgstr[1] ""
 #: src/meridiana/core/energy/optimizers.py:523
 #, python-brace-format
 msgid "{name}: DC power within the inverter's maximum"
-msgstr "{name}: potenza CC entro il massimo dell'inverter"
+msgstr "{name}: potenza DC entro il massimo dell'inverter"
 
 #: src/meridiana/core/energy/optimizers.py:529
 #, python-brace-format
@@ -5065,7 +5065,7 @@ msgstr "Energia all'anno"
 
 #: src/meridiana/app/interface/help.py:189
 msgid "The AC energy at the meter in a typical year, every loss included."
-msgstr "L'energia CA al contatore in un anno tipo, con tutte le perdite."
+msgstr "L'energia AC al contatore in un anno tipo, con tutte le perdite."
 
 #: src/meridiana/app/interface/help.py:190
 msgid ""
@@ -5122,7 +5122,7 @@ msgstr "Potenza"
 
 #: src/meridiana/app/interface/help.py:207
 msgid "The modules' power at STC, the inverters' AC power and their ratio."
-msgstr "La potenza dei moduli in STC, quella CA degli inverter e il rapporto."
+msgstr "La potenza dei moduli in STC, quella AC degli inverter e il rapporto."
 
 #: src/meridiana/app/interface/help.py:208
 msgid ""
@@ -5132,7 +5132,7 @@ msgid ""
 "3.61)."
 msgstr ""
 "La somma delle potenze di targa dei moduli in condizioni standard (kWp); "
-"sotto, la potenza CA degli inverter e il rapporto CC/CA. Per le regole di "
+"sotto, la potenza AC degli inverter e il rapporto DC/AC. Per le regole di "
 "connessione la potenza nominale dell'impianto è la minore delle due (CEI "
 "0-21:2026-07 3.61)."
 
@@ -6127,6 +6127,7 @@ msgid "Precision"
 msgstr "Precisione"
 
 #: src/meridiana/app/interface/phases.py:81
+msgctxt "bar"
 msgid "Square"
 msgstr "Squadra"
 
@@ -6161,6 +6162,11 @@ msgid "Propose"
 msgstr "Proponi"
 
 #: src/meridiana/app/interface/phases.py:97 src/meridiana/app/report/reports.py:87
+msgid "Complete"
+msgstr "Completa"
+
+#: src/meridiana/app/report/reports.py
+msgctxt "report template"
 msgid "Complete"
 msgstr "Completa"
 
@@ -9105,6 +9111,11 @@ msgid "Manufacturer"
 msgstr "Costruttore"
 
 #: src/meridiana/ui/catalog_dialog.py:54
+msgid "Series"
+msgstr "Serie"
+
+#: src/meridiana/gui/backend/plant_summary.py
+msgctxt "modules in series"
 msgid "Series"
 msgstr "Serie"
 
@@ -12621,7 +12632,7 @@ msgstr "Ottimizzatore di potenza: {name}"
 
 #: src/meridiana/ui/report_chapters.py:715
 msgid "Rated input DC power"
-msgstr "Potenza CC nominale d'ingresso"
+msgstr "Potenza DC nominale d'ingresso"
 
 #: src/meridiana/ui/report_chapters.py:716
 msgid "Absolute maximum input voltage"
@@ -13170,15 +13181,10 @@ msgstr ""
 "aggiungine una in Windows (Impostazioni > Data/ora e lingua > Voce), o una "
 "voce di speech-dispatcher su Linux"
 
-#: src/meridiana/ui/voice.py:34
+#: src/meridiana/gui/backend/voice.py
 #, python-brace-format
-msgid "No Italian voice on this system: {where}."
-msgstr "Nessuna voce italiana su questo sistema: {where}."
-
-#: src/meridiana/ui/voice.py:35
-#, python-brace-format
-msgid "No English voice on this system: {where}."
-msgstr "Nessuna voce inglese su questo sistema: {where}."
+msgid "No voice of the program's language ({language}) on this system: {where}."
+msgstr "Nessuna voce nella lingua del programma ({language}) su questo sistema: {where}."
 
 #: src/meridiana/ui/voice.py:135 src/meridiana/ui/voice.py:182
 #, python-brace-format
@@ -14988,13 +14994,13 @@ msgid "Module {n}"
 msgstr "Modulo {n}"
 
 msgid "A shared inverter DC-current limit curtails its MPPT powers proportionally; optimal redistribution between trackers is not simulated."
-msgstr "Un limite comune di corrente CC dell'inverter riduce proporzionalmente le potenze dei suoi MPPT; la redistribuzione ottimale tra inseguitori non è simulata."
+msgstr "Un limite comune di corrente DC dell'inverter riduce proporzionalmente le potenze dei suoi MPPT; la redistribuzione ottimale tra inseguitori non è simulata."
 
 msgid "AC energy, kWh"
-msgstr "Energia CA, kWh"
+msgstr "Energia AC, kWh"
 
 msgid "AC rating, kW"
-msgstr "Potenza CA, kW"
+msgstr "Potenza AC, kW"
 
 msgid "Cell cohorts, bypass diodes and the connected electrical network"
 msgstr "Gruppi di celle, diodi di bypass e rete elettrica collegata"
@@ -15003,10 +15009,10 @@ msgid "Clipping, kWh"
 msgstr "Limitazione, kWh"
 
 msgid "DC energy, kWh"
-msgstr "Energia CC, kWh"
+msgstr "Energia DC, kWh"
 
 msgid "Each inverter is calculated separately, including its power limit. AC energy includes wiring losses and unavailability; the hourly register keeps the individual results."
-msgstr "Ogni inverter è calcolato separatamente, incluso il suo limite di potenza. L'energia CA include le perdite nei cavi e l'indisponibilità; il registro orario conserva i singoli risultati."
+msgstr "Ogni inverter è calcolato separatamente, incluso il suo limite di potenza. L'energia AC include le perdite nei cavi e l'indisponibilità; il registro orario conserva i singoli risultati."
 
 msgid "Electrical production uses sampled cell-cohort I/V curves, bypass sections and common string/MPPT operating points. Cell layout is inferred from module dimensions and cell count unless documented; bypass forward drop is assumed to be 0.5 V. Reverse breakdown, hot spots and inverter tracking dynamics are not simulated."
 msgstr "La produzione elettrica usa curve I/V campionate di gruppi di celle, sezioni bypass e punti di lavoro comuni di stringa/MPPT. In assenza di documentazione, la disposizione delle celle è dedotta dalle dimensioni e dal loro numero; la caduta diretta del bypass è assunta pari a 0,5 V. Non sono simulate valanga inversa, punti caldi e dinamica di inseguimento dell'inverter."
@@ -15039,10 +15045,10 @@ msgid "Row shadows and obstacle shadows overlap statistically at cell level; the
 msgstr "Le ombre delle file e degli ostacoli si sovrappongono statisticamente a livello di cella; la loro geometria congiunta esatta non è disponibile nell'approssimazione delle file."
 
 msgid "The PVWatts efficiency curve and nominal AC clipping are applied separately to each connected inverter, then summed; spare capacity on another inverter cannot absorb its clipping."
-msgstr "La curva di rendimento PVWatts e la limitazione alla potenza nominale CA si applicano separatamente a ogni inverter collegato, poi si sommano; la capacità libera di un altro inverter non può assorbire la potenza tagliata."
+msgstr "La curva di rendimento PVWatts e la limitazione alla potenza nominale AC si applicano separatamente a ogni inverter collegato, poi si sommano; la capacità libera di un altro inverter non può assorbire la potenza tagliata."
 
 msgid "The actual connected modules are recombined by series current and parallel voltage, with a global maximum over the sampled curves. Cell-shadow cohorts preserve concentrated and distributed shade separately. Tracker voltage/current windows constrain the operating point. Each inverter has its own efficiency, clipping and AC wiring loss. The unconnected modules contribute zero. Cell diagrams are inferred where absent; reverse circulating currents, cell avalanche and hot spots are not calculated."
-msgstr "I moduli realmente collegati sono ricomposti a corrente comune in serie e tensione comune in parallelo, cercando il massimo globale sulle curve campionate. I gruppi di celle mantengono distinta l'ombra concentrata da quella distribuita. Le finestre di tensione/corrente degli inseguitori limitano il punto di lavoro. Ogni inverter ha il proprio rendimento, la propria limitazione e le proprie perdite CA. I moduli scollegati contribuiscono zero. Gli schemi delle celle sono dedotti se assenti; correnti inverse di circolazione, valanga e punti caldi non sono calcolati."
+msgstr "I moduli realmente collegati sono ricomposti a corrente comune in serie e tensione comune in parallelo, cercando il massimo globale sulle curve campionate. I gruppi di celle mantengono distinta l'ombra concentrata da quella distribuita. Le finestre di tensione/corrente degli inseguitori limitano il punto di lavoro. Ogni inverter ha il proprio rendimento, la propria limitazione e le proprie perdite AC. I moduli scollegati contribuiscono zero. Gli schemi delle celle sono dedotti se assenti; correnti inverse di circolazione, valanga e punti caldi non sono calcolati."
 
 msgid "The obstacles of the scene (exclusions with a height, parapets, the other buildings) cast their shadows along the sun's rays on the plane of the modules, row by row. The shaded share of the modules' area is computed for the sun's positions every 5° of azimuth and 4° of elevation along its path, then read hour by hour; the diffuse light loses the share of the sky the obstacles hide, weighted as for the horizon (every 10° and 8°). This step records the irradiance loss. The connected electrical network separately evaluates cell irradiance, bypass sections and the common string/MPPT operating point."
 msgstr "Gli ostacoli della scena (esclusioni con altezza, parapetti, altri edifici) proiettano le ombre lungo i raggi solari sul piano dei moduli, fila per fila. La quota di superficie ombreggiata è calcolata lungo il percorso solare ogni 5° di azimut e 4° di elevazione, poi letta ora per ora; la luce diffusa perde la porzione di cielo nascosta dagli ostacoli, pesata come per l'orizzonte (ogni 10° e 8°). Questo passaggio registra la perdita di irraggiamento. La rete elettrica collegata valuta separatamente irraggiamento delle celle, sezioni bypass e punto di lavoro comune di stringa/MPPT."
@@ -15072,13 +15078,13 @@ msgid "{name}: physical input current is unknown"
 msgstr "{name}: corrente degli ingressi fisici sconosciuta"
 
 msgid "DC operating limits"
-msgstr "Limiti di funzionamento in CC"
+msgstr "Limiti di funzionamento in DC"
 
 msgid "Each actual optimizer group shares its own operating point, with series or parallel input topology and documented input voltage/current limits. Its efficiency is fixed at the catalogue value. The string must reach the inverter's fixed voltage using each optimizer's available power and maximum output voltage at one common current. Output current and continuous string power are enforced. Rated module input power is a compatibility rating, not an assumed instantaneous clipping limit. Missing limits are listed in the notes; optional branch cables and firmware are not inferred."
 msgstr "Ogni gruppo fisico di moduli su un ottimizzatore condivide il proprio punto di funzionamento, con ingressi in serie o in parallelo e limiti documentati di tensione e corrente. Il rendimento è fisso al valore di catalogo. La stringa deve raggiungere la tensione fissa dell’inverter usando la potenza disponibile e la tensione massima di uscita di ogni ottimizzatore, alla stessa corrente. Sono applicati i limiti di corrente in uscita e potenza continua di stringa. La potenza nominale dei moduli in ingresso è un limite di compatibilità, non un limite ipotizzato di taglio istantaneo. I limiti mancanti sono elencati nelle note; cavi di derivazione opzionali e firmware non sono dedotti."
 
 msgid "Quality, LID and residual module mismatch scale the module currents. One module per optimizer removes the residual mismatch allowance. DC wiring is estimated from the actual string operating current squared, referred to its module STC current; fixed-voltage optimizer strings use power squared relative to their connected STC power. Cable lengths and resistances are not available."
-msgstr "Qualità, LID e disaccoppiamento residuo dei moduli scalano le correnti dei moduli. Un modulo per ottimizzatore elimina la quota di disaccoppiamento residuo. Il cablaggio in CC è stimato dal quadrato della corrente effettiva della stringa, riferita alla corrente STC del modulo; le stringhe di ottimizzatori a tensione fissa usano il quadrato della potenza riferita alla potenza STC collegata. Lunghezze e resistenze dei cavi non sono disponibili."
+msgstr "Qualità, LID e disaccoppiamento residuo dei moduli scalano le correnti dei moduli. Un modulo per ottimizzatore elimina la quota di disaccoppiamento residuo. Il cablaggio in DC è stimato dal quadrato della corrente effettiva della stringa, riferita alla corrente STC del modulo; le stringhe di ottimizzatori a tensione fissa usano il quadrato della potenza riferita alla potenza STC collegata. Lunghezze e resistenze dei cavi non sono disponibili."
 
 msgid "The electrical-shading setting attenuates irradiance contrasts toward the array's mean irradiance before recombining I/V curves; it is not a linear fraction of lost energy."
 msgstr "L’impostazione delle ombre elettriche attenua i contrasti di irradianza verso l’irradianza media del campo prima di ricombinare le curve I/V; non è una frazione lineare della perdita di energia."
@@ -15214,10 +15220,10 @@ msgid "Invalid voltage range: {field}"
 msgstr "Intervallo di tensione non valido: {field}"
 
 msgid "AC round-trip efficiency given by the designer"
-msgstr "Rendimento complessivo CA di carica e scarica indicato dal progettista"
+msgstr "Rendimento complessivo AC di carica e scarica indicato dal progettista"
 
 msgid " AC-bus equivalent: storage conversion losses are counted once; DC clipping recovery is not modelled."
-msgstr " Equivalente sul bus CA: le perdite di conversione dell'accumulo sono conteggiate una volta; il recupero del clipping in CC non è modellato."
+msgstr " Equivalente sul bus AC: le perdite di conversione dell'accumulo sono conteggiate una volta; il recupero del clipping in DC non è modellato."
 
 msgid "The battery system does not support the selected coupling."
 msgstr "Il sistema di accumulo non supporta il collegamento selezionato."
@@ -15226,13 +15232,13 @@ msgid "Battery quantity exceeds the documented parallel limit."
 msgstr "La quantità di batterie supera il limite di parallelo documentato."
 
 msgid "AC storage has its own converter; PV inverter brand is independent."
-msgstr "L'accumulo CA ha un proprio convertitore; il marchio dell'inverter FV è indipendente."
+msgstr "L'accumulo AC ha un proprio convertitore; il marchio dell'inverter FV è indipendente."
 
 msgid "Document the storage coupling and exact model compatibility before calculation."
 msgstr "Documenta collegamento e compatibilità degli esatti modelli prima del calcolo."
 
 msgid "Storage requires usable energy, charge/discharge power and an explicit AC round-trip efficiency."
-msgstr "L'accumulo richiede energia utilizzabile, potenze di carica e scarica e un rendimento complessivo CA esplicito."
+msgstr "L'accumulo richiede energia utilizzabile, potenze di carica e scarica e un rendimento complessivo AC esplicito."
 
 msgid "The storage inverter was removed or replaced. Reconnect storage in Plant."
 msgstr "L'inverter dell'accumulo è stato rimosso o sostituito. Ricollega l'accumulo in Impianto."
@@ -15241,10 +15247,10 @@ msgid "Battery quantity must be a positive integer."
 msgstr "La quantità di batterie deve essere un intero positivo."
 
 msgid "Select AC or DC coupling."
-msgstr "Seleziona il collegamento CA o CC."
+msgstr "Seleziona il collegamento AC o DC."
 
 msgid "An integrated AC converter has not been documented for this battery."
-msgstr "Per questa batteria non è documentato un convertitore CA integrato."
+msgstr "Per questa batteria non è documentato un convertitore AC integrato."
 
 msgid "The selected inverter has no documented storage interface."
 msgstr "L'inverter selezionato non ha un'interfaccia di accumulo documentata."
@@ -15442,10 +15448,10 @@ msgid "Choose battery…"
 msgstr "Scegli batteria…"
 
 msgid "AC: independent storage converter"
-msgstr "CA: convertitore di accumulo indipendente"
+msgstr "AC: convertitore di accumulo indipendente"
 
 msgid "DC: hybrid inverter"
-msgstr "CC: inverter ibrido"
+msgstr "DC: inverter ibrido"
 
 msgid "No inverter selected"
 msgstr "Nessun inverter selezionato"
@@ -15460,10 +15466,10 @@ msgid "Not supplied"
 msgstr "Non indicato"
 
 msgid "AC round-trip efficiency (designer input)"
-msgstr "Rendimento complessivo CA (dato del progettista)"
+msgstr "Rendimento complessivo AC (dato del progettista)"
 
 msgid "Hourly balance uses AC production and an equivalent AC round-trip efficiency once. DC coupling does not recover clipped PV energy. Unknown compatibility is not approval."
-msgstr "Il bilancio orario usa la produzione CA e conteggia una volta il rendimento equivalente di carica e scarica. Il collegamento CC non recupera energia FV tagliata dal clipping. Compatibilità sconosciuta non significa approvata."
+msgstr "Il bilancio orario usa la produzione AC e conteggia una volta il rendimento equivalente di carica e scarica. Il collegamento DC non recupera energia FV tagliata dal clipping. Compatibilità sconosciuta non significa approvata."
 
 msgid "Apply storage configuration"
 msgstr "Applica configurazione accumulo"
@@ -15496,7 +15502,7 @@ msgid "Step {current} of {total}"
 msgstr "Passaggio {current} di {total}"
 
 msgid "Configure storage, its inverter and AC or DC connection"
-msgstr "Configura accumulo, inverter associato e collegamento CA o CC"
+msgstr "Configura accumulo, inverter associato e collegamento AC o DC"
 
 msgid "Configure storage"
 msgstr "Configura accumulo"
@@ -15690,7 +15696,7 @@ msgid "and {n} more"
 msgstr "e altri {n}"
 
 msgid "nominal AC power"
-msgstr "potenza CA nominale"
+msgstr "potenza AC nominale"
 
 msgid "number of MPPT"
 msgstr "numero di MPPT"
@@ -15789,7 +15795,7 @@ msgstr "Nessuna combinazione valida tra quelle decise, e non tutte si sono potut
 
 #, python-brace-format
 msgid "{name}: DC power within the Synergy unit's maximum"
-msgstr "{name}: potenza CC entro il massimo dell'unità Synergy"
+msgstr "{name}: potenza DC entro il massimo dell'unità Synergy"
 
 msgid "At most one optimizer with a single module in the string"
 msgstr "Al più un ottimizzatore con un solo modulo nella stringa"
@@ -19527,8 +19533,13 @@ msgid "Connected"
 msgstr "Collegati"
 
 #: src/meridiana/gui
+msgctxt "bar"
 msgid "Not connected"
 msgstr "Scollegati"
+
+msgctxt "bar"
+msgid "Modules laid"
+msgstr "Moduli posati"
 
 #: src/meridiana/gui
 msgid "Modules selected"
@@ -21255,7 +21266,7 @@ msgstr "Altre combinazioni valide"
 
 #: src/meridiana/gui/qml/Meridiana/Plant/PlantPage.qml
 msgid "DC max"
-msgstr "CC max"
+msgstr "DC max"
 
 #: src/meridiana/gui/qml/Meridiana/Plant/PlantPage.qml
 msgid "oversized"
@@ -22159,12 +22170,8 @@ msgid "Exported energy is valued at the declared sale price; no national incenti
 msgstr "L'energia immessa è valorizzata al prezzo di vendita dichiarato; non si applicano incentivi nazionali."
 
 #: src/meridiana/core/rules/profiles/generic/profile.py
-msgid "Generic IEC"
-msgstr "IEC generico"
 
 #: src/meridiana/core/rules/profiles/generic/profile.py
-msgid "Generic IEC profile: physical calculations and declared data; local obligations and regulatory conformity are not assessed"
-msgstr "Profilo IEC generico: calcoli fisici e dati dichiarati; obblighi locali e conformità normativa non valutati"
 
 #: src/meridiana/core/rules/profiles/generic/profile.py
 msgid "Grid connection"
@@ -22364,7 +22371,7 @@ msgstr "Flusso di cassa di ogni anno: risparmio e vendita, meno costi di eserciz
 
 #: src/meridiana/core/rules/profiles/generic/profile.py
 msgid "inverter maximum DC voltage"
-msgstr "tensione CC massima dell'inverter"
+msgstr "tensione DC massima dell'inverter"
 
 #: src/meridiana/core/rules/profiles/generic/profile.py
 msgid "module maximum system voltage"
@@ -23093,7 +23100,7 @@ msgstr "La lettura ha superato {s} s ed è stata interrotta: il modello è tropp
 
 
 msgid "AC"
-msgstr "CA"
+msgstr "AC"
 
 
 msgid "Additional technical field"
@@ -23125,15 +23132,15 @@ msgstr "Accoppiamento"
 
 
 msgid "DC architecture"
-msgstr "Architettura CC"
+msgstr "Architettura DC"
 
 
 msgid "DC input"
-msgstr "Ingresso CC"
+msgstr "Ingresso DC"
 
 
 msgid "DC"
-msgstr "CC"
+msgstr "DC"
 
 
 msgid "Datasheet revision"
@@ -23229,15 +23236,15 @@ msgstr "MPPT a"
 
 
 msgid "Maximum AC current"
-msgstr "Corrente CA massima"
+msgstr "Corrente AC massima"
 
 
 msgid "Maximum AC power"
-msgstr "Potenza CA massima"
+msgstr "Potenza AC massima"
 
 
 msgid "Maximum DC power"
-msgstr "Potenza CC massima"
+msgstr "Potenza DC massima"
 
 
 msgid "Maximum Isc per MPPT"
@@ -23313,11 +23320,11 @@ msgstr "Moduli, fino a"
 
 
 msgid "Nominal AC power"
-msgstr "Potenza CA nominale"
+msgstr "Potenza AC nominale"
 
 
 msgid "Nominal AC voltage"
-msgstr "Tensione CA nominale"
+msgstr "Tensione AC nominale"
 
 
 msgid "Nominal energy"
@@ -23417,7 +23424,7 @@ msgstr "Stringhe per MPPT"
 
 
 msgid "The MPPT window ends above the maximum DC voltage ({top} V, {dc} V)"
-msgstr "La finestra MPPT termina sopra la tensione CC massima ({top} V, {dc} V)"
+msgstr "La finestra MPPT termina sopra la tensione DC massima ({top} V, {dc} V)"
 
 
 msgid "The MPPT window must rise: from {low} V to {high} V"
@@ -23437,11 +23444,11 @@ msgstr "La classe da {pmax} W: Voc deve superare Vmp"
 
 
 msgid "The maximum AC power is below the nominal one ({va} VA, {ac} W)"
-msgstr "La potenza CA massima è inferiore a quella nominale ({va} VA, {ac} W)"
+msgstr "La potenza AC massima è inferiore a quella nominale ({va} VA, {ac} W)"
 
 
 msgid "The maximum DC power is below the nominal AC power ({dc} W, {ac} W)"
-msgstr "La potenza CC massima è inferiore alla potenza CA nominale ({dc} W, {ac} W)"
+msgstr "La potenza DC massima è inferiore alla potenza AC nominale ({dc} W, {ac} W)"
 
 
 msgid "The usable energy is above the nominal one ({usable} kWh, {nominal} kWh)"
@@ -24123,8 +24130,13 @@ msgstr "Tavoli fissi a terra"
 msgid "Fixed ground racks…"
 msgstr "Tavoli fissi a terra…"
 
+msgctxt "bar"
 msgid "Ground racks"
 msgstr "Tavoli a terra"
+
+msgctxt "bar"
+msgid "Exclusion"
+msgstr "Esclusione"
 
 msgid "Edit fixed ground racks"
 msgstr "Modifica tavoli fissi a terra"
@@ -24951,3 +24963,148 @@ msgstr "Tracciamento dei raggi riflessi"
 
 msgid "Reflected light, modules {first}–{last} of {total}"
 msgstr "Luce riflessa, moduli {first}–{last} di {total}"
+
+#, python-brace-format
+msgid "{name} answers with the server {url}, not on this PC, with your consent"
+msgstr "{name} risponde con il server {url}, non su questo PC, con il tuo consenso"
+
+#, python-brace-format
+msgid "The server {url} is not on this PC: it receives the conversation and data Meridio reads to answer."
+msgstr "Il server {url} non è su questo PC: riceve la conversazione e i dati che Meridio legge per rispondere."
+
+msgid "Reserved project or question: the local server is not on this PC. Not sent."
+msgstr "Progetto o domanda riservati: il server locale non è su questo PC. Non inviata."
+
+msgid "Standard"
+msgstr "Standard"
+
+msgid "Standard profile: physical checks use declared data. Check local requirements separately."
+msgstr "Profilo standard. Le verifiche fisiche usano i dati dichiarati. Verificare separatamente i requisiti locali."
+
+msgid "Italy"
+msgstr "Italia"
+
+msgid "Regulatory profile"
+msgstr "Profilo normativo"
+
+msgid "Poland"
+msgstr "Polonia"
+
+msgid "Poland: building PV installations. Grid connection, incentives and full regulatory conformity require separate assessment."
+msgstr "Polonia. Per il FV sugli edifici, allaccio, incentivi e conformità complessiva richiedono verifiche separate."
+
+msgid "Applicable building regulations"
+msgstr "Regime edilizio applicabile"
+
+msgid "2026 regulation applies"
+msgstr "Si applica il regolamento 2026"
+
+msgid "Earlier regime applies"
+msgstr "Si applica il regime precedente"
+
+msgid "Confirm the applicable regime. Earlier filings or decisions may retain prior rules unless the investor requests the new regulation."
+msgstr "Verificare il regime applicabile. Per pratiche o decisioni pregresse può valere la disciplina precedente, salvo istanza dell’investitore per il nuovo regolamento."
+
+msgid "Earlier regime selected. Assess its requirements separately."
+msgstr "Regime precedente selezionato. Verificarne separatamente le prescrizioni."
+
+msgid "Roof sectors"
+msgstr "Settori FV sul tetto"
+
+msgid "No rooftop PV"
+msgstr "Nessun FV sul tetto"
+
+msgid "One sector"
+msgstr "Un settore"
+
+msgid "Multiple sectors"
+msgstr "Più settori"
+
+msgid "Largest declared sector area"
+msgstr "Area massima dichiarata dei settori"
+
+msgid "Longest declared sector span"
+msgstr "Sviluppo massimo dichiarato dei settori"
+
+msgid "Smallest declared gap between sectors"
+msgstr "Distanza minima dichiarata fra settori"
+
+msgid "Declare the roof sectors to check their dimensions."
+msgstr "Indicare i settori sul tetto per verificarne le dimensioni."
+
+msgid "{label}: {value} {unit} (≤ {limit} {unit})"
+msgstr "{label}: {value} {unit} (≤ {limit} {unit})"
+
+msgid "{label}: {value} {unit} (≥ {limit} {unit})"
+msgstr "{label}: {value} {unit} (≥ {limit} {unit})"
+
+msgid "DC routing, lightning and bonding. Verify the rescue shutdown method and its controls."
+msgstr "Posa DC, fulmini ed equipotenzialità. Verificare il metodo di messa in sicurezza per i soccorsi e i suoi comandi."
+
+msgid "Check inverter and switchboard siting, insulation monitoring, arc protection and smoke detection."
+msgstr "Verificare posizione di inverter e quadri, controllo dell’isolamento, protezione dall’arco e rivelazione fumo."
+
+msgid "Check roof construction, fire walls, openings, smoke vents and module test evidence."
+msgstr "Verificare copertura, pareti antincendio, aperture, evacuatori di fumo e prove sui moduli."
+
+msgid "Check facade, integrated and balcony installations where applicable, including height limits and exceptions."
+msgstr "Verificare facciate, FV integrato e balconi ove pertinenti, comprese altezze ed eccezioni."
+
+msgid "Verify building signage and protection against electric shock and mechanical damage outdoors."
+msgstr "Verificare segnaletica dell’edificio e protezione dai contatti elettrici e dai danni meccanici all’esterno."
+
+msgid "For rescue shutdown, verify either maintained DC voltage below 30 V within 30 s outside the module zone, or compliant switching of indoor DC wiring."
+msgstr "Per i soccorsi, verificare la riduzione permanente sotto 30 V entro 30 s fuori dalla zona moduli oppure il sezionamento dei cavi DC interni con apparati conformi."
+
+msgid "PV emergency shutdown"
+msgstr "Arresto di emergenza FV"
+
+msgid "Sustained DC voltage reduction"
+msgstr "Riduzione permanente della tensione DC"
+
+msgid "Compliant switching of indoor DC wiring"
+msgstr "Sezionamento conforme dei cavi DC interni"
+
+msgid "Maintained voltage outside the module zone"
+msgstr "Tensione mantenuta fuori dalla zona moduli"
+
+msgid "Time to reach maintained voltage"
+msgstr "Tempo per raggiungere la tensione mantenuta"
+
+msgid "{label}: {value} {unit} (< {limit} {unit})"
+msgstr "{label}: {value} {unit} (< {limit} {unit})"
+
+msgid "Verify the switching devices, rescue access, markings and interlock with the fire switch where fitted."
+msgstr "Verificare apparati di manovra, accesso dei soccorsi, segnaletica e interblocco con il comando antincendio ove presente."
+
+#: src/meridiana/core/rules/profiles/pl/profile.py
+msgid "Fill in the relevant field in Site properties. The check stays open while the information is missing."
+msgstr "Compila il campo corrispondente nelle Proprietà del sito. La verifica resta aperta finché manca il dato."
+
+#: src/meridiana/core/rules/profiles/pl/profile.py
+msgid "The check compares the declared measurement with the indicated limit. Confirm the measurement in the project documents."
+msgstr "La verifica confronta la misura dichiarata con il limite indicato. Riscontra la misura negli elaborati di progetto."
+
+#: src/meridiana/core/rules/profiles/pl/profile.py
+msgid "Record the evidence for the cited provision in the project documents."
+msgstr "Riporta negli elaborati di progetto i riscontri relativi alla disposizione citata."
+
+msgctxt "unit"
+msgid "DC/AC"
+msgstr "DC/AC"
+
+msgctxt "unit"
+msgid "DC"
+msgstr "DC"
+
+msgctxt "unit"
+msgid "AC"
+msgstr "AC"
+
+msgctxt "unit"
+msgid "kWp"
+msgstr "kWp"
+
+msgctxt "unit"
+msgid "Wp"
+msgstr "Wp"

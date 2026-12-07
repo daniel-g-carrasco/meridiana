@@ -38,19 +38,61 @@ T.ApplicationWindow {
         ScriptAction { script: root.leavingPhase = "" }
     }
     Connections { target: Theme; function onPhaseMotionChanged() { if (!Theme.phaseMotion) { phaseExit.stop(); root.leavingPhase = "" } } }
-    property var visitedPhases: ["model"]
-    // The pages of the other phases are made a little at a time once the window is up, so that the first time a phase
-    // is entered does not stop everything for a second or two; entered before, the Loader finishes at once.
-    property bool pagesWarm: false
-    Timer { id: warmWait; interval: 1200; running: root.visible && !root.pagesWarm && !!root.partSources.plan; onTriggered: root.warmPages() }
-    // Not while the models under them are still changing: a list reset during the incubation is lost work and a warning.
-    Connections { target: backend; enabled: !root.pagesWarm; function onSceneChanged() { if(warmWait.running) warmWait.restart() } }
-    function warmPages() {
-        pagesWarm=true
-        // Not the report: its lists change under the incubator (Qt: «destroyed during incubation»), it is made on entry.
-        for(const p of shell.phases) if(p.id!=="report" && !visitedPhases.includes(p.id)) { visitedPhases=visitedPhases.concat([p.id]); inspectorPhases.append({phaseId:p.id}) }
+    signal preloadInteraction(bool held)
+    function phaseLoader(repeater, phase, role) {
+        for (let i = 0; i < repeater.count; ++i) {
+            const loader = repeater.itemAt(i)
+            if (loader && loader[role] === phase) return loader
+        }
+        return null
     }
-    ListModel { id: inspectorPhases; ListElement { phaseId: "model" } }
+    PagePreloader {
+        id: pagePreloader
+        hostWindow: root
+        incubation: typeof pageIncubation === "undefined" ? null : pageIncubation
+        preparationEnabled: !!incubation && root.preloadPages && !!root.partSources.plan
+        available: !root.fileOpen && !root.menuFocused && !(barMenu && barMenu.visible) && !workspace.resizing
+            && !workspace.draggedPanel && !root.modalOpen
+            && (typeof work === "undefined" || !work.rows.some(job => !root.backgroundPreparationJobs.includes(job.slot)))
+        // The quiet interval follows gestures. Automatic refreshes have their own job slots.
+        quietInterval: 1200
+        betweenPages: 160
+        // At 10,000 modules the production inspector can take 4.6 s to incubate while
+        // the plan is in use. Keep the hidden load alive; interaction still pauses it.
+        stallInterval: 12000
+        foregroundReady: () => {
+            const page = root.phaseLoader(phasePages, root.phase, "modelData")
+            return page && String(page.preloadSource) ? !!page.contentReady : !!(root.planItem || root.sceneItem)
+        }
+        candidates: () => {
+            const loaders = []
+            for (const phase of ["production", "consumption", "economics", "plant"]) {
+                loaders.push(root.phaseLoader(phasePages, phase, "modelData"),
+                             root.phaseLoader(inspectorPages, phase, "phaseId"))
+            }
+            return loaders
+        }
+    }
+    // Meridio's non-modal stage is always in the overlay. A veil marks an actual modal.
+    readonly property bool modalOpen: !!T.Overlay.overlay && T.Overlay.overlay.children.some(child => child.veilProgress !== undefined)
+    readonly property var backgroundPreparationJobs: ["year", "scene", "checks", "plant"]
+    property bool preloadPages: typeof pagePreloadEnabled === "undefined" || pagePreloadEnabled
+    onPreloadInteraction: held => pagePreloader.interaction(held)
+    component PreparedPhase: M.PhaseLoader {
+        id: candidate
+        required property url preloadSource
+        required property bool preloadAllowed
+        property bool visited: shown
+        property bool preloaded: false
+        property bool preloadFailed: false
+        property Component preloadComponent: null
+        wanted: visited || shown || preloaded || pagePreloader.preparing(candidate)
+        source: preloadComponent ? "" : preloadSource
+        sourceComponent: preloadComponent
+        onShownChanged: if (shown) visited = true
+        onContentReadyChanged: if (contentReady) pagePreloader.inspect(candidate)
+        onStatusChanged: if (status === Loader.Error) pagePreloader.inspect(candidate)
+    }
     signal phaseSelected(string phase)
     // Plant opens on the plan alone, as in the Widgets; its 3D and split are chosen there (R402) and kept for the phase.
     property var viewOfPhase: ({plant:"plan"})
@@ -60,7 +102,7 @@ T.ApplicationWindow {
         viewOfPhase[viewPhase]=viewMode; viewPhase=phase
         viewMode=viewOfPhase[phase] || "both"
     }
-    onPhaseChanged: { phaseChanging(); M.Help.close(); followView(); if(!visitedPhases.includes(phase)) { visitedPhases=visitedPhases.concat([phase]); inspectorPhases.append({phaseId:phase}) }; workspace.arrangementChanged(); arrangeTimer.restart(); phaseSelected(phase) }
+    onPhaseChanged: { phaseChanging(); M.Help.close(); followView(); pagePreloader.defer(); workspace.arrangementChanged(); arrangeTimer.restart(); phaseSelected(phase) }
     property bool fileOpen: false
     property bool fileShown: false
     // R537: something to save (the « *» of the title, app.py _retitle, measured once per change): the dot on File
@@ -915,12 +957,18 @@ T.ApplicationWindow {
             helpName: "propertiesHelp"; helpShown: root.phase !== "model" || typeof inspectors === "undefined"
             helpKey: typeof helpBook !== "undefined" && helpBook ? helpBook.cardKey : ""
             // R625: made again whole if Qt threw the warmed one away half made (M.WholeLoader)
-            Repeater { model: inspectorPhases
-                M.PhaseLoader { objectName: "propertiesPartLoader"; required property string phaseId
+            Repeater {
+                id: inspectorPages
+                model: ["model", "plant", "production", "consumption", "economics", "report"]
+                PreparedPhase {
+                    required property string modelData
+                    readonly property string phaseId: modelData
+                    objectName: "propertiesPartLoader"
+                    preloadAllowed: phaseId !== "model" && phaseId !== "report"
                     anchors.fill: parent
                     M.PhaseFade { current: root.phase===phaseId; leaving: root.leavingPhase===phaseId; animateEntry: root.leavingPhase!=="" }
                     shown: root.phase===phaseId
-                    source: root.partSources[phaseId+"_properties"] || root.partSources[phaseId+"Inspector"] || (phaseId==="plant" ? root.partSources.plant : "") || root.partSources.properties || "PropertiesPanel.qml"
+                    preloadSource: root.partSources[phaseId+"_properties"] || root.partSources[phaseId+"Inspector"] || (phaseId==="plant" ? root.partSources.plant : "") || root.partSources.properties || "PropertiesPanel.qml"
                 }
             } }
         DockPanel { id: checks; objectName: "checksPanel"; panelId: "checks"; zone: "bottom"; title: checksLoader.item && checksLoader.item.panelTitle!==undefined ? checksLoader.item.panelTitle : L.checks; workspace: root.workspaceItem
@@ -1026,8 +1074,10 @@ T.ApplicationWindow {
             }
             // R625 (the Balance page left empty): a page warmed while hidden and thrown away half made by Qt is made
             // again, whole, when its phase is shown (M.WholeLoader)
-            Repeater { model: ["production","consumption","economics","report"]
-                M.PhaseLoader { required property string modelData
+            Repeater {
+                id: phasePages
+                model: ["production", "consumption", "economics", "report"]
+                PreparedPhase { required property string modelData
                     objectName: "phasePageLoader-" + modelData
                     // R37: the page in view follows a dragged edge live, unless the steps cost too much
                     // (workspace.holdContent): then it keeps its size (the centre clips it) until the release; a page
@@ -1035,12 +1085,10 @@ T.ApplicationWindow {
                     // before it is shown laid out at no size could not make its charts' delegates)
                     anchors.fill: !(workspace.resizing && (workspace.holdContent || !shown)) ? parent : undefined; anchors.margins: Theme.layout.PAD
                     anchors.topMargin: Theme.layout.PAD+(yearBanner.visible ? yearBanner.height+Theme.space.S : 0)
-                    property bool visited: false
                     M.PhaseFade { current: root.phase===modelData; leaving: root.leavingPhase===modelData }
                     shown: root.phase===modelData
-                    onShownChanged: if(shown) visited=true
-                    wanted: visited || shown || (root.pagesWarm && modelData!=="report")
-                    source: root.partSources[modelData] || ""
+                    preloadAllowed: modelData !== "report"
+                    preloadSource: root.partSources[modelData] || ""
                 }
             }
             Prototype.YearChart { id: chart; anchors.fill: !(workspace.resizing && workspace.holdContent) ? parent : undefined; anchors.margins: Theme.layout.PAD
@@ -1174,11 +1222,17 @@ T.ApplicationWindow {
     Item {
         id: filePage
         objectName: "filePage"; visible: root.fileShown
+        property bool visited: false
+        onVisibleChanged: if (visible) visited = true
         Keys.onPressed: event => root.altPressed(event)
         Keys.onReleased: event => root.altReleased(event)
         anchors.fill: parent; anchors.leftMargin: Theme.layout.EDGE; anchors.rightMargin: Theme.layout.EDGE
         anchors.topMargin: Theme.layout.TOP; anchors.bottomMargin: 0       // R645, as the cards
-        Loader { objectName: "filePartLoader"; anchors.fill: parent; source: root.partSources.file || "FallbackFile.qml" }
+        Loader {
+            objectName: "filePartLoader"; anchors.fill: parent
+            active: root.fileOpen || root.fileShown || filePage.visited
+            source: root.partSources.file || "FallbackFile.qml"
+        }
     }
     // R536 (Daniel: «le schede che si spostano devono superare le scritte al fondo»): the bar at the foot under the
     // window's content, so a card carried, floating or docked low is drawn over its words, never under them (the

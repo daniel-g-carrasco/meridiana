@@ -93,6 +93,9 @@ class Provider:
     model: str = ""
     family: str = ""
     cloud: bool = False
+    # the local server's address when it is on another computer (privacy.is_local, S1): `cloud` then, asked and
+    # redacted as a cloud provider is
+    elsewhere: str = ""
     stop: threading.Event = field(default_factory=threading.Event, repr=False)
     # time.monotonic() of the last event received, reasoning and tool calls included: the window's limit is for
     # silence, not for the time a reasoning model takes before its first visible word (written by the reader)

@@ -75,8 +75,13 @@ class LiveWindowTest(unittest.TestCase):
                     wait_for(lambda: dialog.property("opened"))
                     if accept:
                         self.assertIn("Synthetic roof", host.tasks.mcpReview["text"])
-                    button = dialog.findChild(QObject, "dialogAccept" if accept else "dialogReject")
-                    click(app, win, point(button))
+                    confirm = dialog.findChild(QObject, "dialogAccept")
+                    cancel = dialog.findChild(QObject, "dialogReject")
+                    # An opened popup can precede its footer layout. A click needs two distinct targets.
+                    wait_for(lambda: confirm.isVisible() and cancel.isVisible() and confirm.width() > 0
+                             and cancel.width() > 0 and not cancel.boundingRect().intersects(
+                                 confirm.mapRectToItem(cancel, confirm.boundingRect())))
+                    click(app, win, point(confirm if accept else cancel))
                     wait_for(lambda: not dialog.property("visible"))
 
                 opened = wire(first, "get_active_project", sources)["context"]

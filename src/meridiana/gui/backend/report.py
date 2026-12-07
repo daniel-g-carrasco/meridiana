@@ -24,8 +24,6 @@ from meridiana.app import report_job
 from meridiana.app.interface import report_words
 from meridiana.app.report import reports
 from meridiana.app.platform.config import Config
-# with the window, not at the first report's request on its thread (16 ms)
-from meridiana.gui.paper.report import kind_of, register_paths
 from meridiana.i18n import N_, _, ngettext
 from . import scroll_log
 from . import report_pages       # imported with the page: never for the first time on a delivery (30 ms)
@@ -125,6 +123,9 @@ class ReportBackend(AheadPreview, QObject):
 
     @Property('QVariantList', notify=contentChanged)
     def chapters(self):
+        if self._chapters is None:
+            self._chapters = reports.chapter_choices(
+                self.session.project.regulatory_profile, self._settings, self.report_data())
         return self._chapters
 
     @Property('QVariantList', notify=contentChanged)
@@ -258,15 +259,7 @@ class ReportBackend(AheadPreview, QObject):
         if settings["profile"] and settings["profile"] not in names:
             self._profiles.append({"name": _("{name} (not in the Settings)").format(name=settings["profile"]),
                                    "id": settings["profile"]})
-        self._chapters = []
-        labels = {"sim": _("the production"), "results": _("modules laid"), "plant": _("inverters"),
-                  "load": _("the consumption"), "econ": _("the economics"), "checks": _("checks")}
-        for n, cid in enumerate(reports.templates()[settings["template"]].chapters, 1):
-            c = reports.chapters(profile_id=self.session.project.regulatory_profile)[cid]
-            missing = reports.missing(c, self.report_data())
-            reason = _("Left out: it needs {what}.").format(what=", ".join(labels.get(k, k) for k in missing)) if missing else ""
-            self._chapters.append({"id": cid, "title": f"{n}. {c.title}", "checked": cid not in settings["off"],
-                                   "enabled": not missing, "note": c.note, "reason": reason})
+        self._chapters = None
         key = json.dumps(settings["attachments"], sort_keys=True)
         if key != self._attachment_key:
             self._attachment_key = key
@@ -456,12 +449,11 @@ class ReportBackend(AheadPreview, QObject):
     @Slot(str, int)
     def exportReport(self, path, kind=0):
         """The report as the file dialog's filter says (0 PDF, 1 ODT, 2 DOCX, R460): the extension put right."""
-        from meridiana.gui.paper.report import KINDS
         if path.startswith("file:"):
             path = QUrl(path).toLocalFile()
         if not path:
             return
-        suffix = KINDS[kind] if 0 <= kind < len(KINDS) else "pdf"
+        suffix = reports.KINDS[kind] if 0 <= kind < len(reports.KINDS) else "pdf"
         target = Path(path)
         if target.suffix.lower() != "." + suffix:
             target = target.with_name(target.name + "." + suffix) if target.suffix.lower() not in (
@@ -570,7 +562,7 @@ class ReportBackend(AheadPreview, QObject):
         preview = self._mode == "preview"
         ahead = preview and self._ahead_run
         targets = [] if preview else [str(self._target)] + (
-            [str(t) for t in register_paths(self._target)] if self._settings["register"] else [])
+            [str(t) for t in reports.register_paths(self._target)] if self._settings["register"] else [])
         root = self._root()
         drop, self._drop = self._drop, []
         exports = self._exports_path()
@@ -585,7 +577,7 @@ class ReportBackend(AheadPreview, QObject):
                    "extra": extra, "profile": self.profile(),
                    "embedded": signed["source"] == "embedded" and signed["profile"] is None,
                    "language": i18n.language(), "width": 1240,
-                   "kind": kind_of(self._target) if not preview else "pdf",
+                   "kind": reports.kind_of(self._target) if not preview else "pdf",
                    "register": self._settings["register"], "date": datetime.date.today().strftime("%d/%m/%Y"),
                    "root": str(root), "targets": targets, "pause": str(root / "pause") if ahead else None,
                    "low": ahead, "spare": self._active and not ahead, "drop": drop, "remember": remember}

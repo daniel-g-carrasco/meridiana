@@ -123,6 +123,11 @@ ITALIAN = {'Not extracted': 'Traduzione'}
                                 for line in compile_po.check_all(root)))
             page.write_text(calls + "keys = {'send': 'Send', 'stop': 'Stop', 'close': 'Close'}\n", encoding='utf-8')
             self.assertEqual(compile_po.check_all(root), [])
+            # chance matches of different languages do not add up to a table
+            page.write_text("labels = {'file': 'File', 'data': 'Data', 'name': 'Name'}\n", encoding='utf-8')
+            italian, german = {'Rows': 'File', 'Date': 'Data'}, {'Name of it': 'Name'}
+            self.assertEqual(compile_po.dictionaries(root, [italian, german]), [])
+            self.assertEqual(len(compile_po.dictionaries(root, [{**italian, **german}])), 1)
 
     def test_no_translator_is_written_in_python(self):
         """R593: Qt translates on its own threads too (the QML loader's) and a translate() in Python there stops the

@@ -22,6 +22,8 @@ import shutil
 import zipfile
 from pathlib import Path
 
+from meridiana import i18n
+
 from . import embed_fonts
 from .editable import (GUTTER_MM, Context, Item, Picture, TableSpec, clean, facts_spec, font_files, hex_rgb, runs,
                        step_spec, table_spec)
@@ -34,7 +36,7 @@ PPR_ORDER = ["pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "w
 TCPR_ORDER = ["cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd", "noWrap", "tcMar", "textDirection",
               "tcFitText", "vAlign", "hideMark"]
 THEME_FONT_ATTRS = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
-LANGUAGES = {"it": "it-IT", "en": "en-GB", "de": "de-DE", "fr": "fr-FR", "es": "es-ES"}
+LANGUAGES = {code: language.locale.replace("_", "-") for code, language in i18n.LANGUAGES.items()}
 NUMBER_TAB = {1: 1.05, 2: 0.9}    # cm: where a heading's title starts after its number, room for «11», «9.10»
 CONTENTS_TAB = 1.4                 # cm: the contents' column of the numbers, the PDF's 14 mm
 TEXT_WIDTH = 17.4

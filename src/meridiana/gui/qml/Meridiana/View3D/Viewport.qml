@@ -215,7 +215,6 @@ Control {
     property bool snaps: true
     property var gizmoData: JSON.parse(JSON.stringify(sceneBackend.gizmo))
     property var verticesData: JSON.parse(sceneBackend.verticesJson)
-    readonly property int edgeCount: sceneBackend.selectionEdgeCount
     property var hoverData: JSON.parse(sceneBackend.hoverDataJson)
     property QtObject moduleTipSource: null
     property bool moduleTipStale: true
@@ -226,7 +225,7 @@ Control {
             hoverRest.restart()
     }
     property var selectionCentre: JSON.parse(JSON.stringify(sceneBackend.selectionCentre))
-    property var navStyles: JSON.parse(JSON.stringify(sceneBackend.navigationStyles))
+    property var navStyles: JSON.parse(sceneBackend.navigationStylesJson)
     property var gizmoDrag: null
     property var gizmoValue: [0,0,0]
     property string gizmoHot: ""
@@ -738,7 +737,9 @@ Control {
             haloName: "outlineHalo"
             haloCull: Material.FrontFaceCulling
             geometry: sceneBackend.outlineGeometry
-            visible: !section.active && root.edgeCount > 0
+            // Empty RibbonGeometry has one degenerate triangle. Preparing its materials with the scene
+            // keeps first-use shader compilation out of the next pointer gesture.
+            visible: !section.active
             pixelSize: root.outlinePixel
             ink: sceneBackend.selectionColor
         }

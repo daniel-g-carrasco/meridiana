@@ -185,8 +185,14 @@ class FrameTheme(QObject):
             self.frame(window)
 
 
-_INPUT = frozenset((QEvent.Type.KeyPress, QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick,
-                    QEvent.Type.Wheel, QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate, QEvent.Type.NativeGesture))
+_INPUT = frozenset((QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress, QEvent.Type.MouseButtonPress,
+                    QEvent.Type.MouseButtonDblClick, QEvent.Type.Wheel, QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate,
+                    QEvent.Type.NativeGesture))
+_BUTTON_EVENTS = frozenset((QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
+                            QEvent.Type.MouseButtonDblClick, QEvent.Type.MouseMove))
+_TOUCHES = frozenset((QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate))
+_GESTURE_END = frozenset((QEvent.Type.TouchEnd, QEvent.Type.TouchCancel, QEvent.Type.MouseButtonRelease,
+                          QEvent.Type.WindowDeactivate))
 
 
 class AltTap(QObject):
@@ -194,6 +200,7 @@ class AltTap(QObject):
     another key, a button of the mouse pressed, moved with or let go (R527: Alt held to carry a card as a tab never
     opens the menu). `held` tells Alt down and up, a combination or not, for whoever reads it while carrying."""
 
+    interaction = Signal(bool)
     tapped = Signal()
     pressed = Signal(float, float)          # a button of the mouse, where in the window (the menu bar hides)
     held = Signal(bool)                     # Alt down or up (R527, the cards carried as tabs)
@@ -202,12 +209,25 @@ class AltTap(QObject):
         super().__init__(parent)
         self.armed = False
         self.buttons = Qt.MouseButton.NoButton
+        self.touching = False
         window.installEventFilter(self)
 
     def eventFilter(self, _obj, event) -> bool:
         kind = event.type()
-        if kind in _INPUT or (kind == QEvent.Type.MouseMove and event.buttons() != Qt.MouseButton.NoButton):
+        if kind in _BUTTON_EVENTS:
+            self.buttons = event.buttons()
+        if kind in _TOUCHES:
+            self.touching = True
+        elif kind in _GESTURE_END and kind != QEvent.Type.MouseButtonRelease:
+            self.touching = False
+        if kind == QEvent.Type.WindowDeactivate:
+            self.buttons = Qt.MouseButton.NoButton
+        held = self.touching or self.buttons != Qt.MouseButton.NoButton
+        if kind in _INPUT or (kind == QEvent.Type.MouseMove and held):
             activity.touch()            # r27: the designer at work, nothing made ahead now (activity.py)
+            self.interaction.emit(held)
+        elif kind in _GESTURE_END:
+            self.interaction.emit(held)
         if kind == QEvent.Type.KeyPress:
             alone = event.key() == Qt.Key.Key_Alt and not event.isAutoRepeat() and not (
                 event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
@@ -226,13 +246,10 @@ class AltTap(QObject):
                     return True
         elif kind == QEvent.Type.MouseButtonPress:
             self.armed = False
-            self.buttons = event.buttons()
             self.pressed.emit(event.position().x(), event.position().y())
         elif kind == QEvent.Type.MouseButtonRelease:
             self.armed = False
-            self.buttons = event.buttons()
         elif kind == QEvent.Type.MouseMove:
-            self.buttons = event.buttons()
             if self.buttons != Qt.MouseButton.NoButton:
                 self.armed = False
         elif kind in (QEvent.Type.MouseButtonDblClick, QEvent.Type.Wheel,

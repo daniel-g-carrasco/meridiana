@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 # in the Properties of Qt Quick only: the Widgets stand as they are while the rewrite goes on (R417, R418)
-QUICK_ONLY = {"asset",                        # R374 (r22-f2): the model drawn for a 3D object, Quick only
+QUICK_ONLY = {"regulatory_profile", "asset",                        # R374 (r22-f2): the model drawn for a 3D object, Quick only
               "base", "on", "part_of", "saddles.direction", "saddles.band", "saddles.tilt", "saddles.channel",
               "saddles.depth", "saddles.offset",       # study 37 (r20-solidi): the Widgets stay 2,5D
               "params.alignment", "params.target_kwp",

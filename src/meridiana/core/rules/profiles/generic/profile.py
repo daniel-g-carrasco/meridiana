@@ -8,7 +8,7 @@ from meridiana.i18n import _, N_
 from meridiana.core.rules.profiles import common
 from meridiana.core.rules.types import Facts, FirePolicy, InputField, Item, PolicyFlows, StandardRef
 
-SCOPE = N_("Generic IEC profile: physical calculations and declared data; local obligations and regulatory conformity are not assessed")
+SCOPE = N_("Standard profile: physical checks use declared data. Check local requirements separately.")
 ELECTRICAL_SCOPE = N_("Checks limited to physical data; regulatory conformity is not assessed")
 MISSING = N_("Missing declared data: {data}")
 
@@ -151,6 +151,8 @@ class GenericElectrical:
 
 @dataclass(frozen=True)
 class GenericProfile:
+    name = N_("Standard")
+    checks_before_layout = False
     id: str = "generic"
     revision: int = 1
 
@@ -265,7 +267,7 @@ class GenericProfile:
     def text(self, key):
         return {"scope": _(SCOPE), "electrical_scope": _(ELECTRICAL_SCOPE), "missing_data": _(MISSING),
                 "auto_unavailable": _("Automatic electrical sizing is unavailable in this profile; enter manual strings and declared equipment data"),
-                "profile_name": _("Generic IEC"), "ballast_warning": "", "fire_source": "", "exclusion_band": _("Free band"),
+                "profile_name": _(self.name), "ballast_warning": "", "fire_source": "", "exclusion_band": _("Free band"),
                 "manual_edge_0": _("Modules intersect an exclusion or its explicit clearance."),
                 "manual_edge_1": _("Modules cross the explicit geometric margin."),
                 "manual_edge_2": _("Modules cross the explicit geometric margin."),

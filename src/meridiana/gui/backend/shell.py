@@ -55,7 +55,7 @@ def labels():
         drawHint='Drag: rectangle · Esc: select',
         saveAs='Save as…', retry='Try again', unsaved='Changes not saved yet: Ctrl+S saves them',
     ).items()}
-    locale = QLocale('it_IT') if i18n.language() == 'it' else QLocale('en_GB')
+    locale = QLocale(i18n.current().locale)
     words.update(jan=locale.monthName(1), dec=locale.monthName(12))
     return words
 
@@ -92,6 +92,7 @@ class ShellController(QObject):
     menuBarRequested = Signal(bool, 'QVariant')
     projectDirtyChanged = Signal()
     planStatusChanged = Signal()
+    noticeChanged = Signal()
 
     def __init__(self, bridge, parent=None):
         super().__init__(parent)
@@ -211,14 +212,17 @@ class ShellController(QObject):
     def arrangeBack(self):
         self._tell(_('Back as it was: this shape of the window stays so until «Restore the default layout».'))
 
+    def set_notice_text(self, text):
+        if self._notice != text:
+            self._notice = text
+            self.noticeChanged.emit()
+
     def _tell(self, text, ms=15000):
-        self._notice = text
-        self.changed.emit()
+        self.set_notice_text(text)
 
         def clear():
             if self._notice == text:
-                self._notice = ''
-                self.changed.emit()
+                self.set_notice_text('')
         QTimer.singleShot(ms, self, clear)
 
     @Slot(int, int, str, 'QVariantMap', result='QVariantMap')
@@ -384,17 +388,10 @@ class ShellController(QObject):
 
     @Slot(bool)
     def layoutRestored(self, previous):
-        self._notice = (_('The panels are back as they were before.') if previous else
-                        _('The panels are back as at the first start. {keys} again within {seconds} seconds brings back the arrangement before.').format(
-                            keys=', '.join(self._bindings.get('default_layout', ())), seconds=15))
-        self.changed.emit()
-        notice = self._notice
-
-        def clear():
-            if self._notice == notice:
-                self._notice = ''
-                self.changed.emit()
-        QTimer.singleShot(15000, self, clear)
+        text = (_('The panels are back as they were before.') if previous else
+                _('The panels are back as at the first start. {keys} again within {seconds} seconds brings back the arrangement before.').format(
+                    keys=', '.join(self._bindings.get('default_layout', ())), seconds=15))
+        self._tell(text)
 
     @Slot(str)
     def show_notice(self, text, ms=15000, kind='', action=''):
@@ -411,7 +408,7 @@ class ShellController(QObject):
         self._notice_generation += 1     # Repeating the same sentence starts a fresh interval.
         generation = self._notice_generation
         notice = self._notice
-        self.changed.emit()
+        self.noticeChanged.emit()
         if not ms:
             return
         fade = Motion.SLOW if kind == 'done' else 0
@@ -419,12 +416,12 @@ class ShellController(QObject):
         def fading():
             if self._notice_generation == generation and self._notice == notice:
                 self._notice_fading = True
-                self.changed.emit()
+                self.noticeChanged.emit()
 
         def clear():
             if self._notice_generation == generation and self._notice == notice:
                 self._notice, self._notice_kind, self._notice_fading = '', '', False
-                self.changed.emit()
+                self.noticeChanged.emit()
         if fade:
             QTimer.singleShot(max(0, ms - fade), self, fading)
         QTimer.singleShot(ms, self, clear)
@@ -433,14 +430,14 @@ class ShellController(QObject):
     def dismissNotice(self):
         """The cross of a notice that stays (R537: an error of a save)."""
         self._notice, self._notice_kind, self._notice_fading = '', '', False
-        self.changed.emit()
+        self.noticeChanged.emit()
 
     def _kind(self):
         return self._notice_kind if self._notice and self._notice == self._notice_of else ''
 
-    noticeKind = Property(str, _kind, notify=changed)
-    noticeAction = Property(str, lambda self: getattr(self, '_notice_action', '') if self._kind() else '', notify=changed)
-    noticeFading = Property(bool, lambda self: self._notice_fading and bool(self._kind()), notify=changed)
+    noticeKind = Property(str, _kind, notify=noticeChanged)
+    noticeAction = Property(str, lambda self: getattr(self, '_notice_action', '') if self._kind() else '', notify=noticeChanged)
+    noticeFading = Property(bool, lambda self: self._notice_fading and bool(self._kind()), notify=noticeChanged)
 
     @Slot(str, result=bool)
     def available(self, command):
@@ -526,7 +523,7 @@ class ShellController(QObject):
     def currentVariant(self):
         return self.bridge.session.project.variant
 
-    @Property(str, notify=changed)
+    @Property(str, notify=noticeChanged)
     def notice(self):
         return self._notice
 
@@ -544,12 +541,11 @@ class ShellController(QObject):
     def trigger(self, command):
         handler = self._handlers.get(command)
         if handler is None:
-            self._notice = _('not available')
-            self.changed.emit()
+            self.set_notice_text(_('not available'))
             return False
         if self._notice and not self._kind().startswith('error'):      # R537: an error stays until closed
             self._notice, self._notice_kind = '', ''
-            self.changed.emit()
+            self.noticeChanged.emit()
         handler()
         self.commandRequested.emit(command)
         return True

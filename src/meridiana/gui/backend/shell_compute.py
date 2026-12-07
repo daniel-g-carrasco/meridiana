@@ -48,7 +48,7 @@ def progress_line(job, line):
 class Worker(QObject):
     """One computation in one process: `spare` is a process already warm, or None to start one cold. `photo` is the
     session's (session.photo()): pickled as it is, made a project in the process (worker)."""
-    layout = Signal(int, object, object)
+    layout = Signal(int, object, object, object)
     step = Signal(int, float, int, str)
     part = Signal(int, float, int, str)
     finished = Signal(int, object, object, object)
@@ -83,8 +83,8 @@ class Worker(QObject):
             if self.cancelled:
                 continue
             if line.strip() == b'layout':
-                results, keys = frame_of(self.folder / 'layout.bin')
-                self.layout.emit(self.generation, results, keys)
+                results, keys, *drawing = frame_of(self.folder / 'layout.bin')
+                self.layout.emit(self.generation, results, keys, drawing[0] if drawing else None)
             else:
                 progress_line(self, line)
 
@@ -332,7 +332,7 @@ class LiveWorker(QObject):
     (layout.bin, result.bin: frames, data/frames.py) are read on a thread of the window's jobs (app/year_read.py, on
     `center`) and given on the window's turns, a piece each (R598, study 48 chapter 6 step 4): before, the year's 80 MB
     were read and unpickled here, 0,8-1,6 s of the window on Rho. The layouts first, then the year."""
-    layout = Signal(int, object, object)
+    layout = Signal(int, object, object, object)
     step = Signal(int, float, int, str)
     part = Signal(int, float, int, str)
     finished = Signal(int, object, object, object)
@@ -380,22 +380,17 @@ class LiveWorker(QObject):
         def failed(_kind, text):
             self._reads -= 1
             came(None, text)
-        self.center.submit(year_read.KIND, year_read.file_request(self.folder / f'{name}.bin'),
+        self.center.submit(year_read.KIND, year_read.file_request(self.folder / f'{name}.bin', unpack=name == 'layout'),
                            slot=f'{year_read.KIND.name}:{id(self)}:{name}', on_done=done, on_failed=failed)
 
-    def _layout_came(self, blob, _error):
-        if not self.cancelled and blob is not None:
-            try:
-                results, keys = frames.loads(blob)
-            except UNREADABLE:          # as before: a layout that cannot be read is not given, the year still is
-                results = keys = None
-            if results is not None:
-                self.center.piece('year.layout', self._give_layout, results, keys)
+    def _layout_came(self, layout, _error):
+        if not self.cancelled and layout is not None:
+            self.center.piece('year.layout', self._give_layout, *layout)
         self._next()
 
-    def _give_layout(self, results, keys):
+    def _give_layout(self, results, keys, drawing=None):
         if not self.cancelled:
-            self.layout.emit(self.generation, results, keys)
+            self.layout.emit(self.generation, results, keys, drawing)
 
     def _done(self):
         if self.cancelled or self.delivered:
@@ -597,9 +592,9 @@ class ShellBridge(Bridge):
     def _compute(self):
         """The year computed: in the process kept for the session (Calculator), or one process for this year."""
         self._background, self._next_background = self._next_background, False
-        options = None
+        options = {'draw_plan': True} if self.session.wiring_options is not None else {}
         if self._background:
-            options = {'low': True, 'workers': 1 if resources.on_battery() else self.background['workers']}
+            options.update(low=True, workers=1 if resources.on_battery() else self.background['workers'])
         try:
             self._asked_year()
             if live_compute():
@@ -617,7 +612,7 @@ class ShellBridge(Bridge):
             self._busy, self._error = False, str(error)
             self.stateChanged.emit()
             return
-        self._job.layout.connect(self.accept_layout)
+        self._job.layout.connect(self._year_layout)
         self._job.step.connect(self._step)
         self._job.part.connect(self._part)
         self._job.finished.connect(self._finished)
@@ -629,15 +624,19 @@ class ShellBridge(Bridge):
         if not self._closed:
             super()._ask_layout()
 
+    @Slot(int, object, object, object)
+    def _year_layout(self, generation, results, keys, drawing):
+        self.accept_layout(generation, results, keys, drawing=drawing)
+
     @Slot(int, object, object)
-    def accept_layout(self, generation, results, keys, realigned=False, photo=None):
+    def accept_layout(self, generation, results, keys, realigned=False, photo=None, drawing=None):
         """Through a pickle every layout is a new object: a sub-field whose inputs did not change keeps its own,
         so that only the ones really changed are told to the views (the year's layouts; the jobs' layout sends
         only those changed, layout_job.results_of)."""
         known, old = self.session.results, self.session.layout_keys
         kept = {sid: known[sid] if sid in known and sid in old and old[sid] == keys.get(sid) else result
                 for sid, result in results.items()}
-        taken = super().accept_layout(generation, kept, keys, realigned, photo)
+        taken = super().accept_layout(generation, kept, keys, realigned, photo, drawing)
         if taken and self.session.realigned:
             text = self.session.realigned_text(self.session.realigned)
             self._piece('bridge.notice', lambda: self.noticed.emit(text))
@@ -814,8 +813,12 @@ def worker(folder, live=False):
             # they have imported everything by the time the network needs them (R435)
             from meridiana.core.compute import resources
             resources.warm()
-        results, keys, _unused = jobs.layout_of(project, known)
-        frames.write(folder / 'layout.bin', (results, keys))       # read on a thread of the window (LiveWorker)
+        results, keys, laid = jobs.layout_of(project, known)
+        layout = (results, keys)
+        if options.get('draw_plan') and (laid or set(known or {}) != keys.keys()):
+            from meridiana.app.view import plan_modules
+            layout += (plan_modules.prepare(results),)
+        frames.write(folder / 'layout.bin', layout)       # read on a thread of the window (LiveWorker)
         print('layout', flush=True)
         if not year:
             frames.write(folder / 'result.bin', ({}, {'layout_only': True}))

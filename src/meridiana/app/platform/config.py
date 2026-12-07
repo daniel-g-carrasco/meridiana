@@ -379,7 +379,7 @@ class Config:
     assistant_voice_speed: float = 1.15     # 0.8 to 1.4 (R492)
     assistant_kokoro_dir: str = ""
     assistant_kokoro_python: str = ""
-    language: str = ""                   # "" = the desktop's; "en", "it"
+    language: str = ""                   # "" = the desktop's, else a code of i18n.LANGUAGES
     memory_share: float = 0.0            # version 27 to 31: the memory for the caches (0 automatic, else a share of the
                                          # machine); kept for those versions, no longer read (memory_mode, R548)
     memory_mode: str = "auto"            # R548: "save", "auto", "all" (resources.Budget, resources.preload)

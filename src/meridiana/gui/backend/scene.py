@@ -80,6 +80,8 @@ class SceneBackend(QObject):
         self.lawn = Lawn(self)              # R602: the lawn opened on the model's basements and terrain
         self.outline_geometry = RibbonGeometry()
         self.outline_geometry.setParent(self)
+        # The outline participates in the first render, before the scene job delivers its mesh.
+        self.outline_geometry.set_segments([])
         # the strings and the optimizers in the Plant (R433, R456)
         self.string_geometry = RibbonGeometry()
         self.string_geometry.setParent(self)
@@ -129,7 +131,8 @@ class SceneBackend(QObject):
         self.decoration_slots = DecorationSlots(self, QUrl.fromLocalFile(str(instance_file(self.cache, np.zeros((0, 20))))))
         self.asset_overrides = {}
         self.decorative_models = True
-        self.session.subscribe(self._changed, at_once=True)     # R547: the modules shown as they are at once
+        self.session.subscribe(self._changed, at_once=True)     # Draw changed layouts immediately.
+        self.session.subscribe(self._selection_changed)
         self._site = (session.project.site.lat, session.project.site.lon)
         self.designSun()
         self.rebuild()
@@ -140,8 +143,9 @@ class SceneBackend(QObject):
         for owner in (self.scenes, self.strings):
             if owner is not None:
                 owner.close()               # a scene or strings on their way are not taken any more
-        if self._changed in self.session.listeners:
-            self.session.listeners.remove(self._changed)
+        for listener in (self._changed, self._selection_changed):
+            if listener in self.session.listeners:
+                self.session.listeners.remove(listener)
 
     @Property(QObject, constant=True)
     def ifcInspector(self):
@@ -349,6 +353,10 @@ class SceneBackend(QObject):
     def navigationStyles(self):
         self.calls['read:navigationStyles'] += 1
         return navigation_styles()
+
+    @Property(str, constant=True)
+    def navigationStylesJson(self):
+        return json.dumps(self.navigationStyles)
 
     @Property('QVariantMap', constant=True)
     def sceneColors(self):
@@ -683,6 +691,9 @@ class SceneBackend(QObject):
         if self._phase == 'plant' and ({'energy', 'file', 'restored'} & topics
                                        or any(t.startswith(('layout:', 'project:')) for t in topics)):
             self._strings()
+
+    def _selection_changed(self, topics):
+        # A click in the plan paints there first. Selection from the 3D view still arrives synchronously.
         if 'selection' in topics:
             self._chosen = []
             if self._edit is not None or self._transform is not None or self._weld_from is not None:

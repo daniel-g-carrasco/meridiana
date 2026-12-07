@@ -1,6 +1,7 @@
 import QtQuick
 import Meridiana.Controls as M
 import Meridiana.Catalog
+import Meridiana.File as F
 import QtQuick.Dialogs
 import Meridiana.Theme
 
@@ -9,6 +10,7 @@ Item {
     anchors.fill: parent
     z: Theme.stack.DIALOG          // R616: over the views (design.Stack); its windows stand in Qt's overlay (R628)
     property var dialogsBackend: filesDialogsBackend
+    F.ProjectFilePicker { backend: filesBackend }
     M.Dialog {
         objectName: "mcpReview"
         title: shellTasks.mcpReview.title || ""

@@ -68,6 +68,8 @@ class ElectricalPolicy(Protocol):
 
 
 class RegulatoryProfile(Protocol):
+    name: str
+    checks_before_layout: bool
     id: str
     revision: int
     def standards(self) -> tuple[StandardRef, ...]: ...

@@ -262,7 +262,7 @@ def install(engine, session, cache, window):
         context.setContextProperty(name, controller)
     # The forms of the first building and sub-field built while the window is idle after the opening (R465); soon,
     # so that the first selection costs little even in the first second (R499: none over 100 ms).
-    QTimer.singleShot(600, inspectors.properties.warmForms)
+    QTimer.singleShot(600, inspectors.properties.warm_when_idle)
     return Part('inspectors', sources={'properties': QML / 'Properties/PropertiesHost.qml',
                                       'checks': QML / 'Checks/ChecksHost.qml',
                                       'project': QML / 'ProjectTree/ProjectTreeHost.qml'},

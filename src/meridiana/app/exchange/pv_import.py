@@ -2,15 +2,16 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 import hashlib
+import os
 from pathlib import Path
 import re
-from tempfile import TemporaryDirectory
+from tempfile import mkstemp
 from uuid import UUID
 
 from meridiana.app import jobs
 from meridiana.app.exchange import pv_export, pv_identity, pv_metadata
 from meridiana.core.model.model import Project
-from meridiana.data import atomic, project_archive, pv_json
+from meridiana.data import files, project_archive, pv_json
 from meridiana.i18n import N_, _
 
 TITLE = N_("Import of PV connections")
@@ -265,8 +266,12 @@ def save_copy(review, target, step=_idle):
                                                target.absolute().parent)
     data["modified"] = datetime.now(timezone.utc).isoformat(timespec="microseconds")
     step(0.65, WRITING)
-    with TemporaryDirectory(prefix=f".{target.name}.", dir=target.parent) as folder:
-        staged = Path(folder) / target.name
+    # Staged beside the target, not in a subfolder: a Flatpak's documents portal grants the chosen file's
+    # folder entry, where a new subfolder may not be allowed.
+    fd, temporary = mkstemp(prefix=f".{target.name}.", suffix=".part", dir=target.parent)
+    os.close(fd)
+    staged = Path(temporary)
+    try:
         project_archive.write(staged, data, keep_backup=False, exact_numbers=True)
         reopened = project_archive.read(staged, exact_numbers=True)
         Project.from_json(pv_json.native_numbers(reopened))
@@ -274,4 +279,6 @@ def save_copy(review, target, step=_idle):
             raise ValueError(_("The project copy did not preserve the original values."))
         verify_sources()
         step(0.99, WRITING)
-        atomic.publish_new(staged, target)
+        files.move_new(staged, target)
+    finally:
+        staged.unlink(missing_ok=True)

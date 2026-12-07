@@ -43,7 +43,7 @@ Item {
     }
     M.Tree {
         id: contentsTree; objectName: "reportOutline"
-        anchors.fill: parent; framed: false
+        anchors.fill: parent; framed: false; wrapLabels: true
         onActivated: node => { if (root.backend) root.backend.askPage(node.page) }
         onFlattenedChanged: root.follow()
     }

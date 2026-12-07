@@ -60,6 +60,14 @@ Item {
                     objectName: "plant-section-body-" + section.modelData.key
                     // an empty body has no height, and its section stays shut on nothing: seen when its section is open
                     shown: section.expanded && root.visible
+                    property bool opened: false
+                    wanted: opened
+                    // Queue the body after the outer inspector has finished incubating.
+                    Timer {
+                        interval: 0
+                        running: body.shown && !body.opened
+                        onTriggered: body.opened = true
+                    }
                     width: parent.width
                     height: item ? item.implicitHeight : 0
                     sourceComponent: section.modelData.key === "panels" ? panels : section.modelData.key === "inverter" ? inverters : storageSummary
@@ -136,5 +144,13 @@ Item {
         }
     }
     PropertyConfirmation { backend: plantPanels }
-    PlantDialogs { backend: root.backend; actions: root.actions }
+    Loader {
+        id: dialogs
+        objectName: "plant-dialogs-loader"
+        readonly property bool requested: root.actions.dialog !== "" || catalogBackend.editing
+        property bool used: requested
+        onRequestedChanged: if (requested) used = true
+        active: used
+        sourceComponent: PlantDialogs { backend: root.backend; actions: root.actions }
+    }
 }

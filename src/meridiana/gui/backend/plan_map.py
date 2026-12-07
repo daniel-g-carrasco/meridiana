@@ -203,7 +203,6 @@ class PlanMapBackend(QObject):
         self._edges = None
         self._legend: dict = {'visible': False}
         self._module_paths: list = []
-        self._outlines: dict = {}                   # (sub-field, module key) -> its path on the plan, once per scene
         self._pointer = ''
         self.last = (0.0, 0.0)                      # the plan's point the pointer was last at
         self._busy = sun.busy
@@ -574,17 +573,12 @@ class PlanMapBackend(QObject):
     def _scene(self):
         if self._closed or self.plan is None:
             return
-        out = {}
-        for m in self.plan.modules:
-            points = [(p.x(), p.y()) for p in m['points']]
-            if points:
-                out[(str(m['oid']), str(m['key']))] = 'M' + ' L'.join(f'{x:.8g},{y:.8g}' for x, y in points) + ' Z'
-        self._outlines = out
         self._timed('sun_map.modules', self._paint_modules)
 
     def _paint_modules(self):
         sun, paths = self.sun, []
-        if (sun.on or sun.keep_drawing) and sun.modules and self._outlines:
+        if (sun.on or sun.keep_drawing) and sun.modules and self.plan is not None:
+            outlines = self.plan.module_outlines()
             edges = sun.edges()
             colours = palette(sun.scale, sun.quantity, len(edges) - 1)
             if sun.modules_stale or sun.changing:
@@ -597,7 +591,7 @@ class PlanMapBackend(QObject):
                 for a in arrays:
                     classes = sun.module_classes(a)
                     for key, k in zip(a['keys'], classes.tolist(), strict=True):
-                        path = self._outlines.get((a['subfield'], key))
+                        path = outlines.get((a['subfield'], key))
                         if path is not None and k < len(colours):
                             groups.setdefault(k, []).append(path)
             stroke = theme_colors.qt_hex(theme_colors.OVERLAY['module_line'])

@@ -11,9 +11,15 @@ from __future__ import annotations
 import re
 
 from meridiana.core.energy.pedigree import kind_names
+from meridiana.i18n import unit_label
 from .blocks import bold, muted
 
 NUMBER = re.compile(r"^(-?[0-9][0-9.]*)(,[0-9]+)?( .*)?$")
+
+
+# Worked lines can also come from a saved year. Their units use upright
+# math text, while the subscripts of variables stay as defined in the formula.
+_TEX_UNIT = re.compile(r"\\mathrm\{([^{}]*)\}")
 
 
 def parts(value: str) -> tuple[str, str]:
@@ -56,7 +62,8 @@ def step_block(step, eq: str, code: str = "", kinds: dict | None = None) -> dict
     result = quantity(step.result, kinds) if step.result is not None else None
     if result is not None:
         result["source"] = []
-    worked = list(getattr(step, "worked", None) or []) if step.formula else []
+    worked = [_TEX_UNIT.sub(lambda m: r"\mathrm{" + unit_label(m[1]) + "}", tex)
+              for tex in (step.worked or [])] if step.formula else []
     return {"k": "step", "code": code, "title": step.title, "explanation": step.explanation or "",
             "tex": step.formula or "", "eq": eq if step.formula else "", "inputs": inputs, "result": result,
             "worked": worked, "example": (getattr(step, "example", "") or "") if worked else "",

@@ -1,0 +1,3 @@
+{
+  "src/meridiana/data/atomic.py": "Meridiana keeps write_json(backup_ok=...): the project save turns the old file into the .bak only when the project reader accepts a copy of it, so a damaged project never replaces the last readable backup (core/model/model.py). The rest is the model's file. Remove when the model's atomic.py has backup_ok."
+}

@@ -53,7 +53,7 @@ class Instructions(unittest.TestCase):
         self.assertIn("In English", text)
         self.assertNotIn("Shall I propose it?", text)
         self.assertNotIn("Vuoi che", text)
-        self.assertEqual(persona.system("Meridio", "fr"), text)    # a language without phrases: English
+        self.assertEqual(persona.system("Meridio", "xx"), text)    # a language without phrases: English
 
     def test_the_text_is_the_same_at_every_call_so_that_the_providers_read_it_from_their_cache(self):
         self.assertEqual(persona.system("Meridio", "it"), persona.system("Meridio", "it"))

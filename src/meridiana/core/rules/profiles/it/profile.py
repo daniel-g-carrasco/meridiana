@@ -1,10 +1,13 @@
 """Immutable identity and initial adapter for the existing Italian services."""
 
 from dataclasses import dataclass
+from meridiana.i18n import N_
 
 
 @dataclass(frozen=True)
 class ItalianProfile:
+    name = N_("Italy")
+    checks_before_layout = False
     id: str = "it"
     revision: int = 1
 

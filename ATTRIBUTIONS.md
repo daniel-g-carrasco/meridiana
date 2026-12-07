@@ -111,3 +111,5 @@ a project. Their own terms apply: check them before a commercial use.
 Record new dependencies in the applicable dependency list and here with their licence. Record a new font,
 icon or data family here with its notice. Write checkout paths in code spans so
 `tests/nucleo/test_attributions.py` can verify that they resolve.
+
+The offline regulatory country outlines (Italy and Poland, including islands and interior rings) are a subset of [Natural Earth 1:10m Admin 0 Countries v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_admin_0_countries.geojson), [public domain](https://www.naturalearthdata.com/about/terms-of-use/). Coordinates near a border or coastline are cartographic approximations.

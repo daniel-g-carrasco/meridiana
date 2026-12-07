@@ -15,7 +15,7 @@ from meridiana.app import jobs
 from meridiana.app.session import ProjectSession
 from meridiana.app.view import plan_levels
 from meridiana.gui.backend.plan_edit import PlanEditor
-from meridiana.gui.backend.plan_paths import ROW_JOIN, row_outlines
+from meridiana.app.view.plan_modules import ROW_JOIN, row_outlines
 from meridiana.gui.backend.plan_scene import scene_of
 
 LAYOUTS = [dict(mounting=mounting, stack=stack, azimuth=azimuth, portrait=portrait)

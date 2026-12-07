@@ -64,6 +64,7 @@ FREE_OF_QT: dict[str, str] = {
     "gui/backend/profiles/it/charts.py": "profile inspector fields and their static presentation composition",
     "gui/backend/profiles/it/profile.py": "profile inspector fields and their static presentation composition",
     "gui/backend/profiles/it/properties.py": "profile inspector fields and their static presentation composition",
+    "gui/backend/profiles/pl/profile.py": "Polish site inspector field presentation; checks stay in core",
     "gui/backend/profiles/registry.py": "profile inspector fields and their static presentation composition",
     # the window's own pieces that need no Qt: its entry, its start, what it shows (schemes, texts, states)
     "gui/__main__.py": "python -m meridiana.gui: the entry of the window",

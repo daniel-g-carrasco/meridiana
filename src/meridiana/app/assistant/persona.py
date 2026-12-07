@@ -5,28 +5,12 @@ time his bubble opens and the line that greets an empty conversation.
 The instructions are the same at every round and for every question, so that a provider reads them from its
 cache (llama-server's prompt cache, Claude's prompt caching): what changes, the phase open and the selection,
 goes with the question (context.question). English for the model, which follows instructions best in it; he
-answers in the program's language, with the phrases of that language given here as examples. No Qt."""
+answers in the program's language, with the phrases of that language as examples (Language.phrases in
+i18n.LANGUAGES). No Qt."""
 
 from __future__ import annotations
 
 from meridiana.i18n import _
-
-LANGUAGES = {"it": "Italian", "en": "English"}
-
-# the phrases the instructions quote, in the language he answers in: a model copies the examples it is given
-PHRASES = {
-    "it": {"unknown": "non lo so", "missing": "il progetto non lo dice",
-           "default": "è il valore di serie di Meridiana, non un dato tuo",
-           "masculine": "sono contento, non contenta", "familiar": 'with "tu"',
-           "take_me": '"portami", "mostrami"'},
-    "en": {"unknown": "I don't know", "missing": "the project does not say",
-           "default": "that is Meridiana's default, not a figure of yours", "masculine": "he, not she",
-           "familiar": "informally", "take_me": '"take me to", "show me"'},
-}
-
-
-
-
 
 def presentation(name: str = "Meridio") -> str:
     """What he says the first time his bubble opens: who he is, what he does and does not, where he thinks."""

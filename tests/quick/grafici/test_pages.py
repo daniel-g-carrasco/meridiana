@@ -105,6 +105,20 @@ Window {{ visible: true; width: {width}; height: {height}; color: Theme.colors.v
         QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
                          QPoint(round(pos.x()), round(pos.y())))
 
+    def test_preloaded_page_builds_its_tab_on_first_show_and_keeps_it(self):
+        self.host(height=650, properties="pageData: pagePayload; visible: false")
+        self.wait(lambda: self.named("tile-value-0") is not None)
+        self.assertIsNone(self.subject.property("displayedPage"))
+        self.assertIsNone(self.named("chart-first"))
+        self.subject.setVisible(True)
+        self.wait(lambda: self.subject.property("displayedPage") is not None)
+        first = self.named("chart-first")
+        self.assertIsNotNone(first)
+        self.subject.setVisible(False)
+        self.subject.setVisible(True)
+        self.assertIs(self.named("chart-first"), first)
+        self.assertEqual(self.warnings, [])
+
     def test_tabs_and_charts_are_created_only_on_first_use(self):
         # Two 160 px canvases cannot both intersect this viewport below the tiles.
         self.host(height=350)

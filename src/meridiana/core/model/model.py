@@ -32,7 +32,7 @@ from . import settings
 from .underlay import Underlay
 
 FORMAT = "meridiana-project"
-FORMAT_VERSION = 36
+FORMAT_VERSION = 37
 # what a variant holds: the rest of the project (site, buildings, exclusions, consumption, rules) is shared
 DESIGN = ("subfields", "modules", "energy", "economics")
 
@@ -571,7 +571,8 @@ MIGRATIONS: dict = {30: _to_31, 1: lambda data: data, 2: lambda data: data,
                     # (`params.setback`), the slope limit of the defaults (`layout_defaults.slope_limit`) and the slope
                     # of a flat roof (`layout_defaults.flat_slope`), written only when set; a file of 35 reads as it
                     # is (no distance, 10 and 5 degrees)
-                    35: lambda data: data}
+                    35: lambda data: data,
+                    36: lambda data: {k: v for k, v in data.items() if k != 'profile_automatic'}}
 # the keys of a sub-field's params that say where its strings go (task 16d): never a reason to lay it out again
 ELECTRICAL = ("inverter", "mppt")
 ROOF_TYPES = ("flat", "mono", "gable", "hip", "free", "saddles")
@@ -1497,6 +1498,8 @@ def _check_project(data: dict) -> list[str]:
     does not know (kept out, said to the designer)."""
     unknown: list[str] = []
     regulatory = registry.get(data.get("regulatory_profile"))
+    if not isinstance(data.get("profile_automatic", False), bool):
+        raise ValueError("profile_automatic must be a boolean")
     registry.validate_timezone(_check_dict(data.get("site", {}), "site").get("timezone", ""))
     if data.get("name", "").__class__ is not str:
         raise ValueError(f"name: {data.get('name')!r} is not text")
@@ -1686,7 +1689,7 @@ def _check_project(data: dict) -> list[str]:
     known = {"format", "version", "app_version", "name", "site", "climate", "sun_window", "buildings", "exclusions",
              "consumption", "rules", "network", "network_consent", "variants", "variant", "underlays", "report",
              "resources", "reserved", "created", "modified", "job_id", "series_id", "bim_id", "props",
-             "layout_defaults", "regulatory_profile", "model_names"}
+             "layout_defaults", "regulatory_profile", "profile_automatic", "model_names"}
     for key, name in _check_dict(data.get("model_names", {}), "model_names").items():     # format 33
         if name.__class__ is not str or not name.strip():
             raise ValueError(f"model_names.{key}: {name!r} is not a name")
@@ -1709,6 +1712,7 @@ def _check_project(data: dict) -> list[str]:
         unknown.extend(f"layout_defaults.{k}" for k in defaults
                        if k not in ("module", "params", "fire_bands", "slope_limit", "flat_slope"))
     unknown.extend(k for k in data if k not in known)
+    regulatory.validate_inputs(data)
     return unknown
 
 
@@ -1765,7 +1769,22 @@ class Project:
     model_names: dict = field(default_factory=dict)
     created: str = field(default_factory=_now)
     modified: str = field(default_factory=_now)
-    regulatory_profile: str = "it"
+    regulatory_profile: str = ""
+    profile_automatic: bool = False
+
+    def __post_init__(self):
+        if not self.regulatory_profile:
+            self.choose_profile("auto")
+
+    def choose_profile(self, choice: str):
+        automatic = choice == "auto"
+        self.regulatory_profile = registry.at_site(self.site.lat, self.site.lon) if automatic else registry.get(choice).id
+        self.profile_automatic = automatic
+
+    def set_site(self, site: Site):
+        self.site = site
+        if self.profile_automatic:
+            self.choose_profile("auto")
 
     def sync_network(self) -> None:
         """Keep the rule inputs already used by rules.py, without inventing missing supply data."""
@@ -2327,6 +2346,8 @@ class Project:
         """The project as the file holds it (format 23): every variant with its design, the one in hand too;
         the working copy of the fields above goes into its variant."""
         data = asdict(self)
+        if not self.profile_automatic:
+            del data["profile_automatic"]
         for k in DESIGN:
             del data[k]
         for v in data["variants"]:
@@ -2393,6 +2414,7 @@ class Project:
 
         build = _build
         p = cls(name=data.get("name", "Progetto"), regulatory_profile=data["regulatory_profile"],
+                profile_automatic=data.get("profile_automatic", False),
                 job_id=data.get("job_id", ""), bim_id=data["bim_id"],
                 series_id=data.get("series_id", ""), site=build(Site, data.get("site", {})),
                 climate=data.get("climate") or (data.get("resources") or {}).get("weather") or {},

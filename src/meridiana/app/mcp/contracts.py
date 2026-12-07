@@ -6,6 +6,7 @@ import json
 from types import MappingProxyType
 
 from meridiana.app.assistant import tools
+from meridiana.core.rules import registry as profiles
 from meridiana.app.mcp_contracts import (
     OUTPUT as OUTPUT,
     REQUEST as REQUEST,
@@ -36,7 +37,7 @@ def _specs():
             description = base[name]["description"]
             if name == "search_manual":
                 schema = object_schema({"query": {**TEXT, "maxLength": 512},
-                    "profile_id": {"enum": ["it", "generic"]}}, ("query", "profile_id"))
+                    "profile_id": {"enum": list(profiles.ids())}}, ("query", "profile_id"))
             elif name == "read_more":
                 schema = {"type": "object", "oneOf": [object_schema({**CONTEXT, "answer_id": TEXT,
                     "page": {"type": "integer", "minimum": 2}}, (*CONTEXT, "answer_id", "page")),

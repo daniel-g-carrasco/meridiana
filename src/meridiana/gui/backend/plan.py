@@ -14,7 +14,7 @@ from shapely.geometry import Polygon
 from meridiana.app.platform import config
 from meridiana.app.interface import layout_commands
 from meridiana.app.interface import navigation, theme_colors, view_colours
-from meridiana.app.view import plan_wiring
+from meridiana.app.view import plan_modules, plan_wiring
 from meridiana.gui.style.design import Highlight
 from meridiana.core.geometry import geo, sides
 from meridiana.core.model import model, move
@@ -26,8 +26,8 @@ from .plan_edit import VERTEX_PX, PlanEditor, nearest_vertex
 from .plan_locale import _
 from .plan_collect import Collector
 from .plan_place import Placer
-from .plan_paths import drawing_bounds, register_paths
-from .plan_scene import lit_pens, moved, scene_of, side_labels
+from .plan_paths import batches, drawing_bounds, register_paths
+from .plan_scene import JOINED_DASHES, lit_pens, moved, scene_of, side_labels
 from .plan_tools import CONFIRM_MODULES, DrawingMachine
 from .measure import MeasureBridge
 from .plan_measure import PlanMeasure
@@ -138,6 +138,7 @@ class PlanController(QObject):
         self.calls = Counter()
         self._tool, self._error = 'select', ''
         self._objects, self._modules = [], []
+        self._module_geometry_paths = self._module_bounds = None
         self._highlights, self._draft, self._labels, self._grips = [], [], [], []
         self._dots = []
         self._dot_paths = []
@@ -150,7 +151,8 @@ class PlanController(QObject):
         # objects made QML rows only when someone reads them (the tests: the plan draws the paths)
         self._wiring_paths = {name: [] for name in plan_wiring.JOINED}
         self._wire_models = {name: RowsModel(self._row_index, self) for name in ('wires', 'wireFills', 'wireMarks')}
-        self._pill_model = RowsModel(self._row_index, self)
+        self._module_rows = {}
+        self._pill_model = RowsModel(self._pill_key, self)
         self._wiring_rows = {}
         self._draft_wires, self._draft_quads, self._draft_dots, self._draft_labels = [], [], [], []
         self._string_labels, self._band, self._draft_colour = [], [], ''
@@ -300,7 +302,32 @@ class PlanController(QObject):
 
     @Property('QVariantList', notify=modulesChanged)
     def modules(self):
+        if self._modules is None:
+            self._modules = qml_objects(self._scene['modules'])
         return self._modules
+
+    moduleGeometryRows = Property(QObject, lambda self: self._module_rows.get('geometry'), notify=modulesChanged)
+    moduleRowFills = Property(QObject, lambda self: self._module_rows.get('rows'), notify=modulesChanged)
+
+    @Property(int, notify=modulesChanged)
+    def drawnModuleCount(self):
+        return len(self._scene['modules'])
+
+    @Slot(float, float, float, float, result='QVariantList')
+    def moduleCandidates(self, left, top, right, bottom):
+        """Keep layout order for overlapping modules. The caller applies the exact polygon test."""
+        rows = self._scene['modules']
+        if self._module_bounds is None:
+            self._module_bounds = plan_modules.boxes(rows)
+        x0, y0, x1, y1 = self._module_bounds.T
+        indices, = ((x0 <= right) & (x1 >= left) & (y0 <= bottom) & (y1 >= top)).nonzero()
+        return qml_objects(rows[i] for i in indices)
+
+    @Property('QVariantList', notify=modulesChanged)
+    def moduleGeometryPaths(self):
+        if self._module_geometry_paths is None:
+            self._module_geometry_paths = batches(self._scene['modules'])
+        return self._module_geometry_paths
 
     @Property('QVariantList', notify=sceneChanged)
     def bounds(self):
@@ -346,6 +373,16 @@ class PlanController(QObject):
     def _row_index(row):
         return row['index']
 
+    @staticmethod
+    def _pill_key(row):
+        """A pill is its place in the list; an inverter's pill is its text too: it is made again when its text
+        changes, and kept when it moves or gives way. Qt drew an inverter's text changed where it stood with grey
+        antialiasing, where a pill just made has the screen's subpixel one (the real window's pictures compared,
+        05/12/2026). The strings' names keep their rows whatever they say, as before: made again one by one the
+        first time they show, each took the rows after it a place back and forth (0,3-0,4 s at 10 000 modules)."""
+        item = row['item']
+        return row['index'], item['text'] if item['kind'] == 'inverter' else ''
+
     @Slot(str, result=QObject)
     def wireRows(self, name):
         return self._wire_models[name]
@@ -354,17 +391,17 @@ class PlanController(QObject):
 
     @Slot('QVariantList')
     def placeStringPills(self, boxes):
-        self._draw_rows(self._pill_model, boxes, 'pills')
+        self._draw_rows(self._pill_model, boxes, 'plan.overlays.pills')
 
-    def _draw_rows(self, row_model, rows, name):
+    def _draw_rows(self, row_model, rows, name, *, keep_slicing=False):
         if self._closed:
             return
         rows = [dict(row, index=i) for i, row in enumerate(rows)]
         piece = self.session.pieces
-        if piece is None or len(self._scene['modules']) < ELSEWHERE_MODULES:
+        if piece is None or (not keep_slicing and len(self._scene['modules']) < ELSEWHERE_MODULES):
             row_model.show(rows)
         else:
-            row_model.show_in_pieces(rows, piece, f'plan.overlays.{name}')
+            row_model.show_in_pieces(rows, piece, name)
 
     @Property('QVariantMap', notify=siteChanged)
     def site(self):
@@ -391,12 +428,32 @@ class PlanController(QObject):
         from meridiana.app.view import plan_levels
         return dict(plan_levels.AS_QML)
 
+    joinedDashKinds = Property('QVariantList', lambda self: list(JOINED_DASHES), constant=True)
+
+    @Property('QVariantList', notify=objectsChanged)
+    def outlineDashes(self):
+        """The dashed outlines of the kinds in plan_scene.JOINED_DASHES (groups of modules, fire guides) joined in a
+        few native paths, one for each colour in each square of plan_wiring.ZONE: the plan draws them in one layer
+        (Plan.qml, `outlineDashes`). They were a Shape each with the curve renderer, 199 of them at 10 000 modules,
+        and every redraw of the plan's image went through all of them: about 25 ms of the render thread
+        (05/12/2026). Closed outlines end on their first point, as PolygonLayer draws them: the same dashes and caps."""
+        if getattr(self, '_outline_dashes', None) is None:
+            items = []
+            for obj in getattr(self, '_scene', {}).get('objects', []):
+                if obj.get('dashed') and obj['kind'] in JOINED_DASHES:
+                    points = obj['points']
+                    if obj.get('closed', True) and points:
+                        points = [*points, points[0]]
+                    items.append(dict(points=points, closed=False, fill='transparent', stroke=obj['stroke'],
+                                      width=obj.get('width', view_colours.Annotation.STROKE), dashed=True))
+            self._outline_dashes = plan_wiring.joined(items, colour=plan_wiring.qt_colour)
+        return self._outline_dashes
+
     @Property('QVariantList', notify=modulesChanged)
     def rowPaths(self):
         """A fill for each row of modules: what the plan draws instead of every module from far (R707)."""
         if getattr(self, '_row_paths', None) is None:
-            from .plan_paths import batches, row_outlines
-            self._row_paths = batches(row_outlines(self._scene['modules']), stroke='transparent') if hasattr(self, '_scene') else []
+            self._row_paths = batches(plan_modules.row_outlines(self._scene['modules']), stroke='transparent') if hasattr(self, '_scene') else []
         return self._row_paths
 
     @Property('QVariantList', notify=spotsChanged)
@@ -1090,21 +1147,23 @@ class PlanController(QObject):
         if 'project:text' in topics:
             self._site_mark()                                   # a rename: the site's mark says the new name
 
+    def module_outlines(self):
+        if not self._module_paths:
+            self._module_paths = {(m['oid'], m['key']): plan_wiring.outline(m['points'])
+                                  for m in self._scene['modules'] if m['points']}
+        return self._module_paths
+
     def _light_modules(self, chosen, width, alpha):
         """The modules lit as native paths, joined from the path each module has once per layout: a selection of thousands
         costs a join, not a list of thousands of objects there and back through QML (R419)."""
-        if not self._module_paths and self._scene['modules']:
-            for module in self._scene['modules']:
-                points = module['points']
-                self._module_paths[(module['oid'], module['key'])] = (
-                    'M' + ' L'.join(f'{float(x):.8g},{float(y):.8g}' for x, y in points) + ' Z')
-        paths = [self._module_paths[key] for key in chosen if key in self._module_paths]
+        outlines = self.module_outlines() if chosen else {}
+        paths = [outlines[key] for key in chosen if key in outlines]
         self._lit = [key for key in chosen if key in self._module_paths], width, alpha
         self._module_highlights = None
         halo, line = lit_pens(view_colours.kind_colour('module'), width, alpha)
         halo['fill'] = theme_colors.qt_hex(halo['fill'])
-        self._module_highlight_paths = [dict(style, path=' '.join(paths[start:start + 1000]))
-                                        for style in (halo, line) for start in range(0, len(paths), 1000)]
+        self._module_highlight_paths = [dict(style, path=' '.join(paths[start:start + plan_wiring.PATHS_EACH]))
+                                        for style in (halo, line) for start in range(0, len(paths), plan_wiring.PATHS_EACH)]
 
     def _lit_objects(self):
         keys, width, alpha = self._lit if self._lit else ([], 0, 0)
@@ -1119,10 +1178,10 @@ class PlanController(QObject):
             # R598: told of a layout in a piece of the window's turns, the overlays are a piece of their own
             pieces = getattr(self.session, 'pieces', None)
             if pieces is not None and getattr(self.session, 'spreading', False):
-                pieces('plan.overlays', self._show_overlays)
+                pieces('plan.overlays', self._overlays)
                 return True
             return False
-        self.session.later(self._show_overlays)
+        self.session.later(self._overlays)
         return True
 
     def refresh(self, overlays=True):
@@ -1131,17 +1190,33 @@ class PlanController(QObject):
         self.drawing.set_results(self.session.good_results())
         self.measuring.refresh()
         was = self._scene if isinstance(getattr(self, '_scene', None), dict) else {}
-        self._scene = scene_of(self.session.project, self.session.good_results())
+        results = self.session.good_results()
+        offer = self.session.plan_drawing
+        drawing = None
+        if offer is not None:
+            previous, drawing = offer
+            if len(previous) != len(results) or any(previous.get(sid) is not r for sid, r in results.items()):
+                self.session.plan_drawing = drawing = None
+        self._scene = scene_of(self.session.project, results, drawing)
         objects = self._scene['objects'] != was.get('objects')     # R598: a Canc changes the modules, not these
         modules = self._scene['modules'] != was.get('modules')
         if was.get('modules') and modules and moved(was['modules'], self._scene['modules']):
             self.modulesMoved.emit()
         if objects:
             self._objects = qml_objects(self._scene['objects'])
+            self._outline_dashes = None
         if modules:
-            self._module_paths = {}
-            self._modules = qml_objects(self._scene['modules'])
-            self._row_paths = None
+            self._module_paths = drawing.outlines if drawing else {}
+            self._modules = None
+            self._module_bounds = drawing.bounds if drawing else None
+            self._module_geometry_paths = drawing.paths if drawing else None
+            self._row_paths = drawing.rows if drawing else None
+            if (not self._module_rows and self.session.pieces is not None
+                    and len(self._scene['modules']) >= ELSEWHERE_MODULES):
+                self._module_rows = {name: RowsModel(self._row_index, self) for name in ('geometry', 'rows')}
+            if self._module_rows:
+                for name, paths in (('geometry', self.moduleGeometryPaths), ('rows', self.rowPaths)):
+                    self._draw_rows(self._module_rows[name], paths, f'plan.modules.{name}', keep_slicing=True)
         self._bounds = drawing_bounds(self._scene)
         self._site_mark()
         self._move_snapper.set_references(self._scene['segments'])
@@ -1940,16 +2015,12 @@ class PlanController(QObject):
 
     def _scene_made(self):
         self.editor.scene_coming = False
-        if self._closed or not self.stringsVisible:
+        if self._closed or (not self.stringsVisible and self.session.wiring_offer is None):
             return
         if self.session.pieces is None:
             self._overlays()
         else:
-            self.session.pieces('plan.overlays', self._show_overlays)
-
-    def _show_overlays(self):
-        if not self._closed:
-            self._overlays()
+            self.session.pieces('plan.overlays', self._overlays, False)
 
     def _selected_ring(self):
         # Asked up to five times per overlay (the highlight, the labels, the grips, the bounds, the ring shown): a
@@ -2001,7 +2072,9 @@ class PlanController(QObject):
                 if asked:
                     self._overlays()
 
-    def _overlays(self):
+    def _overlays(self, defer_wiring=True):
+        if self._closed:
+            return
         if self._held_overlays is not None:
             self._held_overlays = True
             return
@@ -2028,7 +2101,10 @@ class PlanController(QObject):
                       view_colours.kind_colour('module'), Highlight.SELECT_MODULE, Highlight.FILL_MODULE)
         # R483: the strings' layers are built whatever the phase and only hidden by the plan (`stringsVisible`), so
         # coming back to Plant shows them again instead of making their seven hundred items anew.
-        wiring = self.editor.wiring_scene(self._mpp, wiring_on=True, states=self._string_states, wait=True)
+        defer = (defer_wiring and not self.stringsVisible and self.session.pieces is not None
+                 and len(self._scene['modules']) >= ELSEWHERE_MODULES)
+        wiring = self.editor.wiring_scene(self._mpp, wiring_on=True, states=self._string_states, wait=True,
+                                          defer=self._scene_elsewhere if defer else None)
         chosen.update(tuple(x) for x in wiring.get('highlights', []))
         if self.editor.selected_module[0]:
             chosen.add(tuple(self.editor.selected_module))
@@ -2116,7 +2192,7 @@ class PlanController(QObject):
                              ('wireMarks', self.marksChanged)):
             if name in told:
                 signal.emit()
-                self._draw_rows(self._wire_models[name], self._wiring_paths[name], name)
+                self._draw_rows(self._wire_models[name], self._wiring_paths[name], f'plan.overlays.{name}')
 
     def _split_wiring(self, wiring):
         """The wiring scene into the plan's layers: the finished strings (lines, fills, dots, names, optimizers), the
@@ -2190,7 +2266,7 @@ class PlanController(QObject):
 
     def close(self):
         self._closed = True
-        for rows in (*self._wire_models.values(), self._pill_model):
+        for rows in (*self._wire_models.values(), *self._module_rows.values(), self._pill_model):
             rows.cancel_pending()
         self.shadow_scheduler.close()
         if self._source_editor:

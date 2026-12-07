@@ -1159,7 +1159,7 @@ def solid_raws(found: dict, way: str, kinds: str = "all", zone: tuple | None = N
 def apply(project: model.Project, p: Plan) -> list[str]:
     """Add the plan to the project (inside the window's edit: one undo step); the ids of the new buildings."""
     if p.site is not None:
-        project.site = model.Site(lat=p.site.lat, lon=p.site.lon, address=p.site.address)
+        project.set_site(model.Site(lat=p.site.lat, lon=p.site.lon, address=p.site.address))
     ids = []
     # the bodies of one model are placed together: moved and turned as one on the plan (move.members)
     group = ""

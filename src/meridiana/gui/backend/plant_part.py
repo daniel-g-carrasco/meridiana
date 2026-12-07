@@ -484,7 +484,8 @@ def install(engine, session, cache, window):
     # the plant's job on the window's one center (R598: the bridge's, as the layout's and the checks')
     bridge = getattr(window, 'bridge', None)
     plant = PlantBackend(session, engine, center=(lambda: bridge.work.center) if hasattr(bridge, 'work') else None)
-    catalog = CatalogBackend(session, engine, center=getattr(getattr(bridge, 'work', None), 'center', None))
+    catalog = CatalogBackend(session, engine, center=getattr(getattr(bridge, 'work', None), 'center', None),
+                             load_on_open=True)
     actions = PlantActions(plant, catalog, window, engine)
     summary = PlantSummary(plant, session, window.plan, engine)
     products = ProductsBackend(session, plant, engine)        # R629: the rows that search the products
@@ -523,7 +524,7 @@ def install(engine, session, cache, window):
         else:
             window.shell.trigger(action)
     panels.actionRequested.connect(panel_action)
-    QTimer.singleShot(1200, panels.warmForms)       # the sub-field form, soon after the opening (R465, R499)
+    QTimer.singleShot(1200, panels.warm_when_idle)       # the sub-field form, soon after the opening (R465, R499)
     controllers = dict(plant=plant, plantActions=actions, catalog=catalog, plantPanels=panels, plantSummary=summary,
                        products=products)
     for name, controller in dict(plantBackend=plant, plantActions=actions, catalogBackend=catalog, plantPanels=panels,

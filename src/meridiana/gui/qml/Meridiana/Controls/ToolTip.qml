@@ -3,7 +3,8 @@ import QtQuick.Templates as T
 import Meridiana.Theme
 T.ToolTip {
     id: root
-    readonly property var layout: Theme.tooltipLayout(text)
+    property bool measured: false
+    readonly property var layout: measured ? Theme.tooltipLayout(text) : ({width: 0, height: 0, html: ""})
     // R379, R468, R550: the wait has one source, in ControlMetrics, the same for every tooltip
     delay: ControlMetrics.tipDelay
     timeout: -1
@@ -51,7 +52,10 @@ T.ToolTip {
     // Who sets shownAt keeps it: a tooltip that follows a pointer of its own (R425: the plan's module under the
     // pointer); the others take the pointer where it is when they appear (R550)
     property bool placed: false
-    onAboutToShow: if (!placed) shownAt = pointer.hovered ? pointer.point.position : lastAt
+    onAboutToShow: {
+        measured = true
+        if (!placed) shownAt = pointer.hovered ? pointer.point.position : lastAt
+    }
     // R615: the theme's text on the ground of the menus at Theme's TIP_ALPHA (`tooltip_bg`), their line and corner
     contentItem: Label { opacity: root.held ? 0 : 1; text: root.layout.html; textFormat: Text.RichText; textStyle: "body"; color: Theme.colors.text; wrapMode: Text.WordWrap }
     background: Rectangle { objectName: "tipGround"; opacity: root.held ? 0 : 1; color: Theme.colors.tooltip_bg; radius: Theme.radius.CARD

@@ -34,7 +34,7 @@ ListView {
             RowLayout {
                 Layout.fillWidth: true
                 M.CopyLabel { text: input.modelData.label; textStyle: "title"; Layout.fillWidth: true }
-                M.CopyLabel { text: input.modelData.power + " kWp"; textStyle: "secondary" }
+                M.CopyLabel { text: input.modelData.power + " " + qsTr("kWp", "unit"); textStyle: "secondary" }
                 M.Button { text: "+"; flat: true; tip: qsTr("Draw a string")
                     onClicked: root.backend.draw(input.modelData.unit, input.modelData.mppt, -1) }
             }

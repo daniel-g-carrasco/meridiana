@@ -11,7 +11,9 @@ M.PanelPage {
     implicitHeight: 0
     id: root
     required property var backend
-    readonly property bool prepared: backend.ready
+    readonly property bool shownInPhase: parent && parent.shown !== undefined ? parent.shown && parent.visible : visible
+    // The hidden page can be kept ready while the editor saves its field refresh for the next visit.
+    readonly property bool prepared: !shownInPhase || backend.ready
     property var sectionStates: ({})
     function closed(key) { return sectionStates[key] === true }
     function toggle(key) { const next = Object.assign({}, sectionStates); next[key] = !closed(key); sectionStates = next }
@@ -25,7 +27,7 @@ M.PanelPage {
     }
     // R598: the editor makes its fields again only while this page is on show; behind another phase or with the
     // panel closed a change costs nothing, and the fields are made when it is shown next
-    Binding { target: root.backend; property: "shown"; value: root.parent && root.parent.shown !== undefined ? root.parent.shown && root.parent.visible : root.visible }
+    Binding { target: root.backend; property: "shown"; value: root.shownInPhase }
     Connections { target: root.backend; function onImportRequested() { curveDialog.open() } }
     Component.onCompleted: if (backend.importPending) curveDialog.open()
     FileDialog {

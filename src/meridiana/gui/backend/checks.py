@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, Property, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from meridiana.app import checks_job
-from meridiana.core.rules import checks
+from meridiana.core.rules import checks, registry
 from meridiana.core.layout import manual
 from meridiana.core.model import move
 from meridiana.app.interface import layout_commands, symbol_shapes
@@ -166,10 +166,13 @@ class ChecksBackend(QObject):
     @Property(str, notify=changed)
     def title(self):
         n = self.counts["fail"] + self.counts["warn"]
-        return f'{_("Checks")} ({n})' if n else _("Checks")
+        title = f'{_("Checks")} ({n})' if n else _("Checks")
+        return f'{title} · {registry.names()[self.session.project.regulatory_profile]}'
 
     def _session_changed(self, topics):
         """The selection's related rows; the checks themselves are asked by their job (checks_job.Feed)."""
+        if topics & {"file", "restored", "project:regulatory_profile"}:
+            self.changed.emit()
         if "selection" in topics:
             self.feed.center.timed("checks.related", self.showRelated, *self.session.selection)
 

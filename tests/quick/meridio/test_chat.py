@@ -457,6 +457,59 @@ class ChatTest(unittest.TestCase):
         self.assertEqual([row["id"] for row in chat.providerOptions], ["local"])
         self.assertEqual(chat.setupLabel, "Set up a model…")
 
+    def _real_local_server(self, url, runtime="openai"):
+        """The local model of the settings as the program makes it (S1), its connection replaced by a recorder."""
+        from unittest import mock
+        sent = []
+
+        def stream(provider, system, messages, specs):
+            if provider.base_url == url:            # not a late job of another test
+                sent.append((provider.base_url, provider.cloud, str(messages)))
+            yield from (providers.Text("**Ready**"), providers.Usage(12, 3), providers.Done("end"))
+
+        self.cfg.assistant_local_url, self.cfg.assistant_local_runtime = url, runtime
+        self.chat.make_local = self.chat._local
+        for cls in (providers.OpenAICompatible, providers.Ollama):
+            patcher = mock.patch.object(cls, "stream", stream)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return sent
+
+    def test_a_local_server_on_another_computer_never_receives_a_reserved_project(self):
+        sent = self._real_local_server("http://10.0.0.5:11434", "ollama")
+        self.host.project.reserved = True
+        self.chat.ask("Tell me about this project")
+        self.idle()
+        self.assertEqual(sent, [])
+        self.assertIn("not on this PC", str(self.chat.messages))
+
+    def test_a_local_server_on_another_computer_waits_for_consent_and_is_redacted(self):
+        sent = self._real_local_server("http://192.168.1.20:9931/v1")
+        self.host.project.name = "Private Customer Name"
+        self.chat.ask("What about Private Customer Name?")
+        self.assertEqual(sent, [])
+        card = next(c for c in self.chat.cards if any(b["id"] == "allow" for b in c["buttons"]))
+        self.assertIn("192.168.1.20", str(self.chat.messages))
+        self.chat.cardAction(card["id"], "allow")
+        self.idle()
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn("Private Customer Name", sent[0][2])
+        self.assertIn("local:http://192.168.1.20:9931/v1", self.cfg.assistant_consent)
+        self.chat.ask("And the inverters?")         # asked once per server, as for a cloud provider
+        self.idle()
+        self.assertEqual(len(sent), 2)
+
+    def test_a_local_server_on_this_pc_answers_at_once_unredacted(self):
+        sent = self._real_local_server("http://127.0.0.1:11434", "ollama")
+        self.host.project.name = "Private Customer Name"
+        self.host.project.reserved = True
+        self.chat.ask("What about Private Customer Name?")
+        self.idle()
+        self.assertEqual(len(sent), 1)
+        self.assertFalse(sent[0][1])
+        self.assertIn("Private Customer Name", sent[0][2])
+        self.assertFalse(any(any(b["id"] == "allow" for b in c["buttons"]) for c in self.chat.cards))
+
     def test_withdraw_consent_cancels_pending_cloud_question_and_preferences_is_a_signal(self):
         from unittest.mock import Mock
         setup.remember(self.cfg, "openai", "test-model")

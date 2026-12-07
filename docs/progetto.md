@@ -241,3 +241,7 @@ Dal rapporto `studio/18-prove/H-pacchetti.md`. Le misure sono del PC di Daniel (
 - Nel programma congelato `sys.executable` è `Meridiana.exe`: dato come Python a `kokoro_worker.py` avrebbe aperto una seconda finestra. Ora il Python della voce è quello delle Preferenze o uno del PATH (mai l'alias dello Store), altrimenti parla la voce del sistema.
 - Nel WSL `/tmp/.X11-unix` è un collegamento: bwrap rifiuta `--filesystem=/tmp` (flatpak-pip-generator) e serve `TMPDIR` altrove; `flatpak-builder --run` vuole `--state-dir=` con l'uguale e prende per sue le opzioni del comando (`sh -c 'meridiana --self-test'`).
 - La copia di lavoro su Windows ha i fine riga CRLF (`core.autocrlf`): per costruire il Flatpak dalla copia di lavoro i file di testo vanno riportati a LF (la riga `#!` del lanciatore).
+
+07/12/2026. Versione 0.2.3. L'indice della relazione manda a capo le voci lunghe. I grafici dei risultati si caricano alla prima apertura.
+
+[V] 07/12/2026. La Pianta sospende la raccolta degli oggetti Python mentre calcola la posa nel suo thread. I caricatori delle fasi usano Later per accodare il recupero a un oggetto ancora in vita. La prova grafica dei bordi riconosce il mancato contesto prima di acquisire i fotogrammi. Verifiche Linux fuori schermo.

@@ -14,7 +14,7 @@ from meridiana.core.energy.components import ModuleSpec
 from meridiana.core.geometry.geo import azimuth_to_bearing
 from meridiana.core.model.model import GENERIC_MODULES
 from meridiana.core.rules.registry import effective_timezone
-from meridiana.data import atomic, pv_json
+from meridiana.data import files, pv_json
 from meridiana.i18n import N_, _
 
 NAMESPACE = pv_metadata.NAMESPACE
@@ -270,7 +270,7 @@ def export_project(project, path, registry_dir, known=None, progress=None):
                 raise FileExistsError(_("The destination already exists. Choose a new file name."))
             pv_identity.remember(identities, connection)
             step(0.99, WRITING)
-            atomic.publish_new(staged, path)
+            files.move_new(staged, path)
         finally:
             if staged is not None:
                 staged.unlink(missing_ok=True)

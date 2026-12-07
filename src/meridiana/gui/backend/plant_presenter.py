@@ -2,7 +2,7 @@
 import re
 
 from meridiana.core.energy import plant, optimizers, system
-from meridiana.i18n import _, ngettext, number
+from meridiana.i18n import _, ngettext, number, unit_label
 
 
 def checks(plan):
@@ -148,7 +148,7 @@ def unit_facts(state, unit):
         facts.append(dict(label=_('Modules'), value=_('{n} · {kwp} kWp').format(
             n=sum(len(s.modules) for s in runs), kwp=number(power / 1000, 1))))
         if spec.pac > 0 and power > 0:
-            facts.append(dict(label='DC/AC', value=number(power / spec.pac, 2)))
+            facts.append(dict(label=unit_label('DC/AC'), value=number(power / spec.pac, 2)))
     else:
         facts.append(dict(label=_('Strings'), value='0'))
     facts += [dict(label=plant.input_name(unit, k), value=slot.why, tone='check')

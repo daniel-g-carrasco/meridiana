@@ -15,12 +15,14 @@ import re
 import zipfile
 from pathlib import Path
 
+from meridiana import i18n
+
 from . import embed_fonts
 from .editable import (GUTTER_MM, Context, Item, Picture, TableSpec, clean, facts_spec, font_files, runs, step_spec,
                        table_spec)
 
 UPPER = "uppercase"
-COUNTRIES = {"it": "IT", "en": "GB", "de": "DE", "fr": "FR", "es": "ES"}
+COUNTRIES = {code: language.locale.split("_", 1)[1] for code, language in i18n.LANGUAGES.items()}
 TEXT_STYLES = {"b": "Strong", "m": "Muted"}
 CONTENTS_TAB = 1.4                 # cm: the contents' column of the numbers, the PDF's 14 mm
 FORMULA_PT = {"display": 9.5, "numbers": 9.0, "inline": 9.0}   # the formulas' text, as the PDF's

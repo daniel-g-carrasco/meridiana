@@ -18,7 +18,10 @@ class PoCheck(unittest.TestCase):
         run = subprocess.run([sys.executable, str(ROOT / "tools" / "compile_po.py"), "--check"],
                              capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertEqual(sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "po").rglob("*.po")), ["po/it.po"])
+        sys.path.insert(0, str(ROOT / "src"))
+        from meridiana.i18n import LANGUAGES
+        self.assertEqual(sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "po").rglob("*.po")),
+                         sorted(f"po/{code}.po" for code in LANGUAGES if code != "en"))
 
     def test_the_check_finds_what_it_refuses(self):
         text = ('msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n\n'
@@ -38,6 +41,9 @@ class PoCheck(unittest.TestCase):
         self.assertEqual(sorted(kinds), ["broken encoding", "key twice", "no line of src",
                                          "placeholders differ", "placeholders differ"], found)
         self.assertTrue(rotto and "not UTF-8" in rotto[0], rotto)
+        # a letter lost between two spaces is broken; the French question mark after its no-break space is not
+        self.assertTrue(compile_po.BROKEN.search("non ? disponibile"))
+        self.assertIsNone(compile_po.BROKEN.search("Continuer ? Oui"))
 
 
 class PlanTexts(unittest.TestCase):

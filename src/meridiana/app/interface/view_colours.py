@@ -23,6 +23,8 @@ from . import theme_colors
 class Annotation:
     """View geometry and annotations, in logical screen pixels (R685)."""
     STROKE = 1.5
+    # the samples of every multisampled surface, Meridio's too: with 8 Intel's Direct3D 11 driver closed the
+    # program at its first frame (07/12/2026); never more than 4 (tests/nucleo/test_msaa.py)
     SAMPLES = 4
     HALO_EXTRA = 2.0
     HALO_ALPHA = 0.14

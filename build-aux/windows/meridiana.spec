@@ -36,7 +36,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules, coll
 ROOT = Path(SPECPATH).parent.parent
 SRC = ROOT / 'src' / 'meridiana'
 
-if not all((ROOT / 'locale' / 'it' / 'LC_MESSAGES' / f'meridiana.{kind}').is_file() for kind in ('mo', 'qm')):
+if not all((ROOT / 'locale' / po.stem / 'LC_MESSAGES' / f'meridiana.{kind}').is_file()
+           for po in (ROOT / 'po').glob('*.po') for kind in ('mo', 'qm')):
     sys.exit('locale/ is missing: run python tools/compile_po.py first (the bundle would speak English only)')
 if not (ROOT / 'build-aux' / 'windows' / 'meridiana.ico').is_file():
     sys.exit('build-aux/windows/meridiana.ico is missing: run python tools/make_ico.py first')
@@ -59,6 +60,7 @@ datas = [
     (str(ROOT / 'locale'), 'share/locale'),
     # r28: the Qt Quick window, the program's own since R542 (gui/application.py; parts.py, plan.py, tokens.py... load
     # them beside their modules): its QML modules with their scripts and shaders, and the two loose views
+    (str(SRC / 'core' / 'rules' / 'country_shapes.json.gz'), 'meridiana/core/rules'),
     (str(SRC / 'gui' / 'qml'), 'meridiana/gui/qml'),
     (str(SRC / 'gui' / 'Plan.qml'), 'meridiana/gui'),
     (str(SRC / 'gui' / 'YearChart.qml'), 'meridiana/gui'),

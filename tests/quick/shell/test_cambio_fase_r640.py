@@ -234,7 +234,7 @@ def render_borders(out):
     """Read pixels from the real workbench's GPU scene in an isolated child process."""
     import time
     from PySide6.QtCore import QPointF
-    from PySide6.QtQuick import QSGRendererInterface
+    from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
     create_app()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         host = QuickWindow(capannone(), Path(folder), real_views=True,
@@ -245,6 +245,8 @@ def render_borders(out):
         win.resize(1400, 900)
         frames = []
         win.frameSwapped.connect(lambda: frames.append(True))
+        graphics_errors = []
+        win.sceneGraphError.connect(lambda error, message: graphics_errors.append((error, message)))
         win.show()
 
         def settle():
@@ -271,8 +273,14 @@ def render_borders(out):
             # OpenGL asked but no context made (the CI's runner: «QRhiGles2: Failed to create temporary context»):
             # no frame is ever drawn and a grab never ends; there are no pixels to read
             start = time.perf_counter()
-            while not frames and time.perf_counter() - start < 20:
+            while not frames and not graphics_errors and time.perf_counter() - start < 20:
                 pump(10)
+            if graphics_errors:
+                if frames or any(error != QQuickWindow.SceneGraphError.ContextNotAvailable
+                                 for error, _ in graphics_errors):
+                    raise AssertionError(graphics_errors)
+                print(graphics_errors[-1][1], file=sys.stderr)
+                return 3
             if not frames:
                 return 3
             for phase in ('plant', 'production', 'economics', 'report', 'model'):
@@ -298,6 +306,8 @@ def render_borders(out):
                 for name, im in (('before', first), ('middle', middle), ('after', last)):
                     im.save(str(out / f'{before}-{after}-{name}.png'))
                 cases.append(dict(before=before, after=after, veil=veil, colors=colors))
+            if graphics_errors:
+                raise AssertionError(graphics_errors)
             (out / 'borders.json').write_text(json.dumps(cases), encoding='utf8')
         finally:
             host.close()

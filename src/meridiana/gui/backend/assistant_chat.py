@@ -254,6 +254,7 @@ class AssistantChat(QObject):
         self.provider = self.job = self.redactor = None
         self._proposal_cards = {}
         self.consent_card = None
+        self.consent_server = ""        # the card asks for a local server on another computer (S1), else the cloud
         self.waiting = ""
         self.decisions = []
         self.ready = setup.Ready(lambda provider: self.keys.get(provider))
@@ -580,7 +581,11 @@ class AssistantChat(QObject):
         else:
             label = _("Local")
             where = ", ".join(v for v in (self.cfg.assistant_local_model, self.cfg.assistant_local_url) if v)
-            tip = _("{name} answers with the local model on this PC ({url})").format(name=core.NAME, url=where)
+            if privacy.is_local(self.cfg.assistant_local_url):
+                tip = _("{name} answers with the local model on this PC ({url})").format(name=core.NAME, url=where)
+            else:
+                tip = _("{name} answers with the server {url}, not on this PC, with your consent").format(
+                    name=core.NAME, url=where)
             if self.wants_cloud():
                 tip += " " + _("(the project is reserved: never to the cloud)")
         self.view.set_where("cloud" if cloud else "local", label, tip)
@@ -642,7 +647,7 @@ class AssistantChat(QObject):
         if self._closed or self.wants_cloud() or not self.cfg.assistant_local_model or self._preparing or self.busy:
             return
         provider = self.make_local()
-        if not isinstance(provider, providers.OpenAICompatible):
+        if not isinstance(provider, providers.OpenAICompatible) or provider.cloud:    # nothing leaves before consent
             return
         system, specs = self._instructions()
         key = (provider.base_url, provider.model, system, repr(specs))
@@ -866,10 +871,11 @@ class AssistantChat(QObject):
 
     def _local(self):
         """The local server of the preferences: Ollama through its own API (the context and the reasoning set at each
-        request), any other through OpenAI's."""
-        if self.cfg.assistant_local_runtime == "ollama":
-            return providers.Ollama(model=self.cfg.assistant_local_model, base_url=self.cfg.assistant_local_url)
-        return providers.OpenAICompatible(model=self.cfg.assistant_local_model, base_url=self.cfg.assistant_local_url)
+        request), any other through OpenAI's. A server on another computer is the cloud for what leaves (S1)."""
+        url = self.cfg.assistant_local_url
+        elsewhere = "" if privacy.is_local(url) else url
+        cls = providers.Ollama if self.cfg.assistant_local_runtime == "ollama" else providers.OpenAICompatible
+        return cls(model=self.cfg.assistant_local_model, base_url=url, cloud=bool(elsewhere), elsewhere=elsewhere)
 
 
     def _cloud(self, key: str):
@@ -1007,12 +1013,19 @@ class AssistantChat(QObject):
         self._start(text, self.make_cloud(key))
 
 
-    def _show_consent(self) -> None:
+    def _show_consent(self, server: str = "") -> None:
         """What would leave, said by Meridio in the conversation (it scrolls), and the card that asks: the first
-        time a question would go to Claude, nothing leaves before a click."""
-        settings = self.cloud_profile()
+        time a question would go to Claude, or to a local server on another computer (`server`, S1), nothing leaves
+        before a click."""
         provider = self.cloud_id()
-        if provider == "anthropic" and settings["endpoint"] == setup.CLOUD[provider].endpoint:
+        settings = {} if server else self.cloud_profile()
+        self.consent_server = server
+        if server:
+            lines = [_("The server {url} is not on this PC: it receives the conversation and data Meridio reads to "
+                       "answer.").format(url=server),
+                     _("Meridio replaces recognized identifiers, such as project names, addresses, paths and job "
+                       "codes, with aliases. Site coordinates in the project summary are rounded to about 1 km.")]
+        elif provider == "anthropic" and settings["endpoint"] == setup.CLOUD[provider].endpoint:
             lines = privacy.what_leaves(provider, settings["model"])
         else:
             lines = [_("The API at {endpoint} receives the conversation and data Meridio reads to answer, such as "
@@ -1034,16 +1047,19 @@ class AssistantChat(QObject):
             attached.append(_escape(_("Attached images also leave this PC: {names}").format(
                 names=", ".join(p.name for p in pictures))))
             attached.append(_escape(privacy.picture_warning()))
-            attached.append(_escape(costs.pictures_line(pictures, settings["model"])))
+            if not server:
+                attached.append(_escape(costs.pictures_line(pictures, settings["model"])))
         if "documents" in self.history and self.conversation.state.cloud:
             attached.append(_escape(_("This conversation includes previously attached document text, which will be sent again.")))
         if "images" in self.history and self.conversation.state.cloud:
             attached.append(_escape(_("This conversation includes images attached earlier, which will be sent "
                                       "again.")))
-        card = Card(_("Send this question to {provider}?").format(provider=setup.CLOUD[self.cloud_id()].name), attached,
-                    [("local", _("Local model")), ("cancel", _("Not now")), ("allow", _("Allow and send"))])
+        actions = [("cancel", _("Not now")), ("allow", _("Allow and send"))]
+        card = Card(_("Send this question to {provider}?").format(provider=server or setup.CLOUD[provider].name),
+                    attached, actions if server else [("local", _("Local model")), *actions])
         card.buttons["allow"].clicked.connect(self._consented)
-        card.buttons["local"].clicked.connect(self._local_instead)
+        if not server:
+            card.buttons["local"].clicked.connect(self._local_instead)
         card.buttons["cancel"].clicked.connect(self._not_now)
         self.consent_card = card
         self.view.add_card(card)
@@ -1057,10 +1073,15 @@ class AssistantChat(QObject):
 
 
     def _consented(self) -> None:
-        self.cfg.assistant_consent = privacy.consent(self.cfg.assistant_consent, self.consent_id(), dt.date.today())
+        server = self.consent_server
+        self.cfg.assistant_consent = privacy.consent(
+            self.cfg.assistant_consent, privacy.server_id(server) if server else self.consent_id(), dt.date.today())
         self.save_config()
         text, self.waiting = self.waiting, ""
         self._drop_consent()
+        if server:
+            self._start(text, self.make_local(), agreed=True)
+            return
         key = self._cloud_key()
         self._start(text, self.make_cloud(key) if key else self.make_local())
 
@@ -1077,11 +1098,23 @@ class AssistantChat(QObject):
         self.view.answer(_("Not sent."), who="note")
 
 
-    def _start(self, text: str, provider) -> None:
-        """The question into the conversation, with where the designer is and what they did with the proposals."""
+    def _start(self, text: str, provider, agreed: bool = False) -> None:
+        """The question into the conversation, with where the designer is and what they did with the proposals. A
+        local server on another computer (S1) never takes a reserved project, and takes the rest after the consent
+        to its address (`agreed`: just given, attachments included)."""
         if provider.cloud and (getattr(self.host.project, "reserved", False) or privacy.requires_local(text)):
             provider = self.make_local()
+            if provider.cloud:
+                self.view.answer(_("Reserved project or question: the local server is not on this PC. Not sent."),
+                                 who="note")
+                return
             self.view.note(_("Reserved project or question: documents stay with the local model."))
+        server = provider.elsewhere
+        if server and not agreed and (
+                self.attachments or not privacy.consented(self.cfg.assistant_consent, privacy.server_id(server))):
+            self.waiting = text
+            self._show_consent(server)
+            return
         if self._preparing and not provider.cloud:
             self._pending_prepared = (text, provider)
             self.view.set_state(core.THINKING)
@@ -1100,7 +1133,8 @@ class AssistantChat(QObject):
         if self.decisions:
             text = "(" + " ".join(self.decisions) + ")\n" + text
             self.decisions = []
-        destination = (self.cloud_id(), self.cloud_profile()["endpoint"]) if provider.cloud else ("local", "")
+        destination = (("local", provider.elsewhere) if provider.elsewhere
+                       else (self.cloud_id(), self.cloud_profile()["endpoint"]) if provider.cloud else ("local", ""))
         if provider.cloud and self.conversation.messages and (
                 not self.conversation.state.cloud or getattr(self, "last_destination", None) != destination):
             self.conversation.clear()
@@ -1272,9 +1306,12 @@ class AssistantChat(QObject):
             return
         self._clear_progress()
         self.job = None
-        if error.kind == "offline" and self.provider is not None and self.provider.cloud:
+        # back to the local model only on this PC: a server on another computer has not been asked (S1)
+        cloud_offline = error.kind == "offline" and self.provider is not None and self.provider.cloud
+        local = self.make_local() if cloud_offline else None
+        if local is not None and not local.cloud:
             self.view.note(_("No network: the cloud provider cannot be reached. The question goes to the local model."))
-            self.provider, self.redactor = self.make_local(), None
+            self.provider, self.redactor = local, None
             self.conversation.state.cloud = False
             self._round()
             return
@@ -1605,7 +1642,7 @@ class AssistantChat(QObject):
     def _bill(self) -> None:
         """The line of the tokens and the cost, from the first answer on."""
         bill = self.conversation.bill
-        cloud = bill.dollars > 0 or (self.provider is not None and self.provider.cloud)
+        cloud = bill.dollars > 0 or (self.provider is not None and self.provider.cloud and not self.provider.elsewhere)
         self.view.set_cost(costs.line(bill, cloud) if bill.usage.total else "")
 
 

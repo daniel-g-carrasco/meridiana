@@ -335,7 +335,8 @@ def check(entries: list[dict], name: str = "po") -> None:
                     raise PoError(f"{name}: «{e['msgid'][:50]}» translated with {sorted(extra)} it does not have")
 
 
-BROKEN = re.compile(r"[^\W\d_]\?[^\W\d_]|\s\?\s|�|Ã.|â€|Â")     # «un?immagine», «non ? disponibile», mojibake
+# «un?immagine», «non ? disponibile», mojibake; a no-break space before «?» is French writing («Continuer ?»)
+BROKEN = re.compile(r"[^\W\d_]\?[^\W\d_]|[^\S\xa0]\?\s|�|Ã.|â€|Â")
 PRINTF = re.compile(r"%(?:\([A-Za-z_]\w*\))?[sdifr]|%\d|%L?n\b")          # %s, %(name)s, Qt's %1 and %n
 SOURCES = {".py", ".qml", ".js", ".json", ".txt", ".toml", ".yaml", ".yml", ".csv", ".html"}
 
@@ -417,8 +418,11 @@ ITALIAN_WORDS = frozenset(
 # Tables of words in other languages that are not translations of the interface: what they are and why they stay.
 # A table is named by the variable it is assigned to, or by its first key when it has none.
 NOT_TRANSLATIONS = {
-    ("src/meridiana/app/assistant/persona.py", "PHRASES"):
-        "the phrases Meridio's instructions quote in the language he answers in, for the model, not for the window",
+    ("src/meridiana/i18n.py", "LANGUAGES"):
+        "what changes with each language outside the catalogues: the phrases Meridio's instructions quote in the "
+        "language he answers in (for the model, not for the window), the words that tell a language, the signs said",
+    ("src/meridiana/core/rules/checks.py", "PHASE_OF_AREA"):
+        "internal check area IDs mapped to the phase where each check is acted on",
     ("src/meridiana/gui/style/icons.py", "NAMES"):
         "the names the window asks for and the files of their drawings: the photovoltaic signs of data/icons/fv have "
         "Italian file names (falda, colmo, stringa), never shown",
@@ -436,10 +440,11 @@ def dictionaries(root: Path = ROOT, catalogues: list[dict] = ()) -> list[str]:
     """The dictionaries of translations written in src (R593: a translation is looked for in one place, po/): a
     Python dict (literal or dict(...)) with at least three pairs from a text to its translation, a translation being
     a msgstr of the catalogue (`catalogues`: {msgid: msgstr} of each language) or Italian words where the key has
-    none. NOT_TRANSLATIONS lists the tables that
-    are something else."""
+    none. The pairs are counted one language at a time: a table translates into one, and with several catalogues the
+    chance matches of each («file» → «File» in one, «name» → «Name» in another) added up. NOT_TRANSLATIONS lists
+    the tables that are something else."""
     out = []
-    translations = {v for c in catalogues for k, v in c.items() if v and v != k}
+    known = [(c, {v for k, v in c.items() if v and v != k}) for c in catalogues] or [({}, set())]
     for path in sorted((root / "src").rglob("*.py")):
         rel = path.relative_to(root).as_posix()
         try:
@@ -464,9 +469,9 @@ def dictionaries(root: Path = ROOT, catalogues: list[dict] = ()) -> list[str]:
                 continue
             if pairs and (rel, pairs[0][0]) in NOT_TRANSLATIONS:
                 continue
-            translated = [(key, value) for key, value in pairs if value != key and (
-                value in translations or any(c.get(key) == value for c in catalogues)
-                or (_italian(value) and not _italian(key)))]
+            translated = max(([(key, value) for key, value in pairs if value != key and (
+                value in words or c.get(key) == value or (_italian(value) and not _italian(key)))]
+                for c, words in known), key=len)
             if len(translated) >= 3:
                 key, value = translated[0]
                 out.append(f"{rel}:{node.lineno}: a dictionary of translations ({len(translated)} pairs, such as "
@@ -539,7 +544,13 @@ def compile_python(po: Path, out: Path) -> None:
 
 
 QM_MAGIC = bytes((0x3C, 0xB8, 0x64, 0x18, 0xCA, 0xEF, 0x9C, 0x95, 0xCD, 0x21, 0x1C, 0xBF, 0x60, 0xA1, 0xBD, 0xDD))
-QM_PLURALS = {"nplurals=2; plural=(n != 1);": b"\x01\x01"}       # Qt's numerus rule: form 0 when n == 1
+# Qt's numerus rule of each Plural-Forms: form 0 when n == 1 (Q_EQ), or when n <= 1 (Q_LEQ, as French counts)
+QM_PLURALS = {
+    "nplurals=2; plural=(n != 1);": b"\x01\x01",
+    "nplurals=2; plural=(n > 1);": b"\x03\x01",
+    "nplurals=3; plural=(n == 1 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : 2);":
+        b"\x01\x01\xff\x14\x02\x04\xfd\x2c\x0a\x13",
+}
 
 
 def _elf_hash(data: bytes) -> int:

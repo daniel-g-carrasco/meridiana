@@ -65,8 +65,9 @@ Item {
     Component.onDestruction: { disposing = true; measurePending = false }
     function measure() {
         if (disposing) return
-        measurePending = true; Qt.callLater(root.flushMeasure)
+        measurePending = true; measureLater.ask()
     }
+    Later { id: measureLater; onTriggered: root.flushMeasure() }
     function flushMeasure() { if (measurePending) { measurePending = false; measureNow() } }
     Connections {
         target: root.Window.window
@@ -209,7 +210,13 @@ Item {
             width: modelData.width
             height: modelData.heldHeight
             clip: true
-            SectionHead { section: slot.modelData; held: true }
+            Loader {
+                // A section has its own heading in the page. It needs this copy only at an edge.
+                property bool used: false
+                active: slot.visible || used
+                onLoaded: used = true
+                sourceComponent: SectionHead { section: slot.modelData; held: true }
+            }
         }
     }
     // the sections' frames, over their heads as in a section, never under the dissolve

@@ -23,6 +23,8 @@ Loader {
     onSourceChanged: if (String(source) !== "") _lastSource = source
     onSourceComponentChanged: if (sourceComponent) _lastComponent = sourceComponent
     active: wanted && !_remaking
+    Later { id: remakeLater; onTriggered: root.remake() }
+    Later { id: resumeLater; onTriggered: root._resume() }
     function remake() {
         if (status !== Loader.Error || !wanted || !shown || _tries >= 2) return
         _tries += 1
@@ -30,13 +32,13 @@ Loader {
         console.warn("WholeLoader: made again after a failed making:", String(_lastSource) || String(_lastComponent))
         // the broken making let go of first, a new one at the next turn
         _remaking = true
-        Qt.callLater(_resume)
+        resumeLater.ask()
     }
     function _resume() {
         _remaking = false
         if (String(source) === "" && String(_lastSource) !== "") source = _lastSource
         else if (!sourceComponent && _lastComponent) sourceComponent = _lastComponent
     }
-    onStatusChanged: if (status === Loader.Error) Qt.callLater(remake)
-    onShownChanged: { if (!shown) _tries = 0; else Qt.callLater(remake) }
+    onStatusChanged: if (status === Loader.Error) remakeLater.ask()
+    onShownChanged: { if (!shown) _tries = 0; else remakeLater.ask() }
 }

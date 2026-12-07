@@ -14,7 +14,6 @@ Item {
     visible: !backend.collecting && shown
     property int hoverSide: -1
     readonly property int litSide: backend.sideEditing ? backend.sideIndex : hoverSide
-    property var records: backend.plainLabels.filter(function(p){return p.side!==undefined})
     property var pills: {
         var screen=ring.map(function(p){return plan.screen(p[0],p[1])})
         var lengths=ring.map(function(p,i){var q=ring[(i+1)%ring.length];return Math.hypot(q[0]-p[0],q[1]-p[1]).toLocaleString(Qt.locale(),"f",2)+" m"})
@@ -39,26 +38,28 @@ Item {
         ink: root.backend.planColors.sel
     }
     Repeater {
-        model: root.pills
+        // A camera move changes the placement, while the same length controls stay in use.
+        model: root.pills.length
         // the pill of a length, the one the measures have too (study 46): M.LengthPill
         delegate: M.LengthPill {
-            required property var modelData
-            objectName: "sidePill"+modelData.side
-            direction: modelData.direction
-            visible: !backend.sideEditing || backend.sideIndex!==modelData.side
-            ink: modelData.side===root.litSide ? root.backend.planColors.sel : root.backend.planColors.label_fg
+            required property int index
+            readonly property var pill: root.pills[index]
+            objectName: pill ? "sidePill"+pill.side : ""
+            direction: pill?.direction ?? 0
+            visible: !!pill && (!backend.sideEditing || backend.sideIndex!==pill.side)
+            ink: pill?.side===root.litSide ? root.backend.planColors.sel : root.backend.planColors.label_fg
             ground: root.backend.planColors.label_bg
-            x: modelData.x; y: modelData.y; width: modelData.width; height: modelData.height
-            value: modelData.text || ""; whole: modelData.whole
-            badge: (modelData.side+1).toLocaleString(Qt.locale(),"f",0); badgeWidth: modelData.badge
-            badgeName: "sideBadge"+modelData.side
+            x: pill?.x ?? 0; y: pill?.y ?? 0; width: pill?.width ?? 0; height: pill?.height ?? 0
+            value: pill?.text || ""; whole: pill?.whole ?? false
+            badge: pill ? (pill.side+1).toLocaleString(Qt.locale(),"f",0) : ""; badgeWidth: pill?.badge ?? 0
+            badgeName: pill ? "sideBadge"+pill.side : ""
             MouseArea {
                 anchors.fill: parent; cursorShape: Qt.IBeamCursor; hoverEnabled: true
-                onEntered: root.hoverSide=modelData.side
+                onEntered: if (pill) root.hoverSide=pill.side
                 onExited: root.hoverSide=-1
                 onClicked: {
                     plan.pointer=Qt.point(parent.x+parent.width/2,parent.y+parent.height/2)
-                    backend.editSide(modelData.side)
+                    backend.editSide(pill.side)
                 }
             }
         }

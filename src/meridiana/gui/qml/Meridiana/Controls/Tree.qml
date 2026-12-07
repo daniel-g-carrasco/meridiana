@@ -12,6 +12,8 @@ Surface {
     property string rowShape: "inset"
     // the text in the bar's condensed Plex
     property bool condensed: true
+    // Allow long labels to use the row width at their own indentation.
+    property bool wrapLabels: false
     // how far each level goes in (Meridiana: 20)
     property real indentStep: Theme.space.L
     // the air above and below the text of a row: the density chosen in the appearance settings (design.Rows)
@@ -67,10 +69,10 @@ Surface {
     }
     // A click on the arrow, or a double click on the row, opens or closes a turn later: opening rebuilds the rows, and
     // the area that took the click would be destroyed while it is still handling it (the process fell on Linux,
-    // 27/11/2026). The timer is the tree's own, which stays; the branch is remembered by its node, not by its row.
+    // 27/11/2026). The turn later is the tree's own (Later), which stays; the branch is remembered by its node, not by
+    // its row.
     property var toggleAsked: undefined
-    property Timer toggleLater: Timer {
-        interval: 0
+    property Later toggleLater: Later {
         onTriggered: {
             const at = root.flattened.findIndex(row => row.node.id === root.toggleAsked)
             root.toggleAsked = undefined
@@ -80,7 +82,7 @@ Surface {
     function toggleSoon(index) {
         if (index < 0 || index >= count) return
         toggleAsked = flattened[index].node.id
-        toggleLater.restart()
+        toggleLater.ask()
     }
     function pointAtRow(index) {
         if (index >= 0 && index < count) cursorId = flattened[index].node.id
@@ -126,7 +128,10 @@ Surface {
             readonly property bool opens: !modelData.lead && !!modelData.node.children && modelData.node.children.length > 0
             readonly property var amount: root.amountsRight ? modelData.node[root.amountRole] : undefined
             // the edges' rule (ControlMetrics): the ground on the body's lines, the figures rowPad before its end
-            width: ListView.view.width; height: root.rowHeight
+            width: ListView.view.width
+            height: root.wrapLabels && titleLabel.lineCount > 1
+                    ? Math.max(root.rowHeight, Math.ceil(titleLabel.contentHeight) + root.rowAir)
+                    : root.rowHeight
             leftPadding: modelData.depth * root.indentStep + (root.inset ? ControlMetrics.rowGround(root.framed) : 0)
             rightPadding: root.inset ? ControlMetrics.rowGround(root.framed) + ControlMetrics.rowPad : Theme.space.XXS
             topPadding: 0; bottomPadding: 0
@@ -149,8 +154,8 @@ Surface {
                 }
             }
             contentItem: Row { id: line; spacing: Theme.space.XXS
-                Item { width: 20; height: parent.height
-                    opacity: line.parent.opens ? 1 : 0; anchors.verticalCenter: parent.verticalCenter
+                Item { width: 20; height: Math.min(parent.height, root.rowHeight)
+                    opacity: line.parent.opens ? 1 : 0; anchors.top: parent.top
                     Chevron { anchors.fill: parent; open: root.expandedIds.indexOf(modelData.node.id) >= 0 }     // R592
                     MouseArea {
                         anchors.fill: parent; enabled: line.parent.opens
@@ -163,10 +168,12 @@ Surface {
                     // the hand where a click opens or closes (Daniel 27/11/2026, as the tables' arrow); the row's
                     // MouseArea below lies over it and gives the window its shape, so it follows this one
                     HoverHandler { id: opener; enabled: line.parent.opens; cursorShape: Qt.PointingHandCursor } }
-                Label { text: modelData.node.text; enabled: root.enabled; anchors.verticalCenter: parent.verticalCenter
+                Label { id: titleLabel; text: modelData.node.text; enabled: root.enabled
+                    anchors.verticalCenter: parent.verticalCenter
                     condensed: root.condensed
                     width: Math.max(0, line.width - 20 - Theme.space.XXS - (figures.visible ? figures.implicitWidth + Theme.space.M : 0))
-                    elide: Text.ElideRight }
+                    wrapMode: root.wrapLabels ? Text.Wrap : Text.NoWrap
+                    elide: root.wrapLabels ? Text.ElideNone : Text.ElideRight }
                 Label { id: figures; visible: line.parent.amount !== undefined && line.parent.amount !== ""
                     text: visible ? line.parent.amount : ""; enabled: root.enabled; anchors.verticalCenter: parent.verticalCenter
                     condensed: root.condensed; font.features: {"tnum": 1}

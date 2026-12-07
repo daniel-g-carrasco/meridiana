@@ -1,5 +1,10 @@
 """Explicit, static profile selection. No process-wide active profile."""
 
+import gzip
+import json
+from functools import cache, lru_cache
+from importlib.resources import files
+from meridiana.i18n import _
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from meridiana.core.rules.contracts import RegulatoryProfile
@@ -7,7 +12,9 @@ from meridiana.core.rules.profiles.it.profile import ItalianProfile
 
 from meridiana.core.rules.profiles.generic.profile import GenericProfile
 
-_PROFILES = {"it": ItalianProfile(), "generic": GenericProfile()}
+from meridiana.core.rules.profiles.pl.profile import PolishProfile
+
+_PROFILES = {"it": ItalianProfile(), "generic": GenericProfile(), "pl": PolishProfile()}
 
 
 def get(profile_id: str) -> RegulatoryProfile:
@@ -18,6 +25,32 @@ def get(profile_id: str) -> RegulatoryProfile:
 
 def for_project(project) -> RegulatoryProfile:
     return get(project.regulatory_profile)
+
+
+@cache
+def _country_shapes():
+    from shapely.geometry import shape
+    from shapely.prepared import prep
+
+    resource = files(__package__).joinpath("country_shapes.json.gz")
+    with resource.open("rb") as stream, gzip.open(stream, "rt", encoding="utf-8") as data:
+        return {key: prep(shape(geometry)) for key, geometry in json.load(data).items()}
+
+
+@lru_cache(maxsize=256)
+def at_site(lat: float, lon: float) -> str:
+    """A point on a border, at sea or outside the supported countries gets the standard profile."""
+    from shapely.geometry import Point
+
+    point = Point(lon, lat)
+    for code, geometry in _country_shapes().items():
+        if code in _PROFILES and geometry.contains(point):
+            return code
+    return "generic"
+
+
+def names():
+    return {key: _(profile.name) for key, profile in _PROFILES.items()}
 
 
 def validate_timezone(value: str) -> None:

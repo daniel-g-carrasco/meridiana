@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from meridiana.i18n import _, language
+from meridiana.i18n import _, current
 from meridiana.core.energy.simulate import REFERENCE_YEAR
 from meridiana.core.rules import registry
 from meridiana.app.profiles import registry as profiles
@@ -105,8 +105,8 @@ def header(project_name: str, variant: str, version: str, sources: list[tuple[st
 def write_csv(path: Path, table, lines: list[str]) -> None:
     """`table` (from `frame`) with its header `lines` as a CSV file, written beside `path` and put in its place at
     the end: a file stopped half way leaves nothing."""
-    italian = language() == "it"
-    sep, comma = (";", ",") if italian else (",", ".")
+    comma = current().decimal
+    sep = ";" if comma == "," else ","      # a spreadsheet of a decimal comma reads «;» between the cells
     known = {c.id: c for c in columns(table.attrs.get("inverters", ()))}
     cols = [known[k] for k in table.columns if k in known]
     head = [_("Local time"), "UTC"] + [f"{c.label} ({c.unit})" for c in cols]

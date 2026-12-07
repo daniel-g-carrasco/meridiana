@@ -66,11 +66,15 @@ class LayoutScheduler(QObject):
         serial = self.session.generation
         task = LayoutTask(serial, self.session.photo(), self.session.known_layouts())
         task.signals.done.connect(self.accept)
+        if not self.tasks:
+            still(True)
         self.tasks[serial] = task
         self.pool.start(task)
 
     def accept(self, serial, results, keys, error):
-        self.tasks.pop(serial, None)
+        task = self.tasks.pop(serial, None)
+        if task is not None and not self.tasks:
+            still(False)
         if self.closed:
             return
         if serial == self.session.generation:
@@ -87,6 +91,8 @@ class LayoutScheduler(QObject):
             self.session.listeners.remove(self.on_change)
         if self.tasks:
             self.pool.waitForDone()
+            self.tasks.clear()
+            still(False)
 
 
 _holds = 0

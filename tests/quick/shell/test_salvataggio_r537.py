@@ -44,7 +44,7 @@ class SaveSignal(unittest.TestCase):
         self.files = self.host.engine.rootContext().contextProperty('filesBackend')
         self.session = self.host.bridge.session
         self.kinds = []
-        self.shell.changed.connect(lambda: self.kinds.append(self.shell.property('noticeKind')))
+        self.shell.noticeChanged.connect(lambda: self.kinds.append(self.shell.property('noticeKind')))
 
     def tearDown(self):
         os.chmod(self.folder, stat.S_IRWXU)

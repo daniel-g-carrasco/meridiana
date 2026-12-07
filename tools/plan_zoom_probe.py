@@ -7,7 +7,8 @@ A real window on the secondary screen (MERIDIANA_TEST_SCREEN), a temporary profi
   worst, over 50 and 100 ms), the scale at which each long gap fell and the stalls of the two seconds after the
   hand stops.
 - `--sequence` is the gesture of every day: a few zooms in and out in a row from a middle scale with short rests;
-  every gap counts, the rests' too, and the longest one is the result.
+  every gap counts, the rests' too, and the longest one is the result. `--run drag` makes them drags of the plan
+  with the middle button, there and back, instead of zooms.
 - `--frames` repeats the way in and saves what the window shows at some scales, each beside the same view once
   settled, with their sharpness compared.
 - `--redraw` measures what drawing the geometry again costs at each scale, a redraw at a time.
@@ -17,7 +18,8 @@ The swaps are read on the GUI thread (queued): no Python runs on the threaded re
 the GUI thread for ever (R702); a stall of the GUI thread therefore shows as one long gap. `--qsg` adds Qt's own
 timings of each frame, `--hide` takes layers away by their object names (what a layer costs is what its absence
 saves), `--source-root` measures an exported commit with the same events. The passes never run together: a grab
-waits for the render thread.
+waits for the render thread. `--qml-profile` records each gesture with Qt's QML profiler (tools/qml_trace.py):
+which QML lines and which phase of which thread fill every long gap; a diagnosis, its gaps are not a measure.
 """
 import argparse
 import json
@@ -95,10 +97,15 @@ def open_window(args, cache):
     from gesture_bench_qt import find, initialize
     if args.qsg:
         os.environ['QSG_RENDER_TIMING'] = '1'
-    setup_args = SimpleNamespace(source_root=args.source_root, live=True, platform=None, backend='rhi', api='d3d11',
-                                 scale=None, qsg=False, qml_profile=False, allow_primary_screen=False)
+    api = getattr(args, 'api', None) or ('d3d11' if os.name == 'nt' else 'opengl')
+    setup_args = SimpleNamespace(source_root=args.source_root, live=True, platform=None, backend='rhi', api=api,
+                                 scale=None, qsg=False, qml_profile=args.qml_profile, allow_primary_screen=False)
     _, setup, app, graphics = initialize(setup_args)
     args.native = NativeLog(getattr(args, 'slow', 0)) if args.qsg else None
+    args.profiler = None
+    if args.qml_profile:
+        from qml_trace import Profiler
+        args.profiler = Profiler()
     from meridiana.app.platform import config
     from meridiana.core.model.model import Project
     from meridiana.gui.application import QuickWindow
@@ -115,6 +122,7 @@ def open_window(args, cache):
     area = screen.availableGeometry()
     window.setGeometry(area.x()+10, area.y()+10, min(args.size[0], area.width()-20), min(args.size[1], area.height()-20))
     window.show()
+    shown = time.perf_counter()
     if not setup.wait_until(app, lambda: find(window, 'plan') is not None, 60):
         raise TimeoutError('plan did not load')
     host.bridge._ask_layout()
@@ -160,7 +168,61 @@ def open_window(args, cache):
     setup.turn_events(app, 2500)
     if window.screen() is not screen or screen is app.primaryScreen():
         raise RuntimeError('the probe window is not on the secondary screen')
+    args.made_s = None if args.cold else made(setup, app, host, shown)
     return setup, app, host, find(window, 'plan')
+
+
+def made(setup, app, host, shown, seconds=180):
+    """Wait until the window has finished making its QML in slices (the pages of the other phases, made a little
+    at a time once the window is up: Workbench.warmPages): nothing in the engine's incubator for a whole second.
+    Returns how long after the window was shown, in seconds. `--cold` skips it: the gesture then falls among the
+    slices, as in the first seconds after a project opens."""
+    making = host.engine.incubationController
+    state = dict(idle=time.perf_counter(), seen=0)
+
+    def done():
+        now = time.perf_counter()
+        count = making().incubatingObjectCount() if making() else 0
+        state['seen'] = max(state['seen'], count)
+        if count:
+            state['idle'] = now
+        return now-state['idle'] >= 1 and now-shown >= 3
+    if not setup.wait_until(app, done, seconds):
+        raise TimeoutError('the window is still making its pages')
+    took = round(state['idle']-shown, 1)
+    print(f"pages made {took} s after the window was shown (at most {state['seen']} objects in the making at once)", flush=True)
+    return took
+
+
+def quiet(setup, app, host, seconds=30):
+    """Wait until no list of the window is still being changed a piece at a time (rows.RowsModel.pending): the
+    cards and the pills of the opening or of the last rest must not fall in the next gesture's measure. The lists
+    are the children of the plan's controller and of the engine (the pages' backends); not gc.get_objects(),
+    whose walk through Qt's wrappers crashed the probe now and then."""
+    from meridiana.gui.backend.rows import RowsModel
+    lists = [*host.plan.findChildren(RowsModel), *host.engine.findChildren(RowsModel)]
+    setup.wait_until(app, lambda: not any(r.pending for r in lists), seconds)
+    setup.turn_events(app, 300)
+
+
+def profiled(args, setup, app, act, name):
+    """`act()` recorded by the QML profiler, when asked: the recording saved beside the summary, its reading
+    printed and returned."""
+    if not args.profiler:
+        return act(), None
+    import qml_trace
+    args.profiler.start()
+    setup.turn_events(app, 300)                 # the engine starts its notes from its own thread
+    result = act()
+    args.profiler.stop()
+    if not setup.wait_until(app, args.profiler.complete.is_set, 120):
+        raise TimeoutError('the QML profiler did not hand its recording over')
+    path = args.out.with_name(f'{args.out.stem}-{name}.qmltrace.gz')
+    if path.exists():
+        raise FileExistsError(path)
+    messages = list(args.profiler.messages)
+    qml_trace.save(path, messages)
+    return result, qml_trace.summary(messages, args.over)
 
 
 def watch(app, window, act, span_ms, setup):
@@ -412,6 +474,7 @@ def run(args, setup, app, host, plan):
         for repetition in range(args.repetitions):
             evaluate(plan, 'fit()')
             setup.turn_events(app, 2500)
+            quiet(setup, app, host)
             steps, depth, _ = travel(kind, plan, args.near_px, args.seconds)
             if args.way == 'in':            # the hand stops near the modules: what the plan does there once it rests
                 steps = steps[:len(steps)//2]
@@ -473,16 +536,18 @@ def sequence(args, setup, app, host, plan):
     report = dict(project=args.project.name, modules=host.bridge.moduleCount, size=[window.width(), window.height()],
                   dpr=window.devicePixelRatio(), screen=window.screen().name(), tiles=args.tiles,
                   graphics_api=str(window.rendererInterface().graphicsApi()), start_px=args.at or 12,
-                  factor=args.factor, trips=args.trips, rest_ms=args.rest, runs=[])
+                  factor=args.factor, trips=args.trips, rest_ms=args.rest, pages_made_s=args.made_s, runs=[])
     for kind in args.run:
         for repetition in range(args.repetitions):
             evaluate(plan, 'fit()')
             setup.turn_events(app, 1000)
             evaluate(plan, ANCHOR+'; zoomAt(%r/zoom, p.x, p.y) })()' % ((args.at or 12)/module))
             setup.turn_events(app, 4000)
+            quiet(setup, app, host)
             anchor = evaluate(plan, ANCHOR+'; return [p.x-width/2, p.y-height/2] })()')
             x, y = float(anchor[0]), float(anchor[1])
-            steps, at = [], 0.
+            # the pointer on the plan, where a hand's is when it turns the wheel: what is under it is looked for
+            steps, at = [dict(at_ms=0, action='hover', x=x, y=y)], 0.
             if kind == 'pinch':
                 steps.append(dict(at_ms=0, action='native', phase='begin', value=0, x=x, y=y))
             for stroke in range(2*args.trips):
@@ -492,6 +557,17 @@ def sequence(args, setup, app, host, plan):
                     for _ in range(notches):
                         at += 45
                         steps.append(dict(at_ms=at, action='wheel', angle=120*way, x=x, y=y))
+                elif kind == 'drag':
+                    # the middle button held for 0,6 s, a quarter of the plan's width there or back, at 120 Hz
+                    reach = way*plan.width()/4
+                    steps.append(dict(at_ms=at, action='press', button='middle', x=x, y=y))
+                    count = 72
+                    for i in range(count):
+                        at += 1000/120
+                        part = (1-math.cos(math.pi*(i+1)/count))/2         # eased, as a hand starts and stops
+                        steps.append(dict(at_ms=at, action='move', button='middle', x=x+reach*part, y=y+reach*part/3))
+                    at += 1000/120
+                    steps.append(dict(at_ms=at, action='release', button='middle', x=x+reach, y=y+reach/3))
                 else:
                     count = 48                           # 0,4 s at 120 Hz
                     value = args.factor**(1/count)-1
@@ -503,7 +579,9 @@ def sequence(args, setup, app, host, plan):
             if kind == 'pinch':
                 steps.append(dict(at_ms=at, action='native', phase='end', value=0, x=x, y=y))
             what, load = {}, machine_times()
-            swaps, beats, zooms, sent = play(window, plan, Input(app, host, plan), steps, 1500, after=what, whole=True)
+            (swaps, beats, zooms, sent), traced = profiled(
+                args, setup, app, lambda steps=steps, what=what: play(window, plan, Input(app, host, plan), steps, 1500,
+                                                                      after=what, whole=True), f'{kind}-{repetition}')
             busy = machine_busy(load, machine_times())
             first, end = sent[0], sent[-1]+1_500_000_000
             times = [t for t in swaps if first <= t <= end]
@@ -522,6 +600,12 @@ def sequence(args, setup, app, host, plan):
                           worst_ms=round(max(gaps), 1), over_50=len(long), over_100=sum(g['ms'] > 100 for g in long),
                           gaps_over_50=long, gui_stalls_over_50=stalls, machine_busy_percent=busy,
                           after_changes=what['changes'], after_python=what['python'])
+            if traced:
+                result['qml_profile'] = traced
+            if args.native:
+                result['native_ms'] = args.native.summary(first, end)
+                print('    Qt, median/p95/worst ms: '+'  '.join(f"{k} {v['median']:.0f}/{v['p95']:.0f}/{v['worst']}"
+                                                              for k, v in result['native_ms'].items()), flush=True)
             report['runs'].append(result)
             print(f"{kind} {repetition}: {args.trips} trips x{args.factor:g} from {args.at or 12:g} px, rest {args.rest} ms:"
                   f" median {result['median_ms']} p95 {result['p95_ms']} WORST {result['worst_ms']} ms,"
@@ -605,9 +689,16 @@ def main():
     parser.add_argument('--out', type=Path, required=True, help='new JSON summary; the frames are saved beside it')
     parser.add_argument('--size', type=int, nargs=2, default=(1500, 840))
     parser.add_argument('--theme', choices=('light', 'dark'), default='light')
+    parser.add_argument('--api', choices=('d3d11', 'opengl', 'vulkan', 'metal'),
+                        help="the graphics API (Direct3D 11 on Windows, OpenGL elsewhere when not given)")
     parser.add_argument('--tiles', action='store_true', help='a drawn map under the plan, without network')
     parser.add_argument('--phase', choices=('model', 'plant'), default='plant')
     parser.add_argument('--qsg', action='store_true', help="Qt's own frame timings beside each run (diagnostic)")
+    parser.add_argument('--qml-profile', action='store_true',
+                        help="record each run of --sequence with Qt's QML profiler (diagnostic, see qml_trace.py)")
+    parser.add_argument('--over', type=float, default=50., help='with --qml-profile, the gaps explained, ms')
+    parser.add_argument('--cold', action='store_true',
+                        help="do not wait for the pages of the other phases, made in slices once the window is up")
     parser.add_argument('--timeline', action='store_true')
     parser.add_argument('--sequence', action='store_true', help='a few zooms in and out in a row, rests included')
     parser.add_argument('--trips', type=int, default=3, help='zooms in and back of the sequence')
@@ -626,12 +717,17 @@ def main():
     parser.add_argument('--trace', action='store_true', help='print the camera and the drawn camera at every step')
     parser.add_argument('--step', choices=('pan', 'zoom'), default='pan', help='what moves between two redraws')
     parser.add_argument('--renderer', choices=('batched', 'triangles'), help='the plan renderer of the redraw pass')
-    parser.add_argument('--run', nargs='+', choices=('wheel', 'pinch'), default=['wheel', 'pinch'])
+    parser.add_argument('--run', nargs='+', choices=('wheel', 'pinch', 'drag'), default=['wheel', 'pinch'],
+                        help='drag (the middle button) only with --sequence')
     parser.add_argument('--way', choices=('both', 'in'), default='both', help='the whole travel, or only the way in')
     parser.add_argument('--near-px', type=float, default=300, help='a module on screen at the near end, in pixels')
     parser.add_argument('--seconds', type=float, default=1.5, help='the way in; the way back takes as long')
     parser.add_argument('--repetitions', type=int, default=2)
     args = parser.parse_args()
+    if 'drag' in args.run and not args.sequence:
+        parser.error('--run drag needs --sequence')
+    if args.qml_profile and not args.sequence:
+        parser.error('--qml-profile needs --sequence')
     if args.out.exists():
         raise FileExistsError(args.out)
     with tempfile.TemporaryDirectory(prefix='meridiana-zoom-probe-') as folder:

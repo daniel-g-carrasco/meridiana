@@ -3,6 +3,24 @@ from PySide6.QtCore import QRectF
 from PySide6.QtGui import QColor, QFont, QFontInfo
 
 
+def publish_plan_modules(controller, subfield, rows):
+    """Publish the synthetic footprints through the plan's normal layout notification."""
+    from meridiana.app.view import plan_modules
+    from meridiana.core.layout.layout import PlacedModule, Result
+
+    placed = []
+    for slot, row in enumerate(rows):
+        corners = [(x, -y) for x, y in row['points']]
+        centre = tuple(sum(axis) / len(corners) for axis in zip(*corners, strict=True))
+        placed.append(PlacedModule(row=int(row['rid']), slot=slot, group=0, corners=corners, centre=centre,
+                                   z=0., tilt=0., azimuth=0., key=row['key'], rid=row['rid']))
+    results = {subfield: Result(placed, usable=[], groups=[], azimuth=0., tilt=0., pitch=0.,
+                                clearance=0., limit_angle=0., area=0.)}
+    session = controller.session
+    session.plan_drawing = results, plan_modules.prepare(results)
+    session.layout_done(session.generation, results, {})
+
+
 def capture_quick(window, *, scenario='', meta=None):
     """Read the visual tree, including delegates not in the QObject tree.
 

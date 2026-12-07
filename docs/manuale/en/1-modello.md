@@ -24,6 +24,10 @@ Drawing and measurement lines use a thin stroke, with the same light halo on lig
 
 ## The site
 
+In **Site properties**, **Regulatory profile** shows the active profile. **Automatic** uses the coordinates and offline boundaries. Sites at sea and countries without a profile use **Standard**. Check the country near a coastline or border. Choose a profile to keep it when moving the site. Older projects retain their saved profile.
+
+For Poland, select the applicable building regulations. Under the 2026 regulation enter the declared roof sector dimensions and DC shutdown method. Checks compare declared values with the limits and cite the provisions. Missing values and documentary checks remain open.
+
 The site is the drawing's origin, with latitude and longitude. The sun, the weather from PVGIS and the region's rules start there. You can move the site only before drawing: the drawing is measured from it. The region is read from the address found. At present only Lombardy has its own rules; elsewhere the national rules apply.
 
 **File > New** starts with the place. In the single field you can enter an address, a municipality, coordinates or a map link. While you type, suggestions come only from the ISTAT municipalities included in the program and recent projects on the PC. **Search** queries OpenStreetMap's Nominatim only when you press it. Accepted formats are decimal degrees, degrees-minutes-seconds, degrees and decimal minutes, Google Maps, OpenStreetMap and Apple links, UTM WGS84 or ED50, and Gauss-Boaga Roma40. The recognised format and datum appear below the field; ambiguous text is rejected with a reason. Check the marker on the map or click the point, then press **Create and draw**.

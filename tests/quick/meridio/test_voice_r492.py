@@ -11,10 +11,11 @@ from PySide6.QtWidgets import QApplication
 
 from _setup import wait_until
 from meridiana.app.platform import config
+from meridiana import i18n
 from meridiana.app.assistant import kokoro_worker, speech
 
 RATE = 24000
-SENTENCE = speech.speakable(speech.LISTEN["it"], "it")
+SENTENCE = speech.speakable(i18n.LANGUAGES["it"].listen, "it")
 
 
 def f0(samples):

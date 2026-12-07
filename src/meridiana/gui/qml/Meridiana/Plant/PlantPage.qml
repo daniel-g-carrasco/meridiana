@@ -126,7 +126,7 @@ Rectangle {
                                 M.ReadableText { Layout.fillWidth: true; text: unit.modelData.model; wrapMode: Text.Wrap; textStyle: "secondary" }
                                 M.CopyLabel { Layout.fillWidth: true; text: unit.modelData.power + " kW · " + unit.modelData.inputs + " MPPT"; textStyle: "secondary" }
                                 M.CopyLabel { Layout.fillWidth: true; text: unit.modelData.strings + " " + qsTr("Strings") + " · " + unit.modelData.modules + " " + qsTr("Modules"); textStyle: "secondary" }
-                                M.CopyLabel { Layout.fillWidth: true; text: "DC/AC " + unit.modelData.ratio; visible: unit.modelData.ratio !== ""; textStyle: "secondary" }
+                                M.CopyLabel { Layout.fillWidth: true; text: qsTr("DC/AC", "unit") + " " + unit.modelData.ratio; visible: unit.modelData.ratio !== ""; textStyle: "secondary" }
                                 RowLayout {
                                     visible: unit.modelData.optimized
                                     M.Button { text: qsTr("Optimizers"); onClicked: root.showCatalog("optimizers", unit.modelData.entry) }
@@ -153,7 +153,7 @@ Rectangle {
                     M.CopyLabel { text: qsTr("DC/AC ratio wanted") }
                     M.NumberField { Layout.fillWidth: true; value: root.backend.settings.dc_ac; minimum: 0.5; maximum: 2; decimals: 2; stepSize: 0.05
                         onValueEdited: value => root.backend.setEnergy("dc_ac_ratio", value) }
-                    M.CopyLabel { text: "DC/AC " + (root.plantData.ratio || ""); textStyle: "secondary" }
+                    M.CopyLabel { text: qsTr("DC/AC", "unit") + " " + (root.plantData.ratio || ""); textStyle: "secondary" }
                     M.ReadableText { text: root.plantData.clipping ? qsTr("Energy cut") + ": " + root.plantData.clipping : qsTr("Compute production to see the energy cut."); textStyle: "caption"; Layout.fillWidth: true; wrapMode: Text.Wrap }
                     M.CopyLabel { text: qsTr("Sub-field selected"); textStyle: "strong"; visible: root.backend.subfields.length > 0 }
                     M.ComboBox { Layout.fillWidth: true; visible: root.backend.subfields.length > 0; value: root.subfieldId
@@ -265,7 +265,10 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: Theme.space.M
                     M.ReadableText { Layout.fillWidth: true; wrapMode: Text.Wrap
-                        text: modelData.names + " · DC/AC " + modelData.ratio + (modelData.units > 1 ? " (" + modelData.byUnit + ")" : "") + " · " + modelData.ac + " kW AC · " + qsTr("DC max") + " " + modelData.dc + " kW"
+                        text: modelData.names + " · " + qsTr("DC/AC", "unit") + " " + modelData.ratio
+                              + (modelData.units > 1 ? " (" + modelData.byUnit + ")" : "")
+                              + " · " + modelData.ac + " kW " + qsTr("AC", "unit")
+                              + " · " + qsTr("DC max") + " " + modelData.dc + " kW"
                               + (modelData.oversized ? " · " + qsTr("oversized") : "")
                         M.ToolTip { visible: altHover.hovered; text: modelData.why }
                         HoverHandler { id: altHover } }

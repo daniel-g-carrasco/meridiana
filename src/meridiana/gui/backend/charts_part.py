@@ -14,6 +14,8 @@ def install(engine, session, cache, window):
     sources = {'storage': QML / 'Charts/StoragePage.qml', 'productionTrailing': QML / 'Charts/ProductionStrip.qml'}
     for phase, title in (('production', 'Production'), ('consumption', 'Consumption'), ('economics', 'Economics')):
         editor = ResultEditor(session, phase, engine)
+        # The QML inspector binds visibility when its loader creates it.
+        editor.shown = False
         editor.actionRequested.connect(window.shell.trigger)
         controllers[phase + 'Editor'] = editor
         engine.rootContext().setContextProperty(phase + 'Editor', editor)

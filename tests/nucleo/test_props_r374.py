@@ -77,8 +77,7 @@ class Shadows(unittest.TestCase):
 class Asset(unittest.TestCase):
     """Format 30: `asset`, the model of the catalogue drawn for the object, written only when set."""
 
-    def test_the_format_number_and_the_empty_migration(self):
-        self.assertEqual(model.FORMAT_VERSION, 36)                  # 36: R763, R764 (PIANO_POSA_R00)
+    def test_format_30_migration_preserves_existing_data(self):
         self.assertEqual(model.MIGRATIONS[29]({"a": 1}), {"a": 1})
 
     def test_written_only_when_set_and_kept_through_a_save(self):

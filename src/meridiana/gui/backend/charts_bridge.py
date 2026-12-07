@@ -11,7 +11,7 @@ from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl
 from PySide6.QtGui import QImage
 from PySide6.QtQml import qmlRegisterType
 
-from meridiana.i18n import _, language
+from meridiana.i18n import _
 from . import charts_scene
 
 _FORMULAS = ThreadPoolExecutor(max_workers=1, thread_name_prefix="quick-formulas")
@@ -54,7 +54,6 @@ def _formula(tex, color, family, size, scale):
 class ChartServices(QObject):
     formulaReady = Signal(str, str, str)
     errorOccurred = Signal(str)
-    italian = Property(bool, lambda self: language() == 'it', constant=True)
 
     @Property("QVariantMap", constant=True)
     def labels(self):

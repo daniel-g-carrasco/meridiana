@@ -13,7 +13,7 @@ def production(editor):
     e = p.energy
     losses = Losses.from_dict(e.get('losses'))
     s.section('arrays', _('Arrays (the modules laid, by orientation)'))
-    arrays = system.arrays_of(p, editor.session.good_results())
+    arrays = system.arrays_of(p, editor.session.good_results(), include_shading=False)
     if not arrays:
         s.note('no_modules', _('No module laid yet.'))
     for i, a in enumerate(arrays):

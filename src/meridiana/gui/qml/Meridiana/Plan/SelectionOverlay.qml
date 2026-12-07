@@ -5,6 +5,33 @@ import "Selection.js" as Selection
 Item {
     id: root
     property var modules: []
+    property var moduleSource: null
+    property var _moduleRegion: null
+    function invalidateModules() {
+        _moduleRegion = null
+        _under = null
+        _lastTaken = null
+        _maskKey = ""
+        requestPaint()
+    }
+    Connections {
+        target: root.moduleSource
+        function onModulesChanged() { root.invalidateModules() }
+    }
+    onModuleSourceChanged: invalidateModules()
+    function modulesIn(bounds) {
+        if (!moduleSource) return moduleIndex
+        const region = _moduleRegion
+        if (region && bounds[0] >= region.box[0] && bounds[1] >= region.box[1]
+                && bounds[2] <= region.box[2] && bounds[3] <= region.box[3]) return region.index
+        const margin = Math.max(12 / viewScale, (bounds[2]-bounds[0])/8, (bounds[3]-bounds[1])/8)
+        const box = [bounds[0]-margin, bounds[1]-margin, bounds[2]+margin, bounds[3]+margin]
+        const index = Selection.buildIndex(moduleSource.moduleCandidates(box[0], box[1], box[2], box[3]))
+        _moduleRegion = {box: box, index: index}
+        _lastTaken = null
+        _maskKey = ""
+        return index
+    }
     property var objects: []
     property var selectable: []      // the phase's rule, from the editor (PlanController.clickKinds)
     property var anchor: ({oid:"",ring:[]})
@@ -65,18 +92,43 @@ Item {
         return [Math.min.apply(null,xs)+offsetX,Math.min.apply(null,ys)+offsetY,
                 Math.max.apply(null,xs)+offsetX,Math.max.apply(null,ys)+offsetY]
     }
+    // What is under a point of the scene. Searched again only when the point, the lists or (off a module) the reach
+    // in metres change: a zoom about the pointer keeps the same point under it, and every frame of it searched all
+    // the modules again and drew the outline and the tooltip of what it found anew (profiled 05/12/2026).
+    property var _under: null
+    property int searchCount: 0
+    function under(p) {
+        var reach=6/viewScale, was=_under
+        var index=takesModules ? modulesIn([p[0]-reach,p[1]-reach,p[0]+reach,p[1]+reach]) : null
+        if(was && was.modules===index && was.objects===objectIndex && was.takes===takesModules
+                && Math.hypot(p[0]-was.p[0],p[1]-was.p[1])*viewScale<0.01 && (was.inside || was.reach===reach))
+            return was.hit
+        var hit=null, inside=false, at=takesModules ? Selection.hit(index,p,reach) : -1
+        if(at>=0) { hit=index[at]; inside=hit.points.length>=3 && Selection.locate(p,hit.points)>=0 }
+        else { at=Selection.hit(objectIndex,p,0); if(at>=0) hit=objectIndex[at] }
+        _under={modules:index,objects:objectIndex,takes:takesModules,p:p,reach:reach,hit:hit,inside:inside}
+        searchCount++
+        return hit
+    }
+    // The plan held and moved by the pointer (a pan): what is under the pointer goes with it. Nothing is searched
+    // until it is let go: the pointer is told a step before the camera follows it, so each step searched twice, a
+    // step off the module and on it again.
+    property bool held: false
+    // taken: the step that took it moved the pointer before the plan, and its search would find the module beside
+    onHeldChanged: if(held && !sweeping) update.stop(); else requestPaint()
+    function follow() { if(!held || sweeping) requestPaint() }
     function refresh() {
         var then=Date.now(), out=[], hit=null, sign="", taken=[]
         if(live && sweeping) {
-            var index=takesModules ? moduleIndex : objectIndex
-            taken=Selection.chosen(index,ring.map(scene),kind)
+            var area=ring.map(scene)
+            var index=takesModules && area.length ? modulesIn(Selection.box(area)) : objectIndex
+            taken=Selection.chosen(index,area,kind)
             if(taken===_lastTaken) out=chosen
             else for(var i=0;i<taken.length;i++) out.push(index[taken[i]])
             sign=removing ? "remove" : "add"
         } else if(live) {
-            var p=scene(pointer),at=takesModules ? Selection.hit(moduleIndex,p,6/viewScale) : -1
-            if(at>=0) hit=moduleIndex[at]
-            else { at=Selection.hit(objectIndex,p,0); if(at>=0) hit=objectIndex[at] }
+            var p=scene(pointer)
+            hit=under(p)
             // Inside what is selected a click stays on it (R427): light only what that click would take.
             if(hit && anchor.ring.length && Selection.locate(p,anchor.ring)>=0 &&
                     (hit.record.kind!=="module" || hit.record.oid!==anchor.oid)) hit=null
@@ -108,19 +160,20 @@ Item {
         }
         _wasSweeping=hasSweep
     }
-    onModuleIndexChanged: { _maskKey=""; _lastTaken=null; requestPaint() }
+    onModuleIndexChanged: invalidateModules()
     onObjectIndexChanged: { _maskKey=""; _lastTaken=null; requestPaint() }
     onSelectionStateChanged: requestPaint()
     onLiveChanged: requestPaint()
     onSweepingChanged: requestPaint()
     onRemovingChanged: requestPaint()
     onModifiedChanged: requestPaint()
-    onKindChanged: requestPaint()
-    onRingChanged: requestPaint()
-    onPointerChanged: requestPaint()
+    // the window being swept and its kind follow the pointer at every step, and matter only to a sweep
+    onKindChanged: if(sweeping) requestPaint()
+    onRingChanged: if(sweeping) requestPaint()
+    onPointerChanged: follow()
     onViewScaleChanged: requestPaint()
-    onOffsetXChanged: requestPaint()
-    onOffsetYChanged: requestPaint()
+    onOffsetXChanged: follow()
+    onOffsetYChanged: follow()
     onViewRotationChanged: requestPaint()
     Component.onCompleted: requestPaint()
     Timer { id: update; interval: 0; onTriggered: root.refresh() }

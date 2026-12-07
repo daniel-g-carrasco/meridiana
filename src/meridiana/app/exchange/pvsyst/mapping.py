@@ -296,8 +296,8 @@ def to_project(prj: ProjectFile, variants: list[Variant]) -> tuple[model.Project
     """A new Meridiana project with one variant for each PVsyst variant given, in their order."""
     rep = Report()
     site = prj.site if prj.site.lat or prj.site.lon else (variants[0].site if variants else prj.site)
-    p = model.Project(name=prj.name or prj.path.stem)
-    p.site = model.Site(lat=site.lat, lon=site.lon, address=", ".join(x for x in (site.name, site.country) if x))
+    location = model.Site(lat=site.lat, lon=site.lon, address=", ".join(x for x in (site.name, site.country) if x))
+    p = model.Project(name=prj.name or prj.path.stem, site=location)
     rep.read.append(_("site {name}: {lat}, {lon}, {alt} m").format(name=p.site.address or "?", lat=number(site.lat, 4),
                                                                lon=number(site.lon, 4), alt=number(site.altitude, 0)))
     if prj.met_file:

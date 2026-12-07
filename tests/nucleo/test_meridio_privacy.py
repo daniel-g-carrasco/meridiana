@@ -71,6 +71,26 @@ class MeridioPrivacyTest(unittest.TestCase):
         self.assertTrue(privacy.requires_local("Show confidential projects"))
         self.assertFalse(privacy.requires_local("Cerca un capannone"))
 
+    def test_only_a_loopback_address_is_a_server_on_this_pc(self):
+        # S1: the local server's address is typed by hand; one of the network is not «this PC»
+        for url in ("http://127.0.0.1:11434", "http://127.0.0.1:9931/v1", "http://127.8.9.10:8080/v1",
+                    "http://[::1]:11434", "http://[::ffff:127.0.0.1]:11434", "http://localhost:11434/",
+                    "http://LOCALHOST.:1234/v1"):
+            self.assertTrue(privacy.is_local(url), url)
+        for url in ("http://10.0.0.5:11434", "http://192.168.1.20:9931/v1", "https://gpu.example.com/v1",
+                    "http://0.0.0.0:11434", "http://[::ffff:10.0.0.5]:11434", "http://[fe80::1]:11434",
+                    "http://localhost.example.com:11434", "http://127.0.0.1.example.com/v1", "127.0.0.1:11434",
+                    "", "http://:11434", "http://[::1:11434"):
+            self.assertFalse(privacy.is_local(url), url)
+
+    def test_localhost_counts_only_when_the_system_resolves_it_to_loopback(self):
+        from unittest import mock
+        answer = [(None, None, None, "", ("10.0.0.5", 0))]
+        with mock.patch("socket.getaddrinfo", return_value=answer):
+            self.assertFalse(privacy.is_local("http://localhost:11434"))
+        with mock.patch("socket.getaddrinfo", side_effect=OSError("no name")):
+            self.assertFalse(privacy.is_local("http://localhost:11434"))
+
 
 if __name__ == "__main__":
     unittest.main()

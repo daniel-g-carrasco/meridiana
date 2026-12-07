@@ -16,7 +16,8 @@ from PySide6.QtQml import QQmlApplicationEngine, QQmlExpression
 from PySide6.QtTest import QSignalSpy, QTest
 
 from meridiana.core.model import model
-from meridiana.gui.backend.plan import PlanController, qml_objects
+from meridiana.gui.backend.plan import PlanController
+from quick.aiuti.geometry import publish_plan_modules
 
 
 class SelectionWindow(unittest.TestCase):
@@ -38,7 +39,7 @@ class SelectionWindow(unittest.TestCase):
         rows = [dict(kind='module', oid='s1', key=str(i), rid=str(i//100),
                      points=[[i%100*3, i//100*2.5], [i%100*3+2, i//100*2.5],
                              [i%100*3+2, i//100*2.5+2], [i%100*3, i//100*2.5+2]]) for i in range(20000)]
-        controller._modules = qml_objects(rows)
+        publish_plan_modules(controller, 's1', rows)
         engine = QQmlApplicationEngine()
         errors = []
         engine.warnings.connect(lambda values: errors.extend(x.toString() for x in values))

@@ -18,7 +18,7 @@ class GenericCalculation(unittest.TestCase):
     def test_registries_and_closed_scope(self):
         from meridiana.app.profiles import registry as app
         from meridiana.gui.backend.profiles import registry as gui
-        self.assertEqual(registry.ids(), ('it', 'generic'))
+        self.assertEqual(registry.ids(), ('it', 'generic', 'pl'))
         self.assertEqual(registry.ids(), app.ids())
         self.assertEqual(registry.ids(), gui.ids())
         p = registry.get('generic')

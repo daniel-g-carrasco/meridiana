@@ -56,7 +56,7 @@ class MergedRow(unittest.TestCase):
         self.assertEqual([(r["header"], r["text"]) for r in rows],
                          [(True, "To know"), (False, "5 sub-fields without modules")])
         self.assertEqual(self.backend.counts["info"], 1)
-        self.assertEqual(self.backend.title, "Checks")
+        self.assertEqual(self.backend.title, "Checks · Italy")
         row = self.merged()
         self.assertEqual(row["place"], "objects")
         self.assertTrue(row["hasFix"])

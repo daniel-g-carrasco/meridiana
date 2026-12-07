@@ -48,6 +48,23 @@ class LayoutJob(unittest.TestCase):
             self.assertEqual({sid: [m.corners for m in r.modules] for sid, r in answer["results"].items()},
                              {sid: [m.corners for m in r.modules] for sid, r in direct.items()})
 
+    def test_plan_paths_keep_layout_order_across_subfields(self):
+        from meridiana.app.view import plan_wiring
+
+        session = ProjectSession(project())
+        session.wiring_options = lambda: None
+        answer = layout_job.run(layout_job.request_of(session), ctx())
+        drawing = answer["drawing"]
+        expected = [(sid, m.key, [[x, -y] for x, y in m.corners])
+                    for sid, result in answer["results"].items() for m in result.modules]
+        self.assertEqual([(r["oid"], r["key"], r["points"]) for r in drawing.modules], expected)
+        self.assertEqual(drawing.paths, plan_wiring.joined(drawing.modules))
+        for sid, key, quad in expected:
+            self.assertEqual(drawing.outlines[sid, key], plan_wiring.joined([{"points": quad}])[0]["path"])
+        for (_, _, quad), bounds in zip(expected, drawing.bounds.tolist(), strict=True):
+            xs, ys = zip(*quad, strict=True)
+            self.assertEqual(bounds, [min(xs), min(ys), max(xs), max(ys)])
+
     def test_what_the_window_holds_stays_its_own_and_only_the_changed_travel(self):
         s = ProjectSession(project())
         kept = {}

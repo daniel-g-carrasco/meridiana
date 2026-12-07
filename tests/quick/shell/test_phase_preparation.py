@@ -81,6 +81,68 @@ class PhasePreparation(unittest.TestCase):
             editor.close()
 
 
+    def test_bill_fields_exist_only_for_monthly_consumption(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            host = QuickWindow(mixed(), Path(folder), real_views=True)
+            try:
+                host.bridge.configure_background(enabled=False)
+                editor = host.parts.controllers['consumptionEditor']
+                host.window.show()
+                host.window.showPhase('consumption')
+                wait_for(lambda: editor.shown and editor.ready)
+                field_name = 'bill-0-' + editor.billColumns[0]
+
+                def bill_fields():
+                    found = []
+                    pending = [item(host.window, 'rightPanel')]
+                    while pending:
+                        node = pending.pop()
+                        if node.objectName() == field_name:
+                            found.append(node)
+                        pending.extend(node.childItems())
+                    return found
+
+                self.assertTrue(editor.commit('mode', 'annual', editor.epoch))
+                self.assertEqual(bill_fields(), [])
+                self.assertTrue(editor.commit('mode', 'bills', editor.epoch))
+                wait_for(lambda: len(bill_fields()) == 1)
+                self.assertTrue(bill_fields()[0].isVisible())
+                self.assertTrue(editor.commit('mode', 'annual', editor.epoch))
+                wait_for(lambda: not bill_fields())
+            finally:
+                host.close()
+
+    def test_hidden_inspector_keeps_its_built_page_while_its_fields_go_stale(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            host = QuickWindow(mixed(), Path(folder), real_views=True)
+            try:
+                host.bridge.configure_background(enabled=False)
+                window = host.window
+                editor = host.parts.controllers['productionEditor']
+                window.show()
+                window.showPhase('production')
+                wait_for(lambda: editor.shown and editor.ready)
+                pending = [item(window, 'rightPanel')]
+                while pending:
+                    loader = pending.pop()
+                    if loader.objectName() == 'propertiesPartLoader' and loader.property('phaseId') == 'production':
+                        break
+                    pending.extend(loader.childItems())
+                else:
+                    self.fail('Missing Production inspector loader')
+                original = loader.property('item')
+                self.assertIsNotNone(original)
+                window.showPhase('model')
+                wait_for(lambda: not editor.shown)
+                host.bridge.session.edit('Change a loss', lambda p: p.energy.update({'losses': {'soiling_pct': 2}}))
+                self.assertFalse(editor.ready)
+                self.assertTrue(loader.property('contentReady'), 'The retained QML page is ready while it is hidden')
+                window.showPhase('production')
+                wait_for(lambda: editor.shown and editor.ready and loader.property('contentReady'))
+                self.assertIs(loader.property('item'), original)
+            finally:
+                host.close()
+
     def test_production_summary_is_retained_between_phases(self):
         _setup.qt_or_skip()
         create_app()

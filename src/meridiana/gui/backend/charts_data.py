@@ -17,7 +17,7 @@ from meridiana.app.report.energy_register import year_carpet
 from meridiana.core.rules import registry
 from meridiana.core.energy.pedigree import kind_names, limits
 from meridiana.core.energy.storage import check_storage, operating_battery
-from meridiana.i18n import _, number, ngettext
+from meridiana.i18n import _, number, ngettext, unit_label
 
 
 LONG = 100
@@ -125,7 +125,12 @@ class ChartData:
         return _plain({"headers": headers, "rows": rows, "units": units, "totals": totals})
 
     def to_dict(self) -> dict:
-        return {**_plain(asdict(self)), "table": self.table(), "zoomable": self.kind == "line" and len(self.xs) > LONG}
+        table = self.table()
+        table["units"] = [unit_label(symbol) for symbol in table["units"]]
+        if self.kind == "line":
+            table["headers"][0] = unit_label(self.xlabel)
+        return {**_plain(asdict(self)), "unit": unit_label(self.unit), "xlabel": unit_label(self.xlabel),
+                "table": table, "zoomable": self.kind == "line" and len(self.xs) > LONG}
 
 
 def bars(categories, series, unit, stacked=False, decimals=0, *, title="", source="") -> ChartData:
@@ -440,12 +445,12 @@ def production(sim, pvgis=None, error="", missing="") -> dict:
     status = "\n".join(sim.notes)
     t = tiles
     _tile(t, 0, f"{number(sim.energy_kwh, 0, grouping=True)} kWh", _("typical year"))
-    _tile(t, 1, f"{number(sim.specific_yield, 0, grouping=True)} kWh/kWp")
+    _tile(t, 1, f"{number(sim.specific_yield, 0, grouping=True)} {unit_label('kWh/kWp')}")
     _tile(t, 2, f"{number(100 * sim.pr, 1)} %", "IEC 61724-1")
     _tile(
         t,
         3,
-        f"{number(sim.p_stc_kw, 2)} kWp",
+        f"{number(sim.p_stc_kw, 2)} {unit_label('kWp')}",
         _("{kw} kW AC, DC/AC {r}").format(
             kw=number(sim.p_ac_kw, 1), r=number(sim.p_stc_kw / sim.p_ac_kw, 2) if sim.p_ac_kw else "–"
         ),

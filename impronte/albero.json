@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "group": "albero",
+  "upstream_version": "6710dc4904c158bff1d103d8b71d4bf2465e5079",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Tree.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Tree.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Later.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Later.qml"
+    ]
+  ],
+  "replacements": [
+    [
+      "Casa.Theme",
+      "Meridiana.Theme"
+    ]
+  ],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Later.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Later.qml",
+      "sha256": "049be36e42a7be5d2e72aaf5987c0a8783c997f02b3fca3a8f4b1631b9c95eda",
+      "baseline_version": "6710dc4904c158bff1d103d8b71d4bf2465e5079"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Tree.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Tree.qml",
+      "sha256": "702b910ae92a829435fb449a24566eae82356e629d9498e794d19ca0e9e4533c",
+      "baseline_version": "6710dc4904c158bff1d103d8b71d4bf2465e5079"
+    }
+  ]
+}

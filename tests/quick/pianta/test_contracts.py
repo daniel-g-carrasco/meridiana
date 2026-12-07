@@ -115,6 +115,26 @@ class Contracts(unittest.TestCase):
         self.key(Qt.Key_Escape)
         self.assertFalse(self.controller.sideEditing)
 
+    def test_plan_publishes_only_module_records_near_the_pointer(self):
+        rows = self.controller.modules
+        points = rows[0]['points']
+        x, y = points[0].x(), points[0].y()
+        expected = [r['key'] for r in rows
+                    if min(p.x() for p in r['points']) <= x <= max(p.x() for p in r['points'])
+                    and min(p.y() for p in r['points']) <= y <= max(p.y() for p in r['points'])]
+        candidates = self.controller.moduleCandidates(x, y, x, y)
+        self.assertEqual([r['key'] for r in candidates], expected)
+        self.assertLess(len(candidates), len(rows))
+        self.assertEqual(self.plan.property('paintedModules'), len(rows))
+
+    def test_module_geometry_receives_paths_instead_of_module_rows(self):
+        from meridiana.gui.backend.plan_paths import batches
+
+        batch = self.visual('moduleGeometry')
+        self.assertTrue(self.controller.modules)
+        self.assertEqual(batch.paths, batches(self.controller.modules))
+        self.assertEqual(len(batch.modules), 0, 'Only the prepared paths go to the renderer')
+
     def test_renaming_and_camera_changes_retain_native_module_paths(self):
         batch = self.visual('moduleGeometry')
         uploads = batch.uploads

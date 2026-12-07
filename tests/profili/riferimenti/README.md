@@ -102,6 +102,9 @@ recorded (`fixtures.fixed_report`, with the date): the program's own version goe
 - `b24671d2` (R740) adds the simulation diagnostic. All four completed synthetic pipeline cases
   have the empty diagnostic. The frozen pipeline reference includes the earlier vector change at `93e815e8`.
 
+- The Italian unit terminology in 67b804b5 uses DC, AC and DC/AC. Exact wording is checked in the
+  electrical, interface and pipeline banks, including repeats inside the complete report body.
+
 Each path must first equal its exact later value. The parity test then substitutes its historical
 value (or removes a key introduced later) in memory and checks the entire original document and
 every vector. A missing path or a regression to the old output fails. The compressed references

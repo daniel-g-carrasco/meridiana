@@ -1026,7 +1026,7 @@ class DialogsBackend(QObject):
                     self._state["address"],
                 )
                 self.session.edit(
-                    _("Find the site"), lambda p: setattr(p, "site", site)
+                    _("Find the site"), lambda p: p.set_site(site)
                 )
             elif self._kind == "canopy":
                 spec = self.canopy_spec()

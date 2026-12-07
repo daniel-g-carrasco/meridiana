@@ -54,7 +54,7 @@ class FilePart(QObject):
         host.cfg, host.paths = self.cfg, self.paths
         self.actions = FileActions(self)
         work = getattr(host, 'work', None)
-        self.catalog = BrowseCatalog(session, self, center=getattr(work, 'center', None), work_slot="file_catalog")
+        self.catalog = BrowseCatalog(session, self, center=getattr(work, 'center', None), work_slot="file_catalog", load_on_open=True)
         self.catalog.chosen.connect(self._preview_module_chosen)
         self.registry = Registry(self.paths.data / 'registry.sqlite3')
         # R151: the index of the registered projects, scanned again at the start, after an open, a save and a change
@@ -341,8 +341,7 @@ class FilePart(QObject):
             self.session.select('building', ids[0])
         if self.root is not None:
             shell = self.host.shell
-            shell._notice = _('The model is laid: M moves it, R turns it, Ctrl+Z takes back the whole import.')
-            shell.changed.emit()
+            shell.set_notice_text(_('The model is laid: M moves it, R turns it, Ctrl+Z takes back the whole import.'))
 
     def model_placed(self):
         """The model has just come in, selected: the plan shows it and Move is in hand. Nothing is asked: it stands at the
@@ -353,9 +352,8 @@ class FilePart(QObject):
             shell = self.host.shell
             shell.trigger('tool_move')
             shell.trigger('fit')
-            shell._notice = _('The model is at the middle of the plan: drag it where it belongs, R turns it, Ctrl+Z takes '
-                              'it back.')
-            shell.changed.emit()
+            shell.set_notice_text(_('The model is at the middle of the plan: drag it where it belongs, R turns it, Ctrl+Z takes '
+                              'it back.'))
 
     def install_update(self, path):
         self.dismissDialog()

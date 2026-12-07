@@ -154,10 +154,10 @@ def receiving_surfaces(project, sf):
     return out
 
 
-def arrays_of(project, results: dict) -> list[ArraySpec]:
-    """`results` maps a sub-field's id to its layout.Result (the filled ones)."""
+def arrays_of(project, results: dict, *, include_shading: bool = True) -> list[ArraySpec]:
+    """Group laid modules by orientation. The inspector only needs array descriptions."""
     out: list[ArraySpec] = []
-    panels = panel_screens(project, results)
+    panels = panel_screens(project, results) if include_shading else None
     from meridiana.core.model import imported
     names = imported.namer(project)      # R605: a plane the import made by its short name
     prisms = None                   # the obstacles of the project, once for every sub-field (study 18, A 7.2)
@@ -165,7 +165,7 @@ def arrays_of(project, results: dict) -> list[ArraySpec]:
         r = results.get(sf.id)
         if not sf.filled or r is None or isinstance(r, Exception) or not r.modules:
             continue
-        if prisms is None:
+        if include_shading and prisms is None:
             prisms = project.obstacle_prisms()
         groups: dict = defaultdict(int)
         for pm in r.modules:
@@ -179,8 +179,8 @@ def arrays_of(project, results: dict) -> list[ArraySpec]:
         along_slope = mod.length if params.portrait else mod.width
         slant = params.stack * along_slope + (params.stack - 1) * params.stack_gap
         row_based = mounting in ("tilted_anchored", "tilted_ballasted", "ground") and getattr(r, "pitch", 0) > 0
-        obstacles = obstacles_of(project, sf, prisms)
-        reflectors = receiving_surfaces(project, sf)
+        obstacles = obstacles_of(project, sf, prisms) if include_shading else []
+        reflectors = receiving_surfaces(project, sf) if include_shading else None
         for i, ((tilt, az), n) in enumerate(sorted(groups.items(), key=lambda kv: kv[0][1])):
             side = ""
             if many:

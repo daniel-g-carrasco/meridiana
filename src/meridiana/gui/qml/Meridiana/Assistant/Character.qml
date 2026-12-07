@@ -17,7 +17,7 @@ Item {
     // GeometryRenderer uses sample coverage instead. A 2x device-pixel texture also
     // keeps shallow diagonals smooth at fractional display scales (R698).
     layer.enabled: true
-    layer.samples: 8
+    layer.samples: Theme.annotation.SAMPLES
     layer.smooth: true
     layer.textureSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio * 2),
                                Math.ceil(height * Screen.devicePixelRatio * 2))
@@ -345,8 +345,10 @@ Item {
         }
         return Qt.rect(x0, y0, x1 - x0, y1 - y0)
     }
-    function matrix(m, t) {
-        return m ? Qt.matrix4x4(m[0], m[1], 0, m[2] + depth.x * t, m[3], m[4], 0, m[5] + depth.y * t,
+    readonly property var partTransforms: mats.map(matrix)
+    readonly property var eyeTransforms: eyeMats.map(matrix)
+    function matrix(m) {
+        return m ? Qt.matrix4x4(m[0], m[1], 0, m[2], m[3], m[4], 0, m[5],
                                 0, 0, 1, 0, 0, 0, 0, 1) : Qt.matrix4x4()
     }
 
@@ -368,7 +370,7 @@ Item {
         id: layer
         required property int index
         readonly property int part: index
-        transform: Matrix4x4 { matrix: root.matrix(root.mats[layer.part], 0) }
+        transform: Matrix4x4 { matrix: root.partTransforms[layer.part] || Qt.matrix4x4() }
     }
     // the sticker's white border, under everything: the outline grown by the border, on the front, middle, back
     Repeater {
@@ -417,7 +419,7 @@ Item {
             id: eye
             required property int index
             readonly property var shape: root.eyeShapes[index]
-            transform: Matrix4x4 { matrix: root.matrix(root.eyeMats[eye.index], 0) }
+            transform: Matrix4x4 { matrix: root.eyeTransforms[eye.index] || Qt.matrix4x4() }
             Shape {
                 width: root.width; height: root.height
                 preferredRendererType: Shape.GeometryRenderer

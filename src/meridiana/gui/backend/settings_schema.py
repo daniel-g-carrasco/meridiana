@@ -2,7 +2,7 @@
 from meridiana.app.interface import navigation
 from meridiana.app.report import reports
 from meridiana.app.maps import tiles
-from meridiana.i18n import _
+from meridiana.i18n import LANGUAGES, _
 from meridiana.gui.style.theme import background_names, colour_names, theme_names
 
 
@@ -127,7 +127,7 @@ def choices(cfg):
     from meridiana.app.assistant.speech import voice_names
     return dict(theme=theme_names(), accent=colour_names(), backgrounds=background_names(),
                 text_size=text_size_names(), density=density_names(), **icon_names(), font=font_names(), toolbar=toolbar_names(), toolbar_place=place_names(),
-                language={'': _('Desktop language'), 'it': 'Italiano', 'en': 'English'},
+                language={'': _('Desktop language'), **{code: entry.name for code, entry in LANGUAGES.items()}},
                 strings_view={'cards': _('Inputs as cards'), 'diagram': _('Single-line diagram in miniature')},
                 checks_view={'level': _('By level'), 'object': _('By object'), 'area': _('By area'), 'delivery': _('Ready for delivery')},
                 navigation=navigation.style_names(), orbit=orbit_names(), pivot=pivot_names(),

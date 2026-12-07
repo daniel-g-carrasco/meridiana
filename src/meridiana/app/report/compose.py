@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from datetime import date
 
 from meridiana import __version__
+from meridiana.core.rules import registry
 from . import reports
-from meridiana.i18n import _, language, number
+from meridiana.i18n import _, language, number, unit_label
 from . import blocks as B
 from . import chapters as C
 from . import look
@@ -63,6 +64,10 @@ def with_notes(data: dict, project=None) -> dict:
     return data
 
 
+def _profile_line(project):
+    return f"{_('Regulatory profile')}: {registry.names()[project.regulatory_profile]}"
+
+
 def _cover_rows(project, settings: dict, profile: dict | None) -> list[tuple[str, str]]:
     rows = []
     variants = getattr(project, "variants", [])
@@ -76,6 +81,7 @@ def _cover_rows(project, settings: dict, profile: dict | None) -> list[tuple[str
     if settings.get("address", True) and s.address:
         where = f"{s.address} ({where})"
     rows.append((_("Site"), where))
+    rows.append((_("Regulatory profile"), registry.names()[project.regulatory_profile]))
     if profile and profile.get("signer"):
         rows.append((_("Designer"), profile["signer"]))
     rows.append((_("Date"), date.today().strftime("%d/%m/%Y")))
@@ -93,7 +99,7 @@ def _meta(project, settings: dict, profile: dict | None) -> list[dict]:
     out = []
     if settings.get("client"):
         out.append({"t": _("Client"), "lines": [settings["client"]]})
-    out.append({"t": _("Site"), "lines": [where]})
+    out.append({"t": _("Site"), "lines": [where, _profile_line(project)]})
     if profile:
         lines = [x for x in (profile.get("firm"), profile.get("signer"), profile.get("register")) if x]
         lines += [x for x in (profile.get(k) for k in ("address", "phone", "email", "web")) if x]
@@ -115,7 +121,7 @@ def _what(project, data: dict, ctx) -> str:
     sim = data.get("sim")
     if sim is None:
         return _("Photovoltaic system")
-    bits = [f"{_('Photovoltaic system')}, {number(sim.p_stc_kw, 2)} kWp"]
+    bits = [f"{_('Photovoltaic system')}, {number(sim.p_stc_kw, 2)} {unit_label('kWp')}"]
     mods = C._modules(project, data.get("results") or {})
     invs = C._inverters(data.get("plant"))
     made = ", ".join(f"{n} × {name}" for name, n, _p in mods + invs)
@@ -197,13 +203,15 @@ def compose(project, data: dict, *, profile: dict | None = None, only: str = "",
         "cover": None, "head": None, "toc": "none", "body": [],
     }
     from meridiana.app.profiles import registry as profiles
-    body: list = profiles.for_project(project).report_fragment("scope", ctx)
+    scope = profiles.for_project(project).report_fragment("scope", ctx)
+    body = []
     if only:
-        doc["head"] = {"kicker": _("REGISTER OF THE CALCULATIONS"), "title": project.name, "sub": "", "lines": [],
+        doc["head"] = {"kicker": _("REGISTER OF THE CALCULATIONS"), "title": project.name, "sub": "", "lines": [_profile_line(project)],
                        "made": ""}
         body.append(B.para(_("How each number of the report is computed: the models, the losses and the thresholds, "
                              "with their sources and formulas. The values hour by hour are in the CSV file of the "
                              "register."), "lead"))
+        body.extend(scope)
         for c in chosen:
             body.append(B.section(c.title, "slate"))
             body += [x for x in C.BUILDERS[c.id](ctx) if x]
@@ -232,6 +240,8 @@ def compose(project, data: dict, *, profile: dict | None = None, only: str = "",
             ctx.chapter, ctx.figures = n, 0
             built = [x for x in C.BUILDERS[chapter.id](ctx) if x]
             body.append(C.in_report(chapter, n, breaks=chapter.id == "summary"))
+            if n == 1:
+                body.extend(scope)
             body += built
             if settings["sun_map"] and chapter.id == sun_chapter:
                 from . import sun_map

@@ -105,10 +105,10 @@ class PlanEditor:
         has no grips and does not move."""
         return SELECTABLE.get(self.phase, EVERY_KIND)
 
-    def select(self, kind, oid, key="", spread=False):
+    def select(self, kind, oid, key="", spread=False, *, first_frame=False):
         if kind == "module":
             kind = "subfield"
-        self.session.select(kind or "site", oid, (oid, key) if key else ("", ""), spread=spread)
+        self.session.select(kind or "site", oid, (oid, key) if key else ("", ""), spread=spread, first_frame=first_frame)
         self.gesture = None
         self.preview = {}
         self._hint()
@@ -567,11 +567,11 @@ class PlanEditor:
         # takes that module, as the hover shows (before, any module of the same row gave the row)
         rid = self._rid(oid, key) if kind == "module" else ""
         if rid and tuple(self.selected_module) == (oid, key):
-            self.select("row", f"{oid}/{rid}")
+            self.select("row", f"{oid}/{rid}", first_frame=True)
         elif kind == "module":
-            self.select("subfield", oid, key)
+            self.select("subfield", oid, key, first_frame=True)
         else:
-            self.select(kind, oid)
+            self.select(kind, oid, first_frame=True)
         if kind == "site":
             self._say_other_phase(point)
         return []

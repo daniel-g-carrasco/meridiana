@@ -17,6 +17,7 @@ import struct
 import sys
 from pathlib import Path
 
+from meridiana import i18n
 from meridiana.i18n import _
 
 MODEL_FILES = ("kokoro-v1.0.onnx", "voices-v1.0.bin")
@@ -27,13 +28,8 @@ MODEL_BYTES = {"kokoro-v1.0.onnx": 325_532_387, "voices-v1.0.bin": 28_214_398}
 MODEL_SHA256 = {"kokoro-v1.0.onnx": "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
                 "voices-v1.0.bin": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"}
 RATE = 24000                    # Hz, 16-bit mono: what the worker sends
-# the voices by language, the default first: in Italian Sara since R492 (Daniel 06/11/2026: Nicola «troppo profonda e
-# scura», «più da bambino»; he chose Sara one semitone up and 1.15 times as fast, the settings' defaults)
-VOICES = {"it": ("if_sara", "im_nicola"), "en": ("am_michael", "af_heart")}
 PITCH = (-3, 4)                 # semitones the settings allow (R492)
 SPEED = (0.8, 1.4)
-LISTEN = {"it": "Ciao, sono Meridio. Il tuo impianto da 45 kWp produce circa 58.000 kWh all'anno.",
-          "en": "Hello, I am Meridio. Your 45 kWp plant makes about 58,000 kWh a year."}
 
 
 def voice_settings(settings) -> tuple[float, float]:
@@ -53,13 +49,19 @@ def voice_names() -> dict:
             "am_michael": _("Michael, a man's voice"), "af_heart": _("Heart, a woman's voice")}
 
 
+def voices(language: str) -> tuple:
+    """The natural voice's voices of `language` (i18n.LANGUAGES), the default first; () when it has none."""
+    entry = i18n.LANGUAGES.get(language)
+    return entry.voices if entry else ()
+
+
 def default_voice(language: str) -> str:
-    return VOICES.get(language, VOICES["en"])[0]
+    return (voices(language) or voices("en"))[0]
 
 
 def voice_for(language: str, chosen: str = "") -> str:
     """The voice to speak `language` with: the one chosen when it is of that language, else the default."""
-    return chosen if chosen in VOICES.get(language, ()) else default_voice(language)
+    return chosen if chosen in voices(language) else default_voice(language)
 
 
 def model_dirs(configured: str = "", data_dir: Path | None = None, environ=None) -> list[Path]:
@@ -145,8 +147,6 @@ _MARKUP = [(r"\[([^\]]+)\]\([^)]+\)", r"\1"),           # a link: its words
            (r"[*`#>|]+|~~|(?<!\w)_+|_+(?!\w)|~(?!\s?\d)", " "),   # emphasis, code, headings, quotes, tables
            (r"^\s*(?:[-+•]|\d+[.)])\s+", ""),                  # a list's mark at the start
            (r"\s+", " ")]
-_SAYS = {"it": {"→": ", ", "≥": " maggiore o uguale a ", "≤": " minore o uguale a ", "×": " per ", "±": " più o meno "},
-         "en": {"→": ", ", "≥": " at least ", "≤": " at most ", "×": " by ", "±": " plus or minus "}}
 
 
 def speakable(sentence: str, language: str = "it") -> str:
@@ -156,9 +156,8 @@ def speakable(sentence: str, language: str = "it") -> str:
     designer would say, too (assistant/reading.py, R493: «chilowatt», not «cappa vu»)."""
     import re
     text = sentence
-    if language != "it":
-        for sign, words in _SAYS.get(language, _SAYS["en"]).items():
-            text = text.replace(sign, words)
+    for sign, words in i18n.entry(language).says.items():
+        text = text.replace(sign, words)
     text = "".join(ch for ch in text if not (0x1F000 <= ord(ch) <= 0x1FAFF or 0x2600 <= ord(ch) <= 0x27BF
                                             or ord(ch) in (0xFE0F, 0x200D)))
     for pattern, repl in _MARKUP:

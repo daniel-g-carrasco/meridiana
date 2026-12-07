@@ -150,16 +150,13 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(self.warnings,self.warnings)
 
     def test_twenty_thousand_modules_render_past_sixteen_bit_batch_limit(self):
-        import math
         from PySide6.QtCore import QObject
-        from meridiana.gui.backend.plan import qml_objects
+        from quick.aiuti.geometry import publish_plan_modules
         raw=[dict(kind='module',oid='s1',key=str(i),rid=str(i//140),
                   points=[[i%140*1.3,i//140*2.5],[i%140*1.3+1.13,i//140*2.5],
                           [i%140*1.3+1.13,i//140*2.5+2.27],[i%140*1.3,i//140*2.5+2.27]])
              for i in range(20000)]
-        self.controller._modules=qml_objects(raw)
-        self.controller._bounds=[0.,0.,140*1.3,math.ceil(20000/140)*2.5]
-        self.controller.modulesChanged.emit()
+        publish_plan_modules(self.controller, 's1', raw)
         self.plan.fit()
         import time
         limit = time.monotonic()+10

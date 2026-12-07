@@ -17,6 +17,9 @@ Item {
     // scale the geometry is drawn at
     property real spanPixels: 0
     readonly property real drawnScale: parent ? Math.abs(parent.scale) : 1
+    // the kinds whose dashed outlines another layer draws joined (the plan's `outlineDashes`): here they make no
+    // Shape of dashes
+    property var joinedKinds: []
     property url hatchSource
     property matrix4x4 patternTransform: Qt.matrix4x4()
     Image { id: hatchImage; source: polygonsLayer.hatchSource; smooth: false }
@@ -71,7 +74,7 @@ Item {
                 PathPolyline { path: strokeShape0.outline }
             }
             Loader {
-                active: strokeShape0.dashedOutline
+                active: strokeShape0.dashedOutline && polygonsLayer.joinedKinds.indexOf(modelData.kind)<0
                 sourceComponent: Shape {
                     id: dashes
                     objectName: "dashedOutline"

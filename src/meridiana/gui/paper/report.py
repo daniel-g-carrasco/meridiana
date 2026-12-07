@@ -28,6 +28,7 @@ from meridiana import __version__
 from meridiana.app.platform import log
 from meridiana.gui.style.theme import _font_families
 from meridiana.app.report import attachment_read, reports
+from meridiana.app.report.reports import KINDS as KINDS, kind_of, register_paths
 from meridiana.core.rules import registry
 from meridiana.i18n import _, ngettext
 from meridiana.app.report.compose import Picture, compose, with_notes
@@ -136,15 +137,6 @@ def _logo(build: Build, profile: dict | None) -> str | None:
     name = f"logo.{ext}"
     build.add(name, data)
     return name if build.usable_image(name) else None
-
-
-KINDS = ("pdf", "odt", "docx")           # the report as a PDF, or editable (R460: ODT first, then DOCX)
-
-
-def kind_of(path: Path, kind: str = "") -> str:
-    """The format of a report: the one asked, else the file's extension, else PDF."""
-    kind = (kind or Path(path).suffix.lstrip(".")).lower()
-    return kind if kind in KINDS else "pdf"
 
 
 def _prepared(project, energy: dict, profile: dict | None, only: str = ""):
@@ -316,14 +308,6 @@ def _on_white(image: QImage) -> QImage:
 
 
 # the register of the calculations, beside the report
-
-def register_paths(path: Path) -> tuple[Path, Path]:
-    """The register's two files beside the report at `path`: the hours as a CSV file, «How it is computed» as a
-    PDF."""
-    stem = Path(path).with_suffix("")
-    return (stem.with_name(f"{stem.name} - {_('register of the calculations')}.csv"),
-            stem.with_name(f"{stem.name} - {_('how it is computed')}.pdf"))
-
 
 def write_register_csv(project, energy: dict, path: Path) -> None:
     """The hours of the typical year as a CSV file at `path`, with the header that says what, where from and each

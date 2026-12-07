@@ -80,6 +80,28 @@ Window { visible: true; width: 380; height: 900
         self.assertEqual(self.session.project.buildings[0].height, 12)
         self.assertFalse(self.warnings, self.warnings)
 
+    def test_choose_regulatory_profile_on_site(self):
+        from meridiana.core.rules.registry import names
+        self.session.select('site', '')
+        self.assertTrue(_setup.wait_until(self.app, lambda: self.editor('regulatory_profile') is not None))
+        control = self.editor('regulatory_profile')
+        self.click(control)
+        self.assertTrue(_setup.wait_until(self.app, lambda: control.property('listShown')))
+        def option(item):
+            if item.isVisible() and item.property('text') == names()['pl'] and item.property('checkable') is True:
+                return item
+            for child in item.childItems():
+                found = option(child)
+                if found is not None:
+                    return found
+            return None
+        self.assertTrue(_setup.wait_until(self.app, lambda: option(self.window.contentItem()) is not None))
+        self.click(option(self.window.contentItem()))
+        self.assertTrue(_setup.wait_until(self.app, lambda: self.session.project.regulatory_profile == 'pl'))
+        self.assertFalse(self.session.project.profile_automatic)
+        self.assertIsNotNone(self.backend.field('rules.pl_regime'))
+        self.assertFalse(self.warnings, self.warnings)
+
     def test_selection_drops_draft_and_same_shape_keeps_editor(self):
         import copy
         other = copy.deepcopy(self.session.project.buildings[0])

@@ -15,7 +15,7 @@ from meridiana.app.platform import config, log
 from meridiana.app.interface import navigation, shortcuts, theme_colors
 from meridiana.app.report import reports
 from meridiana.app.maps import tiles
-from meridiana.i18n import _, number
+from meridiana.i18n import LANGUAGES, _, number
 from . import settings_schema as schema
 from .settings_schema import EXTRA_FLAGS, INTERNAL_FIELDS as INTERNAL_FIELDS, SECTIONS
 
@@ -451,8 +451,10 @@ class SettingsBackend(QObject):
         if folder is None:
             return self._fail(_('Kokoro is not on this PC: download its model in Settings > Assistant.'))
         language = language or context.language()
+        if not speech.voices(language):
+            language = "en"             # the natural voice has no other: its trial in English
         pitch, speed = speech.voice_settings(self.cfg)
-        request = {"text": speech.speakable(speech.LISTEN.get(language, speech.LISTEN["en"]), language),
+        request = {"text": speech.speakable(LANGUAGES[language].listen, language),
                    "voice": speech.voice_for(language, self.cfg.assistant_voice_name), "lang": language,
                    "speed": speed, "pitch": pitch}
         out = Path(out) if out else Path(tempfile.gettempdir()) / 'meridiana-ascolta.wav'

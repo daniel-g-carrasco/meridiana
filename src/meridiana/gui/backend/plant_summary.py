@@ -13,7 +13,7 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 from meridiana.core.energy import optimizers, plant as core
 from meridiana.core.model import imported, model
-from meridiana.i18n import _, number
+from meridiana.i18n import _, number, pgettext, unit_label
 
 
 
@@ -87,13 +87,14 @@ def optimizers_in(state):
 
 
 def totals(project, results, state, connected):
-    """The two columns of the totals: the modules; the inverters."""
+    """The two columns of the totals: the modules; the inverters. The labels are the bar's (context «bar»): the summary
+    stands at its end, or above the plan, in a third of its width."""
     laid, watts = laid_now(project, results)
     left = max(0, laid - connected.modules)
     left_watts = max(0.0, watts - connected.watts)
-    modules = [row(_('Modules laid'), amount(laid, watts), strong=True),
+    modules = [row(pgettext('bar', 'Modules laid'), amount(laid, watts), strong=True),
                row(_('Connected'), amount(connected.modules, connected.watts)),
-               row(_('Not connected'), amount(left, left_watts), tone='text' if left else 'muted', mark='warn' if left else ''),
+               row(pgettext('bar', 'Not connected'), amount(left, left_watts), tone='text' if left else 'muted', mark='warn' if left else ''),
                row(_('Strings'), number(len(state.strings) if state is not None else 0, 0))]
     units = [u for u in state.units if u.entry >= 0 and u.spec.pac > 0] if state is not None else []
     used = sum(1 for slot in state.inputs.values() if slot.strings) if state is not None else 0
@@ -128,7 +129,7 @@ def of_modules(title, keys, connected):
     in_watts = sum(connected.powers.get(k[0], 0.0) for k in inside)
     return column('selection', [row(_('Modules'), amount(len(keys), watts), strong=True),
                                 row(_('Connected'), amount(len(inside), in_watts)),
-                                row(_('Not connected'), amount(len(keys) - len(inside), watts - in_watts),
+                                row(pgettext('bar', 'Not connected'), amount(len(keys) - len(inside), watts - in_watts),
                                     tone='text' if len(inside) < len(keys) else 'muted',
                                     mark='warn' if len(inside) < len(keys) else '')], title)
 
@@ -156,7 +157,7 @@ def selection(plant, plan, session, results, connected):
         if found:
             rows = [row(_('Strings'), f"{number(len(found['strings']), 0)} / {number(found['allowed'], 0)}", strong=True),
                     row(_('Power'), _('{kwp} kWp').format(kwp=found['power'])),
-                    row(_('Series'), f"{found['series'][0]}-{found['series'][1]}")]
+                    row(pgettext('modules in series', 'Series'), f"{found['series'][0]}-{found['series'][1]}")]
             return column('selection', rows, found['place'])
     if plant.unitChosen:
         unit = next((u for u in plant.units if u['number'] == plant.working), None)
@@ -192,7 +193,7 @@ def module_identity(project, sfid):
     name = f"{product.get('manufacturer', '')} {product.get('model', '')}".strip()
     watts = number(product["power_kw"] * 1000, None)
     field = imported.subfield_name(project, sf)
-    return f"{name} · {watts} Wp\n{_('Sub-field')}: {field}"
+    return f"{name} · {watts} {unit_label('Wp')}\n{_('Sub-field')}: {field}"
 
 
 def module_words(state):

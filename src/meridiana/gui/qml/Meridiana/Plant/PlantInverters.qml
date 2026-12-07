@@ -161,7 +161,7 @@ Column {
                     width: parent.width; spacing: Theme.space.S
                     M.ReadableText { width: parent.width - useButton.width - Theme.space.S; wrapMode: Text.Wrap; textStyle: "secondary"
                         objectName: "plant-free-alternative" + modelData.index
-                        text: modelData.line || (modelData.names + " · DC/AC " + modelData.ratio)
+                        text: modelData.line || (modelData.names + " · " + qsTr("DC/AC", "unit") + " " + modelData.ratio)
                         HoverHandler { id: alternativeHover }
                         M.ToolTip { visible: alternativeHover.hovered; text: modelData.why } }
                     M.Button { id: useButton; objectName: "plant-free-use" + modelData.index; text: qsTr("Use this")

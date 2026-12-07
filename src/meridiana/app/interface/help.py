@@ -329,9 +329,10 @@ def manual_sections(chapter: str) -> list[tuple[int, str, str, str]]:
             return []
 
     italian = read(folder / chapter)
-    if i18n.language() == "it":
+    manual = i18n.current().manual          # the folder of the window's language (i18n.LANGUAGES)
+    if not manual:
         return italian
-    translated = read(folder / "en" / chapter)
+    translated = read(folder / manual / chapter)
     if not italian:
         return translated
     by_anchor = {anchor: section for section in translated for anchor in (section[2],)}

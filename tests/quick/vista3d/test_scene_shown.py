@@ -66,6 +66,16 @@ class SceneNotOnShow(unittest.TestCase):
         self.assertTrue(self.scene._segments, "the outline of the building chosen meanwhile")
         self.assertTrue(self.scene.gizmo["on"])
 
+    def test_plan_selection_updates_the_second_view_after_the_frame(self):
+        frames = []
+        self.session.later = frames.append
+        self.session.select("building", "b1", first_frame=True)
+        self.assertFalse(self.scene._segments)
+        frames.pop()()
+        self.assertTrue(self.scene._segments)
+        self.session.select("site", "")
+        self.assertFalse(self.scene._segments)
+
     def test_who_reads_from_python_has_the_scene_of_the_project_in_hand(self):
         self.scene.shown = False
         self.session.edit("add", lambda p: wide(p, 0))

@@ -12,6 +12,20 @@ from meridiana.gui.backend.catalog import CatalogBackend
 
 
 class CatalogueTest(unittest.TestCase):
+    def test_hidden_catalogues_wait_for_the_first_browse_or_choose_request(self):
+        for opening in ('browse', 'choose'):
+            with self.subTest(opening=opening):
+                backend = CatalogBackend(records={'modules': [module()]}, load_on_open=True)
+                self.addCleanup(backend.deleteLater)
+                self.assertFalse(backend.busy)
+                self.assertEqual(backend.model.rowCount(), 0)
+                if opening == 'choose':
+                    backend.setContext('modules', {}, '')
+                else:
+                    backend.setKind('modules')
+                settle(backend)
+                self.assertEqual(backend.model.rowCount(), 1)
+
     def test_no_row_is_selected_at_random_and_the_only_result_is(self):
         backend = self.make([module(0), module(1)])
         self.assertEqual(backend.selectedCount, 0)      # R421: the first row used to look like a proposal

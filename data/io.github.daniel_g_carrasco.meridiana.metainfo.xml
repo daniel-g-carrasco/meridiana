@@ -57,6 +57,12 @@
   </requires>
 
   <releases>
+    <release version="0.2.3" date="2026-12-07" type="development">
+      <description>
+        <p>Six more interface languages are available. Long report headings wrap in the contents panel.
+        Result charts load on demand, and startup is more reliable on Windows with Intel graphics.</p>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-12-05" type="development">
       <description>
         <p>The production takes its shadows from the modules as laid and from the obstacles together, with one reflection from the surfaces in view: the results change a little. The sun map goes into the report and keeps the shadows in the 3D view. Thin layers of IFC models are steady in close sections.</p>

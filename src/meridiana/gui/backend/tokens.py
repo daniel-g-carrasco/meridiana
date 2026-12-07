@@ -5,6 +5,7 @@ Eight-digit CSS colours are converted to QColor's alpha-first order at this boun
 """
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 import re
 import sys
@@ -29,6 +30,47 @@ def _qt_colors(value):
     return theme_colors.qt_hex(value) if isinstance(value, str) and value.startswith('#') else value
 
 
+def _text_block_ink(text, width, family, size, weight, caps):
+    from PySide6.QtGui import QPainterPath, QTextLayout, QTextOption
+    font = QFont(family)
+    font.setPixelSize(size)
+    font.setWeight(QFont.Weight(weight))
+    if caps:
+        font.setCapitalization(QFont.Capitalization.AllUppercase)
+        font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 100 + design.Type.LETTER_SPACING)
+    layout = QTextLayout(text.replace('\n', '\u2028'), font)
+    option = QTextOption()
+    option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+    layout.setTextOption(option)
+    layout.beginLayout()
+    units = text.encode('utf-16-le')  # QTextLine indexes UTF-16 units, not Python's Unicode code points.
+    first = last = None
+    y = 0.0
+    while True:
+        line = layout.createLine()
+        if not line.isValid():
+            break
+        line.setLineWidth(max(1.0, width))
+        last = (line.textStart(), line.textLength(), y)
+        if first is None:
+            first = last
+        y += line.height()
+    layout.endLayout()
+    if first is None:
+        return dict(top=0.0, bottom=0.0, firstBottom=0.0)
+
+    def ink(span):
+        start, length, baseline = span
+        part = units[2 * start:2 * (start + length)].decode('utf-16-le').strip()
+        path = QPainterPath()
+        path.addText(0, baseline, font, part)
+        return path.boundingRect()
+
+    head = ink(first)
+    foot = head if first == last else ink(last)
+    return dict(top=head.top(), bottom=foot.bottom(), firstBottom=head.bottom())
+
+
 class ThemeTokens(QObject):
     """The shared theme, configured atomically and notified once per real change."""
 
@@ -47,6 +89,7 @@ class ThemeTokens(QObject):
                              # second colour of the Duotone layer
                              iconStroke='light', iconInk='soft', iconDuo='neutral')
         self._revision = 0
+        self._short_ink = lru_cache(maxsize=512)(_text_block_ink)
         self._veils = {}                                      # R586 (c), veil()
         self._system = SystemAccent.of(QGuiApplication.instance())
         self._system.changed.connect(self._system_changed)
@@ -197,35 +240,11 @@ class ThemeTokens(QObject):
 
         A descender on an intermediate line must not lower the last line's ink bounds.
         """
-        from PySide6.QtGui import QPainterPath, QTextLayout, QTextOption
         spec = self._text[style]
-        font = QFont(self._bar_family if condensed else self._family)
-        font.setPixelSize(spec['size'])
-        font.setWeight(QFont.Weight(spec['weight']))
-        if spec['caps']:
-            font.setCapitalization(QFont.Capitalization.AllUppercase)
-            font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 100 + design.Type.LETTER_SPACING)
-        layout = QTextLayout(text.replace('\n', '\u2028'), font)
-        option = QTextOption()
-        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
-        layout.setTextOption(option)
-        layout.beginLayout()
-        units = text.encode('utf-16-le')  # QTextLine indexes UTF-16 units, not Python's Unicode code points.
-        lines, y = [], 0.0
-        while True:
-            line = layout.createLine()
-            if not line.isValid():
-                break
-            line.setLineWidth(max(1.0, width))
-            start = line.textStart()
-            part = units[2 * start:2 * (start + line.textLength())].decode('utf-16-le').strip()
-            path = QPainterPath()
-            path.addText(0, y, font, part)
-            lines.append(path.boundingRect())
-            y += line.height()
-        layout.endLayout()
-        return dict(top=lines[0].top() if lines else 0.0, bottom=lines[-1].bottom() if lines else 0.0,
-                    firstBottom=lines[0].bottom() if lines else 0.0)
+        # Keep short labels across layout passes, without retaining arbitrarily long document text.
+        measure = self._short_ink if len(text) <= 2048 else _text_block_ink
+        return dict(measure(text, width, self._bar_family if condensed else self._family,
+                            spec['size'], spec['weight'], spec['caps']))
 
     @Slot(str, result='QVariantMap')
     def tooltipLayout(self, text):

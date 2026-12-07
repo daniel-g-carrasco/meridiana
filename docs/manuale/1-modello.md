@@ -20,6 +20,10 @@ Le linee del disegno e delle misure hanno un tratto sottile, con lo stesso alone
 
 ## Il sito
 
+Nelle **Proprietà del sito**, **Profilo normativo** mostra il profilo applicato. In modalità **Automatico** Meridiana usa le coordinate e i confini offline. Per un paese senza profilo o in mare applica **Standard**. Vicino a coste e frontiere controlla il paese indicato. Scegli un profilo per fissarlo anche se sposti il sito. I progetti precedenti mantengono il profilo salvato.
+
+Per la Polonia indica il regime edilizio applicabile. Per il regolamento 2026 inserisci le misure dichiarate dei settori di copertura e il metodo di arresto CC. Le Verifiche confrontano i valori con i limiti e citano il paragrafo. I dati mancanti e le verifiche documentali restano aperti.
+
 Il sito è l'origine del disegno, con latitudine e longitudine. Il sole, il meteo da PVGIS e le regole della regione partono da lì. Il sito si sposta solo prima di disegnare: il disegno si misura da esso. La regione si legge dall'indirizzo trovato: oggi solo la Lombardia ha regole proprie, altrove valgono quelle nazionali.
 
 **File > Nuovo** parte dal posto. Nel solo campo puoi scrivere un indirizzo, un comune, coordinate o un collegamento di una mappa. Mentre scrivi, i suggerimenti arrivano soltanto dai comuni ISTAT inclusi nel programma e dai progetti recenti sul PC. **Cerca** interroga Nominatim di OpenStreetMap soltanto quando lo premi. Sono accettati gradi decimali, gradi-primi-secondi, gradi e primi decimali, collegamenti di Google Maps, OpenStreetMap e Apple, UTM WGS84 o ED50 e Gauss-Boaga Roma40; il formato e il datum riconosciuti compaiono sotto il campo, i testi ambigui sono rifiutati con il motivo. Controlla il segno sulla mappa o clicca il punto, poi premi **Crea e disegna**.

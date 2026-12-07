@@ -44,6 +44,14 @@ class AnswerFirstTest(unittest.TestCase):
         self.session.select("site", "")                 # after it, everyone at once again
         self.assertEqual(len(self.others), 2)
 
+    def test_pointer_selection_paints_before_the_inspectors_read_the_new_object(self):
+        self.session.select("building", "b1", first_frame=True)
+        self.assertEqual(self.session.selection, ("building", "b1"))
+        self.assertEqual(self.at_once, [{"selection"}])
+        self.assertEqual(self.others, [])
+        self.calls.pop()()
+        self.assertEqual(self.others, [{"selection"}])
+
     def test_a_change_that_moves_no_module_is_told_to_all_at_once(self):
         self.session.edit("Name", lambda p: setattr(p, "name", "Altro"))
         self.assertEqual((len(self.at_once), len(self.others), self.calls), (1, 1, []))

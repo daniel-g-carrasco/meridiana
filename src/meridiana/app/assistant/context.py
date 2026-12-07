@@ -8,8 +8,6 @@ from meridiana import i18n
 from meridiana.i18n import _
 from . import persona, privacy
 
-LANGUAGES = persona.LANGUAGES
-
 # R649 (Daniel 15/11/2026: with the program in English the local model answered in Italian, the language of what it
 # read): the rule said again at the end of the instructions, where a small model keeps it best, and in the question's
 # head (`question`)
@@ -19,9 +17,9 @@ ANSWER_IN = ("The language: answer only in {language}, whatever the language of 
 
 
 def language() -> str:
-    """The language of the program's catalogue in use (i18n.language): "it" or "en"."""
+    """The language of the program's catalogue in use (i18n.language), a code of i18n.LANGUAGES; "en" for another."""
     code = i18n.language().lower()
-    return code if code in LANGUAGES else "en"
+    return code if code in i18n.LANGUAGES else "en"
 
 
 def system(name: str = "Meridio", lang: str | None = None, *, profile_id: str = "it", cloud: bool = False) -> str:
@@ -29,7 +27,7 @@ def system(name: str = "Meridio", lang: str | None = None, *, profile_id: str = 
     sentence on the placeholders of what is withheld goes only to a cloud model (study 50, 3.7): the only one that
     sees them, and to a small local model it read as leave to coin its own («[PHASE]»)."""
     lang = lang or language()
-    text = persona.system(name, lang, profile_id=profile_id) + "\n\n" + ANSWER_IN.format(language=LANGUAGES[lang])
+    text = persona.system(name, lang, profile_id=profile_id) + "\n\n" + ANSWER_IN.format(language=i18n.entry(lang).english)
     return text + "\n\n" + privacy.INSTRUCTION if cloud else text
 
 

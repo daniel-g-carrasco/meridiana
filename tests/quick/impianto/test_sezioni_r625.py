@@ -78,8 +78,29 @@ class Sections(unittest.TestCase):
             node = node.parentItem()
         return node
 
+    def test_background_refreshes_do_not_hold_the_preloader(self):
+        preloader = item(self.win, 'pagePreloader')
+        work = self.host.work
+        wait_for(lambda: not work.rows)
+        automatic = [work.center.adopt(slot, slot=slot) for slot in ('year', 'scene', 'checks', 'plant')]
+        try:
+            wait_for(lambda: len(work.rows) == len(automatic))
+            self.assertTrue(preloader.property('available'))
+            catalog = work.center.adopt('Catalog', slot='catalog')
+            try:
+                wait_for(lambda: any(row['slot'] == 'catalog' for row in work.rows))
+                self.assertFalse(preloader.property('available'))
+            finally:
+                catalog.end()
+        finally:
+            for job in automatic:
+                job.end()
+
     def test_every_section_shows_what_it_holds_when_opened(self):
         self.show('plant')
+        self.assertIsNone(item(self.win, 'plant-dialogs-loader').property('item'))
+        for key in ('inverter', 'storage'):
+            self.assertIsNone(loader_in(self.section(key)).property('item'), key)
         for key in ('panels', 'inverter', 'storage'):
             self.actions.openSection(key)
             pump(400)

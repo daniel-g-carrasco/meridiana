@@ -12,6 +12,8 @@ from meridiana.app.exchange import pv_export, pv_import
 from meridiana.core.model import fixed_tables, model
 from meridiana.data import project_archive, pv_json
 
+from _fixtures import portal_disk
+
 URI = "https://example.org/scambio/nota/v1"
 EXTENSION = {"critical": False, "dependsOn": ["geometry"],
              "payload": {"note": "Prova geometria", "series": [3, 1, 4],
@@ -134,6 +136,15 @@ class PvImportTest(unittest.TestCase):
             pv_import.save_copy(plan, self.copy)
         self.assertIn("revision", " ".join(self.preview()["conflicts"]))
         self.assertFalse(self.copy.exists())
+
+    def test_copy_on_a_disk_without_hard_links_or_new_folders(self):
+        """The copy is staged beside the chosen file and published without a hard link (Flatpak portal)."""
+        self.source()
+        plan = self.preview()
+        with portal_disk():
+            pv_import.save_copy(plan, self.copy)
+        model.Project.load(self.copy)
+        self.assertEqual([p.name for p in self.folder.iterdir() if p.name.startswith(".")], [])
 
     def test_existing_destination_and_cancelled_staging_leave_no_writes(self):
         native, exchange = self.source()

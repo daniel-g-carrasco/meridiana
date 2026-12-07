@@ -23,7 +23,7 @@ from PySide6.QtCore import QLocale, QObject, QProcess, QTimer, Signal
 from meridiana.app.platform import log
 from meridiana.app.assistant import languages, speech
 from meridiana.app.assistant import text as words
-from meridiana.i18n import _
+from meridiana.i18n import LANGUAGES, _
 
 PREFERRED = ("winrt", "sapi", "speechd", "flite", "darwin", "android")      # "mock" is Qt's, for the tests only
 
@@ -31,9 +31,9 @@ PREFERRED = ("winrt", "sapi", "speechd", "flite", "darwin", "android")      # "m
 def no_voice(language: str) -> str:
     """Why the speaker is greyed when the system has no voice of the program's language."""
     where = _("add one in Windows (Settings > Time and language > Speech), or a voice of speech-dispatcher on Linux")
-    if language == "it":
-        return _("No Italian voice on this system: {where}.").format(where=where)
-    return _("No English voice on this system: {where}.").format(where=where)
+    name = LANGUAGES.get(language, LANGUAGES["en"]).name
+    return _("No voice of the program's language ({language}) on this system: {where}.").format(language=name,
+                                                                                              where=where)
 
 
 def engines() -> list[str]:
@@ -254,9 +254,16 @@ class Voice(QObject):
         """The folder of Kokoro's model when the natural voice is the one to use (never with a Qt engine given)."""
         if self.engine is not None or self._choice("assistant_voice_engine", "auto") == "system":
             return None
+        if not speech.voices(self.language):
+            return None                 # Kokoro has no voice of this language: the system's one speaks
         if not speech.worker_python(self._choice("assistant_kokoro_python")):
             return None                 # the installed program with no Python found to run it (speech.worker_python)
         return speech.find_model(self._choice("assistant_kokoro_dir"), self.data_dir)
+
+    def _kokoro_alone(self) -> bool:
+        """The natural voice asked for by name, in a language it speaks."""
+        return (self._choice("assistant_voice_engine", "auto") == "kokoro" and self.engine is None
+                and bool(speech.voices(self.language)))
 
     def available(self) -> tuple[bool, str]:
         """Whether the speaker can be switched on, and why not."""
@@ -264,7 +271,7 @@ class Voice(QObject):
             return False, self.why
         if self.natural_model() is not None:
             return True, ""
-        if self._choice("assistant_voice_engine", "auto") == "kokoro" and self.engine is None:
+        if self._kokoro_alone():
             if not speech.worker_python(self._choice("assistant_kokoro_python")):
                 return False, _("No Python on this PC runs the natural voice: name one that has the package "
                                 "kokoro-onnx in Settings > Assistant.")
@@ -316,7 +323,7 @@ class Voice(QObject):
             self.voice_name = speech.voice_names().get(voice, voice)
             self.kokoro.start()
             return
-        if self._choice("assistant_voice_engine", "auto") == "kokoro" and self.engine is None:
+        if self._kokoro_alone():
             self._refuse(self.available()[1])
             return
         self._start_system()

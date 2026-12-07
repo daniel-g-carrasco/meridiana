@@ -7,6 +7,8 @@ import unittest
 from meridiana.app.exchange import pv_export
 from meridiana.core.model import fixed_tables, model
 
+from _fixtures import portal_disk
+
 
 def project_with_rack():
     project = model.Project(name="PV field")
@@ -78,6 +80,15 @@ class PvExportTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.export("before")
         self.assertEqual(target.read_bytes(), b"keep")
+
+    def test_export_on_a_disk_without_hard_links(self):
+        """The file is published without a hard link (Flatpak portal, FAT) and no temporary is left."""
+        (self.directory / "ids").mkdir()        # the identities live in the profile, not beside the chosen file
+        with portal_disk():
+            self.assertEqual(len(self.export("portal")["modules"]), 6)
+        self.assertEqual(list(self.directory.glob("*.part")), [])
+        with portal_disk(), self.assertRaises(FileExistsError):
+            self.export("portal")
 
     def test_cancelling_a_staged_export_publishes_no_file(self):
         class Cancelled(RuntimeError):

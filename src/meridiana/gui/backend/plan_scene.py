@@ -7,11 +7,17 @@ import numpy as np
 
 from meridiana.core.geometry import roofs
 from meridiana.app.interface import view_colours
+from meridiana.app.view import plan_modules
 from meridiana.i18n import number
 
+# The dashed outlines the plan draws joined (PlanController.outlineDashes) instead of a Shape each: the kinds that
+# come after every fill of the outline layer but the modules set aside, so drawn after the whole layer they lie as
+# they lay (the sub-fields' dashes lie under the obstacles' hatch, and keep their own Shape)
+JOINED_DASHES = ('fire_guide', 'group')
 
-def scene_of(project, results: dict) -> dict:
-    objects, modules, labels, segments = [], [], [], []
+
+def scene_of(project, results: dict, drawing=None) -> dict:
+    objects, labels, segments = [], [], []
 
     def add(kind, oid, ring, stroke, fill='transparent', width=view_colours.Annotation.STROKE, closed=True, key='', **extra):
         points = [[float(x), -float(y)] for x, y in ring]
@@ -66,11 +72,12 @@ def scene_of(project, results: dict) -> dict:
         for module in getattr(result, 'blocked', None) or []:
             add('blocked', sfid, [tuple(q) for q in module.corners], c['sweep_remove'], c['sweep_remove'] + '55',
                 view_colours.Annotation.STROKE, key=module.key)
-        for module in result.modules:
-            modules.append(dict(kind='module', oid=sfid, key=module.key, rid=module.rid,
-                                points=[[float(x), -float(y)] for x, y in module.corners],
-                                centre=[float(module.centre[0]), -float(module.centre[1])]))
-    points = [p for item in objects + modules for p in item['points']]
+    modules = drawing.modules if drawing is not None else plan_modules.records(results)
+    points = [p for item in objects for p in item['points']]
+    if drawing is not None and modules:
+        points.extend((drawing.bounds[:, :2].min(axis=0), drawing.bounds[:, 2:].max(axis=0)))
+    else:
+        points.extend(p for module in modules for p in module['points'])
     if points:
         a = np.asarray(points)
         low, high = a.min(axis=0), a.max(axis=0)

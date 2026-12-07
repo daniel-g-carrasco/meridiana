@@ -101,11 +101,11 @@ def phases() -> list[Phase]:
                 T("tool_building", icon="building", more=(T("building_template", _("Template")),
                                                           T("import_ifc", _("From IFC")))),
                 T("carport", _("Canopy")),
-                T("fixed_rack", _("Ground racks"), icon="row"),
+                T("fixed_rack", pgettext("bar", "Ground racks"), icon="row"),
                 T("tool_pitch", icon="pitch", more=(T("tool_ridge", icon="ridge"),)))),     # R275: the roof from its ridge
             # the objects of the scene (trees, roof obstacles, cars, people: R269, study 22, 3.2 and question 10)
             Group("obstacles", _("Obstacles"), (
-                T("tool_exclusion", icon="exclusion"),  # an exclusion is an obstacle on the roof (a vent, a skylight)
+                T("tool_exclusion", pgettext("bar", "Exclusion"), icon="exclusion"),  # an obstacle on the roof (a vent)
                 T("object_3d", _("3D object"), icon="object_3d"))),
             Group("precision", _("Precision"), (
                 # study 46: the measuring modes; the 15° guides are the plan's Ortho (its bar's button and F8), one
@@ -113,7 +113,7 @@ def phases() -> list[Phase]:
                 T("tool_measure", icon="measure", more=(T("measure_distance", pgettext("measure", "Distance"), icon="distance"),
                                                         T("measure_height", pgettext("measure", "Height"), icon="height"),
                                                         T("measure_clear", _("Remove all measurements"), icon="empty"))),
-                T("square", _("Square")),
+                T("square", pgettext("bar", "Square")),
                 T("rectangle", _("Rectangle"))))),
             "properties", ("shade", "import")),
         # the work in the order Daniel asked for (R277): the modules, then the inverters, then the storage; the

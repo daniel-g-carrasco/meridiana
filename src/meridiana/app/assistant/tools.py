@@ -382,9 +382,9 @@ def _quoted(outcome: Outcome) -> Outcome:
     """R649: an answer in another language than the program's (the Italian manual, a law, a standard) said to be a
     quotation, with the language to answer in: a small model wrote its answer in the language it had read."""
     from meridiana import i18n
-    from . import languages, persona
+    from . import languages
     program = i18n.language().lower()
-    if outcome.error or program not in persona.LANGUAGES:
+    if outcome.error or program not in i18n.LANGUAGES:
         return outcome
     found = languages.detect(outcome.content, least=6)
     if not found or found == program:
@@ -395,9 +395,10 @@ def _quoted(outcome: Outcome) -> Outcome:
         return outcome
     if not isinstance(data, dict):
         return outcome
-    head = {"quoted_language": persona.LANGUAGES[found],
-            "answer_in": persona.LANGUAGES[program] + ": quote the text above in its language, in quotation marks, "
-                         "and write your answer in " + persona.LANGUAGES[program]}
+    answer_in = i18n.LANGUAGES[program].english
+    head = {"quoted_language": i18n.LANGUAGES[found].english,
+            "answer_in": answer_in + ": quote the text above in its language, in quotation marks, "
+                         "and write your answer in " + answer_in}
     return dataclasses.replace(outcome, content=_json({**head, **data}))     # first: on the first page of a long one
 
 

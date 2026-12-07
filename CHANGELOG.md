@@ -6,6 +6,29 @@ are `0.x`, development releases, published on GitHub as a signed Windows
 installer (the installed program updates itself), and later as a Flatpak. The same notes, shorter, are in the app's metainfo, which
 software centres show.
 
+## [Unreleased]
+
+## [0.2.3] - 2026-12-07
+
+### Added
+- The program speaks German too: window, report and exports, chosen in Settings > Appearance or from the desktop's
+  language, with the decimal comma. The terms are in `docs/lingue/de.md`. The manual and Meridio's search stay in
+  English; the fire brigade rules, the standards and the laws stay the Italian ones and say so. The natural voice
+  has no German: the system's voice reads.
+- The program speaks French too, in the same places and with the same limits: window, report and exports, with the
+  decimal comma and the French plurals and spacing. The terms are in `docs/lingue/fr.md`.
+- The program speaks Spanish (Spain) too: window, report and exports, chosen in Settings > Appearance or from the
+  desktop's language, with the decimal comma. The terms are in `docs/lingue/es.md`. The manual and Meridio's search
+  stay in English; the fire brigade rules, the standards and the laws stay the Italian ones and say so. The natural
+  voice does not speak Spanish: the system's voice reads.
+- Dutch, Polish and Portuguese (Portugal) are also available for the interface, reports and exports.
+- The report contents show long headings in full, even in a narrow panel.
+
+### Fixed
+- Results charts load when first opened. An empty production result opens without building unused charts.
+- On Windows with Intel graphics, opening the window could close Meridiana. The assistant and the report's
+  3D images now use four samples for antialiasing.
+
 ## [0.2.2] - 2026-12-05
 
 ### Added

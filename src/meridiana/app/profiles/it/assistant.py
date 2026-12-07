@@ -80,10 +80,11 @@ WORDS = {
 }
 
 def system(name: str = "Meridio", lang: str = "it") -> str:
-    """The instructions for the model, the same for every provider, in the language `lang` ("it", "en")."""
-    from meridiana.app.assistant.persona import LANGUAGES, PHRASES
+    """The instructions for the model, the same for every provider, in the language `lang` (i18n.LANGUAGES)."""
+    from meridiana.i18n import LANGUAGES
     lang = lang if lang in LANGUAGES else "en"
-    return SYSTEM.format(name=name, language=LANGUAGES[lang], words=WORDS[lang], **PHRASES[lang])
+    return SYSTEM.format(name=name, language=LANGUAGES[lang].english, words=WORDS.get(lang, WORDS["en"]),
+                         **LANGUAGES[lang].phrases)
 
 
 def tool_specs():

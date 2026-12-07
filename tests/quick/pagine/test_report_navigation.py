@@ -62,6 +62,31 @@ class Navigation(unittest.TestCase):
         point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
         QTest.mouseClick(self.view, Qt.LeftButton, Qt.NoModifier, point)
 
+    def test_outline_wraps_a_long_subheading_and_the_second_line_opens_its_page(self):
+        title = "Expected photovoltaic production by month and by generator"
+        self.backend._outline[1]["title"] = title
+        self.backend.pagesChanged.emit()
+        tree = self.item("reportOutline")
+        view = tree.findChild(QObject, "surfaceScroll")
+        rows = view.property("contentItem").childItems
+
+        def row(index):
+            return next(item for item in rows() if item.property("index") == index)
+
+        chapter, subheading = row(0), row(1)
+        labels = [item.property("contentItem").childItems()[1] for item in (chapter, subheading)]
+        heading, wrapped = labels
+        self.assertEqual(chapter.height(), tree.property("rowHeight"))
+        self.assertEqual(heading.property("lineCount"), 1)
+        self.assertEqual(wrapped.property("text"), title)
+        self.assertFalse(wrapped.property("truncated"))
+        self.assertEqual(wrapped.property("lineCount"), 2)
+        self.assertGreater(subheading.height(), chapter.height())
+        self.assertGreater(wrapped.mapToScene(QPointF()).x(), heading.mapToScene(QPointF()).x())
+        point = wrapped.mapToScene(QPointF(5, wrapped.height() * 0.75)).toPoint()
+        QTest.mouseClick(self.view, Qt.LeftButton, Qt.NoModifier, point)
+        self.assertTrue(_setup.wait_for(lambda: self.item("reportPreview").property("currentPage") == 3, 2000))
+
     def test_preview_shadows_follow_both_limits_inside_the_frame(self):
         self.theme.configure({"reducedMotion": True})
         preview = self.item("reportPreview")

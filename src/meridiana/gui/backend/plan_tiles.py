@@ -260,7 +260,7 @@ class TileLoader(QObject):
         except (TypeError, ValueError):
             return QImage()
 
-    def request(self, key: str, z: int, x: int, y: int, ahead: bool = False) -> None:
+    def request(self, key: str, z: int, x: int, y: int, ahead: bool = False, *, cache_missing=False) -> None:
         """`ahead`: a tile the view does not show yet (R466), queued behind those it does."""
         tile = (key, z, x, y)
         if (self.closed or tile in self.retrying or tile in self.in_flight.values() or tile in self.decoding
@@ -275,18 +275,24 @@ class TileLoader(QObject):
         if source is None:
             return
         path = self._path(*tile)
-        try:
-            age = time.time() - path.stat().st_mtime
-        except OSError:
-            age = None
+        if self.offline:
+            # Offline tiles have no expiry. Let the existing disk reader handle a missing or invalid file as well.
+            if not cache_missing:
+                self.decoding.add(tile)
+                self.decoders.start(_Decode(self.number, tile, path), 0 if ahead else 1)
+            return
+        age = None
+        if not cache_missing:
+            try:
+                age = time.time() - path.stat().st_mtime
+            except OSError:
+                pass
         if age is not None:
             # R516: what is on disk is shown at once, whatever its age; an old one is renewed after it is shown
-            if not self.offline and not source.fresh(age):
+            if not source.fresh(age):
                 self.renewing.add(tile)
             self.decoding.add(tile)
             self.decoders.start(_Decode(self.number, tile, path), 0 if ahead else 1)
-            return
-        if self.offline:
             return
         if ahead:
             self.queue.append(tile)
@@ -695,11 +701,18 @@ class MapController(QObject):
         if published != self._published:
             self._published = published
             self.changed.emit()
-        for tile in state.wanted - state.loaded.keys():
-            self.loader.request(*tile)
+        visible, backdrop = state.wanted - state.loaded.keys(), state.backdrop - state.under.keys()
+        if not (visible or backdrop):
+            return
+        # A new profile has no tile cache. Check the directory once for this view, including the coarse backdrop.
+        cache_missing = not self.loader.cache_dir.is_dir()
+        if cache_missing and self.loader.offline:
+            return
+        for tile in visible:
+            self.loader.request(*tile, cache_missing=cache_missing)
         # asked last, so first in the queue: the few coarse tiles that keep the bands away (R540)
-        for tile in state.backdrop - state.under.keys():
-            self.loader.request(*tile)
+        for tile in backdrop:
+            self.loader.request(*tile, cache_missing=cache_missing)
 
     def _ready(self, key, z, x, y, image):
         tile = (key, z, x, y)

@@ -23,7 +23,7 @@ Item {
             backgroundMode: SceneEnvironment.Color
             clearColor: root.paper
             antialiasingMode: SceneEnvironment.MSAA
-            antialiasingQuality: SceneEnvironment.VeryHigh
+            antialiasingQuality: SceneEnvironment.High    // 4 samples; 8 crash Intel's driver (test_msaa)
         }
 
         camera: parallel

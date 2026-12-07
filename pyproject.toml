@@ -56,7 +56,7 @@ version = { attr = "meridiana.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-meridiana = ["app/assistant/*.json", "app/report/*.typ", "data/catalog/data/*", "gui/*.qml", "gui/paper/*.qml", "gui/qml/**/*"]
+meridiana = ["core/rules/country_shapes.json.gz", "app/assistant/*.json", "app/report/*.typ", "data/catalog/data/*", "gui/*.qml", "gui/paper/*.qml", "gui/qml/**/*"]
 meridiana_ifc = ["requirements.txt"]
 
 [tool.ruff]

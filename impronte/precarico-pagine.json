@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "group": "precarico-pagine",
+  "upstream_version": "423d5fa78a21a76a2aec6defd05366ea26d23ec6",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/page_incubation.py",
+      "src/meridiana/gui/backend/page_incubation.py"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/PagePreloader.qml",
+      "src/meridiana/gui/qml/Meridiana/Shell/PagePreloader.qml"
+    ]
+  ],
+  "replacements": [],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/page_incubation.py",
+      "target": "src/meridiana/gui/backend/page_incubation.py",
+      "sha256": "cd462f7326504f30a82d21f09976b949a0290774fc93c5aed8d2160a75282caa",
+      "baseline_version": "423d5fa78a21a76a2aec6defd05366ea26d23ec6"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/PagePreloader.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Shell/PagePreloader.qml",
+      "sha256": "521abc940e975926d9e1202a41a4f6c3cba65ea34655c9fd58f1adabe28a1edd",
+      "baseline_version": "423d5fa78a21a76a2aec6defd05366ea26d23ec6"
+    }
+  ]
+}

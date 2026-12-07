@@ -45,7 +45,12 @@ def qt_colour(value):
 ZONE = 32.0                 # metres: the side of the squares the plan's large layers are cut into (R706)
 
 
-def joined(items, fill="#192d5a", stroke="#c6cbd6", colour=lambda c: c) -> list[dict]:
+def outline(points, closed=True):
+    path = "M" + " L".join(f"{x:.8g},{y:.8g}" for x, y in points)
+    return path + " Z" if closed else path
+
+
+def joined(items, fill="#192d5a", stroke="#c6cbd6", colour=lambda c: c, *, outlines=None) -> list[dict]:
     """Outlines (dicts with `points`, and `fill`, `stroke`, `width`, `dashed`, `closed` when not the defaults) as
     native SVG paths, one for each style in each square of ZONE metres (an outline goes with the square its middle
     is in) and PATHS_EACH outlines: what the plan's ModuleBatch draws. `bounds` (west, north, east, south, in the
@@ -57,9 +62,9 @@ def joined(items, fill="#192d5a", stroke="#c6cbd6", colour=lambda c: c) -> list[
         points = [(float(p.x()), float(p.y())) if hasattr(p, "x") else (float(p[0]), float(p[1])) for p in item["points"]]
         if not points:
             continue
-        path = "M" + " L".join(f"{x:.8g},{y:.8g}" for x, y in points)
-        if item.get("closed", True):
-            path += " Z"
+        path = outline(points, item.get("closed", True))
+        if outlines is not None:
+            outlines[item["oid"], item["key"]] = path
         xs, ys = [x for x, _y in points], [y for _x, y in points]
         box = (min(xs), min(ys), max(xs), max(ys))
         key = (colour(item.get("fill", fill)), colour(item.get("stroke", stroke)),
@@ -377,13 +382,14 @@ class WiringScene:
         px, py = editor.pointer
         return [x, -y, float(px), -float(py)]
 
-    def build(self, editor, mpp, *, tints=None, states=None, wiring_on=True, full=False, wait=False):
+    def build(self, editor, mpp, *, tints=None, states=None, wiring_on=True, full=False, wait=False, defer=None):
         """The scene for the editor's state at `mpp` metres a pixel, kept while nothing it is made of changes. One
         the layout's job made with the same inputs (`editor.session.wiring_offer`, made_with) is taken as it is: it
         has the layers the plan draws, not the objects; `full`: the objects too, made here when missing (what the
         tests read). Other states of the strings change their names alone (R598). `wait`: while a layout is on its
         way that brings the scene made with it (coming), the scene of before is kept instead of made here (R598: the
-        plan shows what it has, the modules of the gesture already drawn); never while the hand draws (options_of)."""
+        plan shows what it has, the modules of the gesture already drawn); never while the hand draws (options_of).
+        `defer` can request a missing background scene using the same options as the layout's worker."""
         key = self._key_of(editor, mpp, tints, states, wiring_on)
         if key != self._key:
             # a scale already seen: its scene as it was made (never while the hand draws: that scene follows it)
@@ -397,11 +403,16 @@ class WiringScene:
             if offered is None and self._restate(key, states):
                 return dict(self._scene, band=self.band(editor))
             # R706: likewise while the scene of a new scale is being made off the window (editor.scene_coming)
-            if (offered is None and wait and not full and self._scene is not None
-                    and options_of(editor, mpp, states) is not None
-                    and (getattr(editor, "scene_coming", False) or self._waits(editor.session))):
-                self.waited += 1
-                return dict(self._scene, band=self.band(editor))
+            if offered is None and wait and not full and self._scene is not None:
+                options = options_of(editor, mpp, states)
+                if options is not None:
+                    waiting = getattr(editor, "scene_coming", False) or self._waits(editor.session)
+                    if not waiting and defer is not None:
+                        defer(options)
+                        waiting = True
+                    if waiting:
+                        self.waited += 1
+                        return dict(self._scene, band=self.band(editor))
             self._scene, cost = offered, 0.1
             if self._scene is None:
                 started = time.perf_counter()

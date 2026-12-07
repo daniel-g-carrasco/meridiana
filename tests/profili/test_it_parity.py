@@ -122,6 +122,14 @@ def later_interface_reference(frozen, lang):
     data["help"]["subfield"]["text"] = words["subfield_help"]
     data["help"]["plant.defaults"] = words["plant_defaults_help"]
     data["help"].update(words["privacy_help"])
+    fields = data["schemas"]["site"][0]["fields"]
+    italy, poland = ("Italy", "Poland") if lang == "en" else ("Italia", "Polonia")
+    label = "Regulatory profile" if lang == "en" else "Profilo normativo"
+    auto = ("Automatic: " if lang == "en" else "Automatico: ") + italy
+    options = [dict(value=key, label=name, enabled=True) for key, name in
+               (("auto", auto), ("it", italy), ("generic", "Standard"), ("pl", poland))]
+    fields.insert(1, dict(fields[0], id="regulatory_profile", kind="choice", label=label,
+                          value="auto", display="auto", options=options))
     reserved = next(field for field in data["schemas"]["site"][0]["fields"] if field["id"] == "reserved")
     reserved["help"] = "privacy.reserved"
     reserved.update(words["reserved"])
@@ -209,9 +217,28 @@ def check_bank(bank, lang):
                 with np.load(actual_path.with_suffix(".npz"), allow_pickle=False) as arrays:
                     vectors = dict(arrays)
             delta = []
+            if bank in ("pipeline", "reports_geometry", "pdf"):
+                profile = "Regulatory profile: Italy" if lang == "en" else "Profilo normativo: Italia"
+                if bank == "pdf":
+                    for template, pages in actual.items():
+                        mark = (" · " if template == "compact" else "\n") + profile
+                        self.assertEqual(pages[0].count(mark), 1)
+                        pages[0] = pages[0].replace(mark, "", 1)
+                else:
+                    for case in actual.values():
+                        templates = case["report"] if bank == "pipeline" else case
+                        for template, output in templates.items():
+                            doc = output["document"]
+                            if template == "compact":
+                                lines = doc["head"]["lines"]
+                            else:
+                                site_label = "Site" if lang == "en" else "Sito"
+                                lines = next(m["lines"] for m in doc["cover"]["meta"] if m["t"] == site_label)
+                            self.assertEqual(lines.count(profile), 1)
+                            lines.remove(profile)
             if bank in ("calendar", "pipeline"):
                 delta.extend(check_new_economics(actual, expected["data"], vectors, lang, pipeline=bank == "pipeline"))
-            if bank in ("calendar", "charts", "pipeline"):
+            if bank in ("calendar", "charts", "electrical", "interface", "pipeline"):
                 delta.extend(check_later_fields(actual, bank, lang))
             if bank == "persistence":
                 # the formats frozen after the bank (32: an obstacle's base) are checked by tests/formati

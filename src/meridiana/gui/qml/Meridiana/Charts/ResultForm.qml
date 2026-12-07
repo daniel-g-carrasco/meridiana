@@ -89,7 +89,12 @@ Column {
                     }
                 }
             }
-            BillsGrid { width: parent.width; backend: root.backend; visible: group.modelData.key === "consumption" && root.backend.mode === "bills" }
+            Loader {
+                width: parent.width
+                active: group.modelData.key === "consumption" && root.backend.mode === "bills"
+                visible: active
+                sourceComponent: BillsGrid { backend: root.backend }
+            }
         }
     }
 }

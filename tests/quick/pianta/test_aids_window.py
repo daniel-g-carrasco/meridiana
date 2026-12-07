@@ -135,7 +135,15 @@ class AidsWindow(unittest.TestCase):
                 name = o.objectName()
                 if name.startswith(prefix) and o.isVisible():
                     r = o.mapRectToScene(o.boundingRect())
-                    out.setdefault(name, []).append((round(r.width(), 2), round(r.height(), 2), r.center()))
+                    center = r.center()
+                    if name.startswith('stringLabel-inverter-'):
+                        # The delegate moves the drawing to the nearest physical pixel.
+                        anchor = o.parentItem().mapToScene(QPointF())
+                        half_pixel = 0.5 / self.window.devicePixelRatio()
+                        self.assertAlmostEqual(center.x(), anchor.x(), delta=half_pixel + 0.001)
+                        self.assertAlmostEqual(center.y(), anchor.y(), delta=half_pixel + 0.001)
+                        center = anchor
+                    out.setdefault(name, []).append((round(r.width(), 2), round(r.height(), 2), center))
             return out
 
         def sizes(found):
@@ -155,7 +163,7 @@ class AidsWindow(unittest.TestCase):
             self.assertNotEqual(self.plan.property('settledZoom'), high)
             during = pills('stringLabel-')
             self.assertEqual(sizes(during), sizes(before), f'zoom {low} -> {high}, while zooming')
-            # their centres follow the plan: the same points of the plan, scaled about the plan's origin
+            # The layout anchors follow the same points of the plan, scaled about its origin.
             k = high / low
             for name, rows in before.items():
                 for (_w, _h, c0), (_w2, _h2, c1) in zip(sorted(rows, key=lambda r: (r[2].x(), r[2].y())),

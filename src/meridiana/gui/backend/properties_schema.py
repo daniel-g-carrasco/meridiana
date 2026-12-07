@@ -14,7 +14,7 @@ from meridiana.core.geometry import props, roofs, sides, sun
 from meridiana.gui.backend.profiles import registry as profiles
 from meridiana.core.rules import registry
 from meridiana.app.interface.fields import mounting_names, pitch_mode_names
-from meridiana.i18n import _, ngettext, number, pgettext
+from meridiana.i18n import _, ngettext, number, pgettext, unit_label
 
 
 # Beyond these, the form says how many there are instead of a group of controls for each one: an imported roof of
@@ -48,6 +48,7 @@ class Schema:
                     step=0.1, options=[], help='', tip='', side=-1, special='', inlineWith='')
         item.update(kw)
         if kind == 'number':
+            item['unit'] = unit_label(item['unit'])
             value = max(item['minimum'], min(item['maximum'], round(value, item['decimals'])))
             item['value'] = value
             item['display'] = item['special'] if item['special'] and value == item['minimum'] else (
@@ -161,6 +162,10 @@ def activity_note(fire, *, profile_id="it"):
 def site_schema(s, p):
     s.section('site', _('Site'), 'site')
     s.field('name', _('Project'), p.name)
+    names = registry.names()
+    automatic = _('Automatic: {name}').format(name=names[p.regulatory_profile]) if p.profile_automatic else _('Automatic')
+    s.choice('regulatory_profile', _('Regulatory profile'), 'auto' if p.profile_automatic else p.regulatory_profile,
+             [('auto', automatic), *names.items()])
     s.field('latitude', _('Latitude'), number(p.site.lat, 6), 'read')
     s.field('longitude', _('Longitude'), number(p.site.lon, 6), 'read')
     if p.site.address:

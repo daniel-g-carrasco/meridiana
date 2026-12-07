@@ -42,7 +42,8 @@ def request_of(session) -> dict:
     """The job's request: the generation it answers for, the photo (a reference, R598 rule 1), the keys held, and
     what the plan's scene of the strings is made with (session.wiring_options), when the plan asks for it."""
     options = session.wiring_options() if session.wiring_options is not None else None
-    return {"generation": session.generation, "photo": session.photo(), "known": held(session), "wiring": options}
+    return {"generation": session.generation, "photo": session.photo(), "known": held(session), "wiring": options,
+            "draw_plan": session.wiring_options is not None}
 
 
 def run(request: dict, ctx) -> dict:
@@ -61,7 +62,12 @@ def run(request: dict, ctx) -> dict:
     fresh = {sid: r for sid, r in results.items() if isinstance(r, Exception) or window.get(sid) != keys.get(sid)}
     strings = realigned(project, request["photo"], results)
     ctx.checkpoint()
-    return {"generation": request.get("generation"), "results": fresh, "keys": keys, "laid": laid,
+    drawing = None
+    if request.get("draw_plan") and (fresh or window.keys() != keys.keys()):
+        from meridiana.app.view import plan_modules
+        drawing = plan_modules.prepare(results)
+        ctx.checkpoint()
+    return {"drawing": drawing, "generation": request.get("generation"), "results": fresh, "keys": keys, "laid": laid,
             "strings": strings, "wiring": wiring_of(project, results, keys, request.get("wiring"))}
 
 

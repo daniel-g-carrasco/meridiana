@@ -36,6 +36,11 @@ Item {
     onAvoidKeyChanged: avoided=avoid
     // A scene transform avoids sending geometry changes through every pill and its attached text menu.
     transform: Translate { x: plan.annotationCamera.x; y: plan.annotationCamera.y }
+    readonly property real dpr: Screen.devicePixelRatio || 1
+    readonly property point planOrigin: {
+        for (let node = plan; node; node = node.parent) { node.x; node.y }
+        return plan.mapToItem(null, 0, 0)
+    }
     z: Theme.stack.LABEL           // over the dots, under the bars over the plan (R577, R616)
     // the zoom now against the settled one: the pills' centres move by it, their size does not
     readonly property real follow: plan.settledZoom>0 ? plan.annotationCamera.zoom/plan.settledZoom : 1
@@ -111,10 +116,10 @@ Item {
                                               Theme.space.XXS, Theme.space.XS, Theme.space.S, symbol)
             var dirX=item.dirX===undefined?1:item.dirX,dirY=item.dirY===undefined?0:item.dirY
             var direction=centred ? 0 : M.PillPlace.readable(Math.atan2(dirX*s-dirY*c,dirX*c+dirY*s)*180/Math.PI)
-            var px=zoom*(item.x*c+item.y*s),py=zoom*(item.x*s-item.y*c)
+            var wx=item.x*c+item.y*s,wy=item.x*s-item.y*c,px=zoom*wx,py=zoom*wy
             var best=null
             if(disc || centred) {           // on its point: a string's disc, an inverter's pill
-                var b0={x:px-w/2,y:py-h/2,width:w,height:h,ux:0,uy:0,leader:0}
+                var b0={x:px-w/2,y:py-h/2,width:w,height:h,ux:0,uy:0,ox:0,oy:0,leader:0}
                 if(hits(b0,used) || hits(b0,avoidBoxes)) continue
                 best=b0
             } else {
@@ -128,7 +133,8 @@ Item {
                 for(var j=0;j<ways.length;++j) {
                     var ux=ways[j][0],uy=ways[j][1],reachOut=Math.abs(ux*tx+uy*ty)*w/2+Math.abs(-ux*ty+uy*tx)*h/2
                     var dist=reachOut+7+ways[j][2]*(h+4)
-                    var b={x:px+ux*dist-w/2,y:py+uy*dist-h/2,width:w,height:h,ux:ux,uy:uy,leader:dist-reachOut-5}
+                    var b={x:px+ux*dist-w/2,y:py+uy*dist-h/2,width:w,height:h,ux:ux,uy:uy,ox:ux*dist,oy:uy*dist,
+                           leader:dist-reachOut-5}
                     b.bounds=M.PillPlace.rotatedBox(b.x,b.y,w,h,direction)
                     if(hits(b.bounds,used) || hits(b.bounds,avoidBoxes)) continue
                     b.dots=covered(b.bounds)
@@ -137,42 +143,97 @@ Item {
                 }
                 if(best===null) {
                     if(isName || item.number!==1) continue      // names and numbers between others make way, as before
-                    best={x:px+nx*(h/2+7)-w/2,y:py+ny*(h/2+7)-h/2,width:w,height:h,ux:nx,uy:ny,leader:2}
+                    best={x:px+nx*(h/2+7)-w/2,y:py+ny*(h/2+7)-h/2,width:w,height:h,ux:nx,uy:ny,
+                          ox:nx*(h/2+7),oy:ny*(h/2+7),leader:2}
                 }
             }
             used.push(best)
-            out.push({index:ordered[k].index,direction:direction,bounds:best.bounds,x:best.x,y:best.y,width:w,height:h,symbol:symbol,item:item,disc:disc,
-                      leaderX:px+best.ux*5-best.x,leaderY:py+best.uy*5-best.y,leader:best.leader,
+            // where it shows, in two parts: its point on the plan turned and unscaled (wx, wy, metres) and its centre
+            // away from that point in pixels (ox, oy); `x`, `y` and `bounds`, on the screen at this zoom, are for the
+            // layout and the pointer only. A pill that keeps its side at another zoom is the same row (pillRow)
+            out.push({index:ordered[k].index,direction:direction,bounds:best.bounds,x:best.x,y:best.y,wx:wx,wy:wy,
+                      ox:best.ox,oy:best.oy,width:w,height:h,symbol:symbol,item:item,disc:disc,
+                      leaderX:w/2+best.ux*5-best.ox,leaderY:h/2+best.uy*5-best.oy,leader:best.leader,
                       angle:Math.atan2(best.uy,best.ux)*180/Math.PI})
         }
         return out
     }
     // the draft's numbers first: nothing in their way but each other
     readonly property var draftBoxes: place(draftLabels, [], [], false)
-    readonly property var boxes: {
+    // The names and numbers (`boxes`) and, below the strings' scale, the inverters' pills (`notices`), placed in
+    // one go: a settled zoom is one list for the backend's model (placePills), not two
+    readonly property var placed: {
         var used=draftBoxes.map(function(b){return b.bounds || {x:b.x,y:b.y,width:b.width,height:b.height}})
-        return place(labels, used, avoided, level==="far")
+        return {boxes:place(labels, used, avoided, level==="far"), notices:place(noticeItems(), [], avoided, false)}
     }
+    readonly property var boxes: placed.boxes
+    readonly property var notices: placed.notices
+    // The inverters' pills are rows of the same model as the names, after them. They were a Repeater on the list
+    // itself, which made every one of them again at each settled zoom (a JS array as a model): 50 ms of the window
+    // with 17 inverters, 250 ms with 49, at every zoom below the strings' scale (profiled 05/12/2026).
+    // An inverter has two rows, one for each of its texts (with its strings, and from far its name alone), shown
+    // in turn: a pill is moved, hidden and shown, its text is never changed where it stands (Qt then draws it with
+    // another antialiasing than a pill just made: seen on the real window, 05/12/2026).
+    readonly property int noticeBase: labels.length
+    function noticeRow(index) { return noticeBase+2*index+(level==="mid" ? 0 : 1) }
     // R706: keep the delegates when the labels give way at another scale. R732: update them a few at a time.
     property int kept: 0
-    onBoxesChanged: {
+    onPlacedChanged: {
+        // from `placed` itself: `boxes` and `notices` may still be the last ones when this is told
         let count=kept
-        for (const box of boxes)
+        for (const box of placed.boxes)
             count=Math.max(count, box.index+1)
+        for (const box of placed.notices)
+            count=Math.max(count, noticeRow(box.index)+1)
         kept=count
+        placePills()
     }
-    readonly property var blank: ({direction:0,x:0,y:0,width:2*line,height:line,symbol:disc,disc:false,leaderX:0,
-                                   leaderY:0,leader:0,angle:0,item:{kind:"",run:-1,text:" ",colour:"transparent",state:"ok"}})
-    readonly property var slots: {
-        var out=Array(kept).fill(blank)
-        for(const box of boxes) out[box.index]=box
-        return out
+    readonly property var blank: ({direction:0,wx:0,wy:0,ox:0,oy:0,width:2*line,height:line,symbol:disc,disc:false,
+                                   leaderX:0,leaderY:0,leader:0,angle:0,
+                                   item:{kind:"",run:-1,text:" ",colour:"transparent",state:"ok"}})
+    // A pill's row without what changes with the zoom alone, and a pill that gives way keeps its row, hidden by
+    // `pillShown`: after a zoom the backend's model tells only the pills that changed side or text, not all of them.
+    // Each told pill makes its whole delegate again: 0,3 s at 10 000 modules after every zoom, and as much again
+    // every time the names came back near the modules (05/12/2026).
+    function pillRow(box) {
+        return {index:box.index,direction:box.direction,wx:box.wx,wy:box.wy,ox:box.ox,oy:box.oy,width:box.width,
+                height:box.height,symbol:box.symbol,item:box.item,disc:box.disc,leaderX:box.leaderX,
+                leaderY:box.leaderY,leader:box.leader,angle:box.angle}
     }
-    onSlotsChanged: backend.placeStringPills(slots)
+    property var pillRows: []
+    property var pillShown: []
+    function samePill(a, b) {
+        if(a===b) return true
+        for(const key in a) {
+            if(key==="item") {
+                for(const k in a.item) if(a.item[k]!==b.item[k]) return false
+                for(const k in b.item) if(!(k in a.item)) return false
+            } else if(a[key]!==b[key]) return false
+        }
+        return true
+    }
+    function placePills() {
+        var rows=pillRows.slice(0, kept),shown=Array(kept).fill(false),changed=rows.length!==pillRows.length
+        while(rows.length<kept) rows.push(blank)
+        function put(box, index) {
+            var row=pillRow(box)
+            row.index=index
+            if(!samePill(row, rows[index])) { rows[index]=row; changed=true }
+            shown[index]=true
+        }
+        for(const box of placed.boxes) put(box, box.index)
+        for(const box of placed.notices) put(box, noticeRow(box.index))
+        pillShown=shown
+        if(changed) {
+            pillRows=rows
+            backend.placeStringPills(rows)
+        }
+    }
+    Component.onCompleted: placePills()
     // R707: below the strings' scale one pill for each inverter, in the middle of the modules of its strings (the
     // backend's inverterCentres; its first string's name where it has none): how many strings it has, or how many
     // are to check, and the worst of their states; from far its name and the state alone
-    readonly property var notices: {
+    function noticeItems() {
         if(level==="near" || pixels<backend.levels.colourGone) return []
         var by={},order=[]
         for(var i=0;i<labels.length;++i) {
@@ -198,25 +259,32 @@ Item {
             n.state=n.fail ? "fail" : n.count ? "check" : "ok"
             items.push(n)
         }
-        return place(items, [], avoided, false)
+        return items
     }
     FontMetrics { id: metrics; font.family: Theme.fontFamily; font.pixelSize: Theme.annotation.LABEL_SIZE }
 
     component PillAnchor: Item {
         required property var modelData
-        visible: modelData.item.kind!==""
-        x: modelData.x+modelData.width/2
-        y: modelData.y+modelData.height/2
+        property bool shown: true
+        visible: shown && modelData.item.kind!==""
+        z: modelData.item.kind==="inverter" ? 1 : 0        // an inverter's pill over the draft's numbers, as before
+        x: modelData.wx*plan.settledZoom+modelData.ox
+        y: modelData.wy*plan.settledZoom+modelData.oy
         transform: followInk
-        Pill { modelData: parent.modelData }
+        Pill { modelData: parent.modelData; shown: parent.shown }
     }
     component Pill: M.LengthPill {
         id: pill
         required property var modelData
+        property bool shown: true
         readonly property bool isName: modelData.item.kind==="name"
-        objectName: modelData.item.kind==="" ? "" : "stringLabel-"+modelData.item.kind+"-"+modelData.item.run
-        x: -width/2
-        y: -height/2
+        objectName: modelData.item.kind==="" || !shown ? "" : "stringLabel-"+modelData.item.kind+"-"+modelData.item.run
+        // The camera is a scene transform. Include it when aligning the fixed-size inverter pills.
+        readonly property bool alignToPixels: shown && modelData.item.kind === "inverter"
+        x: alignToPixels ? M.ControlMetrics.pixelSnap(
+                root.planOrigin.x + plan.annotationCamera.x + parent.x * root.follow, -width/2, root.dpr) : -width/2
+        y: alignToPixels ? M.ControlMetrics.pixelSnap(
+                root.planOrigin.y + plan.annotationCamera.y + parent.y * root.follow, -height/2, root.dpr) : -height/2
         width:modelData.width; height:modelData.height
         direction: modelData.disc ? 0 : modelData.direction
         ground: backend.planColors.label_bg; ink: backend.planColors.label_fg
@@ -242,9 +310,8 @@ Item {
     }
     Item {
         transform: Scale { xScale: root.follow; yScale: root.follow }
-        Repeater { model: backend.stringPills; delegate: PillAnchor {} }
+        Repeater { model: backend.stringPills; delegate: PillAnchor { required property int index; shown: root.pillShown[index]===true } }
         Repeater { model: root.draftBoxes; delegate: PillAnchor {} }
-        Repeater { model: root.notices; delegate: PillAnchor {} }
     }
 
     // far: the name of the string under the pointer (its disc), in a pill that follows the pointer (R496 a)

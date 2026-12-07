@@ -112,8 +112,7 @@ class ShellTasks(QObject):
 
     def tell(self, message):
         self._message = message
-        self.host.shell._notice = message
-        self.host.shell.changed.emit()
+        self.host.shell.set_notice_text(message)
         self.changed.emit()
 
     def compare(self):

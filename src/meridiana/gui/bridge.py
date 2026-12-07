@@ -463,7 +463,8 @@ class Bridge(QObject):
                 self._ask_layout()
             return
         self.session.wiring_offer = answer.get('wiring')     # the plan's strings made with it (plan_wiring.made_with)
-        self.accept_layout(answer['generation'], results, answer['keys'], answer.get('strings'), asked['photo'])
+        self.accept_layout(answer['generation'], results, answer['keys'], answer.get('strings'), asked['photo'],
+                           answer.get('drawing'))
 
     def _layout_failed(self, _kind, text):
         self._layout = None
@@ -471,9 +472,11 @@ class Bridge(QObject):
         self._emit('stateChanged')
 
     @Slot(int, object, object)
-    def accept_layout(self, generation, results, keys, realigned=False, photo=None):
+    def accept_layout(self, generation, results, keys, realigned=False, photo=None, drawing=None):
         """A layout taken (from the jobs' layout, or the year's job): with the strings realigned by the job on
         `photo` when there are (session.layout_done), the views told a piece each on the window's turns."""
+        if drawing is not None and generation == self.session.generation:
+            self.session.plan_drawing = ({sid: r for sid, r in results.items() if not isinstance(r, Exception)}, drawing)
         if not self.session.layout_done(generation, results, keys, realigned, photo, pieces=True):
             return False
         self._remember_modules()

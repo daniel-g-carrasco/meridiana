@@ -34,13 +34,17 @@ def initialize(args):
     if getattr(args, 'qml_profile', False):
         from PySide6.QtQml import QQmlDebuggingEnabler
         QQmlDebuggingEnabler.enableDebugging(True)
-        if not QQmlDebuggingEnabler.startTcpDebugServer(3768, QQmlDebuggingEnabler.DoNotWaitForClient, '127.0.0.1'):
-            raise RuntimeError('this Qt build cannot start the QML profiler connector')
     config = QQuickGraphicsConfiguration()
     config.setTimestamps(True)
     QQuickWindow.setDefaultAlphaBuffer(True)
     from meridiana.gui.application import create_app
     app = create_app()
+    if getattr(args, 'qml_profile', False):
+        # once the application exists (before it, the connector crashes) and before the first engine; the
+        # profiler alone: with the JavaScript debugger's service loaded the engine runs another way
+        QQmlDebuggingEnabler.setServices(['CanvasFrameRate'])
+        if not QQmlDebuggingEnabler.startTcpDebugServer(3768, QQmlDebuggingEnabler.DoNotWaitForClient, '127.0.0.1'):
+            raise RuntimeError('this Qt build cannot start the QML profiler connector')
     # Refuse the main screen, including a missing requested secondary screen.
     if app.platformName() != 'offscreen':
         allow_primary = getattr(args, 'allow_primary_screen', False)
@@ -197,6 +201,9 @@ class Input:
             kind = {'begin': Qt.BeginNativeGesture, 'update': Qt.ZoomNativeGesture, 'end': Qt.EndNativeGesture}[step['phase']]
             event = QNativeGestureEvent(kind, self.device, 2, local, local, glob, step['value'], QPointF(), 0)
             QCoreApplication.sendEvent(self.window, event)
+        elif action == 'hover':             # the pointer comes there, no button held
+            QCoreApplication.sendEvent(self.window, QMouseEvent(QEvent.MouseMove, local, local, glob,
+                                                              Qt.NoButton, Qt.NoButton, Qt.NoModifier))
         elif action in ('press', 'move', 'release'):
             button = {'left': Qt.LeftButton, 'right': Qt.RightButton, 'middle': Qt.MiddleButton}[step['button']]
             mods = Qt.ShiftModifier if step.get('orbit') else Qt.NoModifier

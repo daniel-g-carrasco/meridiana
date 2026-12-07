@@ -121,6 +121,7 @@ class ResultCardLines(unittest.TestCase):
                 self.assertEqual(first["kind"], "message")
                 command = {"compute": "Compute", "fetch_pvgis": "Fetch the weather"}[first["action"]]
                 self.empty(page, first["id"], command)
+                self.assertIsNone(self.named("results-production-job"))
                 self.doCleanups()
 
 

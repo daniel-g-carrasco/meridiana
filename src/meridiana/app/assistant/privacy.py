@@ -11,16 +11,21 @@ else:
 - images (R320) leave only when attached, after a consent each time, and are not redacted: the card says that a
   screenshot can show the address and the names (`picture_warning`);
 - from the cloud back to the local model, yes (it is more private); from the local model to the cloud, never by
-  itself.
+  itself;
+- the «local» server is local only on a loopback address (`is_local`, S1): one typed by hand that names another
+  computer is treated as the cloud is, consent under its address (`server_id`), redaction, never a reserved project.
 No Qt."""
 
 from __future__ import annotations
 
 import copy
 import datetime as dt
+import ipaddress
 import re
+import socket
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from meridiana.i18n import _
 
@@ -131,6 +136,41 @@ def consent(consents: dict, family: str, today: dt.date | None = None) -> dict:
 def requires_local(question: str) -> bool:
     """A question about reserved material is not even redacted for the cloud: it stays on this PC."""
     return re.search(r"riservat|reserved|confidential", question.casefold()) is not None
+
+
+def is_local(url: str) -> bool:
+    """Whether a server's address is this PC (S1): a loopback address (127.0.0.0/8, ::1) or «localhost» when the
+    system resolves it only to loopback. Any other one, a name or an address of the network, leaves the PC."""
+    try:
+        host = urlsplit((url or "").strip()).hostname
+    except ValueError:
+        return False
+    if not host:
+        return False
+    try:
+        return _loopback(host)
+    except ValueError:
+        pass
+    if host.rstrip(".") != "localhost":
+        return False
+    try:
+        found = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    try:
+        return bool(found) and all(_loopback(str(info[4][0]).split("%")[0]) for info in found)
+    except ValueError:
+        return False
+
+
+def _loopback(address: str) -> bool:
+    ip = ipaddress.ip_address(address)
+    return (getattr(ip, "ipv4_mapped", None) or ip).is_loopback
+
+
+def server_id(url: str) -> str:
+    """The key of the consent to a local server that is not on this PC: its address."""
+    return "local:" + (url or "").strip().rstrip("/")
 
 
 def allowed(project, family: str, consents: dict) -> str:

@@ -19,7 +19,7 @@ import math
 
 from dataclasses import dataclass, field
 
-from meridiana.i18n import _, number
+from meridiana.i18n import _, number, unit_label
 
 KINDS = ("input", "default", "data", "norm", "model", "computed")
 
@@ -53,7 +53,7 @@ class Quantity:
         if self.value is None or not math.isfinite(float(self.value)):
             return "–"
         v = number(float(self.value), self.decimals)
-        return f"{v} {self.unit}".strip()
+        return f"{v} {unit_label(self.unit)}".strip()
 
 
 @dataclass

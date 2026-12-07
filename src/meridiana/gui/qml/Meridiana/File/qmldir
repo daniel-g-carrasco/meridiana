@@ -1,5 +1,6 @@
 module Meridiana.File
 FilePage 1.0 FilePage.qml
+ProjectFilePicker 1.0 ProjectFilePicker.qml
 FileSection 1.0 FileSection.qml
 ProjectCatalogue 1.0 ProjectCatalogue.qml
 FileTile 1.0 FileTile.qml

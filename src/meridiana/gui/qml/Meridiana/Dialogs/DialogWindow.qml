@@ -14,8 +14,8 @@ M.Dialog {
     readonly property var size: M.ControlMetrics.dialogSize.file[kind] || M.ControlMetrics.dialogSize.file.other
     // R628: the size given by hand is kept for each kind of File's window
     sizeKey: kind ? "file-" + kind : ""
-    implicitWidth: page.geometry ? M.ControlMetrics.previewDialogWidth : size[0]
-    implicitHeight: page.geometry ? fitHeight : size[1] || fitHeight
+    implicitWidth: page.item?.geometry ? M.ControlMetrics.previewDialogWidth : size[0]
+    implicitHeight: page.item?.geometry ? fitHeight : size[1] || fitHeight
     title: backend ? backend.state.title || "" : ""
     // R607: the file a window reads (IFC, PVsyst) by its short name in the head, its whole path in the tooltip
     subtitle: backend ? backend.state.fileShort || "" : ""
@@ -53,7 +53,18 @@ M.Dialog {
             else if (given.hasInstaller) backend.downloadUpdate()
             else { Qt.openUrlExternally(given.releaseUrl); backend.cancel() }
         } else if (kind === "pvsyst" && index === 1) backend.readVariants()
-        else page.pickFile()
+        else if (page.item) page.item.pickFile()
     }
-    DialogsPage { id: page; backend: root.backend }
+    Loader {
+        id: page
+        function loadBody() {
+            if (root.visible && !source.toString())
+                setSource("DialogsPage.qml", {backend: Qt.binding(() => root.backend)})
+        }
+        Component.onCompleted: loadBody()
+        Connections {
+            target: root
+            function onVisibleChanged() { page.loadBody() }
+        }
+    }
 }

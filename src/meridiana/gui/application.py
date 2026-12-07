@@ -72,10 +72,9 @@ def create_app(language='it', arguments=()):
     # Qt's default locale is the window's language, whatever the desktop's (D2, D3, Linux 14/11/2026: a desktop in
     # English with the program in Italian wrote «21 Dec» and «85.20» through every Qt.locale() of the QML)
     from PySide6.QtCore import QLocale
-    QLocale.setDefault(QLocale(QLocale.Language.Italian, QLocale.Country.Italy) if i18n.language() == 'it'
-                       else QLocale(QLocale.Language.English, QLocale.Country.UnitedKingdom))
+    QLocale.setDefault(QLocale(i18n.current().locale))
     from .translator import install
-    install(app, i18n.qt_catalogue())   # the QML's qsTr through po/it.po, by Qt's own translator (no Python)
+    install(app, i18n.qt_catalogue())   # the QML's qsTr through po/<language>.po, by Qt's own translator (no Python)
     i18n.on_change(_qml_language)
     font = QFont(_font_families('plex')[0])
     font.setPixelSize(Type.BODY)
@@ -195,6 +194,10 @@ class QuickWindow:
         context = self.engine.rootContext()
         context.setContextProperty('backend', self.bridge)
         context.setContextProperty('shell', self.shell)
+        from meridiana.gui.backend.page_incubation import PageIncubation
+        self.page_incubation = PageIncubation(self.engine)
+        context.setContextProperty('pageIncubation', self.page_incubation)
+        context.setContextProperty('pagePreloadEnabled', resources.preload())
         context.setContextProperty('D', self.theme.tokens)
         self.theme.changed.connect(lambda: context.setContextProperty('D', self.theme.tokens))
         copy = {key: _(value) for key, value in {
@@ -244,6 +247,8 @@ class QuickWindow:
         from meridiana.gui.backend.window_frame import AltTap, FrameTheme
         self.frame_theme = FrameTheme(self.theme, self.window)
         self.alt_tap = AltTap(self.window, self.window)
+        if self.window.metaObject().indexOfSignal('preloadInteraction(bool)') >= 0:
+            self.alt_tap.interaction.connect(self.window.preloadInteraction)
         if self.window.metaObject().indexOfSignal('phaseChanged()') >= 0:
             from meridiana.gui.backend import activity          # r27: a change of phase is the designer at work (activity.py)
             self.window.phaseChanged.connect(activity.touch)

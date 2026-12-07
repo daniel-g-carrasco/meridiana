@@ -1,8 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Files written whole or not at all, with the previous version kept.
 
-A temporary file in the same folder, flushed to the disk, then renamed over the target: a crash, a full
-disk or a pulled cable leave either the old file or the new one, never half of one. The file as it was
-before is kept next to it as <name>.bak, and reading falls back to it when the file is damaged, saying so.
+A temporary file in the same folder, flushed to the disk, then renamed over
+the target: a crash, a full disk or a pulled cable leave either the old file
+or the new one, never half of one. The file as it was before is kept next
+to it as <name>.bak, and reading falls back to it when the file is damaged,
+saying so. On Windows the rename is tried again for a moment when it is
+refused (replace_patiently).
+
+For a file of the app's own that is updated in place (settings, a project,
+a cache). A file made for the user that must never take the place of one
+already there goes through files.py.
 """
 
 from __future__ import annotations
@@ -11,19 +19,31 @@ import json
 import os
 import shutil
 import tempfile
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
+REPLACE_WAITS = (0.05, 0.1, 0.2, 0.4)      # seconds between tries: under a second in all
 
-def publish_new(staged: Path, target: Path) -> None:
-    """Publish complete bytes to a new name, with an exclusive filesystem operation."""
-    if os.name == "nt":
-        staged.rename(target)
-    else:
-        os.link(staged, target)
+
+def replace_patiently(tmp: str | os.PathLike, path: str | os.PathLike) -> None:
+    """os.replace, tried again for a moment when Windows refuses it: an
+    antivirus or the search indexer holds a file that was just written open
+    for an instant, and the rename then fails with PermissionError although
+    nothing is wrong (seen on 14/11/2026). Any other error, and a refusal
+    that lasts, is raised."""
+    for wait in REPLACE_WAITS:
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(wait)
+    os.replace(tmp, path)
 
 
 def _checked_backup(path: Path, backup: Path, backup_ok: Callable[[Path], bool]) -> None:
+    """Copy path beside backup and promote the copy only when backup_ok accepts it."""
     fd, temporary = tempfile.mkstemp(prefix=f".{backup.name}.", suffix=".tmp", dir=path.parent)
     staged = Path(temporary)
     try:
@@ -32,34 +52,69 @@ def _checked_backup(path: Path, backup: Path, backup_ok: Callable[[Path], bool])
             destination.flush()
             os.fsync(destination.fileno())
         if backup_ok(staged):
-            os.replace(staged, backup)
+            replace_patiently(staged, backup)
     finally:
         staged.unlink(missing_ok=True)
 
 
-def write_json(path: Path, data, keep_backup: bool = True, *,
+def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, backup_optional: bool = False, *,
                backup_ok: Callable[[Path], bool] | None = None) -> None:
-    """With backup_ok, promote only a complete copy accepted by the caller's reader."""
+    """`data` as JSON in `path`, whole or not at all; the file as it was
+    stays as <name>.bak (keep_backup). `backup_optional`: a backup that
+    cannot be made does not stop the write (the settings: saving matters
+    more than the copy of the save before). `backup_ok`: the old file
+    becomes the backup only when the caller's reader accepts a copy of it,
+    so a damaged file never replaces the last readable backup."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(data, f, ensure_ascii=False, indent=1)
+            json.dump(data, f, ensure_ascii=False, indent=indent)
             f.write("\n")
             f.flush()
             os.fsync(f.fileno())
         if keep_backup and path.exists():
             backup = path.with_name(path.name + ".bak")
-            if backup_ok is None:
-                shutil.copy2(path, backup)
-            else:
-                _checked_backup(path, backup, backup_ok)
-        os.replace(tmp, path)
+            try:
+                # a backup that is the file itself (a hard link left by a save that stopped
+                # half way) holds what it must already: Windows refuses to copy a file on itself
+                if backup_ok is not None:
+                    _checked_backup(path, backup, backup_ok)
+                elif not (backup.exists() and os.path.samefile(path, backup)):
+                    shutil.copy2(path, backup)
+            except shutil.SameFileError:
+                pass
+            except OSError:
+                if not backup_optional:
+                    raise
+        replace_patiently(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
+
+
+@contextmanager
+def staged_bytes(path: Path, data: bytes) -> Iterator[Path]:
+    """Yield a flushed temporary file beside path and clean it up on exit."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        yield Path(tmp)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def write_bytes(path: Path, data: bytes) -> None:
+    """Write a file whole or not at all, replacing an old file of the same name."""
+    with staged_bytes(path, data) as tmp:
+        replace_patiently(tmp, path)
 
 
 def read_json(path: Path) -> tuple[object, str | None]:

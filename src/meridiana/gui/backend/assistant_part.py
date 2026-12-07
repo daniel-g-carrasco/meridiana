@@ -269,8 +269,7 @@ class AssistantHost(QObject):
             self.go_to(['checks'])
 
     def set_status(self, text):
-        self.owner.shell._notice = text
-        self.owner.shell.changed.emit()
+        self.owner.shell.set_notice_text(text)
 
     def view_image(self):
         """Capture the actual phase view, leaving Meridio and popups out (R320): the overlay hides itself while

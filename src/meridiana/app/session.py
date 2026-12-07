@@ -65,7 +65,9 @@ def topics_of(before: dict, after: dict) -> set[str]:
     """The topics of what differs between two snapshots of the project (to_json)."""
     topics: set[str] = set()
     if before.get("regulatory_profile") != after.get("regulatory_profile"):
-        topics.update({"project:rules", "project:site", "project:fire", "project:energy", "checks"})
+        topics.update({"project:regulatory_profile", "project:rules", "project:site", "project:fire", "project:energy", "checks"})
+    if before.get("profile_automatic") != after.get("profile_automatic"):
+        topics.add("project:site")
     if (before.get("name") != after.get("name") or before.get("reserved") != after.get("reserved")
             or (before.get("model_names") or {}) != (after.get("model_names") or {})):      # format 33, R604
         topics.add("project:text")
@@ -333,6 +335,7 @@ class ProjectSession:
         # is what the job made with them, for the plan to take when its inputs are still those
         self.wiring_options: Callable[[], dict | None] | None = None
         self.wiring_offer: dict | None = None
+        self.plan_drawing = None  # layouts by identity and their prepared drawing, cleared when either is replaced
 
     # events
 
@@ -457,8 +460,12 @@ class ProjectSession:
             return
         if keys_before == self.expected_layout_keys():        # no module moves (a name, a default, a rule): all at once
             return
-        self._waiting = set()
-        self.later(self._tell_waiting)
+        self._show_first()
+
+    def _show_first(self) -> None:
+        if self.later is not None and self._waiting is None:
+            self._waiting = set()
+            self.later(self._tell_waiting)
 
     def _keys_for_answer(self) -> dict | None:
         """R547: the layout keys before a change, to tell whether it moves modules (only with a window that answers first)."""
@@ -644,7 +651,7 @@ class ProjectSession:
             self.changed(*topics)
         return topics
 
-    def select(self, kind: str, oid: str, module: tuple = ("", ""), spread: bool = False) -> None:
+    def select(self, kind: str, oid: str, module: tuple = ("", ""), spread: bool = False, *, first_frame=False) -> None:
         """What is selected: an object by kind and id, and within a sub-field one of its modules. `spread`: a selection
         that goes with a change told in pieces (edit(spread=True): the body a model imported brings, R598, passo 2):
         each view hears it with its piece of that change, or in a piece after it, never all at once; with nothing
@@ -655,6 +662,8 @@ class ProjectSession:
             self._join_pieces({"selection"})
             return
         self._tell_now()                    # the views still waiting for their piece hear the change before first
+        if first_frame:
+            self._show_first()
         self.selection, self.selected_module = (kind, oid), tuple(module)
         self.many = []
         self.changed("selection")

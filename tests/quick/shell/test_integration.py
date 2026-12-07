@@ -33,8 +33,8 @@ class IntegrationTest(unittest.TestCase):
                 wait_for(lambda: scene_rect.contains(point(item(win, 'assistantCharacter'))), seconds=5)
                 self.assertTrue(scene_rect.contains(point(item(win, 'assistantCharacter'))),
                                 'Meridio starts inside the 3D view without changing phase')
-                first = item(win, 'propertiesPartLoader').property('item')
-                self.assertIsNotNone(first)
+                wait_for(lambda: win.findNamed('properties-page') is not None, seconds=5)
+                first = win.findNamed('properties-page')
                 settings = host.parts.controllers['settings']
                 settings.setValue('menu_bar', True)
                 self.assertTrue(win.property('menuAlways'))
@@ -61,6 +61,7 @@ class IntegrationTest(unittest.TestCase):
                     pump(50)
                     ready()
                     self.assertEqual(win.property('phase'), phase)
+                self.assertIs(win.findNamed('properties-page'), first)
                 self.assertTrue(first.isVisible())
                 arrow = item(win, 'tool_tool_buildingArrow')
                 mouse(app, win, QEvent.Type.MouseButtonPress, point(arrow), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)

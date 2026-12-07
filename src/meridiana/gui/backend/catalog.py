@@ -348,7 +348,8 @@ class CatalogBackend(QObject):
     fileRequested = Signal(str)             # "datasheet" or "pvsyst": the page asks the user for a file
     positioned = Signal(int)                # the row to bring into view
 
-    def __init__(self, session=None, parent=None, *, records=None, safe_root=None, center=None, work_slot=CATALOG_SLOT):
+    def __init__(self, session=None, parent=None, *, records=None, safe_root=None, center=None, work_slot=CATALOG_SLOT,
+                 load_on_open=False):
         super().__init__(parent)
         self.session = session
         self.center, self._work_slot = center, work_slot
@@ -394,7 +395,9 @@ class CatalogBackend(QObject):
         self._timer.timeout.connect(self._search)
         if session is not None:
             session.subscribe(self._profile_changed)
-        self._load()
+        self._load_on_open = load_on_open
+        if not load_on_open:
+            self._load()
 
     def _profile_changed(self, topics):
         # what the catalogue is read with is the rules' profile (its verdicts): an undo that leaves the profile as it
@@ -402,7 +405,8 @@ class CatalogBackend(QObject):
         identity = registry.identity(self.session.project)
         if identity != self._identity or 'file' in topics:
             self._identity = identity
-            self._load()
+            if not self._load_on_open:
+                self._load()
 
     def dispose(self):
         """Ignore outstanding searches after the owning workbench closes."""
@@ -593,6 +597,7 @@ class CatalogBackend(QObject):
         self.changed.emit()
 
     def _load(self):
+        self._load_on_open = False
         kind = self._kind
         def read():
             if self._provided is not None:
@@ -687,7 +692,11 @@ class CatalogBackend(QObject):
 
     @Slot(str)
     def setKind(self, kind):
-        if kind not in catalog.KINDS or kind == self._kind:
+        if kind not in catalog.KINDS:
+            return
+        if kind == self._kind:
+            if self._load_on_open:
+                self._load()
             return
         self._timer.stop()
         self._states[self._kind] = dict(self._filters)
@@ -760,6 +769,8 @@ class CatalogBackend(QObject):
         if kind != self._kind:
             self.setKind(kind)
             self._filters['fitting'] = ''
+        elif self._load_on_open:
+            self._load()
         elif self._all:
             self._judge()
         self.changed.emit()

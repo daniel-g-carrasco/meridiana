@@ -62,6 +62,19 @@ class FinitePanels(unittest.TestCase):
         first = _first_pass(self.weather, arrays, None, losses, None)
         return project, layouts, first
 
+    def test_inspector_arrays_keep_values_without_shade_casters(self):
+        project = self.project
+        layouts = {"s1": replace(self.base, modules=[self.front, replace(self.back, azimuth=90)])}
+        full = system.arrays_of(project, layouts)
+        self.assertEqual(len(full), 2)
+        self.assertTrue(all(a.panels for a in full))
+        with patch.object(system, "panel_screens") as panels, patch.object(system, "obstacles_of") as obstacles, \
+                patch.object(system, "receiving_surfaces") as reflectors:
+            summaries = system.arrays_of(project, layouts, include_shading=False)
+        for geometry in (panels, obstacles, reflectors):
+            geometry.assert_not_called()
+        self.assertEqual(summaries, [replace(a, panels=None, obstacles=[], reflectors=None) for a in full])
+
     def test_sun_and_union_on_finite_faces(self):
         # A solar elevation of 30 degrees is a node of the actual 4-degree grid.
         frac = 1 - 1 / np.sqrt(3)

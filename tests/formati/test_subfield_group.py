@@ -19,9 +19,10 @@ def project():
 
 class Group(unittest.TestCase):
     def test_no_new_format_number(self):
-        data = project().to_json()
-        self.assertEqual(data["version"], model.FORMAT_VERSION)
-        self.assertEqual(model.FORMAT_VERSION, 36)      # R426 itself adds no format (36: R763, R764).
+        p = project()
+        version = p.to_json()["version"]
+        p.subfields[0].group = "s1"
+        self.assertEqual(p.to_json()["version"], version)
 
     def test_a_sub_field_out_of_a_group_is_written_as_before(self):
         design = next(v["design"] for v in project().to_json()["variants"])

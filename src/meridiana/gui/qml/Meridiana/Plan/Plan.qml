@@ -83,10 +83,9 @@ Rectangle {
         function onPhaseChanged() { plan.letGestureGo() }
     }
     property var polygons: backend.objects
-    property var modules: backend.modules
-    property int paintedModules: modules.length
-    readonly property int renderedModules: geometry.visible ? (geometry.ready ? modules.length : 0) : modules.length
-    property int polygonCount: polygons.length + modules.length
+    property int paintedModules: backend.drawnModuleCount
+    readonly property int renderedModules: geometry.visible ? (geometry.ready ? paintedModules : 0) : paintedModules
+    property int polygonCount: polygons.length + paintedModules
     property var preview: backend.preview
     property color ink: backend.planColors.label_fg
     property bool markHovered: false        // R641: a check's mark under the pointer says its words, not the module's
@@ -312,9 +311,12 @@ Rectangle {
     // The menu first: a command renews the entries, and a menu whose triggered entry has gone stays open.
     function runContext(command) { menu.close(); Qt.callLater(function(){ backend.contextCommand(command) }) }
     function buttonName(value) { return value===Qt.LeftButton ? "left" : value===Qt.MiddleButton ? "middle" : "right" }
+    // the plan held by the pointer and moved with it, from a pan's first step to its end (SelectionOverlay.held)
+    property bool panning: false
     function navigate(actions) {
         for(var i=0;i<actions.length;i++) {
             var a=actions[i]
+            if(a.kind==="pan") panning=a.phase!=="end"
             if(a.kind==="pan" && a.phase==="move") panBy(a.dx,a.dy)
             else if(a.kind==="zoom" && a.phase==="move") zoomBy(Math.pow(1.2,-a.dy/40),width/2,height/2)
             else if(a.kind==="recentre") { applyMotion(); fitted=false; panX+=width/2-a.x; panY+=height/2-a.y }
@@ -485,7 +487,7 @@ Rectangle {
         if (event.key===Qt.Key_Space && !event.isAutoRepeat) spaceHeld=false
         if (event.key===Qt.Key_Shift || event.key===Qt.Key_Control) backend.releaseKey(keyName(event))
     }
-    onActiveFocusChanged: if (!activeFocus) { spaceHeld=false; navigator.reset() }
+    onActiveFocusChanged: if (!activeFocus) { spaceHeld=false; navigator.reset(); panning=false }
     Connections {
         target: backend
         function onAlignRequested(angle) { plan.rotateView(angle-plan.bearing) }
@@ -564,12 +566,24 @@ Rectangle {
             SunMapLayer { objectName: "sunMapLayer"; sun: plan.sun }
             PolygonLayer {
                 objectName: "outlineLayer"
-                objects: plan.polygons.filter(function(o){return o.kind!=="prop" && o.kind!=="prop_mark"}); halo: true
+                // A joined dashed guide with no fill is drawn entirely by outlineDashes.
+                objects: plan.polygons.filter(o => o.kind !== "prop" && o.kind !== "prop_mark"
+                    && !(o.dashed && o.fill === "transparent" && joinedKinds.includes(o.kind)))
+                halo: true
+                joinedKinds: backend.joinedDashKinds
                 spanPixels: plan.levels.slopeArrow
                 hatchSource: backend.hatchSource
                 patternTransform: worldLayer.patternTransform
                 // over the sun map the roofs and the sub-fields keep their outlines, not their tint (its colours are read)
                 grounds: !plan.sun || !plan.sun.on
+            }
+            // the dashed outlines of the groups and of the fire guides in a few joined paths (backend.outlineDashes),
+            // with the outlines' own pen: cosmetic, the curve renderer, the dashes of the settled zoom; before
+            // the software hatch, as they were drawn inside the outline layer
+            ModuleBatch {
+                objectName: "outlineDashes"; width: 1; height: 1
+                preset: backend.outlineDashes
+                strokeScale: 0
             }
             Loader {
                 active: GraphicsInfo.api === GraphicsInfo.Software && plan.polygons.some(o=>o.kind==="exclusion")
@@ -587,7 +601,8 @@ Rectangle {
                 width: 1; height: 1
                 curves: plan.renderer!=="triangles"
                 visible: plan.renderer==="batched" || plan.renderer==="triangles" || plan.renderer==="geometry"
-                modules: visible ? plan.modules : []
+                pathRows: visible ? backend.moduleGeometryRows || null : null
+                preset: visible && !pathRows ? backend.moduleGeometryPaths : []
                 // R707: a fill for each module from the scale of the fields; its outline fades out below the
                 // strings' scale (2000 outlines, each with its halo, were most of the drawing from far)
                 shown: plan.modulePixels>=plan.levels.field
@@ -599,10 +614,11 @@ Rectangle {
             // R707: from far, one fill for each row of modules instead of one for each module
             ModuleBatch {
                 objectName: "moduleRows"; width: 1; height: 1
-                preset: backend.rowPaths; line: 0
+                pathRows: backend.moduleRowFills || null
+                preset: pathRows ? [] : backend.rowPaths; line: 0
                 visible: geometry.visible; shown: plan.modulePixels<plan.levels.field
             }
-            PolygonLayer { objects: plan.renderer==="shapes" ? plan.modules : []; modules: true }
+            PolygonLayer { objects: plan.renderer==="shapes" ? backend.modules : []; modules: true }
             // the modules laid coloured by the class of the sun map (decision 2), over their own drawing
             ModuleBatch {
                 objectName: "sunMapModules"; width: 1; height: 1; sync: true
@@ -889,7 +905,7 @@ Rectangle {
     SelectionOverlay {
         id: sweep; objectName: "selectionOverlay"; anchors.fill: parent
         drawHover: false
-        modules: plan.modules; objects: plan.polygons
+        moduleSource: backend; objects: plan.polygons
         selectable: backend.clickKinds; anchor: backend.anchor; selectionState: backend.selectionState
         live: backend.tool==="select" && !backend.collecting && mouse.containsMouse && !plan.spaceHeld
               && plan.hotVertex<0 && plan.vertexDragIndex<0
@@ -899,7 +915,7 @@ Rectangle {
         modified: !!(plan.pointerModifiers & (Qt.ShiftModifier | Qt.ControlModifier))
         kind: mouse.lasso ? mouse.sweepKind : plan.pointer.x>=mouse.start.x ? "window" : "crossing"
         ring: mouse.lasso ? mouse.trail : [mouse.start,Qt.point(plan.pointer.x,mouse.start.y),plan.pointer,Qt.point(mouse.start.x,plan.pointer.y)]
-        pointer: plan.pointer
+        pointer: plan.pointer; held: plan.panning
         viewScale: plan.zoom; offsetX: plan.panX; offsetY: plan.panY; viewRotation: plan.bearing
         colours: backend.planColors
     }

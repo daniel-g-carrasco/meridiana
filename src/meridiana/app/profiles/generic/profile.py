@@ -42,8 +42,8 @@ class GenericAppProfile:
                 "phase.economics": Help(_("Economics"), _("Declared prices and costs, without national incentives."), scope)}
 
     def assistant_system(self, name, lang):
-        from meridiana.app.assistant.persona import LANGUAGES
-        language = LANGUAGES.get(lang, "English")
+        from meridiana.i18n import LANGUAGES
+        language = LANGUAGES[lang].english if lang in LANGUAGES else "English"
         return (f"You are {name}, Meridiana's assistant. Answer in {language}, clearly and concisely. "
                 "Read figures with the tools and quote their actual sources. Propose changes for human review. "
                 + registry.get(self.id).text("scope") + ". "

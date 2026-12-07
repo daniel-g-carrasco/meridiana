@@ -252,7 +252,7 @@ def gather(project, results: dict, energy: dict | None, inverter=None, chosen: b
     f = rules.facts(project, results, energy, inverter)
     if inverter is not None and filled:
         items += connection(f.p_nominal_kw, inverter.phases, chosen, f.level, f.level_auto, profile_id=project.regulatory_profile)
-    if filled:
+    if filled or registry.for_project(project).checks_before_layout:
         items += rule_items(f)
 
     imported = (project.energy or {}).get("pvsyst_import") or {}

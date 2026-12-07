@@ -1,0 +1,110 @@
+{
+  "format": 1,
+  "group": "icone-esportazione",
+  "upstream_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/data/icons/formats/file-pdf-duotone.svg",
+      "data/icons/fv/file-doc-duotone.svg"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/data/icons/formats/file-csv-duotone.svg",
+      "data/icons/fv/file-csv-duotone.svg"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/data/icons/formats/file-dxf-duotone.svg",
+      "data/icons/fv/file-dxf-duotone.svg"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/data/icons/formats/file-ifc-duotone.svg",
+      "data/icons/fv/file-ifc-duotone.svg"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/data/icons/phosphor/book-open-duotone.svg",
+      "data/icons/phosphor/book-open-duotone.svg"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/data/icons/formats/file-pdf-light.svg",
+      "data/icons/fv/file-doc-light.svg"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/data/icons/formats/file-csv-light.svg",
+      "data/icons/fv/file-csv-light.svg"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/data/icons/formats/file-dxf-light.svg",
+      "data/icons/fv/file-dxf-light.svg"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/data/icons/formats/file-ifc-light.svg",
+      "data/icons/fv/file-ifc-light.svg"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/data/icons/phosphor/book-open-light.svg",
+      "data/icons/phosphor/book-open-light.svg"
+    ]
+  ],
+  "replacements": [],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/data/icons/formats/file-csv-duotone.svg",
+      "target": "data/icons/fv/file-csv-duotone.svg",
+      "sha256": "e673e623bb65584e0a1345f9169558224c1c15b2e89ff7185f1c831038bb46db",
+      "baseline_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/data/icons/formats/file-csv-light.svg",
+      "target": "data/icons/fv/file-csv-light.svg",
+      "sha256": "e20d322c279ca6afdf2da1148859d57df61118435dc141f3f7cf8dd36c176c51",
+      "baseline_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/data/icons/formats/file-pdf-duotone.svg",
+      "target": "data/icons/fv/file-doc-duotone.svg",
+      "sha256": "548b8778603f3e5ab7e7c7bc83f1f7affbd67fb12daeeb698da9cca21aa828f0",
+      "baseline_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/data/icons/formats/file-pdf-light.svg",
+      "target": "data/icons/fv/file-doc-light.svg",
+      "sha256": "62a1d7b8efb41c18f884c192e34f59c5d717308940649f468845ebcf8b35468e",
+      "baseline_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/data/icons/formats/file-dxf-duotone.svg",
+      "target": "data/icons/fv/file-dxf-duotone.svg",
+      "sha256": "fbd5d5602e6ca5e1ee6293c2bd3e15770f97bce40501f25c30c6c45927e65ef7",
+      "baseline_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/data/icons/formats/file-dxf-light.svg",
+      "target": "data/icons/fv/file-dxf-light.svg",
+      "sha256": "5b99ed376d389c9b2cdddfcb3f105aa67d48ef479953ae43bf6aa5019f3285eb",
+      "baseline_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/data/icons/formats/file-ifc-duotone.svg",
+      "target": "data/icons/fv/file-ifc-duotone.svg",
+      "sha256": "9ed449db5baf16d12e0c6b782718de45306a9de4014a119f6b9a2e1d64826b29",
+      "baseline_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/data/icons/formats/file-ifc-light.svg",
+      "target": "data/icons/fv/file-ifc-light.svg",
+      "sha256": "7481250a0b96453b4cb05d2461e76cdb58c7279db24d70b0f6b7422ce00aa785",
+      "baseline_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/data/icons/phosphor/book-open-duotone.svg",
+      "target": "data/icons/phosphor/book-open-duotone.svg",
+      "sha256": "114456d637f78d1a748ef70768d3635c8f927fdfeed095a4ca9ded6f975ab8f5",
+      "baseline_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/data/icons/phosphor/book-open-light.svg",
+      "target": "data/icons/phosphor/book-open-light.svg",
+      "sha256": "b7b13a145b236cc573434ce57a6e9a55157fe9583865eccc9ef0726fff5c4895",
+      "baseline_version": "8738f2a8238a92e79c3ea9fe56198d3e483f7fdc"
+    }
+  ]
+}

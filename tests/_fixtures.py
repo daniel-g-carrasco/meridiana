@@ -20,8 +20,11 @@
 - `view3d()` and `plan_view()`: the 3D view and the plan alone, showing a project as the window shows it (Qt);
 - `modules_on_modules()`, `modules_out()`, `outline_drift()`: the invariants of the laying (PIANO_POSA_R00, section
   4) measured on their own, with plain shapely, not with the program's rules; `laying_project()`, `laying_draw()`,
-  `laying_mountings()`, `layouts()`: the surfaces, mountings and ways of laying of its matrix."""
+  `laying_mountings()`, `layouts()`: the surfaces, mountings and ways of laying of its matrix;
+- `portal_disk()`: a disk that refuses hard links and new folders, as a Flatpak's documents portal."""
 
+import contextlib
+import os
 import tempfile
 from pathlib import Path
 
@@ -640,6 +643,7 @@ def legacy_format(data: dict) -> dict:
         raise AssertionError("Legacy records hold no distance from the perimeter")
     if {"slope_limit", "flat_slope"} & set(data.get("layout_defaults") or {}):
         raise AssertionError("Legacy records hold no slope of the defaults")
+    data.pop("profile_automatic", None)
     data.pop("regulatory_profile")
     data["site"].pop("timezone")
     data["version"] = 30
@@ -691,3 +695,22 @@ def layouts(p):
     """The layouts of every sub-field filled, as the window's job makes them."""
     from meridiana.app import jobs
     return jobs.layout_of(p)[0]
+
+
+@contextlib.contextmanager
+def portal_disk():
+    """A disk like a Flatpak's documents portal for a chosen file, a FAT stick or some network shares: hard
+    links refused (EPERM) and no new folder beside the file. A folder that is there stays usable."""
+    import errno
+    from unittest import mock
+
+    real_mkdir = os.mkdir
+
+    def mkdir(path, *args, **kwargs):
+        if os.path.isdir(path):
+            return real_mkdir(path, *args, **kwargs)        # FileExistsError, as on the real disk
+        raise PermissionError(errno.EACCES, "new folders refused", os.fspath(path))
+
+    with mock.patch("os.link", side_effect=OSError(errno.EPERM, "hard links refused")), \
+            mock.patch("os.mkdir", side_effect=mkdir):
+        yield

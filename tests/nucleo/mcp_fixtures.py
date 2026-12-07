@@ -21,8 +21,8 @@ def make_private(path):
         acl = win32security.ACL()
         acl.AddAccessAllowedAce(win32security.ACL_REVISION, 0x1F01FF, user)
         win32security.SetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
-            win32security.DACL_SECURITY_INFORMATION | win32security.PROTECTED_DACL_SECURITY_INFORMATION,
-            None, None, acl, None)
+            win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION |
+            win32security.PROTECTED_DACL_SECURITY_INFORMATION, user, None, acl, None)
     else:
         path.chmod(0o600)
 

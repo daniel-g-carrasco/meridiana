@@ -55,7 +55,11 @@ Item {
                 root.spec.kind === "product" ? productComponent : root.spec.kind === "choice" ? choiceComponent : root.spec.kind === "check" ? checkComponent :
                 root.spec.kind === "action" ? actionComponent : noteComponent
           }
-          M.CopyLabel { visible: root.companion !== null && root.spec.id === "window.day"; text: "/" }
+          Loader {
+            active: root.companion !== null && root.spec.id === "window.day"
+            visible: active
+            sourceComponent: M.CopyLabel { text: "/" }
+          }
           Loader {
             id: paired
             active: root.companion !== null

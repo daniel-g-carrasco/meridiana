@@ -976,6 +976,126 @@
         "LCOE = \\frac{73.710\\,\\mathrm{€} + 31.175\\,\\mathrm{€}}{358.483\\,\\mathrm{kWh}} = \\mathbf{0{,}293}\\,\\mathrm{€/kWh}"
       ],
       "historical": []
+    },
+    {
+      "paths": [
+        "/False_False/result/sim/record/steps/7/explanation",
+        "/False_True/result/sim/record/steps/8/explanation",
+        "/True_False/result/sim/record/steps/7/explanation",
+        "/True_True/result/sim/record/steps/8/explanation",
+        "/False_False/report/complete/document/body/82/explanation",
+        "/False_True/report/complete/document/body/85/explanation",
+        "/True_False/report/complete/document/body/96/explanation",
+        "/True_True/report/complete/document/body/99/explanation"
+      ],
+      "expected": "Qualità, LID e disaccoppiamento residuo dei moduli scalano le correnti dei moduli. Un modulo per ottimizzatore elimina la quota di disaccoppiamento residuo. Il cablaggio in DC è stimato dal quadrato della corrente effettiva della stringa, riferita alla corrente STC del modulo; le stringhe di ottimizzatori a tensione fissa usano il quadrato della potenza riferita alla potenza STC collegata. Lunghezze e resistenze dei cavi non sono disponibili.",
+      "historical": "Qualità, LID e disaccoppiamento residuo dei moduli scalano le correnti dei moduli. Un modulo per ottimizzatore elimina la quota di disaccoppiamento residuo. Il cablaggio in CC è stimato dal quadrato della corrente effettiva della stringa, riferita alla corrente STC del modulo; le stringhe di ottimizzatori a tensione fissa usano il quadrato della potenza riferita alla potenza STC collegata. Lunghezze e resistenze dei cavi non sono disponibili."
+    },
+    {
+      "paths": [
+        "/False_False/result/sim/record/steps/8/explanation",
+        "/False_True/result/sim/record/steps/9/explanation",
+        "/True_False/result/sim/record/steps/8/explanation",
+        "/True_True/result/sim/record/steps/9/explanation",
+        "/False_False/report/complete/document/body/83/explanation",
+        "/False_True/report/complete/document/body/86/explanation",
+        "/True_False/report/complete/document/body/97/explanation",
+        "/True_True/report/complete/document/body/100/explanation"
+      ],
+      "expected": "La curva di rendimento PVWatts e la limitazione alla potenza nominale AC si applicano separatamente a ogni inverter collegato, poi si sommano; la capacità libera di un altro inverter non può assorbire la potenza tagliata.",
+      "historical": "La curva di rendimento PVWatts e la limitazione alla potenza nominale CA si applicano separatamente a ogni inverter collegato, poi si sommano; la capacità libera di un altro inverter non può assorbire la potenza tagliata."
+    },
+    {
+      "paths": [
+        "/False_False/result/sim/record/steps/11/explanation",
+        "/False_True/result/sim/record/steps/12/explanation",
+        "/True_False/result/sim/record/steps/11/explanation",
+        "/True_True/result/sim/record/steps/12/explanation",
+        "/False_False/report/complete/document/body/86/explanation",
+        "/False_True/report/complete/document/body/89/explanation",
+        "/True_False/report/complete/document/body/100/explanation",
+        "/True_True/report/complete/document/body/103/explanation"
+      ],
+      "expected": "I moduli realmente collegati sono ricomposti a corrente comune in serie e tensione comune in parallelo, cercando il massimo globale sulle curve campionate. I gruppi di celle mantengono distinta l'ombra concentrata da quella distribuita. Le finestre di tensione/corrente degli inseguitori limitano il punto di lavoro. Ogni inverter ha il proprio rendimento, la propria limitazione e le proprie perdite AC. I moduli scollegati contribuiscono zero. Gli schemi delle celle sono dedotti se assenti; correnti inverse di circolazione, valanga e punti caldi non sono calcolati.",
+      "historical": "I moduli realmente collegati sono ricomposti a corrente comune in serie e tensione comune in parallelo, cercando il massimo globale sulle curve campionate. I gruppi di celle mantengono distinta l'ombra concentrata da quella distribuita. Le finestre di tensione/corrente degli inseguitori limitano il punto di lavoro. Ogni inverter ha il proprio rendimento, la propria limitazione e le proprie perdite CA. I moduli scollegati contribuiscono zero. Gli schemi delle celle sono dedotti se assenti; correnti inverse di circolazione, valanga e punti caldi non sono calcolati."
+    },
+    {
+      "paths": [
+        "/True_False/report/complete/document/body/44/t",
+        "/True_True/report/complete/document/body/46/t"
+      ],
+      "expected": "Ogni inverter è calcolato separatamente, incluso il suo limite di potenza. L'energia AC include le perdite nei cavi e l'indisponibilità; il registro orario conserva i singoli risultati.",
+      "historical": "Ogni inverter è calcolato separatamente, incluso il suo limite di potenza. L'energia CA include le perdite nei cavi e l'indisponibilità; il registro orario conserva i singoli risultati."
+    },
+    {
+      "paths": [
+        "/True_False/report/complete/document/body/45/head/1",
+        "/True_True/report/complete/document/body/47/head/1"
+      ],
+      "expected": "Potenza AC, kW",
+      "historical": "Potenza CA, kW"
+    },
+    {
+      "paths": [
+        "/True_False/report/complete/document/body/45/head/2",
+        "/True_True/report/complete/document/body/47/head/2"
+      ],
+      "expected": "Energia DC, kWh",
+      "historical": "Energia CC, kWh"
+    },
+    {
+      "paths": [
+        "/True_False/report/complete/document/body/45/head/4",
+        "/True_True/report/complete/document/body/47/head/4"
+      ],
+      "expected": "Energia AC, kWh",
+      "historical": "Energia CA, kWh"
+    },
+    {
+      "paths": [
+        "/True_False/report/complete/document/body/151/rows/0/2"
+      ],
+      "expected": "Potenza AC, kW: 100,00 · Energia DC, kWh: 26.700 · Limitazione, kWh: 0 · Energia AC, kWh: 23.877",
+      "historical": "Potenza CA, kW: 100,00 · Energia CC, kWh: 26.700 · Limitazione, kWh: 0 · Energia CA, kWh: 23.877"
+    },
+    {
+      "paths": [
+        "/True_True/report/complete/document/body/154/rows/0/2"
+      ],
+      "expected": "Potenza AC, kW: 100,00 · Energia DC, kWh: 26.698 · Limitazione, kWh: 0 · Energia AC, kWh: 23.875",
+      "historical": "Potenza CA, kW: 100,00 · Energia CC, kWh: 26.698 · Limitazione, kWh: 0 · Energia CA, kWh: 23.875"
+    }
+  ],
+  "electrical-it": [
+    {
+      "paths": [
+        "/market/0/advice/optimizers/2/warnings/0"
+      ],
+      "expected": "S1400: un inverter senza fusibili DC [SolarEdge DS-000205-EU (08/01/2024), p. 2, note 4; SolarEdge, S1400/S1500 inverter inter-compatibility v1.1 (06/2025), p. 1]",
+      "historical": "S1400: un inverter senza fusibili CC [SolarEdge DS-000205-EU (08/01/2024), p. 2, note 4; SolarEdge, S1400/S1500 inverter inter-compatibility v1.1 (06/2025), p. 1]"
+    }
+  ],
+  "interface-it": [
+    {
+      "paths": [
+        "/help/production.energy/short"
+      ],
+      "expected": "L'energia AC al contatore in un anno tipo, con tutte le perdite.",
+      "historical": "L'energia CA al contatore in un anno tipo, con tutte le perdite."
+    },
+    {
+      "paths": [
+        "/help/production.power/short"
+      ],
+      "expected": "La potenza dei moduli in STC, quella AC degli inverter e il rapporto.",
+      "historical": "La potenza dei moduli in STC, quella CA degli inverter e il rapporto."
+    },
+    {
+      "paths": [
+        "/help/production.power/text"
+      ],
+      "expected": "La somma delle potenze di targa dei moduli in condizioni standard (kWp); sotto, la potenza AC degli inverter e il rapporto DC/AC. Per le regole di connessione la potenza nominale dell'impianto è la minore delle due (CEI 0-21:2026-07 3.61).",
+      "historical": "La somma delle potenze di targa dei moduli in condizioni standard (kWp); sotto, la potenza CA degli inverter e il rapporto CC/CA. Per le regole di connessione la potenza nominale dell'impianto è la minore delle due (CEI 0-21:2026-07 3.61)."
     }
   ]
 }

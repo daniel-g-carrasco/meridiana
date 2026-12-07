@@ -562,9 +562,8 @@ class FilesBackend(QObject):
 
     @Slot(dict)
     def createProject(self, data):
-        project = model.Project()
+        project = model.Project(site=data.get('site', model.Site()))
         project.name = data.get('name') or project.name
-        project.site = data.get('site', model.Site())
         project.reserved = bool(data.get('reserved', False))
         project.network = data.get('network', model.Network())
         project.network_consent = copy.deepcopy(data.get('network_consent', {}))

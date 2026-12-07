@@ -14,10 +14,13 @@ from meridiana.core.geometry import props, roofs, sides
 from meridiana.app.interface import layout_commands, quantity
 from meridiana.core.rules import registry as profiles
 from meridiana.app.interface.fields import field_label
-from meridiana.i18n import _, language, number
+from meridiana.i18n import _, current, number
 from meridiana.app.interface import laying_panel as laying
 from meridiana.gui.backend.property_field import PropertyField
 from meridiana.gui.backend.properties_schema import build_schema, common_schema, support_now, support_reference
+
+from . import activity
+
 
 MAX_WARM_FIELDS = 200           # warmForms makes no form ahead with more fields than this
 
@@ -52,6 +55,8 @@ class PropertiesBackend(QObject):
         # whether QML is still being made in slices (the engine's incubation: properties_part.install gives it); a form
         # made ahead waits for it (warmForms)
         self.making = lambda: False
+        self._warm_timer = QTimer(self, singleShot=True)
+        self._warm_timer.timeout.connect(self.warm_when_idle)
         session.subscribe(self._on_change)
         session.undo.listeners.append(self._undo_changed)
         self.refresh()
@@ -59,6 +64,7 @@ class PropertiesBackend(QObject):
     def close(self):
         if not self._closed:
             self._closed = True
+            self._warm_timer.stop()
             if self._on_change in self.session.listeners:
                 self.session.listeners.remove(self._on_change)
             if self._undo_changed in self.session.undo.listeners:
@@ -156,7 +162,7 @@ class PropertiesBackend(QObject):
             self._epoch += 1
             self.epochChanged.emit()
         if getattr(self, '_warm', False) and any(t.startswith('layout:') for t in topics):
-            QTimer.singleShot(600, self.warmForms)
+            QTimer.singleShot(600, self.warm_when_idle)
         if any(t.startswith('project:') or t.startswith('layout:') for t in topics) or topics & {'selection', 'restored', 'file'}:
             self.refresh()
 
@@ -228,6 +234,16 @@ class PropertiesBackend(QObject):
     def _shape_of(schema):
         return tuple((section['key'], tuple((f['id'], f['kind']) for f in section['fields'])) for section in schema)
 
+    def warm_when_idle(self):
+        if self._closed:
+            return
+        delay = activity.wait_left_ms()
+        if delay:
+            if not self._warm_timer.isActive():
+                self._warm_timer.start(delay)
+        else:
+            self.warmForms()
+
     @Slot()
     def warmForms(self):
         """The forms a selection will show first (a building, a sub-field: the project's first ones) built while the
@@ -235,17 +251,9 @@ class PropertiesBackend(QObject):
         form's items. One form per call, the next scheduled after it, so the window stays free in between."""
         if self._closed:
             return
-        if self.making():
-            # R598: the forms are made a slice at a time on the window's turns, the first come first: one made ahead
-            # waits until the QML in the making is done, so that the form asked for is never queued behind several
-            # made ahead (seen on screen: 21 s after an addition, 14/11/2026)
-            QTimer.singleShot(400, self.warmForms)
-            return
-        if QGuiApplication.mouseButtons() != Qt.MouseButton.NoButton:
-            # a gesture under way (an edge, a card, the plan dragged): a form made now held the window 0,3-1,4 s and
-            # the edge of Checks did not follow the pointer in the first seconds after opening a large model's
-            # project (r32-lentezze); it is made once the button is up
-            QTimer.singleShot(400, self.warmForms)
+        if self.making() or QGuiApplication.mouseButtons() != Qt.MouseButton.NoButton:
+            # Give requested QML and pointer gestures priority over forms made ahead (R598, r32-lentezze).
+            QTimer.singleShot(400, self.warm_when_idle)
             return
         self._warm = True
         p = self.session.project
@@ -271,7 +279,7 @@ class PropertiesBackend(QObject):
                 if shape not in self._forms:
                     self._form_for(shape, schema)
                     self._warm_left = []
-                    QTimer.singleShot(400, self.warmForms)
+                    QTimer.singleShot(400, self.warm_when_idle)
                     return
         if self._warm_left:
             QTimer.singleShot(0, self._warm_next)
@@ -303,8 +311,8 @@ class PropertiesBackend(QObject):
                     text = value.strip()
                     if unit and text.endswith(unit):
                         text = text[:-len(unit)].strip()
-                    # The numeric Widgets use the application's Italian locale.
-                    locale = QLocale('it_IT' if language() == 'it' else 'en_US')
+                    # The numeric fields use the window's locale.
+                    locale = QLocale(current().locale)
                     group = locale.groupSeparator()
                     # QDoubleSpinBox accepts a grouping separator even when CLDR
                     # would omit it for four digits (Italian 1.000). QuantityField
@@ -405,10 +413,15 @@ class PropertiesBackend(QObject):
         if key == 'name':
             return {'name': value or target.name}
         if self._kind == 'site':
+            if key == 'regulatory_profile':
+                self.session.edit(_('Regulatory profile'), lambda project: project.choose_profile(value))
+                return None
             if key.startswith('network.'):
                 return {'network': replace(p.network, **{key.split('.')[1]: value})}
             if key.startswith('rules.'):
-                return {'rules': {**(p.rules or {}), key.split('.')[1]: value}}
+                rules = {**(p.rules or {}), key.split('.')[1]: value}
+                profiles.for_project(p).validate_inputs({'rules': rules})
+                return {'rules': rules}
             if key.startswith('consent.'):
                 consent = dict(p.network_consent)
                 service = key.split('.')[1]

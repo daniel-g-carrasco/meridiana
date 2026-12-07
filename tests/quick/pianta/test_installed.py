@@ -41,6 +41,17 @@ class Installed(unittest.TestCase):
         self.c.setTool('select')
         self.c.calls.clear()
 
+    def test_plan_hint_updates_the_footer_without_refreshing_the_project(self):
+        shell = self.host.shell
+        refreshes = []
+        def refreshed():
+            refreshes.append(True)
+        shell.changed.connect(refreshed)
+        self.addCleanup(shell.changed.disconnect, refreshed)
+        shell.planStatus = 'Move the next point'
+        self.assertEqual(item(self.root, 'statusHint').property('text'), 'Move the next point')
+        self.assertEqual(refreshes, [])
+
     def test_shell_escape_does_not_bypass_drawing_and_status_reaches_footer(self):
         self.host.shell.trigger('tool_building')
         p = self.plan.mapToScene(self.plan.boundingRect().center()).toPoint()

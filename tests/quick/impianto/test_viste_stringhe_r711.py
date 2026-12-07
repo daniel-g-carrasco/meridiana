@@ -58,6 +58,7 @@ class OnlyTheViewShown(unittest.TestCase):
         cls.heart.start()
         cls.plant = cls.host.engine.rootContext().contextProperty('plantBackend')
         cls.window.showPhase('plant')
+        cls.host.parts.controllers['plantActions'].openSection('inverter')
         cls.entered = _setup.wait_until(cls.app, lambda: len(cls.plant.strings) == 80 and not cls.plant.busy
                                         and items_by_view(cls.window).get('PlantInputCards', 0) > 0, 120)
         _setup.turn_events(cls.app, 1500)
@@ -69,7 +70,7 @@ class OnlyTheViewShown(unittest.TestCase):
         cls.host.close()
         cls.folder.cleanup()
 
-    def test_1_the_first_entry_makes_the_cards_alone_and_does_not_hold_the_window(self):
+    def test_1_opening_inverter_makes_the_cards_alone_and_does_not_hold_the_window(self):
         self.assertTrue(self.entered, items_by_view(self.window))
         self.assertGreater(self.first.get('PlantInputCards', 0), 50)
         self.assertNotIn('PlantTable', self.first)              # 721 items before, for a view not shown
