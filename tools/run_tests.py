@@ -14,7 +14,7 @@ that has not ended after MERIDIANA_TEST_LIMIT seconds (600 by default; 0 switche
 process with the name of the test: a whole run of tests/quick stopped half way inside pianta without a trace (r22-unita).
 The limit counts from the start of each test, so a class set-up is counted with the test before it. On Windows the
 exit after the stacks can itself stay stuck (08/11/2026: a deadlocked process did not end in _exit): whoever runs
-the suite keeps a time limit of its own and kills the process tree (taskkill /T) once «Timeout (» is printed.
+the suite checks the current test's deadline independently and can kill its process tree.
 
 Several suites at once (r32-prove). Every suite is a process of its own, with its own test home (tests/_setup.py makes a
 temporary HOME and USERPROFILE for each process, and each one checks the user's real folders at its end), its output in
@@ -35,6 +35,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -71,9 +72,13 @@ class WatchedResult(unittest.TextTestResult):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.ids = set()
+        # Only the supervised process reports progress, never a worker it starts.
+        self.progress = os.environ.pop("MERIDIANA_TEST_PROGRESS", None)
 
     def startTest(self, test):
         self.ids.add(test.id())
+        if self.progress:
+            Path(self.progress).write_text(test.id(), encoding="utf-8")
         if LIMIT > 0:
             faulthandler.cancel_dump_traceback_later()
             faulthandler.dump_traceback_later(LIMIT, exit=True)
@@ -293,9 +298,39 @@ def changed_files(base: str) -> list[str]:
 
 def _kill_tree(process: subprocess.Popen) -> None:
     if os.name == "nt":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+        try:
+            result = subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True, timeout=5)
+            if result.returncode and process.poll() is None:
+                print(f"taskkill failed for PID {process.pid} (code {result.returncode})", file=sys.stderr)
+        except subprocess.TimeoutExpired:
+            print(f"taskkill timed out for PID {process.pid}", file=sys.stderr)
+        if process.poll() is None:
+            process.kill()
     else:
         process.kill()
+
+
+def watched_group(command, *, cwd, env):
+    """Enforce the per-test deadline even when Qt prevents faulthandler's exit on Windows."""
+    if LIMIT <= 0:
+        return subprocess.run(command, cwd=cwd, env=env, check=False).returncode
+    # Keep stdout/stderr inherited: tracebacks reach the CI live even during a deadlock.
+    with tempfile.TemporaryDirectory() as folder:
+        progress = Path(folder) / "current-test"
+        progress.write_text("suite setup", encoding="utf-8")
+        with subprocess.Popen(command, cwd=cwd, env={**env, "MERIDIANA_TEST_PROGRESS": str(progress)}) as child:
+            while True:
+                # The child has two seconds to print the stacks and quit on its own.
+                remaining = progress.stat().st_mtime + LIMIT + 2 - time.time()
+                if remaining <= 0:
+                    print(f"Test timed out in {progress.read_text(encoding='utf-8')}; ending its process tree",
+                          file=sys.stderr, flush=True)
+                    _kill_tree(child)
+                    return 1
+                try:
+                    return child.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    continue
 
 
 def run_one(name: str, args: list[str], durations: int, suite_limit: float) -> dict:
@@ -440,6 +475,12 @@ def cli() -> tuple[int, bool]:
 
 if __name__ == "__main__":
     os.environ["PYTHONPATH"] = own_paths()          # for every process the suites start, here and only here
+    if os.name == "nt" and os.environ.get("MERIDIANA_TEST_PROGRESS"):
+        # A faulthandler exit can race the parent's taskkill. Bind descendants before discovery
+        # so they also exit when the supervised process exits by itself.
+        from meridiana.core.compute.processes import contain_children
+        if not contain_children():
+            print("Windows job containment unavailable; using the parent watchdog", file=sys.stderr)
     code, in_process = cli()
     sys.stdout.flush()
     sys.stderr.flush()

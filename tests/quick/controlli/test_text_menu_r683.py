@@ -165,10 +165,11 @@ class TextMenu(TextScene):
         self.evaluate(root, 'text = ""')
         self.app.clipboard().clear()
         self.assertFalse(self.evaluate(root, 'textActions.allowed("copy")'))
-        self.assertFalse(self.evaluate(root, 'textActions.allowed("paste")'))
+        # Windows delivers clipboard changes through its event queue.
+        self.assertTrue(_setup.wait_for(lambda: not self.evaluate(root, 'textActions.allowed("paste")'), 1000))
         self.assertFalse(self.evaluate(root, 'textActions.allowed("selectAll")'))
         self.app.clipboard().setText('caf\u00e9 \U0001f600')
-        self.assertTrue(self.evaluate(root, 'textActions.allowed("paste")'))
+        self.assertTrue(_setup.wait_for(lambda: self.evaluate(root, 'textActions.allowed("paste")'), 1000))
         self.evaluate(root, 'textActions.execute("paste")')
         self.assertEqual(root.property('text'), 'caf\u00e9 \U0001f600')
         root.setEnabled(False)

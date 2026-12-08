@@ -1,6 +1,8 @@
 """Real Quick windows and pointer events: R369, R371, R383, R332."""
 import unittest
 
+import _setup
+
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
@@ -19,6 +21,7 @@ class SceneTest(unittest.TestCase):
 
     def scene(self, page='meridio', options=None, width=1366, height=900):
         engine, window, theme = build_page(page, options=options, width=width, height=height)
+        _setup.fixed_viewport(window, width, height)
         errors = []
         engine.warnings.connect(lambda items: errors.extend(i.toString() for i in items))
         self.assertTrue(QTest.qWaitForWindowExposed(window))

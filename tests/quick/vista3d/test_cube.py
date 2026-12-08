@@ -183,11 +183,22 @@ class CubeNativePixelsTest(unittest.TestCase):
             result = subprocess.run([sys.executable, str(ROOT / "tools/models_scene_probe.py"), "--out", tmp],
                                     cwd=ROOT, env=env, capture_output=True, text=True, timeout=40)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            image = QImage(str(Path(tmp) / "1366x900-s1-light.png"))
+            capture = json.loads(result.stdout.strip().splitlines()[-1])
+            self.assertEqual(capture["logical"], [1366, 900])
+            shots = list(Path(tmp).glob("*.png"))
+            self.assertEqual(len(shots), 1)
+            image = QImage(str(shots[0]))
+            self.assertEqual([image.width(), image.height()], capture["pixels"])
             self.assertFalse(image.isNull())
-            background = image.pixelColor(1242, 40)
-            filled = sum(image.pixelColor(x, y).red() > background.red() + 20
-                         for x in range(1274, 1322) for y in range(44, 98))
+            scale = capture["scale"]
+
+            def red(x, y):
+                return image.pixelColor(int((x + .5) * scale), int((y + .5) * scale)).red()
+
+            left, top, width, height = capture["cube_rect"]
+            cx, cy = round(left + width / 2), round(top + height / 2)
+            background = red(left, top)
+            filled = sum(red(x, y) > background + 20 for x in range(cx - 24, cx + 24) for y in range(cy - 27, cy + 27))
             self.assertGreater(filled, 600, "Cube faces disappeared while labels remained")
 
 

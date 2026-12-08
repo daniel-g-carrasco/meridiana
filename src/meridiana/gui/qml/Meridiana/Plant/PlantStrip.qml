@@ -17,7 +17,7 @@ Item {
     M.InfoGroup {
         objectName: "plant-summary"
         anchors.fill: parent
-        shares: root.wide ? [.3, .42, .28] : root.two ? [.5, .5] : [1]
+        shares: root.wide ? [.3, .42, .28] : root.two ? [.45, .55] : [1]
         columns: !root.totals.length ? [] : root.wide ? [root.totals[0], root.totals[1], root.chosen]
             : root.two ? [root.totals[0], root.chosen.key ? root.chosen : root.totals[1]]
             : [root.chosen.key ? root.chosen : root.totals[0]]

@@ -148,11 +148,11 @@ class PlantCardLines(unittest.TestCase):
                                theme={"theme": "light", "reducedMotion": True})
         cls.host.bridge.accept_layout(cls.host.bridge.session.generation, results, keys)
         cls.win = cls.host.window
+        _setup.fixed_viewport(cls.win, 1600, 960)
         cls.win.show()
         cls.host.shell.trigger("phase_plant")
         plant = cls.host.parts.controllers["plant"]
         wait_for(lambda: not plant.busy and plant.units, 60)
-        cls.win.resize(1600, 960)
         cls.host.parts.controllers["plantActions"].toggleSection("inverter")
         pump(800)
 
@@ -180,6 +180,10 @@ class PlantCardLines(unittest.TestCase):
 
     def test_the_checks_card_stands_on_its_two_lines(self):
         from quick.gestures import wait_for
+        # The adaptive layout may initially fold the Checks card on a short desktop.
+        self.win.runCommand("focus_checks")
+        self.host.bridge.request_checks()
+        wait_for(lambda: not self.host.bridge.checks_feed.busy())
         card, rows = self.named("checksPanel"), self.named("checks-list")
         wait_for(lambda: rows.property("count") > 0, 30)
         listed = [i for i in rows.property("contentItem").childItems() if i.objectName().startswith("checks-")]

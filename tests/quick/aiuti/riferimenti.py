@@ -39,12 +39,10 @@ def _plain(value):
     return json.loads(json.dumps(normalized(value), allow_nan=False, sort_keys=True))
 
 
-def check(test, value, *, name=None, relative=1e-9, absolute=1e-9, glyph_paths=(), wrap_paths=()):
+def check(test, value, *, name=None, relative=1e-9, absolute=1e-9, glyph_paths=()):
     """`value` against its record: the n-th unnamed check of a test method has the n-th record, a named one its
     name. `glyph_paths`: the paths (prefixes, as `$.projected`) of the numbers that come from the drawing of a font,
-    in pixels: those are allowed quick/aiuti/caratteri.GLYPH_PX outside Windows, the others keep `absolute`.
-    `wrap_paths`: the numbers that follow where a font wraps a text (a line more or less moves them by a line): not
-    compared outside Windows, where the record's wrap was DirectWrite's; the test asserts what it can of them."""
+    in pixels: those are allowed quick/aiuti/caratteri.GLYPH_PX outside Windows, the others keep `absolute`."""
     source = Path(__import__(type(test).__module__, fromlist=["_"]).__file__)   # also a module run as __main__
     group = source.parent
     if name is None:
@@ -63,10 +61,6 @@ def check(test, value, *, name=None, relative=1e-9, absolute=1e-9, glyph_paths=(
     with gzip.open(path, "rt", encoding="utf-8") as stream:
         expected = json.load(stream)
     differences = compare(expected, actual, relative=relative, absolute=absolute)
-    if wrap_paths:
-        from quick.aiuti.caratteri import GLYPH_PX
-        if GLYPH_PX:
-            differences = [d for d in differences if not d["path"].startswith(tuple(wrap_paths))]
     if glyph_paths:
         from quick.aiuti.caratteri import glyph
         differences = [d for d in differences

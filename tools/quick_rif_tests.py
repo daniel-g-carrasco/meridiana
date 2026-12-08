@@ -10,7 +10,6 @@ import argparse
 import ast
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +35,7 @@ def shard(result, index, count):
 
 def groups(root=ROOT):
     folder = root / 'tests/quick'
-    result = [(f'quick.{path.stem}', [sys.executable, '-m', 'unittest', f'quick.{path.stem}'])
+    result = [(f'quick.{path.stem}', [sys.executable, 'tools/run_tests.py', '--names', f'quick.{path.stem}'])
               for path in sorted(folder.glob('test_*.py'))]
     for path in sorted(folder.iterdir()):
         if path.is_dir() and path.name != '__pycache__' and list(path.rglob('test_*.py')):
@@ -86,6 +85,9 @@ def timed_test_ids(name, root=ROOT):
 
 
 def main():
+    sys.path.insert(0, str(ROOT))
+    from tools.run_tests import watched_group
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--list', action='store_true')
     mode = parser.add_mutually_exclusive_group()
@@ -97,7 +99,7 @@ def main():
     failures = []
     if args.timed or args.timed_ci:
         env.pop('MERIDIANA_TIMED', None)
-        prefix = ['tools/run_tests.py', '--timed-ci', '--names'] if args.timed_ci else ['-m', 'unittest']
+        prefix = ['tools/run_tests.py', '--timed-ci', '--names'] if args.timed_ci else ['tools/run_tests.py', '--names']
         chosen = [(name, [sys.executable, *prefix, name]) for name in timed_modules()]
     else:
         chosen = groups()
@@ -114,7 +116,7 @@ def main():
                 # Compare the 2D controls with QPainter on native windows. The shader tests
                 # explicitly request RHI in their children; the native frame suite keeps D3D11.
                 group_env = {'QT_QUICK_BACKEND': 'software', **env}
-            code = subprocess.run(command, cwd=ROOT, env=group_env, check=False).returncode
+            code = watched_group(command, cwd=ROOT, env=group_env)
             if code:
                 failures.append((name, code))
         print('::endgroup::', flush=True)

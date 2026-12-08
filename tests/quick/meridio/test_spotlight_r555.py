@@ -15,7 +15,6 @@ from pathlib import Path
 
 import _setup
 
-ROOT = Path(__file__).resolve().parents[3]
 TARGETS = ('modelTab', 'tool_tool_move', 'leftPanel')
 SCALES = ('1', '2')
 SIDE_LIMIT = {'1': 1.0, '2': 0.25}     # device px between two sides: 0 at scale 2 (the measure resolves a quarter)
@@ -174,25 +173,25 @@ class TheHighlightOfMeridio(unittest.TestCase):
         cls.found = {}
         for scale in SCALES:
             # a screen as large as the window at that scale (offscreen is 800 x 800); the platform's options are split
-            # on ':', so on Windows the file is named relative to the repository, without its drive letter
+            # on ':', so run beside the configuration file and use its name without the Windows drive letter
             screen = Path(tempfile.mkdtemp()) / 'screen.json'
             side = int(1400 * float(scale)), int(1000 * float(scale))
             screen.write_text(json.dumps(dict(screens=[dict(name='test', x=0, y=0, width=side[0], height=side[1],
                                                                 logicalDpi=96, logicalBpi=96, dpr=1)])), encoding='utf-8')
-            try:
-                config = os.path.relpath(screen, ROOT).replace('\\', '/')
-            except ValueError:          # another drive: no relative path
-                config = str(screen)
-            env = dict(os.environ, QT_SCALE_FACTOR=scale, QT_QPA_PLATFORM=f'offscreen:configfile={config}',
+            env = dict(os.environ, QT_SCALE_FACTOR=scale, QT_QPA_PLATFORM=f'offscreen:configfile={screen.name}',
                        QSG_RENDER_LOOP='basic')
+            if sys.platform == 'win32':
+                # This child measures 2D strokes offscreen. The WARP offscreen surface has no frame to grab.
+                env['QT_QUICK_BACKEND'] = 'software'
             try:
                 run = subprocess.run([sys.executable, __file__, '--measure'], env=env, capture_output=True, text=True,
-                                     timeout=300, cwd=ROOT)
+                                     timeout=300, cwd=screen.parent)
             finally:
                 screen.unlink(missing_ok=True)
                 screen.parent.rmdir()
             line = [x for x in run.stdout.splitlines() if x.startswith('{')]
-            assert line, run.stderr[-3000:]
+            if run.returncode or not line:
+                raise RuntimeError(f"Spotlight measurement at scale {scale} exited {run.returncode}: {run.stderr[-3000:]}")
             cls.found[scale] = json.loads(line[-1])
 
     def cases(self):

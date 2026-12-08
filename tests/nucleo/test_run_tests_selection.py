@@ -2,14 +2,39 @@
 suite it names exists."""
 import importlib.util
 import re
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import _setup
 
 SPEC = importlib.util.spec_from_file_location("run_tests_tool", _setup.ROOT / "tools" / "run_tests.py")
 tool = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(tool)
+
+
+class QuickWatchdog(unittest.TestCase):
+    def test_a_stalled_group_fails_and_the_next_group_runs(self):
+        from tools import quick_rif_tests, run_tests
+
+        with tempfile.TemporaryDirectory() as folder:
+            following = Path(folder) / "next-group"
+            overran = Path(folder) / "finished-late"
+            entries = [
+                ("stalled", [sys.executable, "-c",
+                             "import sys, time; from pathlib import Path; time.sleep(10); Path(sys.argv[1]).touch()",  # wait: keep the child stalled beyond the watchdog deadline
+                             str(overran)]),
+                ("next", [sys.executable, "-c", "from pathlib import Path; import sys; Path(sys.argv[1]).touch()",
+                          str(following)]),
+            ]
+            with patch.object(sys, "argv", ["quick_rif_tests"]), patch.object(run_tests, "LIMIT", 0.1), \
+                    patch.object(quick_rif_tests, "groups", return_value=entries):
+                self.assertEqual(quick_rif_tests.main(), 1)
+            self.assertTrue(following.is_file())
+            self.assertFalse(overran.exists(), "the stalled process ran to completion")
 
 
 class Selection(unittest.TestCase):

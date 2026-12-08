@@ -54,9 +54,9 @@ class PlantPageTest(unittest.TestCase):
 
     def cleanup(self):
         self.backend.close()
-        self.window.close()
+        self.root.setParentItem(None)
+        _setup.dispose(self.window)
         delete(self.root)
-        delete(self.window)
         delete(self.engine)
         self.assertEqual(self.warnings, [])
 

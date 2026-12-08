@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 
 from PySide6.QtCore import QTimer, QSize  # noqa: E402
 from PySide6.QtGui import QFont, QGuiApplication  # noqa: E402
-from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
+from PySide6.QtQuick import QQuickItem, QQuickWindow, QSGRendererInterface  # noqa: E402
 from PySide6.QtQuickControls2 import QQuickStyle  # noqa: E402
 
 from meridiana import i18n
@@ -56,9 +56,12 @@ def main():
     def capture():
         image = host.window.grabWindow()
         scale = host.window.devicePixelRatio()
+        cube = host.window.findChild(QQuickItem, 'viewCube')
+        bounds = cube.mapRectToScene(cube.boundingRect())
         stem = f'{args.width}x{args.height}-s{scale:g}-' + ('dark' if args.dark else 'light')
         saved = image.save(str(args.out / (stem + '.png')))
         result.update(platform=app.platformName(), backend=str(host.window.rendererInterface().graphicsApi()),
+                      cube_rect=[bounds.x(), bounds.y(), bounds.width(), bounds.height()],
                       scale=scale, logical=[host.window.width(),host.window.height()], pixels=[image.width(), image.height()], modules=host.backend.moduleCount,
                       elapsed_ms=(time.perf_counter()-started)*1000, warnings=host.warnings, saved=saved)
         (args.out / (stem + '.json')).write_text(json.dumps(result, indent=2), encoding='utf-8')

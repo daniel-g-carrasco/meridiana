@@ -237,6 +237,7 @@ FilePage { backend: filesPageBackend; settingsBackend: settingsPageBackend; dial
                 QTimer.singleShot(2, loop.quit)
                 loop.exec()
         from PySide6.QtCore import QMetaObject
+        window.show()   # On the offscreen platform, enter() still needs a visible window to start preloading.
         QMetaObject.invokeMethod(page, 'enter')                 # File coming in, as WorkbenchFile does
         right = page.findChild(QObject, 'fileRight')
         turn(60, lambda: page.property('ahead') and incubation.incubatingObjectCount() == 0

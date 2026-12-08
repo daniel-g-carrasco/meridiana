@@ -2,7 +2,7 @@
 import time
 import unittest
 
-from PySide6.QtCore import QMetaObject, QPoint, QPointF, Q_ARG, QUrl, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QPoint, QPointF, Q_ARG, QUrl, Qt
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -70,7 +70,8 @@ class ResultPages(unittest.TestCase):
         self.engine = engine
         self.theme = install_controls(engine)
         self.warnings = []
-        engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
+        warnings = self.warnings
+        engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
         engine.addImportPath(str(QML))
         engine.rootContext().setContextProperty("pagePayload", data or sample_page())
         source = f'''import QtQuick
@@ -83,14 +84,15 @@ Window {{ visible: true; width: {width}; height: {height}; color: Theme.colors.v
         self.assertTrue(engine.rootObjects(), "\n".join(self.warnings))
         self.window = engine.rootObjects()[0]
         self.subject = self.window.findChild(QQuickItem, "subject")
-        self.addCleanup(self.dispose)
+        _setup.fixed_viewport(self.window, width, height)
+        self.addCleanup(self.dispose, self.window, self.engine)
         QTest.qWait(150)
         return self.subject
 
-    def dispose(self):
-        self.window.close()
-        self.engine.deleteLater()
-        self.app.processEvents()
+    def dispose(self, window, engine):
+        window.close()
+        engine.deleteLater()
+        QCoreApplication.sendPostedEvents(engine, QEvent.Type.DeferredDelete)
 
     def named(self, name):
         return next((item for item in items(self.window.contentItem()) if item.objectName() == name), None)

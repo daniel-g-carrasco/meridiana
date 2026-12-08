@@ -375,6 +375,20 @@ def end_qt() -> None:
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
+def observe_animation(test, window, callback):
+    """Read GUI-owned QML state once per animation frame, before render-thread synchronization."""
+    window.afterAnimating.connect(callback)
+    test.addCleanup(window.afterAnimating.disconnect, callback)
+
+
+def fixed_viewport(window, width, height):
+    """Keep the geometry a graphical fixture measures, also on desktops smaller than the fixture."""
+    from PySide6.QtCore import QSize
+    size = QSize(width, height)
+    window.setMinimumSize(size)
+    window.resize(size)
+
+
 def dispose(window) -> None:
     """Close a test's window and delete it now. A window only closed stays alive (the lambdas connected to its
     signals keep it), and every change of the application's palette or style sheet then polishes its widgets

@@ -9,6 +9,7 @@ from meridiana.app.session import ProjectSession
 from meridiana.core.model import fixed_tables
 from meridiana.gui.backend.dialogs import DialogsBackend
 from meridiana.gui.backend.dialogs_preview import DialogPreview
+from meridiana.gui.style import design
 from quick.aiuti import riferimenti
 
 setUpModule = _setup.keep_global_state
@@ -26,14 +27,14 @@ class DialogPreviewTest(unittest.TestCase):
         for kind in ('template', 'canopy'):
             with self.subTest(kind=kind):
                 backend.open(kind)
+                # The recorded 400 x 300 preview had a 257 px drawing area. Reserve that same
+                # area above the actual font's wrapped hint and compare every projected point.
+                preview.setHeight(257 + preview.hint_rect().height() + design.Space.S)
                 riferimenti.check(self, {'faces': preview.faces, 'guides': preview.guides, 'pills': preview._pills,
                                          'view': (preview.azimuth, preview.elevation),
-                                         'projected': [(q.x(), q.y()) for q in map(preview.project, preview._all_points())]},
-                                  # the drawing stands in the room the hint under it leaves, and the hint wraps where
-                                  # the font says (with FreeType a line more or less: the drawing 18 px apart)
-                                  wrap_paths=('$.projected',))
+                                         'projected': [(q.x(), q.y()) for q in map(preview.project, preview._all_points())]})
                 for q in map(preview.project, preview._all_points()):
-                    self.assertTrue(0 <= q.x() <= preview.width() and 0 <= q.y() <= preview.height(), (q.x(), q.y()))
+                    self.assertTrue(0 <= q.x() <= preview.width() and 0 <= q.y() < preview.hint_rect().top(), (q.x(), q.y()))
                 backend.highlightField('bay_width' if kind == 'canopy' else 'width')
                 self.assertEqual({1, 3}, preview.highlight)
                 backend.highlightField('')

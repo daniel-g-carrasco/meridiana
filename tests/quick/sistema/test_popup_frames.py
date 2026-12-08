@@ -68,8 +68,7 @@ class MenuFramesTest(unittest.TestCase):
         def frame():
             frames.append((time.perf_counter(), menu.property('height'), menu.property('implicitHeight'),
                            menu.property('width'), menu.property('opacity')))
-        window.frameSwapped.connect(frame, Qt.ConnectionType.DirectConnection)
-        self.addCleanup(lambda: window.frameSwapped.disconnect(frame))
+        _setup.observe_animation(self, window, frame)
 
     def check_reveal(self, frames, final, attempt):
         shown = [f for f in frames if f[4] > 0]
@@ -110,8 +109,7 @@ class MenuFramesTest(unittest.TestCase):
             if not stalled and menu.property('visible'):
                 stalled.append(True)
                 time.sleep(.25)  # wait: a frame made slow on purpose: the menu under load
-        window.frameSwapped.connect(stall, Qt.ConnectionType.DirectConnection)
-        self.addCleanup(lambda: window.frameSwapped.disconnect(stall))
+        _setup.observe_animation(self, window, stall)
         menu.setProperty('visible', True)
         QTest.qWait(700)  # wait: the menu's arrival with the slow frame, whole
         self.assertTrue(stalled)
@@ -162,8 +160,7 @@ class MenuFramesTest(unittest.TestCase):
             tips = [t for t in title.findChildren(QObject) if t.objectName() == 'controlTip']
             states.append((bool(title.property('down') or title.property('menuShown')),
                            any(t.property('visible') and t.property('opacity') > 0 and not t.property('held') for t in tips)))
-        window.frameSwapped.connect(frame, Qt.ConnectionType.DirectConnection)
-        self.addCleanup(lambda: window.frameSwapped.disconnect(frame))
+        _setup.observe_animation(self, window, frame)
         self.mouse(window, QEvent.Type.MouseButtonPress, pos, Qt.MouseButton.LeftButton)
         QTest.qWait(60)  # wait: the press held as long as a click's
         self.mouse(window, QEvent.Type.MouseButtonRelease, pos, Qt.MouseButton.NoButton)

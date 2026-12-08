@@ -96,6 +96,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
       - name: Quick interface subgroups on the runner desktop
+        timeout-minutes: 120
         run: python -W default tools/quick_rif_tests.py
         env:
           # the timed tests measure the runner here: they are checked on Daniel's computers (tests/quick/aiuti/tempi.py)

@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 import _setup
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QObject
 from PySide6.QtTest import QTest
 
 setUpModule = _setup.keep_global_state
@@ -46,8 +46,7 @@ class CrossFadeTest(unittest.TestCase):
         def frame():
             shown = sorted((p.opacity() for p in pages(right) if p.isVisible()), reverse=True)
             frames.append((time.perf_counter(), page.property('arrival'), shown))
-        self.window.frameSwapped.connect(frame, Qt.ConnectionType.DirectConnection)
-        self.addCleanup(self.window.frameSwapped.disconnect, frame)
+        _setup.observe_animation(self, self.window, frame)
         for section in ('save', 'preferences:appearance', 'preferences:navigation', 'open'):
             frames.clear()
             self.host.files.selectSection(section)

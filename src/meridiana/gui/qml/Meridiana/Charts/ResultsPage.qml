@@ -294,8 +294,9 @@ M.ScrollPage {
                                     Math.floor((tabBody.availableHeight - pageContent.besides
                                         - Math.max(0, chartItems.count-1)*pageContent.spacing) / Math.max(1, chartItems.count)))
                                 wanted: wasVisible
-                                // The software render loop can discard a chart during nested incubation.
-                                asynchronous: GraphicsInfo.api !== GraphicsInfo.Software
+                                // Software and D3D11 can lose a chart delegate during nested incubation.
+                                // The tab still loads in slices and each chart is built only when first visible.
+                                asynchronous: GraphicsInfo.api !== GraphicsInfo.Software && GraphicsInfo.api !== GraphicsInfo.Direct3D11
                                     && chartLoader.modelData.kind !== "message"
                                 onIntersectsChanged: activation.restart()
                                 Component.onCompleted: activation.restart()
