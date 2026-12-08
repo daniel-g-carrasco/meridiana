@@ -42,12 +42,16 @@ class InverterCard(unittest.TestCase):
         cls.host.parts.controllers['plantActions'].openSection('inverter')
         # as in the screenshot: Project and Plant as two tabs of the right column, Plant in front
         cls.space = item(cls.win, 'workspace')
+        # Apply the pending resize before docking by hand: arrange() can otherwise move Project back left.
+        wait_for(lambda: cls.win.property('phase') == 'plant' and not cls.win.property('fileOpen'))
+        QMetaObject.invokeMethod(cls.win, 'arrange')
         item(cls.win, 'leftPanel').setProperty('zone', 'right')
         QMetaObject.invokeMethod(cls.space, 'arrangementChanged')
-        pump(300)
         QMetaObject.invokeMethod(cls.space, 'selectPanel', Q_ARG('QVariant', 'properties'))
         cls.plant.selectUnit(1)
-        pump(400)
+        wait_for(lambda: item(cls.win, 'propertiesGroupTabs').isVisible()
+                 and (card := item(cls.win, 'inverter-card-1', required=False)) is not None
+                 and card.property('expanded'))
 
     @classmethod
     def tearDownClass(cls):

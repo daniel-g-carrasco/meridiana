@@ -19,7 +19,7 @@ def wait_for(predicate, seconds=30):
         raise AssertionError('Timed out waiting for the Quick state')
 
 
-def item(window, name):
+def item(window, name, *, required=True):
     found = window.findChild(QObject, name)
     if found is None:
         pending = [window.contentItem()]
@@ -28,7 +28,7 @@ def item(window, name):
             if obj.objectName() == name:
                 return obj
             pending.extend(obj.childItems())
-    if found is None:
+    if found is None and required:
         raise AssertionError('Missing Quick item: ' + name)
     return found
 

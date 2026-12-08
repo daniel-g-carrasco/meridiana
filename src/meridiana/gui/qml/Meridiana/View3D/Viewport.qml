@@ -557,7 +557,8 @@ Control {
     Component.onCompleted: { syncSectionContent(); fitScene() }
     Connections {
         target: sceneBackend
-        function onSceneChanged() {
+        function onSceneChanged() { section.cancelDrag() }
+        function onFrameChanged() {
             root.syncSectionContent()
             if (!root.userMoved) root.resizeFit()
         }

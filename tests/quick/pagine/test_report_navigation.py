@@ -3,11 +3,10 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 import _setup
 from _fixtures import capannone
-from PySide6.QtCore import QObject, QPointF, Qt, QUrl
+from PySide6.QtCore import QObject, QPointF, Qt, QUrl, Slot
 from PySide6.QtQuick import QQuickView
 from PySide6.QtTest import QTest
 
@@ -21,6 +20,12 @@ from meridiana.gui.capture import grab
 setUpModule = _setup.keep_global_state
 
 
+class SyntheticReport(ReportBackend):
+    @Slot(bool)
+    def setActive(self, active):
+        """Keep the synthetic pages when QML shows or hides the preview."""
+
+
 class Navigation(unittest.TestCase):
     def setUp(self):
         self.app = _setup.quick_app()
@@ -28,7 +33,7 @@ class Navigation(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.cfg = config.Config()
         self.config_path = Path(self.temp.name) / "config.json"
-        self.backend = ReportBackend(ProjectSession(capannone()), self.cfg,
+        self.backend = SyntheticReport(ProjectSession(capannone()), self.cfg,
                                      paths={"cache": self.temp.name, "config_file": self.config_path})
         self.addCleanup(self.backend.close)
         self.backend._pages = [{"source": "", "ratio": 1.4, "page": str(i)} for i in range(1, 9)]
@@ -37,13 +42,13 @@ class Navigation(unittest.TestCase):
                                  dict(title="Site", level=2, page=3),
                                  dict(title="Production", level=1, page=5)]
         self.view = QQuickView()
-        self.addCleanup(self.view.close)
+        # Destroy the QML bindings while the report and its work controller are still alive.
+        self.addCleanup(_setup.dispose, self.view)
         self.theme = install_controls(self.view.engine())
         self.view.rootContext().setContextProperty("work", self.backend._own_work)
         self.view.setInitialProperties({"backend": self.backend, "showInspector": False})
-        with patch.object(ReportBackend, "setActive"):
-            self.view.setSource(QUrl.fromLocalFile(str(
-                _setup.ROOT / "src/meridiana/gui/qml/Meridiana/Report/ReportPage.qml")))
+        self.view.setSource(QUrl.fromLocalFile(str(
+            _setup.ROOT / "src/meridiana/gui/qml/Meridiana/Report/ReportPage.qml")))
         self.assertEqual(self.view.status(), QQuickView.Status.Ready,
                          [e.toString() for e in self.view.errors()])
         self.view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
@@ -168,17 +173,18 @@ class Navigation(unittest.TestCase):
         job = self.backend.center.adopt("Production", cancel=lambda: cancelled.append(True), slot="year")
         job.progress(0.5, 1, "Calculating")
         self.addCleanup(job.end)
-        self.assertTrue(_setup.wait_for(lambda: "year" in self.backend._own_work.slots, 2000))
         preview = self.item("reportPreview")
         empty = self.item("reportEmpty")
         progress = empty.findChild(QObject, "emptyStateJob")
+        self.assertTrue(_setup.wait_for(progress.isVisible, 2000), "The production job did not reach the preview")
+
         def centre(item):
             return item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
         for width, zoom in ((720, 1), (1450, 2), (720, 1)):
             with self.subTest(width=width, zoom=zoom):
                 self.view.resize(width, 760)
                 preview.setProperty("zoom", zoom)
-                _setup.turn_events(self.app, 100)
+                self.assertTrue(_setup.wait_for(lambda width=width: self.root.width() == width, 2000))
                 self.assertTrue(self.item("reportOutlinePanel").isVisible())
                 self.assertTrue(progress.isVisible(), (empty.isVisible(), empty.property("job"), self.backend.ready))
                 self.assertTrue(progress.findChild(QObject, "workCancel").isVisible())

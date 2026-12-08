@@ -44,6 +44,17 @@ class SceneNotOnShow(unittest.TestCase):
     def bodies(self):
         return {oid for part, oid, _n in self.scene._owners if part == "building"}
 
+    def test_rebuilding_with_the_same_extents_does_not_notify_camera_bounds(self):
+        from PySide6.QtTest import QSignalSpy
+
+        meta = self.scene.metaObject()
+        bounds = meta.property(meta.indexOfProperty("bounds"))
+        changed = QSignalSpy(self.scene, bounds.notifySignal())
+        self.scene.rebuild()
+        self.assertEqual(changed.count(), 0)
+        self.session.edit("extend scene", lambda p: wide(p, 0))
+        self.assertGreater(changed.count(), 0)
+
     def test_a_change_while_not_on_show_is_made_when_shown_again(self):
         self.scene.shown = False
         before = self.scene.rebuilds

@@ -41,6 +41,7 @@ def navigation_styles():
 
 class SceneBackend(QObject):
     sceneChanged = Signal()
+    frameChanged = Signal()
     selectionChanged = Signal()
     sunChanged = Signal()
     errorChanged = Signal()
@@ -284,10 +285,14 @@ class SceneBackend(QObject):
         if self._tinted[0] != key:
             table = np.array(self.module_table, copy=True)
             colour = table[:, 12:15]
+            rows, tints = [], []
             for i, (sfid, mkey) in enumerate(self._module_keys[:len(table)]):
                 tint = self._string_tints.get(f'{sfid}/{mkey}')
                 if tint is not None:
-                    colour[i] = string_routes.TINT * np.asarray(tint) + (1 - string_routes.TINT) * colour[i]
+                    rows.append(i)
+                    tints.append(tint)
+            if rows:
+                colour[rows] = string_routes.TINT * np.asarray(tints) + (1 - string_routes.TINT) * colour[rows]
             self._tinted = (key, QUrl.fromLocalFile(str(instance_file(self.cache, table))))
         return self._tinted[1]
 
@@ -302,14 +307,14 @@ class SceneBackend(QObject):
         self.calls['read:moduleCount'] += 1
         return len(self.module_table)
 
-    @Property('QVariantMap', notify=sceneChanged)
+    @Property('QVariantMap', notify=frameChanged)
     def bounds(self):
         self.calls['read:bounds'] += 1
         return self._bounds
 
     sectionSceneClosed = Signal()
 
-    @Property('QVariantList', notify=sceneChanged)
+    @Property('QVariantList', notify=frameChanged)
     def sectionBounds(self):
         return self._section_bounds
 
@@ -672,7 +677,9 @@ class SceneBackend(QObject):
             if self.inspector.selected:
                 self.inspector.select('', -1, [])
         if 'file' in topics:
-            self._section_bounds = []
+            if self._section_bounds:
+                self._section_bounds = []
+                self.frameChanged.emit()
             self.sectionSceneClosed.emit()
         if {'project:site', 'file', 'restored'} & topics:
             site = self.session.project.site
@@ -881,6 +888,12 @@ class SceneBackend(QObject):
         later('scene.context.piece', piece)
 
     def _frame(self, p):
+        previous = self._bounds, self._section_bounds
+        self._update_frame(p)
+        if previous != (self._bounds, self._section_bounds):
+            self.frameChanged.emit()
+
+    def _update_frame(self, p):
         """The bounds of what is shown, and the lawn under the model (R602)."""
         positions = self.triangles[0]
         if len(self.module_table):
