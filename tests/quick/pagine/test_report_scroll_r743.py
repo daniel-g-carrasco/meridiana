@@ -87,13 +87,13 @@ class Scroll(unittest.TestCase):
         backend._count = PAGES
         backend._outline = [dict(title=f"Chapter {i}", level=1, page=i) for i in range(1, PAGES + 1)]
         view = QQuickView()
-        self.addCleanup(view.close)
+        self.addCleanup(_setup.dispose, view)
         install_controls(view.engine())
         report_pages.install(view.engine())
         view.setInitialProperties({"backend": backend, "showInspector": False})
-        with patch.object(ReportBackend, "setActive"):
-            view.setSource(QUrl.fromLocalFile(str(
-                _setup.ROOT / "src/meridiana/gui/qml/Meridiana/Report/ReportPage.qml")))
+        self.enterContext(patch.object(backend.center, "warm"))
+        view.setSource(QUrl.fromLocalFile(str(
+            _setup.ROOT / "src/meridiana/gui/qml/Meridiana/Report/ReportPage.qml")))
         self.assertEqual(view.status(), QQuickView.Status.Ready, [e.toString() for e in view.errors()])
         view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
         view.resize(1200, 800)

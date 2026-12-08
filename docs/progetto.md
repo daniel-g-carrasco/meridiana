@@ -247,3 +247,5 @@ Dal rapporto `studio/18-prove/H-pacchetti.md`. Le misure sono del PC di Daniel (
 [V] 07/12/2026. La Pianta sospende la raccolta degli oggetti Python mentre calcola la posa nel suo thread. I caricatori delle fasi usano Later per accodare il recupero a un oggetto ancora in vita. La prova grafica dei bordi riconosce il mancato contesto prima di acquisire i fotogrammi. Verifiche Linux fuori schermo.
 
 [V] 08/12/2026. La vista 3D aggiorna l'inquadratura quando cambiano gli ingombri e applica insieme i colori dei moduli di stringa. Il file di istanze conserva gli stessi byte. Le prove Quick dispongono i pannelli prima di misurare i margini della scheda inverter e distruggono la vista della relazione mentre il gestore dei lavori è ancora attivo.
+
+[V] 08/12/2026. Le prove della Relazione con pagine sintetiche usano lo stesso slot di attivazione della finestra. Solo il preriscaldamento del processo PDF viene escluso. Le viste di prova vengono distrutte mentre il backend è ancora disponibile.

@@ -3,10 +3,11 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import _setup
 from _fixtures import capannone
-from PySide6.QtCore import QObject, QPointF, Qt, QUrl, Slot
+from PySide6.QtCore import QObject, QPointF, Qt, QUrl
 from PySide6.QtQuick import QQuickView
 from PySide6.QtTest import QTest
 
@@ -20,12 +21,6 @@ from meridiana.gui.capture import grab
 setUpModule = _setup.keep_global_state
 
 
-class SyntheticReport(ReportBackend):
-    @Slot(bool)
-    def setActive(self, active):
-        """Keep the synthetic pages when QML shows or hides the preview."""
-
-
 class Navigation(unittest.TestCase):
     def setUp(self):
         self.app = _setup.quick_app()
@@ -33,9 +28,11 @@ class Navigation(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.cfg = config.Config()
         self.config_path = Path(self.temp.name) / "config.json"
-        self.backend = SyntheticReport(ProjectSession(capannone()), self.cfg,
+        self.backend = ReportBackend(ProjectSession(capannone()), self.cfg,
                                      paths={"cache": self.temp.name, "config_file": self.config_path})
         self.addCleanup(self.backend.close)
+        # The project has no computed year. Activate the real page without warming a PDF worker.
+        self.enterContext(patch.object(self.backend.center, "warm"))
         self.backend._pages = [{"source": "", "ratio": 1.4, "page": str(i)} for i in range(1, 9)]
         self.backend._count = 8
         self.backend._outline = [dict(title="Overview", level=1, page=2),

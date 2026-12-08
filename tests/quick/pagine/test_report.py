@@ -180,7 +180,7 @@ class ReportBackendTest(unittest.TestCase):
         from PySide6.QtQuick import QQuickView
         from meridiana.gui.backend.controls import install_controls
         view = QQuickView()
-        self.addCleanup(view.close)
+        self.addCleanup(_setup.dispose, view)
         theme = install_controls(view.engine())
         view.setInitialProperties({"backend": self.backend})
         view.setSource(QUrl.fromLocalFile(str(_setup.ROOT / "src/meridiana/gui/qml/Meridiana/Report/ReportPage.qml")))
@@ -275,7 +275,7 @@ class ReportBackendTest(unittest.TestCase):
         self.assertTrue(_setup.wait_until(self.app, lambda: not self.backend.busy, seconds=90))
         self.assertFalse(self.backend.error, self.backend.error)
         view = QQuickView()
-        self.addCleanup(view.close)
+        self.addCleanup(_setup.dispose, view)
         install_controls(view.engine())
         view.setInitialProperties({"backend": self.backend})
         view.setSource(QUrl.fromLocalFile(str(_setup.ROOT / "src/meridiana/gui/qml/Meridiana/Report/ReportPage.qml")))
@@ -543,7 +543,7 @@ class ReportBackendTest(unittest.TestCase):
         from PySide6.QtTest import QTest
         from meridiana.gui.backend.controls import install_controls
         view = QQuickView()
-        self.addCleanup(view.close)
+        self.addCleanup(_setup.dispose, view)
         theme = install_controls(view.engine())
         view.setInitialProperties({"backend": self.backend})
         view.setSource(QUrl.fromLocalFile(str(_setup.ROOT / "src/meridiana/gui/qml/Meridiana/Report/ReportPage.qml")))
