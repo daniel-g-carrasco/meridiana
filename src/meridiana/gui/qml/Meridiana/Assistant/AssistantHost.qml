@@ -70,8 +70,8 @@ Item {
         function onFileOpenRequested() { if (host.workbench) host.workbench.fileOpen = true }
         function onChecksOpenRequested() { const p = host.panel("checks"); if (p) p.opened = true }
         function onPropertiesSectionRequested(section) {
-            const page = host.find(host.workbench, "properties-page", false)
-            if (page && page.closed(section)) page.toggle(section)
+            host.pendingSection = section
+            host.inspectorReady()
         }
         function onComputationTabRequested(step) { computationTimer.step = step; computationTimer.restart() }
         function onTourTargetRequested(names) { tourTimer.names = names; tourTimer.restart() }
@@ -104,9 +104,12 @@ Item {
     Binding { target: assistantHostBackend; property: "phaseShown"; value: host.workbench ? host.workbench.phase : "model" }
     Binding { target: assistantHostBackend; property: "fileOpen"; value: !!host.workbench && host.workbench.fileOpen }
     Binding { target: assistantHostBackend; property: "opened"; value: assistantUI.opened }
-    Binding { target: assistantHostBackend; property: "viewRect"; value: assistantUI.homeRect }
     function updateHome() {
-        if (homeItem && workbench && workbench.visible)
+        if (!workbench || !workbench.visible) return
+        const central = workbench.centralItem
+        if (central)
+            assistantHostBackend.viewRect = central.mapToItem(null, 0, 0, central.width, central.height)
+        if (homeItem)
             assistantUI.homeRect = homeItem.mapToItem(assistantUI, 0, 0, homeItem.width, homeItem.height)
     }
     Timer { id: homeLayout; interval: 0; onTriggered: host.updateHome() }
@@ -191,6 +194,23 @@ Item {
     onWorkbenchChanged: {
         if (!workbench) return
         chooseHome()
+    }
+    // A cold inspector creates its form between frames. Follow the preferred
+    // tour target when it appears, even if the panel itself was ready first.
+    readonly property Item modelInspector: (workbench && workbench.modelInspector) || null
+    property string pendingSection: ""
+    function inspectorReady() {
+        if (!modelInspector || !modelInspector.shownForm) return
+        if (pendingSection && modelInspector.closed(pendingSection)) modelInspector.toggle(pendingSection)
+        pendingSection = ""
+        if (assistantUI.opened && assistantUI.page === "tour" && tourTimer.names[0]
+                && tourTimer.names[0].startsWith("editor:")) tourTimer.restart()
+    }
+    onModelInspectorChanged: inspectorReady()
+    Connections {
+        target: host.modelInspector
+        ignoreUnknownSignals: true
+        function onShownFormChanged() { host.inspectorReady() }
     }
     function registerPanel() {
         if (!workbench || !dockLoader.item) return

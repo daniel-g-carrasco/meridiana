@@ -4,6 +4,7 @@ import unittest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 
+from _setup import fixed_viewport, wait_for
 from quick.pianta.test_window import WindowTest, settle_zoom, setUpModule  # noqa: F401
 from meridiana.core.model import model
 from meridiana.app.interface import view_colours
@@ -109,23 +110,24 @@ class Fidelity(unittest.TestCase):
         self.assertEqual(hovered.pixelColor(int((point.x()+.5)*dpr), int((point.y()+.5)*dpr)), colour,
                          'Hover outlines the building; it must not add a second translucent fill.')
     def test_fit_follows_resize_until_the_first_manual_pan(self):
+        fixed_viewport(self.window, 1300, 850)
+        self.assertTrue(wait_for(lambda: self.plan.width() == 1300 and self.plan.height() == 850, 2000))
         self.plan.fit()
         zoom = self.plan.property('zoom')
-        self.window.resize(1700, 1100)
-        QTest.qWait(50)
-        self.assertGreater(self.plan.property('zoom'), zoom)
+        fixed_viewport(self.window, 1700, 1100)
+        self.assertTrue(wait_for(lambda: self.plan.property('zoom') > zoom, 2000))
         QTest.mousePress(self.window, Qt.MiddleButton, Qt.NoModifier, QPoint(500, 400))
         QTest.mouseMove(self.window, QPoint(550, 450))
         QTest.mouseRelease(self.window, Qt.MiddleButton, Qt.NoModifier, QPoint(550, 450))
         zoom = self.plan.property('zoom')
-        self.window.resize(1300, 850)
-        QTest.qWait(50)
+        fixed_viewport(self.window, 1300, 850)
+        self.assertTrue(wait_for(lambda: self.plan.width() == 1300 and self.plan.height() == 850, 2000))
+        self.assertFalse(self.plan.property('fitted'))
         self.assertEqual(self.plan.property('zoom'), zoom)
         self.plan.fit()
         zoom = self.plan.property('zoom')
-        self.window.resize(1700, 1100)
-        QTest.qWait(50)
-        self.assertGreater(self.plan.property('zoom'), zoom)
+        fixed_viewport(self.window, 1700, 1100)
+        self.assertTrue(wait_for(lambda: self.plan.property('zoom') > zoom, 2000))
 
     def test_escape_drawing_three_states_and_focus_after_tool_button(self):
         self.controller.setTool('building')

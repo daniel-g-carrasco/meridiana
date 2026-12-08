@@ -7,6 +7,7 @@ from pathlib import Path
 
 import shiboken6
 from PySide6.QtCore import QPointF, QUrl
+from PySide6.QtGui import QFontMetricsF
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 
@@ -16,7 +17,7 @@ from meridiana.app.work import sample
 from meridiana.gui.application import QuickWindow, create_app
 from meridiana.i18n import _
 from quick.aiuti.finestra_libera import settled, window_stays_free
-from quick.gestures import click, item, point
+from quick.gestures import click, item, point, wait_for_layout
 from quick.aiuti.tempi import timed
 
 
@@ -140,6 +141,7 @@ class WorkBar(unittest.TestCase):
             cancel = self.bar('statusProgressCancel')
             self.assertTrue(_setup.wait_for(lambda: self.win.width() == 800
                                             and right(cancel) <= point(help_button).x() - help_button.width() / 2))
+            wait_for_layout(self.win)
             for name in ('statusProgressText', 'statusProgressPercent', 'statusProgressLeft', 'statusProgressCancel'):
                 part = self.bar(name)
                 self.assertTrue(part.isVisible(), name)
@@ -264,11 +266,16 @@ class WordsAndBar(unittest.TestCase):
                 self.assertTrue(_setup.wait_for(lambda p=phase: self.bar('statusProgressPhase').property('text') == p))
                 settled(self.win)
                 gap, bar = self.gap()
-                # the words end where their measure says; the digits of a count are kept at their widest, so the
-                # gap is a step and that reserve: within 4 px on Windows, 4,58 px on Linux with the same font
-                # (a gap of 10,58 measured there on 05/12/2026), so 5 px at most
+                # Reserve the actual rendered digit widths for a running count.
+                # The remaining gap has the same bounds as a phase without a count.
+                maximum = Space.S + 5
+                if phase.startswith('page '):
+                    from math import ceil
+                    metrics = QFontMetricsF(self.bar('statusProgressPhase').property('font'))
+                    reserve = metrics.horizontalAdvance('page 00 of 00') - metrics.horizontalAdvance(phase)
+                    maximum = max(maximum, Space.S + ceil(reserve) + 1)
                 self.assertGreaterEqual(gap, Space.S - 1, gap)
-                self.assertLessEqual(gap, Space.S + 5, gap)
+                self.assertLessEqual(gap, maximum, gap)
                 lefts[phase] = round(bar.mapToScene(QPointF(0, 0)).x())
         self.assertEqual(lefts['page 1 of 26'], lefts['page 21 of 26'], 'a count that runs does not move the bar')
 

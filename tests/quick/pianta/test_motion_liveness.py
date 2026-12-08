@@ -26,8 +26,11 @@ def exercise(observer):
     from measure_plan_motion import gestures, measure
 
     app = create_app()
-    _setup._windows_on_screen(app)
     if app.platformName() != 'offscreen':
+        # The hosted runner's only screen belongs to the test job.
+        if os.environ.get('GITHUB_ACTIONS') == 'true':
+            os.environ.setdefault('MERIDIANA_TEST_SCREEN', '0')
+        _setup._windows_on_screen(app)
         screen = int(os.environ.get('MERIDIANA_TEST_SCREEN', '1'))
         if screen >= len(app.screens()):
             raise RuntimeError('the required test screen is absent')

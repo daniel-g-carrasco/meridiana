@@ -16,6 +16,11 @@ Item {
     objectName: "plant-inspector"
     property var backend: plantBackend
     property var actions: plantActions
+    // A catalog can already be requested when the inspector starts incubating.
+    // Create its overlay and the section bodies on the turn after the outer component completes.
+    property bool childrenReady: false
+    Component.onCompleted: completeLater.start()
+    Timer { id: completeLater; interval: 0; onTriggered: root.childrenReady = true }
     property var sectionStates: ({})
     function closed(key) { return sectionStates[key] === true }
     function toggle(key) { const next = Object.assign({}, sectionStates); next[key] = !closed(key); sectionStates = next }
@@ -65,7 +70,7 @@ Item {
                     // Queue the body after the outer inspector has finished incubating.
                     Timer {
                         interval: 0
-                        running: body.shown && !body.opened
+                        running: root.childrenReady && body.shown && !body.opened
                         onTriggered: body.opened = true
                     }
                     width: parent.width
@@ -150,7 +155,7 @@ Item {
         readonly property bool requested: root.actions.dialog !== "" || catalogBackend.editing
         property bool used: requested
         onRequestedChanged: if (requested) used = true
-        active: used
+        active: root.childrenReady && used
         sourceComponent: PlantDialogs { backend: root.backend; actions: root.actions }
     }
 }

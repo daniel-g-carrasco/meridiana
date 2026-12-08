@@ -577,6 +577,7 @@ class Margins(unittest.TestCase):
                     actions.openSection(key)
                     pump(700)
                 card = next(o for o in shown(win.contentItem()) if o.objectName() == 'rightPanel' and o.property('panelId'))
+                wait_for(lambda card=card: any(o.property('panelBody') is True for o in shown(card)), 5)
                 page = next(o for o in shown(card) if o.property('panelBody') is True)
                 flick = page.property('contentItem')
                 column = flick.property('contentItem').childItems()[0]      # the page's column: the sections' width

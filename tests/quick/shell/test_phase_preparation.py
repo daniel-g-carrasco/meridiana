@@ -130,6 +130,7 @@ class PhasePreparation(unittest.TestCase):
                     pending.extend(loader.childItems())
                 else:
                     self.fail('Missing Production inspector loader')
+                wait_for(lambda: loader.property('contentReady'))
                 original = loader.property('item')
                 self.assertIsNotNone(original)
                 window.showPhase('model')

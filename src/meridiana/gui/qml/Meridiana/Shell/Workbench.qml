@@ -244,6 +244,10 @@ T.ApplicationWindow {
     property var partSources: ({})
     property url planSource: partSources.plan || ""
     property url view3dSource: partSources.view3d || ""
+    readonly property Item modelInspector: {
+        const loader = phaseLoader(inspectorPages, "model", "phaseId")
+        return loader ? loader.item : null
+    }
     property var planItem: planLoader.item
     property var chartItem: chart
     property var workspaceItem: workspace

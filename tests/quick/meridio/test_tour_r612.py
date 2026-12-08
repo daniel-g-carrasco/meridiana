@@ -53,6 +53,10 @@ class TourTest(unittest.TestCase):
         self.ring = [k for k in self.layer.childItems() if k.objectName() == 'assistantSpotlight'][0]
 
     def settle(self):
+        # The network step highlights the actual field once the site form is ready.
+        if self.tour.tourStep['target'][:1] == ['property']:
+            self.assertTrue(_setup.wait_for(lambda: (target := self.layer.property('highlightItem')) is not None
+                                            and target.objectName().startswith('editor:'), 5000))
         # the target is looked up a turn after the step (AssistantHost's tourTimer), then he slides there
         _setup.wait_for(lambda: self.layer.property('relocating'), 300)
         _setup.wait_for(lambda: not self.layer.property('relocating'), 3000)

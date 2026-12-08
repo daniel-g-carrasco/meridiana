@@ -14,7 +14,7 @@ from meridiana import i18n
 from meridiana.app import jobs
 from meridiana.gui.application import QuickWindow, create_app
 from meridiana.gui.backend import help_part
-from quick.gestures import item, pump, wait_for
+from quick.gestures import item, pump, wait_for, wait_for_layout
 from quick.aiuti.differential import connected_fixture
 
 if os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
@@ -57,7 +57,8 @@ class HelpBubble(unittest.TestCase):
     def setUp(self):
         self.session.select('site', '')
         self.host.shell.trigger('phase_model')
-        pump(300)
+        wait_for(lambda: (mark := item(self.win, 'section-help:site', required=False)) is not None
+                 and mark.isVisible(), seconds=5)
 
     def tearDown(self):
         QTest.keyClick(self.win, Qt.Key.Key_Escape)
@@ -129,11 +130,12 @@ class HelpBubble(unittest.TestCase):
     def test_f1_opens_the_help_of_the_field_beside_it(self):
         subfield = self.session.project.subfields[0]
         self.session.select('subfield', subfield.id)
-        pump(500)
-        editor = next((e for e in descendants(self.win.contentItem())
+        def mounting_editor():
+            return next((e for e in descendants(self.win.contentItem())
                        if e.metaObject().indexOfProperty('helpId') >= 0 and e.property('helpId') == 'subfield.mounting'
                        and e.isVisible() and e.metaObject().indexOfProperty('helpMark') < 0), None)
-        self.assertIsNotNone(editor, 'the field «Mounting» of the sub-field')
+        wait_for(lambda: mounting_editor() is not None, seconds=5)
+        editor = mounting_editor()
         inner = next(c for c in descendants(editor) if c.metaObject().indexOfProperty('activeFocusOnTab') >= 0
                      and c.property('activeFocusOnTab') and c.isVisible())
         inner.forceActiveFocus()
@@ -174,7 +176,9 @@ class HelpBubble(unittest.TestCase):
                 pump(300)
                 no_line(item(self.win, 'section-help:site'), f'{theme}: on the section band')
                 self.host.shell.trigger('phase_production')
-                pump(500)
+                page = item(self.win, 'phasePageLoader-production')
+                wait_for(lambda page=page: page.property('shown') and page.property('contentReady'), seconds=10)
+                wait_for_layout(self.win)
                 card = item(self.win, 'propertiesHelp')
                 self.assertTrue(card.isVisible())
                 self.assertEqual(card.property('helpKey'), 'phase.production')

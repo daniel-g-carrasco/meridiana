@@ -61,6 +61,8 @@ class Counts(unittest.TestCase):
         self.assertTrue(lit, 'some checks to count')
         level = lit[0]
         pill = self.find('checks-filter-' + level)
+        # The backend publishes the calculated counts to the panel on a later event-loop turn.
+        wait_for(lambda: pill.property('count') == counts[level] and pill.isEnabled(), seconds=5)
         self.assertTrue(pill.property('checked'))
         on = QColor(pill.property('color'))
         self.assertGreater(on.alpha(), 0, 'on: its tone\'s ground')

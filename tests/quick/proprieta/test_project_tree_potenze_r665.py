@@ -48,11 +48,12 @@ class NarrowTree(unittest.TestCase):
         view = QQuickView()
         install_controls(view.engine(), dict(theme='dark', reducedMotion=True))
         view.rootContext().setContextProperty('treeBackend', backend)
-        view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
+        view.setResizeMode(QQuickView.ResizeMode.SizeViewToRootObject)
         view.setInitialProperties({'backend': backend})
         view.setSource(QUrl.fromLocalFile(str(_setup.ROOT / 'src/meridiana/gui/qml/Meridiana/ProjectTree/ProjectTreePage.qml')))
         self.assertIsNotNone(view.rootObject(), view.errors())
-        view.resize(320, 600)
+        view.rootObject().setWidth(320)
+        view.rootObject().setHeight(600)
         view.show()
         pump(300)
         self.addCleanup(view.close)
@@ -69,7 +70,7 @@ class NarrowTree(unittest.TestCase):
             return texts
         seen = {}
         for width in (320, 230, 190, 160, 320):     # and wide again: a name hidden comes back whole
-            view.resize(width, 600)
+            view.rootObject().setWidth(width)
             pump(200)
             for oid, row in rows.items():
                 texts = labels(oid, row['kind'])

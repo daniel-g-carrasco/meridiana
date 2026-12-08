@@ -15,6 +15,7 @@ from quick.gestures import pump, wait_for
 class PvExportWindow(unittest.TestCase):
     def test_menu_cancel_then_export_the_active_variant(self):
         _setup.qt_or_skip()
+        _setup.use_qt_file_dialogs(self)
         create_app()
         with TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             folder = Path(folder)

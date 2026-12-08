@@ -59,6 +59,7 @@ class SelectionFrames(unittest.TestCase):
                     start = time.perf_counter()
 
                     def sample(frames=frames, start=start):
+                        frame_ms = (time.perf_counter() - start) * 1000
                         visible = [i for i in forms.childItems() if i.property('key') is not None
                                    and i.isVisible() and i.opacity() > .001]
                         keys = [i.property('key') for i in visible]
@@ -72,12 +73,19 @@ class SelectionFrames(unittest.TestCase):
                                 ancestor = ancestor.parentItem()
                             if ancestor is None or ancestor.property('key') != page.property('shownForm'):
                                 mixed_heads.append(head.property('title'))
-                        expected_heads = [i for holder in visible for i in items(holder)
-                                          if i.property('sectionControl') is True and i.isVisible()
-                                          and i.width() > 0 and i.property('headKeeper') == held.parentItem()]
-                        if set(heads) != set(expected_heads):
+                        # PropertyForm's section delegates are its direct visual children.
+                        # Walking every editor here delays incubation of the next form being measured.
+                        expected_heads = set()
+                        for holder in visible:
+                            for loader in holder.childItems():
+                                form = loader.property('item')
+                                if form is not None:
+                                    expected_heads.update(section for section in form.childItems()
+                                                          if section.property('sectionControl') is True and section.isVisible()
+                                                          and section.width() > 0 and section.property('headKeeper') == held.parentItem())
+                        if set(heads) != expected_heads:
                             mixed_heads.append('incomplete heading set')
-                        frames.append(((time.perf_counter() - start) * 1000, keys, mixed_heads))
+                        frames.append((frame_ms, keys, mixed_heads))
 
                     win.afterAnimating.connect(sample)
                     gesture()

@@ -173,13 +173,15 @@ class Workbench(unittest.TestCase):
     def check_alt_from(self, focused, where):
         focused.forceActiveFocus()
         pump(50)
+        self.assertTrue(focused.hasActiveFocus(), where)
+        previous = self.win.activeFocusItem()  # A list delegates active focus to its current row.
         self.assertFalse(self.bar_shown(), where)
         self.alt()
         self.assertTrue(self.bar_shown(), f'{where}: Alt shows the menu bar')
         self.assertTrue(self.focus_in_bar(), f'{where}: with the focus on it')
         self.alt()
         self.assertFalse(self.bar_shown(), f'{where}: a second Alt hides it')
-        self.assertEqual(self.win.activeFocusItem(), focused, f'{where}: and the focus goes back')
+        self.assertEqual(self.win.activeFocusItem(), previous, f'{where}: and the focus goes back')
 
     def test_r481_alt_shows_and_hides_the_menu_bar_from_the_plan_a_field_a_list_and_the_3d_view(self):
         self.phase('model')

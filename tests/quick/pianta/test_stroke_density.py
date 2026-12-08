@@ -21,12 +21,25 @@ class StrokeDensity(unittest.TestCase):
         component = QQmlComponent(self.engine)
         component.setData(b'''import QtQuick
 import Meridiana.Plan
+import Meridiana.Theme
 Rectangle {
     anchors.fill: parent; color: "white"; z: 900
     property real penWidth: 2.6
-    PolygonLayer {
-        objects: [{kind:"building", points:[Qt.point(50,100),Qt.point(450,100)],
-                   stroke:"red",fill:"transparent",closed:false,width:parent.penWidth}]
+    Item {
+        id: geometry
+        anchors.fill: parent
+        PolygonLayer {
+            objects: [{kind:"building", points:[Qt.point(50,100),Qt.point(450,100)],
+                       stroke:"red",fill:"transparent",closed:false,width:geometry.parent.penWidth}]
+        }
+    }
+    // Plan renders its geometry through a multisampled texture on RHI.
+    ShaderEffectSource {
+        anchors.fill: parent
+        visible: GraphicsInfo.api !== GraphicsInfo.Software
+        sourceItem: geometry
+        hideSource: visible
+        samples: Theme.annotation.SAMPLES
     }
 }''', QUrl())
         cover = component.create()

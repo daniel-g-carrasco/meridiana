@@ -57,15 +57,16 @@ class FramePalette(unittest.TestCase):
             QGuiApplication.setPalette(original)
 
     def test_elsewhere_the_palette_is_left_alone(self):
+        from unittest.mock import patch
         original = QPalette(QGuiApplication.palette())
-        real = window_frame.draws_own_frame
-        window_frame.draws_own_frame = lambda: False
-        try:
+        with patch.object(window_frame, 'draws_own_frame', return_value=False), \
+                patch.object(QGuiApplication, 'setPalette', wraps=QGuiApplication.setPalette) as set_palette:
             keeper = window_frame.FrameTheme(ThemeTokens({'theme': 'dark'}))
-            self.assertEqual(QGuiApplication.palette(), original)
-            keeper.deleteLater()
-        finally:
-            window_frame.draws_own_frame = real
+            self.addCleanup(keeper.deleteLater)
+            set_palette.assert_not_called()
+            # On Windows Qt refreshes its native palette when the colour scheme changes.
+            if sys.platform != 'win32':
+                self.assertEqual(QGuiApplication.palette(), original)
 
 
 @unittest.skipUnless(sys.platform == 'win32', 'DWM is Windows')

@@ -132,8 +132,12 @@ class Proc:
         flags = 0x08000000 if sys.platform == "win32" else 0                # CREATE_NO_WINDOW
         self.popen = Child(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                       env=env, creationflags=flags)
-        self.threads = [threading.Thread(target=target, name=resources.thread_name(f"work-{what}-{self.popen.pid}"), daemon=True)
-                        for what, target in (("write", self._write), ("read", self._read), ("err", self._err))]
+        def pipe_thread(what, target):
+            return threading.Thread(target=target, name=resources.thread_name(f"work-{what}-{self.popen.pid}"), daemon=True)
+
+        self.stderr_thread = pipe_thread("err", self._err)
+        # EOF on stdout runs _ended immediately. Start its stderr dependency first.
+        self.threads = [pipe_thread("write", self._write), self.stderr_thread, pipe_thread("read", self._read)]
         for thread in self.threads:
             thread.start()
         self.started.set()
@@ -437,8 +441,7 @@ class Runner:
         except subprocess.TimeoutExpired:
             proc.kill()
             code = None
-        for thread in proc.threads[2:]:
-            thread.join(1.0)
+        proc.stderr_thread.join(1.0)
         for stream in (proc.popen.stdout, proc.popen.stderr):
             try:
                 stream.close()

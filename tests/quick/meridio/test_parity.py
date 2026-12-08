@@ -4,9 +4,8 @@ import unittest
 from PySide6.QtCore import QObject, QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from shiboken6 import delete
 
-from meridiana.gui.quick_lifetime import release_closed_scene
+from meridiana.gui.quick_lifetime import delete_qt_owner
 
 from _setup import wait_until
 from meridiana.app.platform.config import Config
@@ -22,8 +21,7 @@ class ParityTest(unittest.TestCase):
 
     def dispose(self, window, engine):
         window.close()
-        release_closed_scene(window)
-        delete(engine)
+        delete_qt_owner(engine)
 
     def quick(self):
         cfg = Config(assistant_introduced=True, assistant_local_model='test-model')

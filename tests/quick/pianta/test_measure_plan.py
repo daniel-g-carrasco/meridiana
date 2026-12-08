@@ -26,6 +26,7 @@ from PySide6.QtTest import QTest
 from meridiana import i18n
 from meridiana.core.model import model
 from meridiana.gui.backend.plan import PlanController
+from meridiana.gui.quick_lifetime import delete_qt_owner
 from quick.aiuti.finestra_libera import window_stays_free
 from quick.aiuti.tempi import check_timing, timed
 
@@ -102,8 +103,7 @@ class MeasureInThePlan(unittest.TestCase):
     def close(self):
         self.window.close()
         self.controller.close()
-        self.engine.deleteLater()
-        self.app.processEvents()
+        delete_qt_owner(self.engine)
 
     def frame(self):
         self.app.processEvents()

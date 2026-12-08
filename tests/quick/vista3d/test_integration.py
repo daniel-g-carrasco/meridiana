@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPointF, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPointF, QRectF, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication
 
@@ -221,21 +221,25 @@ class IntegratedSceneTest(unittest.TestCase):
         controls.settings.setValue('edges_3d','full')
         self.assertEqual(env.property('antialiasingMode'),msaa)
 
-    def test_meridio_stays_in_the_bottom_corner_of_the_visible_scene(self):
+    def test_meridio_stays_in_the_workbench_and_clear_of_the_sun_bar_after_resize(self):
         self.host.window.setProperty('viewMode','3d')
         layer=self.host.window.findChild(QObject,'assistantLayer')
-        # R500 (R155): placed once, from a phase to the next he stays where he is; a resize moves him only as much
-        # as needed to stay inside the visible scene (before R500 he went back to its corner at every change)
+        # Meridio can stand over the side panels. After his first placement only the
+        # workbench edges and the sun bar displace him when the layout changes.
         where=lambda:(layer.property('avatarX'),layer.property('avatarY'))
         for width,height in ((1366,900),(1920,1080)):
             fixed_viewport(self.host.window, width, height)
             settle(self.app,.1)
             self.assertTrue(wait_until(self.app,lambda:not layer.property('relocating'),4))
-            corner=data(self.view,'[mapToItem(null,width,sceneHeight).x,mapToItem(null,width,sceneHeight).y]')
             x,y=where()
-            self.assertLessEqual(x,corner[0]-46+1)
-            self.assertLessEqual(y,corner[1]-46+1)
-            self.assertGreaterEqual(min(x,y),0)
+            size = layer.property('figureSize')
+            self.assertGreaterEqual(x, 0)
+            self.assertGreaterEqual(y, layer.property('topInset'))
+            self.assertLessEqual(x + size, layer.width())
+            self.assertLessEqual(y + size, layer.property('bottomEdge'))
+            bar = self.host.window.findChild(QObject, 'sunBar')
+            self.assertTrue(bar.isVisible())
+            self.assertFalse(QRectF(x, y, size, size).intersects(bar.mapRectToItem(layer, bar.boundingRect())))
             before=where()
             for phase in ('plant','model'):
                 self.host.window.setProperty('phase',phase)

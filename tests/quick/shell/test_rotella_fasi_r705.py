@@ -71,7 +71,11 @@ class WheelOverThePhaseTabs(unittest.TestCase):
                 Qt.KeyboardModifier.NoModifier, phase, False)
         if device is not None:
             args += (Qt.MouseEventSource.MouseEventNotSynthesized, device)
-        self.app.sendEvent(self.win, QWheelEvent(*args))
+        # A synthetic Qt event has no corresponding Windows hardware message.
+        # Supply the hardware origin at the same boundary used for real wheel events.
+        from unittest.mock import patch
+        with patch.object(self.host.windows_touchpad, 'source', return_value='touchpad' if device else 'mouse'):
+            self.app.sendEvent(self.win, QWheelEvent(*args))
         pump(120)
 
     def test_down_next_up_previous_no_wrap(self):

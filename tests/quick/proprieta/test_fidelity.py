@@ -49,6 +49,7 @@ class Fidelity(unittest.TestCase):
     def test_copy_report_notes_confirms_without_moving_the_checks(self):
         from meridiana.gui.application import QuickWindow
         from PySide6.QtGui import QGuiApplication
+        from meridiana.core.rules.checks import Item
         from meridiana.i18n import language, setup
 
         self.addCleanup(setup, language())
@@ -70,8 +71,11 @@ class Fidelity(unittest.TestCase):
         pump()
         checks.feed.cancel()
         notes = 'Synthetic report notes\n\nSecond paragraph.\n'
-        checks._came(dict(items=checks.items, extras=checks.extras, names=checks.names, notes=notes))
+        checks._came(dict(items=[Item('warn', 'layout', 'Check the roof', target=('site',))],
+                          extras=[], names={}, notes=notes))
         view.forceActiveFocus()
+        wait_for(lambda: view.property('currentItem') is not None, seconds=5)
+        view.property('currentItem').forceActiveFocus()
         focus = window.activeFocusItem()
         self.assertIsNotNone(focus)
         before = (point(view, 0, 0), view.size(), view.property('contentY'))
@@ -194,7 +198,7 @@ Window { visible: true; width: 380; height: 300
                 host.window.show()
                 # QTest.qWait can retain the GIL while native 3D waits for a
                 # Python callback. Use the application's event loop, as the pilot.
-                pump(100)
+                wait_for(lambda: host.window.isExposed() and host.window.property('modelInspector') is not None, seconds=5)
                 for name in ('properties-page', 'checks-page', 'project-tree-page'):
                     page = next((item for item in visual_items(host.window) if item.objectName() == name), None)
                     self.assertIsNotNone(page, name + ' must actually load in the window: ' + '\n'.join(host.warnings))
@@ -266,6 +270,9 @@ Window { visible: true; width: 380; height: 300
                 self.assertEqual(plant.dialog, 'catalog')
                 _setup.wait_until(self.app, lambda: host.window.property('phase') == 'plant', seconds=5)   # r21-f6c
                 self.assertEqual(host.window.property('phase'), 'plant')
+                plant_loader = next(node for node in visual_items(host.window)
+                                    if node.objectName() == 'propertiesPartLoader' and node.property('phaseId') == 'plant')
+                wait_for(lambda: plant_loader.property('contentReady'), seconds=5)
                 plant.dismiss()
                 for phase in ('production', 'consumption', 'economics', 'report', 'model'):
                     host.window.showPhase(phase)
@@ -274,6 +281,7 @@ Window { visible: true; width: 380; height: 300
                     loaders = [item for item in visual_items(host.window) if item.objectName() == 'propertiesPartLoader']
                     loader = next(item for item in loaders if item.property('phaseId') == phase)
                     self.assertTrue(loader.property('visible'))
+                    wait_for(lambda loader=loader: loader.property('contentReady'), seconds=5)
                     self.assertIsNotNone(loader.property('item'), phase + ' inspector must load')
                     if phase in ('production', 'consumption', 'economics'):
                         self.assertIs(loader.property('item').property('backend'), host.parts.controllers[phase + 'Editor'])

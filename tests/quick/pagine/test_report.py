@@ -1,5 +1,6 @@
 """R61/R314/R329: real report edits, asynchronous PDFs, and the choices as the Widgets made them."""
 import io
+import math
 import os
 from pathlib import Path
 import tempfile
@@ -302,11 +303,15 @@ class ReportBackendTest(unittest.TestCase):
         def images():
             return visual("reportPreviewImage")
 
+        def pixel_width(logical):
+            # The positive device-pixel width requested with QML Math.round.
+            return math.floor(logical * dpr + 0.5)
+
         def drawn_as_shown():
             # each page near the view holds a drawing as wide as it is, in device pixels: none of a fixed width
             near = [i for i in images() if i.property("want")]
             return bool(near) and all(i.property("source").toString().endswith(i.property("want"))
-                                      and round(i.property("implicitWidth")) == round((i.width()) * dpr) for i in near)
+                                      and round(i.property("implicitWidth")) == pixel_width(i.width()) for i in near)
         self.assertTrue(_setup.wait_until(self.app, lambda: len(pages()) == self.backend.pageCount and drawn_as_shown(),
                                           seconds=20), (len(pages()), self.backend.pageCount, len(self.backend.pages),
                                                         self.backend.busy, [(i.width(), i.property("implicitWidth"),
@@ -314,7 +319,7 @@ class ReportBackendTest(unittest.TestCase):
         # far from the view a page is not drawn: 38 pages at 2.000 px would be about a gigabyte
         self.assertTrue(any(not i.property("source").toString() for i in images()))
         width = pages()[0].width()
-        self.assertTrue(_setup.wait_until(self.app, lambda: any(w == round((width - 2) * dpr) for _i, w, _h in report_pages_drawn())))
+        self.assertTrue(_setup.wait_until(self.app, lambda: any(w == pixel_width(width - 2) for _i, w, _h in report_pages_drawn())))
         bar = root.findChild(QObject, "reportPreviewBar")
         number = root.findChild(QObject, "reportPageNumber")
         self.assertTrue(bar.property("visible"))
@@ -331,11 +336,13 @@ class ReportBackendTest(unittest.TestCase):
         QTest.mouseClick(view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
         _setup.turn_events(self.app, 40)
         self.assertEqual(root.findChild(QObject, "reportZoom").property("text"), "125 %")
-        self.assertEqual(pages()[0].width(), round(width * 1.25))
+        # QML Math.round rounds a positive half pixel up.
+        zoomed_width = math.floor(width * 1.25 + 0.5)
+        self.assertEqual(pages()[0].width(), zoomed_width)
         # while the zoom settles the pages keep the drawing they had, scaled: never a blank page
         self.assertTrue(all(i.property("source").toString() for i in images() if i.property("want")))
         self.assertTrue(_setup.wait_until(self.app, lambda: drawn_as_shown()
-                                          and any(w == round((round(width * 1.25) - 2) * dpr) for _i, w, _h in report_pages_drawn())))
+                                          and any(w == pixel_width(zoomed_width - 2) for _i, w, _h in report_pages_drawn())))
         # scrolled to the third page, the bar says it and stays where it was
         preview = root.findChild(QObject, "reportPreview")
         flick = preview.property("contentItem")

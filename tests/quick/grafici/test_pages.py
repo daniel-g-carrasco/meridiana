@@ -2,14 +2,14 @@
 import time
 import unittest
 
-from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QPoint, QPointF, Q_ARG, QUrl, Qt
+from PySide6.QtCore import QMetaObject, QPoint, QPointF, Q_ARG, QUrl, Qt
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 import _setup
-from meridiana.gui.quick_lifetime import release_closed_scene
+from meridiana.gui.quick_lifetime import delete_qt_owner
 from meridiana.gui.backend.controls import install_controls
 from meridiana.gui.backend import charts_bridge, charts_data
 
@@ -92,9 +92,7 @@ Window {{ visible: true; width: {width}; height: {height}; color: Theme.colors.v
 
     def dispose(self, window, engine):
         window.close()
-        release_closed_scene(window)
-        engine.deleteLater()
-        QCoreApplication.sendPostedEvents(engine, QEvent.Type.DeferredDelete)
+        delete_qt_owner(engine)
 
     def named(self, name):
         return next((item for item in items(self.window.contentItem()) if item.objectName() == name), None)

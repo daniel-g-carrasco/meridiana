@@ -19,6 +19,14 @@ def wait_for(predicate, seconds=30):
         raise AssertionError('Timed out waiting for the Quick state')
 
 
+def wait_for_layout(window):
+    """Wait for a rendered frame after a resize or delegate change before measuring item geometry."""
+    from PySide6.QtTest import QSignalSpy
+    frames = QSignalSpy(window.frameSwapped)
+    window.update()
+    wait_for(lambda: frames.count() > 0, 5)
+
+
 def item(window, name, *, required=True):
     found = window.findChild(QObject, name)
     if found is None:

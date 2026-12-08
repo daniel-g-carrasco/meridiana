@@ -10,6 +10,7 @@ from PySide6.QtTest import QTest
 
 from meridiana.gui.backend.properties import PropertiesBackend, install_properties
 from meridiana.app.session import ProjectSession
+from quick.gestures import wait_for_layout
 
 
 class PropertiesQmlTest(unittest.TestCase):
@@ -34,7 +35,8 @@ Window { visible: true; width: 380; height: 900
         self.assertTrue(self.engine.rootObjects(), self.warnings)
         self.window = self.engine.rootObjects()[0]
         self.page = self.window.findChild(QObject, 'page')
-        QTest.qWait(150)
+        self.assertTrue(_setup.wait_until(self.app, lambda: self.window.isExposed()
+                                         and self.page.property('shownForm') == self.backend.currentForm))
 
     def tearDown(self):
         from shiboken6 import delete
@@ -56,6 +58,7 @@ Window { visible: true; width: 380; height: 900
         return find(self.window.contentItem())
 
     def click(self, item):
+        wait_for_layout(self.window)
         point = item.mapToScene(item.boundingRect().center()).toPoint()
         QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
 
@@ -83,7 +86,8 @@ Window { visible: true; width: 380; height: 900
     def test_choose_regulatory_profile_on_site(self):
         from meridiana.core.rules.registry import names
         self.session.select('site', '')
-        self.assertTrue(_setup.wait_until(self.app, lambda: self.editor('regulatory_profile') is not None))
+        self.assertTrue(_setup.wait_until(self.app, lambda: self.page.property('shownForm') == self.backend.currentForm
+                                         and (editor := self.editor('regulatory_profile')) is not None and editor.isVisible()))
         control = self.editor('regulatory_profile')
         self.click(control)
         self.assertTrue(_setup.wait_until(self.app, lambda: control.property('listShown')))

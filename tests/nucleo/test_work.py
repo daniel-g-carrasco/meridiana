@@ -2,6 +2,7 @@
 threads, the time left, the store, the photo of the session. The jobs are the sample of app/work/sample.py, in real
 processes; every test closes its center and checks that no process is left."""
 
+import io
 import os
 import sys
 import tempfile
@@ -316,6 +317,26 @@ class Launcher(Base):
         self.until(lambda: False, 0.3)
         self.assertEqual(spawned, ["first"], "the second was dropped before its turn")
         self.assertEqual(got["done"], [])
+
+    def test_worker_can_exit_as_soon_as_its_stdout_reader_starts(self):
+        proc = work_runner.Proc(self.center.runner, "early-exit", low=False)
+        child = mock.Mock(pid=123, stdin=io.BytesIO(), stdout=io.BytesIO(), stderr=io.BytesIO(b"early exit\n"))
+        start = threading.Thread.start
+
+        def start_pipe(thread):
+            if thread.name == resources.thread_name("work-read-123"):
+                # EOF before the launcher gets its next turn.
+                thread.run()
+            else:
+                start(thread)
+
+        try:
+            with mock.patch.object(work_runner, "Child", return_value=child), mock.patch.object(threading.Thread, "start", start_pipe):
+                proc.spawn()
+            self.assertTrue(proc.ended.is_set())
+            self.assertEqual(proc.stderr_tail().strip(), "early exit")
+        finally:
+            proc.outgoing.put(None)
 
     def test_close_waits_for_a_process_being_born_and_ends_it(self):
         go, spawned = self.held()

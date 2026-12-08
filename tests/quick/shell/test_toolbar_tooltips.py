@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 import _setup
-from PySide6.QtCore import QObject, QPointF, Qt
+from PySide6.QtCore import QEvent, QObject, QPointF, Qt
 from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
 
@@ -12,7 +12,7 @@ from _fixtures import capannone
 from meridiana import i18n
 from meridiana.gui.application import QuickWindow, create_app
 from meridiana.gui.style.popups import tip_html
-from quick.gestures import click, item, point, pump, wait_for
+from quick.gestures import click, item, mouse, point, pump, wait_for, wait_for_layout
 
 setUpModule = _setup.keep_global_state
 
@@ -56,9 +56,11 @@ class PhaseToolbar(unittest.TestCase):
         wait_for(self.bar.isVisible, 3)
 
     def hover(self, control):
-        QTest.mouseMove(self.win, point(self.win.contentItem(), self.win.width()-4, 1).toPoint())
+        wait_for_layout(self.win)
+        no_button = Qt.MouseButton.NoButton
+        mouse(self.app, self.win, QEvent.Type.MouseMove, point(self.win.contentItem(), self.win.width()-4, 1), no_button, no_button)
         wait_for(lambda: not any(tip.property('held') for tip in all_tooltips(control)), 3)
-        QTest.mouseMove(self.win, point(control).toPoint())
+        mouse(self.app, self.win, QEvent.Type.MouseMove, point(control), no_button, no_button)
         wait_for(lambda: tooltips(control), 3)
         visible = tooltips(control)
         self.assertEqual(len(visible), 1)
@@ -133,6 +135,7 @@ class PhaseToolbar(unittest.TestCase):
         self.win.setProperty('toolbarMode', 'under')
         self.assertEqual(self.header.property('barMode'), 'under')
         self.win.setProperty('toolbarMode', 'small')
+        wait_for_layout(self.win)
         build = visible_item(self.bar, 'tool_tool_building')
         canopy = visible_item(self.bar, 'tool_carport')
         rack = visible_item(self.bar, 'tool_fixed_rack')
@@ -145,6 +148,7 @@ class PhaseToolbar(unittest.TestCase):
         self.win.setMinimumWidth(300)
         self.win.resize(300, 780)
         wait_for(lambda: visible_item(self.bar, 'phaseMoreButton') is not None, 3)
+        wait_for_layout(self.win)
         more = visible_item(self.bar, 'phaseMoreButton')
         self.assertEqual(self.win.width(), 300)
         self.assertEqual(self.header.property('barMode'), 'small')

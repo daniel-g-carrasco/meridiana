@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QObject, QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
-from shiboken6 import delete
 
 from _fixtures import capannone_rho
 import _setup
@@ -34,10 +33,7 @@ class IntegrationTest(unittest.TestCase):
         self.window.show()
         self.assertTrue(QTest.qWaitForWindowExposed(self.window))
         QTest.qWait(150)
-        def close():
-            self.host.close()
-            delete(self.host.engine)
-        self.addCleanup(close)
+        self.addCleanup(self.host.close)
 
     def test_bottom_command_streams_and_edits_the_live_session_only_on_apply(self):
         self.assertIn('assistant', self.host.parts.controllers,
@@ -75,12 +71,16 @@ class IntegrationTest(unittest.TestCase):
     def test_a_section_help_opens_its_bubble_and_leaves_meridio_where_he_is(self):
         # R597 (Daniel 13/11/2026): the «?» opens the bubble anchored to it, not Meridio (he went to the other side of
         # the window, about 1200 px from the «?» pressed); «Ask Meridio» is in the bubble's foot
+        from quick.gestures import item
+        self.host.shell.trigger('focus_properties')
+        def visible_button():
+            button = item(self.window, 'section-help:site', required=False)
+            return button is not None and button.isVisible()
+        self.assertTrue(wait_until(self.app, visible_button, 5))
         layer = self.window.findChild(QObject, 'assistantLayer')
         self.assertTrue(wait_until(self.app, lambda: not layer.property('relocating'), 2))
         before = (layer.property('avatarX'), layer.property('avatarY'))
-        from quick.gestures import item
         button = item(self.window, 'section-help:site')
-        self.assertTrue(button.isVisible())
         p = button.mapToScene(QPointF(button.width()/2, button.height()/2))
         QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, pos=QPoint(round(p.x()), round(p.y())))
         _setup.wait_for(lambda: button.property('shown'), 5000)

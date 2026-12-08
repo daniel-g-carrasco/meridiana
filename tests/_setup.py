@@ -395,21 +395,24 @@ def show_fixture(window, size=(1600, 960)):
     fixed_viewport(window, *size)
 
 
+def use_qt_file_dialogs(test):
+    """Drive the QML picker without synthesizing its acceptance on a separate OS dialog thread."""
+    from PySide6.QtCore import QCoreApplication, Qt
+    attribute = Qt.ApplicationAttribute.AA_DontUseNativeDialogs
+    test.addCleanup(QCoreApplication.setAttribute, attribute, QCoreApplication.testAttribute(attribute))
+    QCoreApplication.setAttribute(attribute, True)
+
+
 def dispose(window) -> None:
     """Close a test's window and delete it now. A window only closed stays alive (the lambdas connected to its
     signals keep it), and every change of the application's palette or style sheet then polishes its widgets
     too: on the Windows runner the theme's tests went from seconds to minutes."""
     import shiboken6
-    from PySide6.QtCore import QCoreApplication, QEvent
+    from meridiana.gui.quick_lifetime import delete_qt_owner
     if not shiboken6.isValid(window):
         return                                      # disposed of already (a test that made its window again)
-    from PySide6.QtQuick import QQuickWindow
     window.close()
-    if isinstance(window, QQuickWindow):
-        from meridiana.gui.quick_lifetime import release_closed_scene
-        release_closed_scene(window)
-    window.deleteLater()
-    QCoreApplication.sendPostedEvents(window, QEvent.Type.DeferredDelete)
+    delete_qt_owner(window)
 
 
 os.environ.setdefault("LANGUAGE", "en")        # the tests read the source strings
@@ -453,6 +456,8 @@ def quick_app():
             return None
         app = QApplication(["meridiana-quick"])
         app._pristine = _qt_state(app)
+    from meridiana.gui.quick_lifetime import configure_warp_render_loop
+    configure_warp_render_loop(app.platformName())
     return app
 
 

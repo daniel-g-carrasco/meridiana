@@ -79,6 +79,7 @@ class FidelityTest(unittest.TestCase):
 
     def test_panels_match_reference_and_project_returns(self):
         left, right = item(self.win, 'leftPanel'), item(self.win, 'rightPanel')
+        wait_for(lambda: item(self.win, 'nameField', required=False) is not None, seconds=5)
         field = item(self.win, 'nameField')
         self.assertAlmostEqual(left.width(), 310, delta=2)
         self.assertAlmostEqual(right.width(), 370, delta=2)

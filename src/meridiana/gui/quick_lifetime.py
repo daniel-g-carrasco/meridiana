@@ -1,17 +1,19 @@
-"""Release a closed native Quick window's graphics before destroying its QML objects."""
-from PySide6.QtCore import QEventLoop, QMetaObject, Qt
-from PySide6.QtGui import QGuiApplication
+"""Configure and retire the native Quick scene graph."""
+import os
+
+from PySide6.QtCore import QCoreApplication, QEvent
 
 
-def release_closed_scene(window):
-    """Let the renderer retire a hidden Windows scene while its QML owner is still alive."""
-    if QGuiApplication.platformName() != "windows" or window.isVisible() or not window.isSceneGraphInitialized():
-        return
-    window.setPersistentSceneGraph(False)
-    window.setPersistentGraphics(False)
-    # Qt may call render-thread handlers while releasing the scene. Dispatch the native slot
-    # from Qt's event loop, then return to the caller's existing ownership/deletion sequence.
-    loop = QEventLoop()
-    QMetaObject.invokeMethod(window, "releaseResources", Qt.ConnectionType.QueuedConnection)
-    QMetaObject.invokeMethod(loop, "quit", Qt.ConnectionType.QueuedConnection)
-    loop.exec(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+def configure_warp_render_loop(platform):
+    """Keep D3D11 WARP rendering on the GUI thread unless the caller chose its own loop."""
+    if (platform == "windows" and os.environ.get("QSG_RHI_PREFER_SOFTWARE_RENDERER") == "1"
+            and os.environ.get("QSG_RHI_BACKEND", "").lower() in ("", "d3d11")):
+        # Qt can wait for the renderer with the GIL held. In turn, destroying a
+        # QSG layer can enter a PySide virtual callback and wait for that GIL.
+        os.environ.setdefault("QSG_RENDER_LOOP", "basic")
+
+
+def delete_qt_owner(owner):
+    """Deliver this owner's deferred deletion now, without dispatching other queued events."""
+    owner.deleteLater()
+    QCoreApplication.sendPostedEvents(owner, QEvent.Type.DeferredDelete)

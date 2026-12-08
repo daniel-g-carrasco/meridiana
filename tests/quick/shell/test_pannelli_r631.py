@@ -155,6 +155,9 @@ class Window(unittest.TestCase):
             self.host.shell.trigger('phase_' + phase)
             pump(900)
             scenes = [(phase, None)]
+            if phase == 'model':
+                wait_for(lambda: (page := self.win.property('modelInspector')) is not None
+                         and page.property('shownForm'))
             if phase == 'plant':
                 wait_for(lambda: not self.plant.busy and self.plant.units, 60)
                 scenes = [('plant ' + key, key) for key in ('panels', 'inverter', 'storage')]

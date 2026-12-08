@@ -6,7 +6,7 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QPoint, QRect, Qt, QTimer, QUrl
+from PySide6.QtCore import Q_ARG, QMetaObject, QPoint, QRect, Qt, QTimer, QUrl
 from PySide6.QtGui import QFont, QGuiApplication, QWindow
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -23,7 +23,7 @@ from meridiana.gui.style.theme import _font_families
 from meridiana.gui.backend.tokens import ThemeTokens, install_theme
 from meridiana.gui.backend.shell import ShellController, labels
 from meridiana.gui.backend.shell_compute import ShellBridge
-from .quick_lifetime import release_closed_scene
+from .quick_lifetime import configure_warp_render_loop, delete_qt_owner
 from .sample import ROOT, recorded_weather
 
 
@@ -67,6 +67,7 @@ def create_app(language='it', arguments=()):
     QGuiApplication.setDesktopFileName(APP_ID)
     app = QGuiApplication.instance() or QGuiApplication(['meridiana-quick', *arguments])
     # Read by Qt when the first Quick window is made, after this.
+    configure_warp_render_loop(app.platformName())
     os.environ.setdefault('QSG_RENDER_LOOP', render_loop(app.platformName(), os.environ.get('QT_QUICK_BACKEND', '')))
     i18n.setup(language)
     i18n.share_with_children()      # the computation's and the tasks' processes speak it too
@@ -472,12 +473,10 @@ class QuickWindow:
             closing.forced = True       # taken apart by the program (its end, a test): nothing left to ask
         self.window.close()
         self._shutdown()
-        release_closed_scene(self.window)
-        self.engine.deleteLater()
         # Take the QML apart now, while the objects its bindings read are still alive. After exec() no loop runs
         # the deleteLater: the interpreter, ending, freed shell and backends first and every binding still reading
         # them said «Cannot read property ... of null», about 400 lines at each close (R451).
-        QCoreApplication.sendPostedEvents(self.engine, QEvent.Type.DeferredDelete)
+        delete_qt_owner(self.engine)
         forget_meta_objects()
 
 

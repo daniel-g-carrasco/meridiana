@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from PySide6.QtCore import QCoreApplication, QMetaObject, QObject, QSizeF, Qt, QUrl
+from PySide6.QtCore import QMetaObject, QObject, QSizeF, QUrl
 
 import _setup
 from meridiana.app.exchange import pv_export
@@ -18,10 +18,7 @@ class PvImportWindow(unittest.TestCase):
     def test_file_menu_conflict_then_copy(self):
         app = _setup.qt_or_skip()
         create_app()
-        # We supply the result to the Qt picker below, without interacting with an OS dialog thread.
-        attribute = Qt.ApplicationAttribute.AA_DontUseNativeDialogs
-        self.addCleanup(QCoreApplication.setAttribute, attribute, QCoreApplication.testAttribute(attribute))
-        QCoreApplication.setAttribute(attribute, True)
+        _setup.use_qt_file_dialogs(self)
         with TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             folder = Path(folder)
             project = model.Project(name="PV field")

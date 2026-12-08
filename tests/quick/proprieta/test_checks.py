@@ -12,7 +12,6 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 from shiboken6 import delete
 
-from meridiana.gui.quick_lifetime import release_closed_scene
 from meridiana.core.rules import checks
 from meridiana.app import jobs
 from meridiana.app.interface import theme_colors
@@ -238,7 +237,6 @@ class ChecksTest(unittest.TestCase):
 
         def cleanup():
             window.close()
-            release_closed_scene(window)
             delete(root)
             delete(window)
             delete(engine)
@@ -320,14 +318,14 @@ class ChecksTest(unittest.TestCase):
 
     def test_title_groups_follow_widgets_wrapping_and_keep_copy_on_first_row(self):
         # where the Widgets' title bar put the same groups (recorded on 10/11/2026): within 2 px across, 1 down
-        root, window, tokens = self.scene(1300, 300)
-        window.setMinimumSize(QSize(0, 0))
+        root, _, tokens = self.scene(1300, 300)
         groups = [visual_item(root, name) for name in ('checks-views', 'checks-counts', 'checks-scopes', 'checks-notes')]
         for size in ('medium', 'large'):
             tokens.configure({'textSize': size})
             for width in (420, 900, 1300):
                 with self.subTest(size=size, width=width):
-                    root.setWidth(width); window.resize(width, 300)
+                    # Exercise the page layout inside a stable native swap chain.
+                    root.setWidth(width)
                     QTest.qWait(30)
                     # the Widgets' wrap was DirectWrite's: with FreeType's advances the groups wrap at other widths
                     # (a group 440 px apart, not a pixel), so outside Windows only what follows is asserted

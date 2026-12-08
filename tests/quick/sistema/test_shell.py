@@ -30,7 +30,8 @@ class ShellTest(unittest.TestCase):
         results, keys, _ = jobs.layout_of(self.host.bridge.session.project)
         self.host.bridge.accept_layout(0, results, keys)
         # The properties page is loaded on demand, after the window's initial arrangement.
-        wait_for(lambda: item(self.win, 'heightField', required=False) is not None)
+        wait_for(lambda: self.win.isExposed() and self.win.activeFocusItem() is not None
+                 and item(self.win, 'heightField', required=False) is not None)
         item(self.win, 'plan').fit()
 
     def tearDown(self):

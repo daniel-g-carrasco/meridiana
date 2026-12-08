@@ -10,14 +10,14 @@ os.environ.setdefault("QSG_RENDER_LOOP", "basic")
 os.environ.setdefault("QSG_RHI_BACKEND", "d3d11")
 os.environ["QML_DISABLE_DISK_CACHE"] = "1"
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QPointF, Qt, QUrl
+from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from meridiana import i18n
-from meridiana.gui.quick_lifetime import release_closed_scene
+from meridiana.gui.quick_lifetime import delete_qt_owner
 from meridiana.core.model import model, move
 from meridiana.gui.backend.plan import PlanController
 from meridiana.app.session import ProjectSession
@@ -63,9 +63,7 @@ class EditWindowTest(unittest.TestCase):
     def tearDown(self):
         self.window.close()
         self.controller.close()
-        release_closed_scene(self.window)
-        self.engine.deleteLater()
-        QCoreApplication.sendPostedEvents(self.engine, QEvent.Type.DeferredDelete)
+        delete_qt_owner(self.engine)
 
     def screen(self, point):
         return self.layer.mapToScene(QPointF(point[0], -point[1])).toPoint()
@@ -497,7 +495,7 @@ class EditWindowTest(unittest.TestCase):
         before = self.session.snapshot()
         self.click_side(0)
         self.text('42')
-        p = QPoint(1100, 600)
+        p = QPoint(round(self.plan.width() * .8), round(self.plan.height() * .7))
         QTest.mousePress(self.window, Qt.MiddleButton, Qt.NoModifier, p)
         QTest.mouseMove(self.window, p+QPoint(40, 30))
         QTest.mouseRelease(self.window, Qt.MiddleButton, Qt.NoModifier, p+QPoint(40, 30))
@@ -631,6 +629,7 @@ class EditWindowTest(unittest.TestCase):
 
     def test_vertex_grips_follow_camera(self):
         self.select_building()
+        QTest.mouseMove(self.window, QPoint(10, 10))
 
         def descendants(item):
             for child in item.childItems():

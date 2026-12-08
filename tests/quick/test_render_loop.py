@@ -24,6 +24,17 @@ class RenderLoop(unittest.TestCase):
         self.assertEqual(render_loop('minimal'), 'basic')
         self.assertEqual(render_loop('windows', 'software'), 'basic')
 
+    def test_warp_shares_the_gui_thread_and_honours_explicit_render_loops(self):
+        from unittest.mock import patch
+        from meridiana.gui.quick_lifetime import configure_warp_render_loop
+
+        with patch.dict(os.environ, {"QSG_RHI_PREFER_SOFTWARE_RENDERER": "1"}, clear=True):
+            configure_warp_render_loop("windows")
+            self.assertEqual(os.environ["QSG_RENDER_LOOP"], "basic")
+            os.environ["QSG_RENDER_LOOP"] = "threaded"
+            configure_warp_render_loop("windows")
+            self.assertEqual(os.environ["QSG_RENDER_LOOP"], "threaded")
+
     def test_a_screen_keeps_the_threaded_loop(self):
         self.assertEqual(render_loop('windows'), 'threaded')
         self.assertEqual(render_loop('wayland'), 'threaded')
