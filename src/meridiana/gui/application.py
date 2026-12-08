@@ -23,6 +23,7 @@ from meridiana.gui.style.theme import _font_families
 from meridiana.gui.backend.tokens import ThemeTokens, install_theme
 from meridiana.gui.backend.shell import ShellController, labels
 from meridiana.gui.backend.shell_compute import ShellBridge
+from .quick_lifetime import release_closed_scene
 from .sample import ROOT, recorded_weather
 
 
@@ -471,6 +472,7 @@ class QuickWindow:
             closing.forced = True       # taken apart by the program (its end, a test): nothing left to ask
         self.window.close()
         self._shutdown()
+        release_closed_scene(self.window)
         self.engine.deleteLater()
         # Take the QML apart now, while the objects its bindings read are still alive. After exec() no loop runs
         # the deleteLater: the interpreter, ending, freed shell and backends first and every binding still reading

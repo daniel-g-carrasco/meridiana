@@ -24,8 +24,7 @@ class GeometryWindowsTest(unittest.TestCase):
             host = QuickWindow(model.Project(), Path(temporary), real_views=True)
             try:
                 win = host.window
-                win.resize(1260, 960)
-                win.show()
+                _setup.show_fixture(win, (1260, 960))
                 part = host.parts.controllers["filePart"]
                 backend = part.dialogs
 
@@ -98,8 +97,7 @@ class GeometryWindowsTest(unittest.TestCase):
                             self.assertEqual(backend.session.project.subfields[0].layout_params().stand_off, 0.9)
                         backend.cancel()
                         pump(60)
-                win.setMinimumHeight(360)
-                win.resize(900, 410)
+                _setup.fixed_viewport(win, 900, 410)
                 part.openDialog("fixed-rack")
                 pump(150)
                 view = visible_item("dialogView")

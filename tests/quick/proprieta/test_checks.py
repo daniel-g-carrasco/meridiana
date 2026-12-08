@@ -12,6 +12,7 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 from shiboken6 import delete
 
+from meridiana.gui.quick_lifetime import release_closed_scene
 from meridiana.core.rules import checks
 from meridiana.app import jobs
 from meridiana.app.interface import theme_colors
@@ -237,6 +238,7 @@ class ChecksTest(unittest.TestCase):
 
         def cleanup():
             window.close()
+            release_closed_scene(window)
             delete(root)
             delete(window)
             delete(engine)

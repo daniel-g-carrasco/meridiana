@@ -6,6 +6,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from shiboken6 import delete
 
+from meridiana.gui.quick_lifetime import release_closed_scene
+
 from _setup import wait_until
 from meridiana.app.platform.config import Config
 from meridiana.gui.backend.assistant import build_page
@@ -17,6 +19,11 @@ class ParityTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication(['meridio-parity'])
+
+    def dispose(self, window, engine):
+        window.close()
+        release_closed_scene(window)
+        delete(engine)
 
     def quick(self):
         cfg = Config(assistant_introduced=True, assistant_local_model='test-model')
@@ -42,9 +49,8 @@ class ParityTest(unittest.TestCase):
         self.assertTrue(QTest.qWaitForWindowExposed(window))
         QTest.qWait(250)
         def cleanup():
-            window.close()
             errors = list(engine._assistant_diagnostics)
-            delete(engine)
+            self.dispose(window, engine)
             self.assertEqual(errors, [])
         self.addCleanup(cleanup)
         root = window.findChild(QObject, 'assistantLayer')
@@ -68,7 +74,7 @@ class ParityTest(unittest.TestCase):
 
     def test_help_button_and_f1_use_the_same_backend(self):
         engine, window, _ = build_page()
-        self.addCleanup(lambda: (window.close(), delete(engine)))
+        self.addCleanup(self.dispose, window, engine)
         self.assertTrue(QTest.qWaitForWindowExposed(window))
         QTest.qWait(220)
         mark = window.findChild(QObject, 'assistantHelpButton')        # the «?» of the card (R469: 16 px)

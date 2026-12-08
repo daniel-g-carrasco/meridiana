@@ -8,6 +8,8 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QGuiApplication, QKeyEvent
 
 from _fixtures import capannone
+from _setup import show_fixture
+from quick.aiuti.finestra_libera import settled
 from meridiana.app import jobs
 from meridiana.gui.application import QuickWindow, create_app
 from meridiana.gui.capture import grab
@@ -24,11 +26,11 @@ class ShellTest(unittest.TestCase):
         self.host = QuickWindow(capannone(), Path(self.temp.name))
         self.win = self.host.window
         self.win.setFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
-        self.win.show()
-        self.win.resize(1600, 960)
+        show_fixture(self.win)
         results, keys, _ = jobs.layout_of(self.host.bridge.session.project)
         self.host.bridge.accept_layout(0, results, keys)
-        pump(100)
+        # The properties page is loaded on demand, after the window's initial arrangement.
+        wait_for(lambda: item(self.win, 'heightField', required=False) is not None)
         item(self.win, 'plan').fit()
 
     def tearDown(self):
@@ -76,14 +78,14 @@ class ShellTest(unittest.TestCase):
             before = panel.height() if edge == 'bottom' else panel.width()
             handle = item(self.win, edge+'ResizeHandle')
             start = point(handle)
-            self.host.bridge.calls.clear()
             calls = []
             def profile(frame, event, arg, calls=calls):
                 # Input filters, translations and image providers are legitimate
                 # drawing work. Resizing must never route the gesture through the bridge.
                 if event == 'call' and frame.f_locals.get('self') is self.host.bridge:
                     calls.append(frame.f_code.co_name)
-            pump(500)     # the arrangement the resize of setUp left pending goes first: only the drag is measured here
+            self.assertTrue(settled(self.win), "the panel layout kept drawing before the drag")
+            self.host.bridge.calls.clear()
             previous = sys.getprofile()
             sys.setprofile(profile)
             try:

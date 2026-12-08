@@ -7,7 +7,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPointF, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication
 
-from _setup import wait_until
+from _setup import fixed_viewport, show_fixture, wait_until
 
 from meridiana.core.model import model
 from meridiana.gui.application import QuickWindow, create_app
@@ -25,7 +25,7 @@ class IntegratedSceneTest(unittest.TestCase):
         p = model.Project()
         p.buildings = [model.Building('b1','Shed',[[0,0],[40,0],[40,20],[0,20]],height=9.5)]
         self.host = QuickWindow(p, Path(self.tmp.name), real_views=True)
-        self.host.window.show()
+        show_fixture(self.host.window)
         settle(self.app,.1)
         self.view = self.host.window.findChild(QObject,'viewport3d')
         self.view.setProperty('reducedMotion',True)
@@ -55,7 +55,7 @@ class IntegratedSceneTest(unittest.TestCase):
         from quick.gestures import click, item, point, pump
         from ._fidelity_support import js
         win = self.host.window
-        win.resize(1400, 900)
+        fixed_viewport(win, 1400, 900)
         win.setProperty('viewMode', '3d')
         pump(500)
         cube = item(win, 'viewCube')
@@ -95,7 +95,7 @@ class IntegratedSceneTest(unittest.TestCase):
         from quick.gestures import click, drag, item, point, pump, wait_for
 
         win = self.host.window
-        win.resize(1440, 730)
+        fixed_viewport(win, 1440, 730)
         win.setProperty('viewMode', 'both')
         wait_for(lambda: win.property('viewsArrangement') == 'side' and self.view.isVisible())
         pump(500)
@@ -228,7 +228,7 @@ class IntegratedSceneTest(unittest.TestCase):
         # as needed to stay inside the visible scene (before R500 he went back to its corner at every change)
         where=lambda:(layer.property('avatarX'),layer.property('avatarY'))
         for width,height in ((1366,900),(1920,1080)):
-            self.host.window.resize(width,height)
+            fixed_viewport(self.host.window, width, height)
             settle(self.app,.1)
             self.assertTrue(wait_until(self.app,lambda:not layer.property('relocating'),4))
             corner=data(self.view,'[mapToItem(null,width,sceneHeight).x,mapToItem(null,width,sceneHeight).y]')

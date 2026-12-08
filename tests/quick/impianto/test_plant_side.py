@@ -84,8 +84,7 @@ class Panel(unittest.TestCase):
                                theme={'theme': 'light', 'accent': 'indigo', 'backgrounds': 'grey'})
         cls.host.bridge.accept_layout(cls.host.bridge.session.generation, results, keys)
         cls.win = cls.host.window
-        cls.win.resize(1600, 960)
-        cls.win.show()
+        _setup.show_fixture(cls.win)
         cls.plant = cls.host.parts.controllers['plant']
         cls.actions = cls.host.parts.controllers['plantActions']
         cls.host.shell.trigger('phase_plant')
@@ -97,7 +96,6 @@ class Panel(unittest.TestCase):
         cls.folder.cleanup()
 
     def setUp(self):
-        self.win.resize(1600, 960)
         self.actions.openSection('inverter')
         self.plant.selectString(-1)
         pump(350)

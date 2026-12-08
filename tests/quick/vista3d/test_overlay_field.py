@@ -33,7 +33,7 @@ class OverlayFieldTest(unittest.TestCase):
                                       roof=model.Roof(type='hip', tilt=30))]
         self.host = QuickWindow(p, Path(self.tmp.name), real_views=True)
         self.window = self.host.window
-        self.window.show()
+        _setup.show_fixture(self.window)
         settle(self.app, .1)
         self.window.setProperty('viewMode', '3d')
         settle(self.app, .2)

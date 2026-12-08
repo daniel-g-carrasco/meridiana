@@ -9,6 +9,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 import _setup
+from meridiana.gui.quick_lifetime import release_closed_scene
 from meridiana.gui.backend.controls import install_controls
 from meridiana.gui.backend import charts_bridge, charts_data
 
@@ -91,6 +92,7 @@ Window {{ visible: true; width: {width}; height: {height}; color: Theme.colors.v
 
     def dispose(self, window, engine):
         window.close()
+        release_closed_scene(window)
         engine.deleteLater()
         QCoreApplication.sendPostedEvents(engine, QEvent.Type.DeferredDelete)
 

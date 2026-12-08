@@ -17,6 +17,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from meridiana import i18n
+from meridiana.gui.quick_lifetime import release_closed_scene
 from meridiana.core.model import model, move
 from meridiana.gui.backend.plan import PlanController
 from meridiana.app.session import ProjectSession
@@ -62,11 +63,9 @@ class EditWindowTest(unittest.TestCase):
     def tearDown(self):
         self.window.close()
         self.controller.close()
+        release_closed_scene(self.window)
         self.engine.deleteLater()
-        APP.processEvents()
-        # now, as QuickWindow.close does: processEvents() never delivers it, the engine went in the middle of the next
-        # test's qWait, and the last one stayed alive until the process ended (tests/_setup.end_qt)
-        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QCoreApplication.sendPostedEvents(self.engine, QEvent.Type.DeferredDelete)
 
     def screen(self, point):
         return self.layer.mapToScene(QPointF(point[0], -point[1])).toPoint()

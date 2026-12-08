@@ -83,15 +83,31 @@ class WatchedResult(unittest.TextTestResult):
             faulthandler.cancel_dump_traceback_later()
             faulthandler.dump_traceback_later(LIMIT, exit=True)
         self._started = time.perf_counter()
-        self._failure_counts = len(self.failures), len(self.errors)
         super().startTest(test)
 
-    def stopTest(self, test):
-        # A later native window can stall before unittest prints its final summary.
+    def _report_last(self, label, entries):
+        # Report before teardown: the native scene can stall while cleaning up this same test.
         if os.environ.get("GITHUB_ACTIONS"):
-            failures, errors = self._failure_counts
-            self.printErrorList("FAIL", self.failures[failures:])
-            self.printErrorList("ERROR", self.errors[errors:])
+            self.printErrorList(label, entries[-1:])
+            self.stream.flush()
+
+    def addError(self, test, err):
+        super().addError(test, err)
+        self._report_last("ERROR", self.errors)
+
+    def addFailure(self, test, err):
+        super().addFailure(test, err)
+        self._report_last("FAIL", self.failures)
+
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err)
+        if err is not None:
+            if issubclass(err[0], test.failureException):
+                self._report_last("FAIL", self.failures)
+            else:
+                self._report_last("ERROR", self.errors)
+
+    def stopTest(self, test):
         super().stopTest(test)
         WatchedResult.times[test.id()] = time.perf_counter() - self._started
 
@@ -328,7 +344,11 @@ def watched_group(command, *, cwd, env):
                     _kill_tree(child)
                     return 1
                 try:
-                    return child.wait(timeout=remaining)
+                    code = child.wait(timeout=remaining)
+                    if code and time.time() - progress.stat().st_mtime >= LIMIT:
+                        name = progress.read_text(encoding="utf-8")
+                        print(f"Child exited with code {code} at the time limit in {name}", file=sys.stderr, flush=True)
+                    return code
                 except subprocess.TimeoutExpired:
                     continue
 

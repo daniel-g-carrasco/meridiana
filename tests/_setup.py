@@ -389,6 +389,12 @@ def fixed_viewport(window, width, height):
     window.resize(size)
 
 
+def show_fixture(window, size=(1600, 960)):
+    """Show at the test's viewport. Windows may fit even the initial QML size to its work area."""
+    window.show()
+    fixed_viewport(window, *size)
+
+
 def dispose(window) -> None:
     """Close a test's window and delete it now. A window only closed stays alive (the lambdas connected to its
     signals keep it), and every change of the application's palette or style sheet then polishes its widgets
@@ -397,9 +403,13 @@ def dispose(window) -> None:
     from PySide6.QtCore import QCoreApplication, QEvent
     if not shiboken6.isValid(window):
         return                                      # disposed of already (a test that made its window again)
+    from PySide6.QtQuick import QQuickWindow
     window.close()
+    if isinstance(window, QQuickWindow):
+        from meridiana.gui.quick_lifetime import release_closed_scene
+        release_closed_scene(window)
     window.deleteLater()
-    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    QCoreApplication.sendPostedEvents(window, QEvent.Type.DeferredDelete)
 
 
 os.environ.setdefault("LANGUAGE", "en")        # the tests read the source strings

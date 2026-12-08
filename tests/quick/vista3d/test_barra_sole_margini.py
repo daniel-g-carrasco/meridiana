@@ -36,9 +36,7 @@ class SunBarRoom(unittest.TestCase):
         cls.host = QuickWindow(project, Path(cls.folder.name), real_views=True, theme={'theme': 'light'})
         cls.host.bridge.accept_layout(cls.host.bridge.session.generation, results, keys)
         cls.win = cls.host.window
-        cls.win.show()
-        pump(80)
-        cls.win.resize(1920, 1000)          # wide: the plan and the 3D side by side (offscreen: after show)
+        _setup.show_fixture(cls.win, (1920, 1000))  # the plan and the 3D side by side
         pump(400)
         cls.win.showPhase('model')
         pump(1200)

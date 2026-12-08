@@ -203,7 +203,7 @@ class InProcess(unittest.TestCase):
             return lambda: seen.update(notice=shell.property("notice"), file=log.file())
         with mock.patch("sys.stderr"):
             self.assertEqual(self.run_main([str(project)], look), 0)
-        self.assertEqual(seen["file"], self.paths.log_file)
+        self.assertTrue(self.paths.log_file.samefile(seen["file"]), (self.paths.log_file, seen["file"]))
         self.assertIn("una prova di errore", seen["notice"])
         self.assertIn("meridiana.log", seen["notice"])
         self.assertIn("una prova di errore", self.paths.log_file.read_text(encoding="utf-8"))

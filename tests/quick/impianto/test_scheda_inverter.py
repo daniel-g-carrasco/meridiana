@@ -34,8 +34,7 @@ class InverterCard(unittest.TestCase):
         cls.host = QuickWindow(project, Path(cls.folder.name), real_views=True, theme={'theme': 'dark'})
         cls.host.bridge.accept_layout(cls.host.bridge.session.generation, results, keys)
         cls.win = cls.host.window
-        cls.win.show()
-        cls.win.resize(1500, 950)
+        _setup.show_fixture(cls.win, (1500, 950))
         cls.plant = cls.host.parts.controllers['plant']
         cls.host.shell.trigger('phase_plant')
         wait_for(lambda: not cls.plant.busy and cls.plant.units, 60)

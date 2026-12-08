@@ -89,9 +89,7 @@ class Sovrapposizioni(unittest.TestCase):
         results, keys, _ = jobs.layout_of(cls.session.project)
         cls.host.bridge.accept_layout(cls.session.generation, results, keys)
         cls.win = cls.host.window
-        cls.win.show()
-        pump(80)
-        cls.win.resize(1400, 860)
+        _setup.show_fixture(cls.win, (1400, 860))
         pump(200)
 
     @classmethod

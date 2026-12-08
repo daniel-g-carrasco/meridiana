@@ -97,7 +97,10 @@ jobs:
           QT_QUICK_BACKEND: software
       - name: Quick interface subgroups on the runner desktop
         timeout-minutes: 120
-        run: python -W default tools/quick_rif_tests.py
+        run: |
+          python -c "from PySide6.QtGui import QGuiApplication; app = QGuiApplication([]); s = app.primaryScreen(); print('Quick desktop', app.platformName(), s.name(), s.geometry(), 'available', s.availableGeometry(), 'DPR', s.devicePixelRatio())"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -W default tools/quick_rif_tests.py
         env:
           # the timed tests measure the runner here: they are checked on Daniel's computers (tests/quick/aiuti/tempi.py)
           MERIDIANA_TIMED: skip

@@ -24,12 +24,10 @@ class AnnotationDepth(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         host = QuickWindow(project, Path(tmp.name), real_views=True, theme={'reducedMotion': True})
         self.addCleanup(host.close)
-        host.window.resize(1100, 800)
-        host.window.show()
         # Wider once shown: what stays in view of the measure half behind the building is a share of the 3D view's
         # width and must hold the measure's pill. Since the right panel may grow in a narrow window the view
         # of a window 1100 wide is about 430 px, and that span was 55 px, a pixel short of the pill.
-        host.window.resize(1400, 800)
+        _setup.show_fixture(host.window, (1400, 800))
         host.window.setProperty('viewMode', '3d')
         self.assertTrue(_setup.wait_until(app, lambda: host.window.findChild(QObject, 'viewport3d') is not None))
         view = host.window.findChild(QObject, 'viewport3d')

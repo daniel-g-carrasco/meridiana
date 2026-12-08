@@ -74,7 +74,7 @@ class MeasureInThe3DView(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.host = QuickWindow(shed(), Path(self.tmp.name), real_views=True)
         self.window = self.host.window
-        self.window.show()
+        _setup.show_fixture(self.window)
         self.window.setProperty("viewMode", "3d")
         self.assertTrue(_setup.wait_until(self.app, lambda: self.window.findChild(QObject, "viewport3d") is not None))
         self.view = self.window.findChild(QObject, "viewport3d")
