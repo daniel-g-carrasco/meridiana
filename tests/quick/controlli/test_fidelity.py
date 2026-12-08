@@ -1,4 +1,5 @@
 """Real control states, compared with the authoritative Widgets palette and geometry."""
+from contextlib import ExitStack
 import unittest
 
 from PySide6.QtCore import QObject, QPoint, QUrl, Qt
@@ -18,7 +19,12 @@ class FidelityTest(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication(['control-fidelity'])
 
+    def setUp(self):
+        self.current_scene = self.enterContext(ExitStack())
+
     def scene(self, body, dark=False):
+        # Each variant owns the desktop until the next one starts.
+        self.current_scene.close()
         engine = QQmlEngine()
         theme = install_controls(engine, dict(theme='dark' if dark else 'light', reducedMotion=True))
         errors = []
@@ -33,6 +39,14 @@ class FidelityTest(unittest.TestCase):
         window.setColor(QColor(theme.colors['panel']))
         window.resize(640, 460)
         root.setParentItem(window.contentItem())
+
+        def cleanup():
+            window.close()
+            delete(root)
+            delete(window)
+            delete(engine)
+            self.assertEqual(errors, [])
+        self.current_scene.callback(cleanup)
         window.show()
         window.requestActivate()
         self.assertTrue(QTest.qWaitForWindowExposed(window))
@@ -42,13 +56,6 @@ class FidelityTest(unittest.TestCase):
         QTest.mouseMove(window, QPoint(620, 440))
         QTest.qWait(40)
 
-        def cleanup():
-            window.close()
-            delete(root)
-            delete(window)
-            delete(engine)
-            self.assertEqual(errors, [])
-        self.addCleanup(cleanup)
         return root, window, theme
 
     @staticmethod
@@ -100,7 +107,6 @@ class FidelityTest(unittest.TestCase):
                                      for a, b in zip(actual.pixelColor(x, y).getRgb()[:3],
                                                      expected.pixelColor(x, y).getRgb()[:3], strict=True))
                     self.assertLessEqual(difference, 1)
-                    self.doCleanups()
 
     def test_icon_raster_tracks_fractional_layout_size_and_snaps_its_origin(self):
         root, window, _ = self.scene('M.Icon { x: 0.25; y: 0.25; width: 16.5; height: width; name: "panel-left" }')
@@ -146,7 +152,6 @@ class FidelityTest(unittest.TestCase):
                                      for a, b in zip(actual.pixelColor(px, py).getRgb()[:3],
                                                      expected.pixelColor(px, py).getRgb()[:3], strict=True))
                     self.assertLessEqual(difference, 1)
-                    self.doCleanups()
 
     def test_field_takes_focus_on_pointer_press(self):
         field, window, theme = self.scene('M.TextField { width: 180; text: "Nome" }')

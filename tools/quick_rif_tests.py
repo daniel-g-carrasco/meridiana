@@ -109,7 +109,12 @@ def main():
         if args.list:
             print(' '.join(command), flush=True)
         else:
-            code = subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
+            group_env = env
+            if sys.platform == 'win32' and name == 'quick/controlli':
+                # Compare the 2D controls with QPainter on native windows. The shader tests
+                # explicitly request RHI in their children; the native frame suite keeps D3D11.
+                group_env = {'QT_QUICK_BACKEND': 'software', **env}
+            code = subprocess.run(command, cwd=ROOT, env=group_env, check=False).returncode
             if code:
                 failures.append((name, code))
         print('::endgroup::', flush=True)

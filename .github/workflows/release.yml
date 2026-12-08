@@ -35,14 +35,18 @@ jobs:
   version:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      app_version: ${{ steps.version.outputs.app_version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: The tag matches __version__
+        id: version
         run: |
           v="$(python3 -c 'import sys; sys.path.insert(0, "src"); import meridiana as p; print(p.__version__)')"
           echo "__version__ = $v"
+          echo "app_version=$v" >> "$GITHUB_OUTPUT"
           case "${GITHUB_REF}" in
             refs/tags/v*)
               if [ "v$v" != "${GITHUB_REF_NAME}" ]; then
@@ -54,7 +58,11 @@ jobs:
     # a tag, or asked by hand: the suite on a real desktop, then the package
     needs: version
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 180
+    env:
+      APP_VERSION: ${{ needs.version.outputs.app_version }}
+      # Use Direct3D's WARP adapter on the hosted Windows desktop.
+      QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
     defaults:
       run:
         shell: pwsh
@@ -116,12 +124,13 @@ jobs:
                            "$i\share\icons\phosphor\map-trifold-duotone.svg", "$i\share\icons\fv\colmo-duotone.svg", "$i\share\manuale\README.md",
                            "$i\meridiana\gui\paper\ReportScene.qml", "$i\meridiana\gui\qml\Meridiana\Shell\Workbench.qml",
                            "$i\meridiana\data\catalog\data\modules_cec.json.gz", "$i\meridiana\app\assistant\kokoro_worker.py",
+                           "$i\onnxruntime\capi\onnxruntime_providers_shared.dll",
                            "$i\meridiana\app\report\lo_measure.py", "$i\pvlib\data\LinkeTurbidities.h5")) {
             if (-not (Test-Path $f)) { Write-Error "missing: $f"; exit 1 }
           }
           foreach ($f in @("$i\PySide6\Qt6WebEngineCore.dll", "$i\PySide6\qml\QtWebEngine", "$i\PySide6\Qt63DRender.dll",
                            "$i\PySide6\Qt6Charts.dll", "$i\PySide6\avcodec-*.dll", "$i\PySide6\plugins\qmltooling",
-                           "$i\PySide6\plugins\texttospeech\qtexttospeech_mock.dll", "$i\onnxruntime")) {
+                           "$i\PySide6\plugins\texttospeech\qtexttospeech_mock.dll")) {
             if (Test-Path $f) { Write-Error "must not be there: $f"; exit 1 }
           }
           "bundle: {0:N0} MB" -f ((Get-ChildItem dist\Meridiana -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
@@ -138,18 +147,16 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Error "package_check: exit code $($p.ExitCode)"; exit 1 }
       - name: Portable zip
         run: |
-          $v = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME } else { 'dev' }
-          7z a -tzip -mx=5 "dist\meridiana-$v-windows-x64-portable.zip" .\dist\Meridiana | Out-Null
+          7z a -tzip -mx=5 "dist\meridiana-v$env:APP_VERSION-windows-x64-portable.zip" .\dist\Meridiana | Out-Null
       - name: Installer (Inno Setup, preinstalled on windows-2025)
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { Write-Error "ISCC.exe not found: the image changed, download it as the GTK workflow did"; exit 1 }
-          $version = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME.Substring(1) } else { 'dev' }
-          & $iscc "/DAppVersion=$version" "build-aux\windows\meridiana.iss"
+          & $iscc "/DAppVersion=$env:APP_VERSION" "build-aux\windows\meridiana.iss"
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Silent install, start, update over the running program, the project type
         run: |
-          $setup = (Get-ChildItem dist -Filter 'meridiana-setup-*.exe' | Select-Object -First 1).FullName
+          $setup = (Get-Item "dist\meridiana-setup-v$env:APP_VERSION-windows-x64.exe").FullName
           $opts = '/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART'
           $p = Start-Process $setup -ArgumentList $opts -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Error "install: $($p.ExitCode)"; exit 1 }
@@ -162,17 +169,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $open = (Get-ItemProperty 'HKCU:\Software\Classes\Meridiana.Project\shell\open\command').'(default)'
           if ($open -notlike '*Meridiana.exe*%1*') { Write-Error "the .mer files are not associated: $open"; exit 1 }
-          Start-Process "$env:LOCALAPPDATA\Programs\Meridiana\Meridiana.exe"
+          $type = (Get-ItemProperty 'HKCU:\Software\Classes\.mer').'(default)'
+          if ($type -ne 'Meridiana.Project') { throw "Unexpected .mer project type: $type" }
+          $exe = Join-Path $app 'Meridiana.exe'
+          $started = Start-Process $exe -PassThru
           Start-Sleep 20
-          if (-not (Get-Process Meridiana -ErrorAction SilentlyContinue)) { Write-Error 'the program did not start'; exit 1 }
+          if ($started.HasExited) { throw 'The installed program exited before the update' }
           $p = Start-Process $setup -ArgumentList ($opts + '/LOG=update.log') -PassThru
           if (-not $p.WaitForExit(300000)) { Write-Error 'Setup did not finish'; exit 1 }
           if ($p.ExitCode -ne 0) { Write-Error "update over a running program: $($p.ExitCode)"; exit 1 }
           python tools/package_notices.py $share
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Start-Sleep 20
-          if (-not (Get-Process Meridiana -ErrorAction SilentlyContinue)) { Write-Error 'the program was not started again'; exit 1 }
-          Get-Process Meridiana | Stop-Process
+          if (-not $started.HasExited) { throw 'Setup did not stop the original process' }
+          $restarted = Get-Process Meridiana -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 }
+          if (-not $restarted) { throw 'The installed window did not reopen after the update' }
+          $restarted | Stop-Process
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:

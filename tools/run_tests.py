@@ -78,9 +78,15 @@ class WatchedResult(unittest.TextTestResult):
             faulthandler.cancel_dump_traceback_later()
             faulthandler.dump_traceback_later(LIMIT, exit=True)
         self._started = time.perf_counter()
+        self._failure_counts = len(self.failures), len(self.errors)
         super().startTest(test)
 
     def stopTest(self, test):
+        # A later native window can stall before unittest prints its final summary.
+        if os.environ.get("GITHUB_ACTIONS"):
+            failures, errors = self._failure_counts
+            self.printErrorList("FAIL", self.failures[failures:])
+            self.printErrorList("ERROR", self.errors[errors:])
         super().stopTest(test)
         WatchedResult.times[test.id()] = time.perf_counter() - self._started
 
