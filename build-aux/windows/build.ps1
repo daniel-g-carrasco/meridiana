@@ -29,6 +29,8 @@ if ($LASTEXITCODE) { throw 'make_ico failed' }
 if ($LASTEXITCODE) { throw 'PyInstaller failed' }
 & $Python tools\package_notices.py dist\Meridiana\_internal\share
 if ($LASTEXITCODE) { throw 'The bundle notices are missing or differ from the source' }
+& $Python tools\package_contents.py dist\Meridiana\_internal
+if ($LASTEXITCODE) { throw 'The bundle lacks something it must hold or holds something it must not' }
 if (-not $SkipCheck) {
     # the package checked from end to end, offscreen and with a profile of its own (meridiana.gui.package_check): the
     # project opened, its year computed by the computation's process, every phase shown, the report written

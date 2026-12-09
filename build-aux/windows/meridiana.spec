@@ -45,6 +45,18 @@ for language in ('', 'en'):
     if not (ROOT / 'docs' / 'manuale' / language / 'README.md').is_file():
         sys.exit('Both Italian and English manuals are required in docs/manuale and docs/manuale/en')
 
+# Every module of the program goes in by name: the Quick finds its parts by name (parts.discover) and the workers start
+# as `Meridiana.exe -m meridiana...`. collect_submodules imports the package in a child process that sees only this
+# process's sys.path: build.ps1 sets PYTHONPATH, the release workflow does not, and the empty answer used to be taken
+# without a word (the runner's bundle lost 115 modules, among them the voice's, and with it Qt's speech plugins).
+sys.path.insert(0, str(SRC.parent))
+PROGRAM_MODULES = collect_submodules('meridiana')
+LOST = sorted({'.'.join(path.relative_to(SRC.parent).with_suffix('').parts).removesuffix('.__init__')
+               for path in SRC.rglob('*.py')} - set(PROGRAM_MODULES))
+if LOST:
+    sys.exit(f'collect_submodules did not find {len(LOST)} modules of the program, for example {LOST[:3]}: '
+             'is src/ the package root it imports from?')
+
 import pvlib  # noqa: E402  (the venv's: its tables)
 
 PVLIB_TABLES = Path(pvlib.__file__).parent / 'data'
@@ -105,7 +117,7 @@ a = Analysis(
     # typst: the report's layout, a compiled module (typst._typst) imported only when a report is made
     # r28: every module of the program: the Quick finds its parts by name (parts.discover) and starts its workers as
     # `Meridiana.exe -m meridiana.gui.backend...` (meridiana_main.py), which no import of the window names
-    hiddenimports=[*collect_submodules('meridiana'), *voice_imports, 'keyring.backends.Windows', 'ifcopenshell.geom', 'typst', 'typst._typst',
+    hiddenimports=[*PROGRAM_MODULES, *voice_imports, 'keyring.backends.Windows', 'ifcopenshell.geom', 'typst', 'typst._typst',
                    *collect_submodules('ifcopenshell.express.rules'),
                    *['ifcopenshell.api.' + family for family in
                      ('project', 'root', 'unit', 'context', 'georeference', 'aggregate')]],

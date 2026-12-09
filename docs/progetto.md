@@ -251,3 +251,5 @@ Dal rapporto `studio/18-prove/H-pacchetti.md`. Le misure sono del PC di Daniel (
 [V] 08/12/2026. Le prove della Relazione con pagine sintetiche usano lo stesso slot di attivazione della finestra. Solo il preriscaldamento del processo PDF viene escluso. Le viste di prova vengono distrutte mentre il backend è ancora disponibile.
 
 [V] 08/12/2026. Le prove Windows dei controlli 2D chiudono la scena precedente prima di aprire la successiva e confrontano i pixel con il raster di Qt. Il controllo dei fotogrammi Direct3D resta separato. Il pacchetto della versione 0.2.3 contiene la libreria ONNX della voce. La verifica del programma congelato ha aperto il progetto di esempio, calcolato l’anno e scritto la relazione PDF.
+
+[V] 09/12/2026. Il pacchetto Windows costruito dal flusso di rilascio perdeva 115 moduli del programma, tra cui quello della voce, e con essi i plugin vocali di Qt: lo spec ora mette src sul percorso di importazione e si ferma se un modulo manca. I controlli del contenuto stanno in tools/package_contents.py, usato dal flusso e da build.ps1. Un lancio a mano del flusso con package_only salta le prove e fa solo il pacchetto.

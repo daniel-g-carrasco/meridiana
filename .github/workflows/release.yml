@@ -18,6 +18,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      package_only:
+        description: 'Package only: skip the test steps and run the bundle, the zip, the installer and the install checks'
+        type: boolean
+        default: false
 
 # read-only for every job: only "release" writes (the release itself), and it runs nothing of the build
 permissions:
@@ -82,7 +87,11 @@ jobs:
           python -c "import PySide6.QtQuick3D, PySide6.QtPdf; print('Quick3D and Pdf present')"
       - name: The catalogues, with the compiler of compile_po.py (the runner has no msgfmt)
         run: python tools/compile_po.py
+      # A run by hand with "package_only" skips the five test steps below (up to the Direct3D 11 frames) to try the
+      # package alone in minutes instead of hours. A v* tag never skips them: the condition holds only for
+      # workflow_dispatch with the input true.
       - name: Tests by group on the runner's desktop
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.package_only }}
         run: |
           foreach ($group in "nucleo", "calcoli", "formati") {
             Write-Output "tests/$group"
@@ -90,6 +99,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
       - name: Portable profile contracts offscreen
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.package_only }}
         run: python -W default tools/run_tests.py --names profili.contracts
         env:
           PYTHONPATH: '${{ github.workspace }}/src;${{ github.workspace }}/tests'
@@ -100,6 +110,7 @@ jobs:
       # this one does; its log and the groups that failed are kept in the artifact (build/quick-native/).
       - name: Quick interface subgroups on the runner desktop
         id: quick
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.package_only }}
         continue-on-error: true
         timeout-minutes: 120
         run: |
@@ -124,7 +135,7 @@ jobs:
           # the timed tests measure the runner here: they are checked on Daniel's computers (tests/quick/aiuti/tempi.py)
           MERIDIANA_TIMED: skip
       - name: Quick interface subgroups, what failed
-        if: always()
+        if: ${{ always() && (github.event_name != 'workflow_dispatch' || !inputs.package_only) }}
         continue-on-error: true
         run: |
           New-Item -ItemType Directory -Force build/quick-native | Out-Null
@@ -138,6 +149,7 @@ jobs:
       # on the runner's desktop, not offscreen: Direct3D 11 (WARP) draws the frames that the detectors read
       # native windows on the runner's desktop, like the step above: reported, not blocking the release
       - name: Quick frames on Direct3D 11
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.package_only }}
         continue-on-error: true
         timeout-minutes: 15
         run: python -W default -m unittest quick.shell.test_native_frames
@@ -154,24 +166,8 @@ jobs:
           $i = "dist\Meridiana\_internal"
           python tools/package_notices.py "$i\share"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          foreach ($f in @("$i\PySide6\translations\qtbase_it.qm", "$i\PySide6\qml\QtQuick3D\qmldir",
-                           "$i\PySide6\qml\QtQuick3D\Helpers\qmldir", "$i\PySide6\plugins\platforms\qwindows.dll",
-                           "$i\PySide6\plugins\texttospeech\qtexttospeech_sapi.dll",
-                           "$i\PySide6\plugins\multimedia\windowsmediaplugin.dll",
-                           "$i\share\locale\it\LC_MESSAGES\meridiana.mo", "$i\share\fonts\inter\Inter-Regular.ttf",
-                           "$i\share\icons\phosphor\map-trifold-duotone.svg", "$i\share\icons\fv\colmo-duotone.svg", "$i\share\manuale\README.md",
-                           "$i\meridiana\gui\paper\ReportScene.qml", "$i\meridiana\gui\qml\Meridiana\Shell\Workbench.qml",
-                           "$i\meridiana\data\catalog\data\modules_cec.json.gz", "$i\meridiana\app\assistant\kokoro_worker.py",
-                           "$i\onnxruntime\capi\onnxruntime_providers_shared.dll",
-                           "$i\meridiana\app\report\lo_measure.py", "$i\pvlib\data\LinkeTurbidities.h5")) {
-            if (-not (Test-Path $f)) { Write-Error "missing: $f"; exit 1 }
-          }
-          foreach ($f in @("$i\PySide6\Qt6WebEngineCore.dll", "$i\PySide6\qml\QtWebEngine", "$i\PySide6\Qt63DRender.dll",
-                           "$i\PySide6\Qt6Charts.dll", "$i\PySide6\avcodec-*.dll", "$i\PySide6\plugins\qmltooling",
-                           "$i\PySide6\plugins\texttospeech\qtexttospeech_mock.dll")) {
-            if (Test-Path $f) { Write-Error "must not be there: $f"; exit 1 }
-          }
-          "bundle: {0:N0} MB" -f ((Get-ChildItem dist\Meridiana -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          python tools/package_contents.py $i
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       # offscreen, as build.ps1 runs it and as it was tried on the PC (r28): the window, the year by the computation's
       # process, every phase, the report; the 3D pictures of the report need a graphics card and are not asked for here
       - name: Check of the bundle (the Quick window offscreen, a profile of its own, a sample project)
