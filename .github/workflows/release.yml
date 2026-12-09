@@ -58,7 +58,7 @@ jobs:
     # a tag, or asked by hand: the suite on a real desktop, then the package
     needs: version
     runs-on: windows-2025
-    timeout-minutes: 180
+    timeout-minutes: 240
     env:
       APP_VERSION: ${{ needs.version.outputs.app_version }}
       # Use Direct3D's WARP adapter on the hosted Windows desktop.
@@ -106,9 +106,20 @@ jobs:
           New-Item -ItemType Directory -Force build/quick-native | Out-Null
           python -c "from PySide6.QtGui import QGuiApplication; app = QGuiApplication([]); s = app.primaryScreen(); print('Quick desktop', app.platformName(), s.name(), s.geometry(), 'available', s.availableGeometry(), 'DPR', s.devicePixelRatio())"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # cmd merges the two streams: PowerShell would wrap every line of stderr as an error record
-          cmd /c "python -W default tools/quick_rif_tests.py 2>&1" | Tee-Object -FilePath build/quick-native/groups.log
-          exit $LASTEXITCODE
+          # a process of its own with a hard limit: a stuck child keeps the step's pipe open past timeout-minutes,
+          # so the whole tree is ended here and the package steps below always get their time
+          $p = Start-Process -FilePath python -ArgumentList '-W', 'default', 'tools/quick_rif_tests.py' -NoNewWindow -PassThru `
+            -RedirectStandardOutput build/quick-native/groups.log -RedirectStandardError build/quick-native/groups.err
+          $null = $p.Handle
+          $done = $p.WaitForExit(100 * 60 * 1000)
+          if (-not $done) {
+            taskkill /T /F /PID $p.Id | Out-Null
+            Start-Sleep -Seconds 5
+            'Test timed out: the native Quick groups ran past 100 minutes and were ended' | Add-Content build/quick-native/groups.log
+          }
+          Get-Content build/quick-native/groups.log, build/quick-native/groups.err -ErrorAction SilentlyContinue
+          if (-not $done) { exit 1 }
+          exit $p.ExitCode
         env:
           # the timed tests measure the runner here: they are checked on Daniel's computers (tests/quick/aiuti/tempi.py)
           MERIDIANA_TIMED: skip
