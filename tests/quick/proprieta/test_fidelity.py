@@ -73,9 +73,10 @@ class Fidelity(unittest.TestCase):
         notes = 'Synthetic report notes\n\nSecond paragraph.\n'
         checks._came(dict(items=[Item('warn', 'layout', 'Check the roof', target=('site',))],
                           extras=[], names={}, notes=notes))
-        view.forceActiveFocus()
-        wait_for(lambda: view.property('currentItem') is not None, seconds=5)
-        view.property('currentItem').forceActiveFocus()
+        # The list keeps the previous model's current row (index -1) until the new rows are made: focus the new one.
+        wait_for(lambda: item(window, 'checks-row-0', required=False) is not None, seconds=5)
+        pump()
+        item(window, 'checks-row-0').forceActiveFocus()
         focus = window.activeFocusItem()
         self.assertIsNotNone(focus)
         before = (point(view, 0, 0), view.size(), view.property('contentY'))
