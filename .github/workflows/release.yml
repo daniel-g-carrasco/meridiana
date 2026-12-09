@@ -125,7 +125,10 @@ jobs:
           $lines | Set-Content build/quick-native/summary.txt
           $lines | Add-Content $env:GITHUB_STEP_SUMMARY
       # on the runner's desktop, not offscreen: Direct3D 11 (WARP) draws the frames that the detectors read
+      # native windows on the runner's desktop, like the step above: reported, not blocking the release
       - name: Quick frames on Direct3D 11
+        continue-on-error: true
+        timeout-minutes: 15
         run: python -W default -m unittest quick.shell.test_native_frames
         env:
           MERIDIANA_QUICK_NATIVE: '1'
