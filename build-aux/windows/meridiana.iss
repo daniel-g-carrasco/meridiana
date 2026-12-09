@@ -51,7 +51,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 ; an update closes the running program (CloseApplications asks the Restart Manager); the program asks to save the
 ; project before it starts Setup (the update's dialog), and its recovery copy covers the rest
-CloseApplications=yes
+; force: the program's worker processes have no window and cannot be asked to close, so the Restart Manager
+; ends them after asking; without it a silent Setup aborts while any of them is running
+CloseApplications=force
 RestartApplications=no
 ; the .mer files open with Meridiana: Explorer is told when the associations change
 ChangesAssociations=yes
