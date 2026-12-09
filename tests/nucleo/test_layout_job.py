@@ -136,7 +136,9 @@ class Strings(unittest.TestCase):
         self.assertEqual(by_job.realigned, [("1.1.1", 3, ["South"])])
         self.assertEqual(by_job.realigned, reference.realigned)
         self.assertEqual(by_job.project.energy["strings"], reference.project.energy["strings"])
-        same = lambda s: {k: v for k, v in photo_of(s.project).items() if k != "bim_id"}    # noqa: E731
+        # the two sessions are made one after the other: their clock stamps may fall in different seconds
+        same = lambda s: {k: v for k, v in photo_of(s.project).items()    # noqa: E731
+                          if k not in ("bim_id", "created", "modified")}
         self.assertEqual(same(by_job), same(reference), "the project as the session's realign leaves it")
         self.assertEqual(by_job.photo(), photo_of(by_job.project), "the photo is the project in hand")
         self.assertEqual(len(told_by_job), 1, "the layout and the strings told once")
