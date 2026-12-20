@@ -101,7 +101,7 @@ def texts(*, profile_id: str = "it") -> dict[str, Help]:
               "does the same."),
             manual="1-modello.md#lati"),
         'plant.defaults': h(
-            _("Defaults for the next sub-fields"), _("Mounting"),
+            _("Default layout"), _("Mounting"),
             _('No sub-field is selected: these settings hold for the sub-fields you draw from now on, '
               'for «Fill an area» and for «A sub-field on each pitch». The sub-fields already drawn '
               'do not change; select one to change it.'),

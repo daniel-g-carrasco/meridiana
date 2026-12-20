@@ -129,22 +129,7 @@ T.Popup {
             }
         }
     }
-    // Daniel 27/11/2026 (Quotario: a revision note open, the export's error window came under it and the note covered
-    // its title, while the veil darkened only the table): what is not modal never stands over a modal window. When a
-    // modal window comes after it (its veil, ModalVeil, enters Qt's overlay) it closes; what opens over a window already
-    // there stays with it. The kit keeps the same rule in Menu.qml and ToolTip.qml; in Meridiana, so far, only here.
     readonly property Item overlayLayer: T.Overlay.overlay
-    property int veilsAtOpen: 0
-    function closeUnderVeil() { if (root.visible && !root.modal && root.veilCount() > root.veilsAtOpen) root.close() }
-    function veilCount() { return overlayLayer ? overlayLayer.children.filter(c => c.objectName === "modalVeil").length : 0 }
-    property Connections veilCounter: Connections { target: root; function onAboutToShow() { root.veilsAtOpen = root.veilCount() } }
-    property Connections modalWatch: Connections {
-        target: root.visible && !root.modal ? root.overlayLayer : null
-        // a turn later: never while Qt is still laying the window into its overlay
-        function onChildrenChanged() { if (root.veilLater) root.veilLater.restart() }
-    }
-    // The turn later is a timer of its own, not Qt.callLater: a call left in Qt's queue reached a tooltip already being
-    // destroyed (the overlay's children change when it leaves) and the process fell on Linux; a timer dies with its owner
-    property Timer veilLater: Timer { interval: 0; onTriggered: root.closeUnderVeil() }
+    property PopupGuard popupGuard: PopupGuard { popup: root; layer: root.overlayLayer }
     T.Overlay.modal: ModalVeil { progress: revealer.shown }
 }

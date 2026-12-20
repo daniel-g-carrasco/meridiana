@@ -2,6 +2,7 @@
 import math
 import unittest
 
+from PySide6.QtGui import QFontMetricsF
 from PySide6.QtTest import QTest
 
 from meridiana.core.model import model
@@ -64,9 +65,12 @@ class SidePillsWindow(unittest.TestCase):
         for side in (9, 10, 11):
             pill, badge = self.visual(f'sidePill{side}'), self.visual(f'sideBadge{side}')
             self.assertIsNotNone(badge, side)
-            digits = next(c for c in badge.childItems() if c.property('text') is not None)
-            self.assertEqual(digits.property('text'), str(side + 1))
-            self.assertGreaterEqual(badge.width(), digits.property('contentWidth') + 6, side)
+            # A turned pill keeps its number upright on the view, outside the rotated disc.
+            host = pill.parentItem() if pill.rotation() else badge
+            digits = next(c for c in host.childItems() if c.property('badgeText') == str(side + 1))
+            self.assertTrue(digits.isVisible())
+            advance = QFontMetricsF(digits.property('badgeFont')).horizontalAdvance(digits.property('badgeText'))
+            self.assertGreaterEqual(badge.width(), advance + 6, side)
             self.assertLessEqual(badge.x() + badge.width(), pill.width(), side)
             length = next((c for c in pill.childItems() if c.property('text') and 'm' in c.property('text')), None)
             if length is not None and length.isVisible():

@@ -14,6 +14,7 @@ import numpy as np
 import shapely
 from shapely.geometry import Point, Polygon
 
+from meridiana.app.interface import navigation
 from meridiana.core.model import canopies, clipboard, fixed_tables, model, move
 from meridiana.core.layout import layout, manual, room
 from meridiana.core.geometry import props, roof_vertices, roofs, sides, squaring, sweep
@@ -347,10 +348,11 @@ class PlanEditor:
             self.hint = _("Click: string to erase · Esc: leave")
         elif self.gesture is not None and self.gesture.grip and not self.gesture.typing:
             self.hint = _("Click: apply · Enter/Space: move or rotate · C: copy · Esc: cancel")
+            self.hint += " · " + (navigation.move_hint() if self.gesture.mode == "move" else navigation.rotate_hint())
         elif self.tool == "rotate" or self.gesture is not None and self.gesture.mode == "rotate":
-            self.hint = _("Click: angle · Enter: apply · Ctrl: 5° · Shift: 90° · C: copy · Esc: cancel")
+            self.hint = navigation.rotate_hint()
         elif self.tool == "move":
-            self.hint = (_("Click: destination · Enter: apply · Tab: direction · Ctrl: copy · Esc: cancel")
+            self.hint = (_("Click: destination · Enter: apply · Tab: direction · Alt: copy · Esc: cancel")
                          if self.gesture is not None and self.gesture.base is not None else
                          _("Click: base point · R: rotate · arrows: move · Esc: leave"))
         elif self.swept or self.swept_things:
@@ -717,9 +719,9 @@ class PlanEditor:
                 rings = [m.corners for m in getattr(self.results.get(sfid), "modules", []) if m.key == key]
             else:
                 rings = move.moving(self.project, g.kind, g.oid)
-            transform = (move.turn(what["cx"], what["cy"], what["degrees"]) if what["mode"] == "rotate"
+            transform = (move.rotation(self.project, g.kind, g.oid, what["cx"], what["cy"], what["degrees"]) if what["mode"] == "rotate"
                          else move.shift(what["dx"], what["dy"]))
-            self.preview["rings"] = [move.moved(ring, transform) for ring in rings]
+            self.preview["rings"] = [move.moved(ring, transform, subfield=g.kind == "subfield") for ring in rings]
             active = what['mode'] == 'rotate' or g.base is not None or bool(g.typing)
             if not active:
                 self.preview['rings'] = []
@@ -743,12 +745,14 @@ class PlanEditor:
 
     def _transform(self, mods):
         g = self.gesture
+        duplicate = g.copy or "alt" in mods
         if g.mode == "rotate":
             about = g.about or g.middle
             return {"mode": "rotate", "cx": about[0], "cy": about[1],
-                    "degrees": g.angle(self.pointer, move.angle_step(mods) if self.snaps_on else 0), "copy": g.copy}
+                    "degrees": g.angle(self.pointer, move.angle_step(mods) if self.snaps_on else 0,
+                                       move.rotation_frame(self.project, g.kind, g.oid)), "copy": duplicate}
         dx, dy = g.offset(self.pointer)
-        return {"mode": "move", "dx": dx, "dy": dy, "copy": g.copy or "ctrl" in mods}
+        return {"mode": "move", "dx": dx, "dy": dy, "copy": duplicate}
 
     def _commit_gesture(self, mods):
         g = self.gesture
@@ -941,6 +945,10 @@ class PlanEditor:
             return [{"type": "changed", "command": typ}]
         if typ.startswith("erase_"):
             return self._erase(typ, c["sfid"], c["key"])
+        if typ == "ridge_vertex":
+            bid = roof_vertices.owner_of(*self.selection[:2])
+            self._edit(_("Edit roof corners"), lambda p: roof_vertices.move_ridge(p, bid, c["index"], c["point"]))
+            return [{"type": "changed", "command": typ}]
         if typ == "add_vertices":
             return self._add_vertices(c)
         if typ in ("vertex", "vertices", "side", "square", "side_shift"):
@@ -1020,8 +1028,7 @@ class PlanEditor:
             covering = b.roof.covering or roofs.DEFAULT_COVERING
             tilt = b.roof.tilt if b.roof.type in model.PITCHED and b.roof.tilt > 0 else roofs.proposed_tilt(covering)
             height = c.get("height")
-            found = roofs.from_ridge(b.footprint, points, b.height, tilt, height)
-            free = roofs.off_axis_pitches(b.footprint, points, b.height, height, tilt) if found.off_axis else None
+            found, free = roofs.drawn_ridge(b.footprint, points, b.height, tilt, height)
 
             def ridge(p):
                 building = p.building(b.id)

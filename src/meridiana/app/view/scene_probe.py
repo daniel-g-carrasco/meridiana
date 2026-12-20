@@ -9,8 +9,7 @@ float32); the corners, middles and edges within the tolerance in pixels around t
 met, win over the face. The edges are the sides of the faces, not the diagonals that split a face into triangles:
 built once per scene, as Hits is. A point taken from the geometry (a corner, a middle, a point on an edge) is exact;
 a free point on a face is not (the tool writes «≈»). The ray that meets no face goes to the ground (height 0), or to
-nothing when the view shows an IFC model as context (its geometry is not the project's: it is not snapped to, and the
-ground behind it would be a point through it).
+nothing when the view shows an IFC model as context (the section picker supplies IFC snaps before this project fallback).
 
 The modules are not among the triangles (the view draws them as instances): a ray on a module meets the roof under it.
 """
@@ -22,7 +21,8 @@ import numpy as np
 from meridiana.app.view.hit3d import Hits, inside_bounds
 from meridiana.app.view.measure_tool import Probe
 
-TOLERANCE_PX = 10.0     # the reach of a snap, in pixels, as in the plan (plan_probe.PlanProbe)
+from meridiana.core.geometry.snapping import Snapper, TOLERANCE_PX, median
+
 WELD = 1e-4             # corners closer than this (metres) are one corner: the triangles are the view's float32
 COPLANAR = 0.9998       # two faces whose normals are this close are one face: the side between them is a diagonal
 SEEN = 1e-3             # a face met this close before a corner (metres) is its own: the corner is seen
@@ -152,8 +152,41 @@ class SceneProbe:
         if found is not None:
             kind, point, on = found
             edge = on if on is not None else edge
-            return Probe(tuple(map(float, point)), kind, edge=edge, normal=normal, exact=True, ray=ray)
-        return Probe(tuple(map(float, point)), kind, edge=edge, normal=normal, exact=False, ray=ray)
+            guides = median(on, point) if wanted.polar and kind == "midpoint" and on else ()
+            return Probe(tuple(map(float, point)), kind, edge=edge, normal=normal, exact=True, ray=ray,
+                         guides=tuple(guides))
+        guides = ()
+        if wanted.polar and wanted.chain and normal and abs(normal[2]) > 1e-6:
+            # Infer only on the visible face. Never turn a plan extension into a hit behind the model.
+            scale = fixed + spread * reach
+            snap = self._plan_snap(point, wanted.chain, scale, bounds)
+            if snap and snap.guides:
+                xy = np.asarray(snap.point)
+                z = point[2] - np.dot(xy-point[:2], normal[:2]) / normal[2]
+                candidate = np.array([*xy, z])
+                if (np.linalg.norm(candidate-point) <= self.tolerance_px * scale
+                        and inside_bounds(candidate, bounds) and self._visible(o, candidate, bounds)):
+                    sight = candidate-o
+                    distance = np.linalg.norm(sight)
+                    hit = self.hits.cast(o, sight/distance, bounds) if met and distance > SEEN else None
+                    if (not met and ground) or (hit and abs(hit[0]-distance) <= SEEN):
+                        point, guides = candidate, tuple(snap.guides)
+        return Probe(tuple(map(float, point)), kind, edge=edge, normal=normal, exact=False, ray=ray, guides=guides)
+
+    def _plan_snap(self, point, chain, scale, bounds):
+        """Project just the local edges onto the plan and use the drawing engine for direction and extension."""
+        if not len(self.edges) or scale <= 0:
+            return None
+        radius = Snapper.REACH * self.tolerance_px * scale
+        near = np.all((self.edges.min(axis=1) <= point+radius) & (self.edges.max(axis=1) >= point-radius), axis=1)
+        edges = self.edges[near]
+        if bounds is not None:
+            edges = edges[inside_bounds(edges.reshape(-1, 3), bounds).reshape(-1, 2).all(axis=1)]
+        if not len(edges):
+            return None
+        snapper = Snapper(self.tolerance_px, polar_step=0)
+        snapper.set_references([(tuple(a[:2]), tuple(b[:2])) for a, b in edges])
+        return snapper.snap(tuple(point[:2]), [tuple(p[:2]) for p in chain], scale, kinds=frozenset())
 
     # -- the search around the ray ------------------------------------------------------------------------------
 

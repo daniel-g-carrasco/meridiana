@@ -15,6 +15,7 @@ for candidate in (os.path.join(here, "..", "src"), "/app/share/meridiana"):
                                                                os.environ.get("PYTHONPATH", "")) if p)
         break
 
-from meridiana.__main__ import main  # noqa: E402
+if __name__ == "__main__":
+    from meridiana.__main__ import main
 
-sys.exit(main())
+    sys.exit(main())

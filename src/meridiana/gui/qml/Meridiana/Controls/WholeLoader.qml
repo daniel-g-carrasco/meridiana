@@ -23,17 +23,17 @@ Loader {
     onSourceChanged: if (String(source) !== "") _lastSource = source
     onSourceComponentChanged: if (sourceComponent) _lastComponent = sourceComponent
     active: wanted && !_remaking
-    Later { id: remakeLater; onTriggered: root.remake() }
-    Later { id: resumeLater; onTriggered: root._resume() }
     function remake() {
         if (status !== Loader.Error || !wanted || !shown || _tries >= 2) return
         _tries += 1
         remade += 1
         console.warn("WholeLoader: made again after a failed making:", String(_lastSource) || String(_lastComponent))
-        // the broken making let go of first, a new one at the next turn
-        _remaking = true
-        resumeLater.ask()
+        remakeSoon()
     }
+    // the broken making let go of first (not active), a new one at the next turn (PhaseLoader too)
+    function remakeSoon() { _remaking = true; resumeLater.ask() }
+    Later { id: resumeLater; onTriggered: root._resume() }
+    Later { id: remakeLater; onTriggered: root.remake() }
     function _resume() {
         _remaking = false
         if (String(source) === "" && String(_lastSource) !== "") source = _lastSource

@@ -24,6 +24,74 @@ def wall(y0, y1, height=3.0, z0=0.0):
     return nearshade.prism([(-6.0, y0), (6.0, y0), (6.0, y1), (-6.0, y1)], z0, z0 + height, "wall")
 
 
+def tilted_rows(tilt=25.0, rows=3, count=6):
+    """Rows of tilted modules facing South, one plane each; every module also a panel that casts on the others."""
+    depth, rise = 1.7 * math.cos(math.radians(tilt)), 1.7 * math.sin(math.radians(tilt))
+    modules = [layout.PlacedModule(row=r, slot=k, group=0,
+                                   corners=[(x, y), (x + 1.0, y), (x + 1.0, y + depth), (x, y + depth)],
+                                   centre=(x + 0.5, y + depth / 2), z=0.2 + rise / 2, tilt=tilt, azimuth=0.0)
+               for r in range(rows) for k, x in enumerate(np.arange(count) * 1.05) for y in [r * 2.6]]
+    panels = [nearshade.Solid(corners, panel=True) for corners in nearshade.modules_corners(modules)]
+    chimneys = [solid for x in (0.7, 3.1) for solid in
+                nearshade.prism([(x, -0.9), (x + 0.4, -0.9), (x + 0.4, -0.5), (x, -0.5)], 0.0, 2.2, "chimney")]
+    return modules, panels + chimneys
+
+
+class Processes(unittest.TestCase):
+    """11/12/2026: the near shading of 1249 modules was 142 of the 327 s of the year, on one processor."""
+
+    @staticmethod
+    def fields(shading):
+        return {"table": shading.table, "sky": np.array(shading.sky), "modules": shading.modules,
+                "blocks": shading.blocks, "block_fractions": shading.block_fractions, "panels": shading.panels,
+                "module_sky": shading.module_sky,
+                **{f"cells {key}": value for key, value in shading.cell_histograms.items()}}
+
+    def same_on_processes(self, modules, solids, tilt, **options):
+        from meridiana.core.compute import resources
+        from meridiana.core.energy.year_progress import Detail, Meter
+
+        self.addCleanup(resources.shutdown)
+        needed = nearshade.needed_cells(np.linspace(90, 270, 60), np.linspace(2, 68, 60))
+        runs = []
+        for workers in (1, 2):
+            said, shares = [], []
+            meter = Meter([(("cast",), 1.0), (("measure",), 3.0)], shares.append)
+            runs.append(nearshade.shading(modules, solids, tilt, 0.0, needed, (3, 2), 60, workers=workers,
+                                          detail=Detail(lambda *line, said=said: said.append(line), meter=meter)))
+            with self.subTest(workers=workers):
+                self.assertEqual(shares, sorted(set(shares)))               # only rises
+                self.assertAlmostEqual(shares[-1], 0.99)
+                counts = [(done, total) for done, total, what in said
+                          if what == "Measuring shadows on the modules"]
+                self.assertEqual(counts, sorted(counts))
+                self.assertEqual(counts[-1][0], counts[-1][1])
+        serial, parallel = (self.fields(run) for run in runs)
+        self.assertEqual(list(serial), list(parallel))                     # the cells' tables, in the same order
+        self.assertTrue(runs[0].cell_histograms)
+        for name, value in serial.items():
+            np.testing.assert_array_equal(value, parallel[name], err_msg=name)
+            self.assertEqual(np.asarray(value).dtype, np.asarray(parallel[name]).dtype, name)
+
+    def test_several_planes_give_the_same_bits_on_processes(self):
+        modules, solids = tilted_rows()
+        self.assertEqual(len(nearshade.module_planes(modules, 25.0, 0.0)), 3)
+        self.same_on_processes(modules, solids, 25.0)
+
+    def test_one_plane_in_slices_gives_the_same_bits(self):
+        modules = flat_modules(count=40)
+        solids = wall(0.0, 0.5) + [nearshade.Solid(corners, panel=True)
+                                   for corners in nearshade.modules_corners(modules)]
+        self.same_on_processes(modules, solids, 0.0)
+
+    def test_one_plane_cut_with_geos_gives_the_same_bits_in_slices(self):
+        from unittest.mock import patch
+
+        # the one plane is cast here and only its measures go to the processes, which take its choice of cut
+        with patch.object(nearshade, "GEOS_VERTICES", 4):
+            self.same_on_processes(flat_modules(count=40), wall(0.0, 0.5) + wall(-1.0, -0.8, height=4.0), 0.0)
+
+
 class Shadows(unittest.TestCase):
     def test_remote_panel_reuses_the_receiver_but_a_high_panel_can_cast_a_long_shadow(self):
         modules = flat_modules()

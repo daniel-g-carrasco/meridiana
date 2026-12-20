@@ -34,6 +34,10 @@ def main() -> int:
         print(_("usage: {command} [PROJECT]").format(command=command))
         print(_("  --version, -V        print the version"))
         return 0
+    if "--mcp" in sys.argv[1:]:
+        # an assistant's MCP process on the window opened with Help > Connect an assistant: no Qt (app/mcp/launch.py)
+        from meridiana.app.mcp.launch import main as serve
+        return serve(sys.argv[1:])
     if len(sys.argv) > 1 and sys.argv[1] == "--kokoro-worker":
         # Meridio's voice in a process of its own: the Windows package runs itself with this option
         # (gui/backend/settings.py, assistant/speech.py)

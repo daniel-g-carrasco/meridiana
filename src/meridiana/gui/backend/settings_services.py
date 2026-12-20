@@ -10,6 +10,8 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 from meridiana.app.maps import capabilities
 from meridiana.i18n import _
 
+from .work import finish
+
 
 class _SurveySignals(QObject):
     finished = Signal(object, str)
@@ -81,10 +83,11 @@ class SettingsServices(QObject):
         if center is not None:
             self._rows[name] = center.adopt(title, cancel=cancel, slot='assistant_' + name)
 
-    def _end(self, name):
+    def _end(self, name, state='cancelled'):
+        """The job's row goes, saying how it ended (work.finish): "done" only for a job that ended well."""
         row = self._rows.pop(name, None)
         if row is not None:
-            row.end()
+            finish(row, state)
 
     @Property(bool, notify=changed)
     def testBusy(self):
@@ -250,7 +253,7 @@ class SettingsServices(QObject):
     @Slot(object, str)
     def _local_finished(self, survey, error):
         self._survey = None
-        self._end('survey')
+        self._end('survey', 'failed' if error else 'done')
         if self._closed:
             return
         self._models = []
@@ -320,7 +323,7 @@ class SettingsServices(QObject):
         from meridiana.app.assistant import local
         self._test = None
         self._provider = None
-        self._end('test')
+        self._end('test', 'failed' if error else 'done')
         if self._closed:
             return
         self._test_status = error or local.said(result, self._testing_model)
@@ -376,7 +379,7 @@ class SettingsServices(QObject):
     @Slot(object, str)
     def _download_finished(self, result, error):
         self._download = None
-        self._end('download')
+        self._end('download', 'failed' if error else 'done' if result else 'cancelled')
         if self._closed:
             return
         self._download_status = error or (_('Natural voice: the model is in {folder}.').format(folder=self.backend.cfg.assistant_kokoro_dir)

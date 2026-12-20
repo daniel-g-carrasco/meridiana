@@ -96,12 +96,12 @@ class Drags(unittest.TestCase):
                     self.assertEqual(north if name == "x" else east, 0.0)
                     self.assertEqual(degrees, 0.0)
 
-    def test_the_steps_are_ten_centimetres_or_one_with_shift_and_a_millimetre_without_snaps(self):
+    def test_the_steps_are_one_metre_or_free_with_ctrl_or_without_snaps(self):
         c = cam()
         drag = gizmo.Drag.begin("x", c, *pixel(c, gizmo.EAST * 0.5), W, H, (0, 0, 0))
         end = pixel(c, gizmo.EAST * (0.5 + 1.234))
-        self.assertAlmostEqual(drag.update(c, *end, W, H)[0], 1.2, places=9)
-        self.assertAlmostEqual(drag.update(c, *end, W, H, {"shift"})[0], 1.23, places=9)
+        self.assertAlmostEqual(drag.update(c, *end, W, H)[0], 1, places=9)
+        self.assertAlmostEqual(drag.update(c, *end, W, H, {"ctrl"})[0], 1.234, places=9)
         self.assertAlmostEqual(drag.update(c, *end, W, H, snaps=False)[0], 1.234, places=9)
 
     def test_across_the_square_east_and_north_together(self):
@@ -111,8 +111,8 @@ class Drags(unittest.TestCase):
         end = pixel(c, (gizmo.EAST + gizmo.NORTH) * 0.3 + gizmo.EAST * 3.0 - gizmo.NORTH * 1.2)
         east, north, _deg = drag.update(c, *end, W, H)
         self.assertAlmostEqual(east, 3.0, places=9)
-        self.assertAlmostEqual(north, -1.2, places=9)
-        self.assertTrue(np.allclose(drag.offset(), (3.0, 0.0, 1.2)))           # Qt axes: z is South
+        self.assertAlmostEqual(north, -1, places=9)
+        self.assertTrue(np.allclose(drag.offset(), (3.0, 0.0, 1.0)))           # Qt axes: z is South
 
     def test_round_the_ring_the_angle_from_the_press_anticlockwise(self):
         c = cam()
@@ -122,8 +122,8 @@ class Drags(unittest.TestCase):
             return (gizmo.EAST * math.cos(r) + gizmo.NORTH * math.sin(r)) * 3.0
         drag = gizmo.Drag.begin("rz", c, *pixel(c, ring_point(45.0)), W, H, (0, 0, 0))
         self.assertAlmostEqual(drag.update(c, *pixel(c, ring_point(75.0)), W, H, snaps=False)[2], 30.0, delta=1e-4)
-        self.assertEqual(drag.update(c, *pixel(c, ring_point(80.0)), W, H)[2], 30.0)          # 15° steps
-        self.assertEqual(drag.update(c, *pixel(c, ring_point(80.0)), W, H, {"shift"})[2], 35.0)
+        self.assertEqual(drag.update(c, *pixel(c, ring_point(80.0)), W, H)[2], 35.0)          # 5° steps
+        self.assertEqual(drag.update(c, *pixel(c, ring_point(80.0)), W, H, {"shift"})[2], 0.0)
         self.assertAlmostEqual(drag.update(c, *pixel(c, ring_point(10.0)), W, H, snaps=False)[2], -35.0, delta=1e-4)
 
     def test_an_arrow_seen_end_on_keeps_the_last_value(self):

@@ -54,6 +54,7 @@ class AssistantHost(QObject):
         super().__init__(window.engine)
         self.session, self.cache, self.owner = session, Path(cache), window
         self.root = None
+        self._notice = ""
         self._phase, self._file_open, self._opened, self._capturing = 'model', False, False, False
         self._view_rect, self._attached = QRectF(), False
         base = self.cache / 'quick-profile'
@@ -269,7 +270,9 @@ class AssistantHost(QObject):
             self.go_to(['checks'])
 
     def set_status(self, text):
-        self.owner.shell.set_notice_text(text)
+        if self.cfg.assistant:
+            self._notice = text
+            self.owner.shell.set_notice_text(text)
 
     def view_image(self):
         """Capture the actual phase view, leaving Meridio and popups out (R320): the overlay hides itself while
@@ -287,18 +290,17 @@ class AssistantHost(QObject):
             self._capturing = False
             self.capturingChanged.emit()
 
-    @Slot()
-    def showAgain(self):
-        """R639: the status bar's «Meridio» with Meridio turned off in the Settings turns him on (it is the way back)."""
-        if self.cfg.assistant:
+    @Slot(bool)
+    def setEnabled(self, enabled):
+        if self.cfg.assistant == enabled:
             return
         settings = self.owner.parts.controllers.get('settings')
         if settings is not None:
-            settings.setValue('assistant', True)
+            settings.setValue('assistant', enabled)
         else:
-            self.cfg.assistant = True
+            self.cfg.assistant = enabled
             self.save_config()
-            self.layerSettingsChanged.emit()
+            self._settings_changed('assistant', enabled)
 
     @Slot()
     def toggle(self):
@@ -410,6 +412,11 @@ class AssistantHost(QObject):
             settings.changed.connect(self._settings_changed)
 
     def _settings_changed(self, key, value):
+        if key == 'assistant' and not value:
+            self.chat.deactivate()
+            if self.owner.shell.notice == self._notice:
+                self.owner.shell.set_notice_text("")
+            self._notice = ""
         if key in LAYER_FIELDS:
             self.layerSettingsChanged.emit()
         elif key.startswith('assistant_'):

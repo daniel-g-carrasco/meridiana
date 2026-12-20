@@ -1978,7 +1978,11 @@ class Project:
         return layout.Surface(tilt=p.tilt, azimuth=p.azimuth, z0=p.z0, x0=p.x0, y0=p.y0)
 
     def module_of(self, sf: SubField) -> layout.Module:
-        m = self.modules.get(sf.module) or GENERIC_MODULES["generic-450"]
+        return self.module_by_id(sf.module)
+
+    def module_by_id(self, mid: str) -> layout.Module:
+        """What the layout needs of the module `mid` of the project, the generic one when the project has not it."""
+        m = self.modules.get(mid) or GENERIC_MODULES["generic-450"]
         return layout.Module(length=m["length"], width=m["width"], power_kw=m["power_kw"])
 
     def exclusions_of(self, sf: SubField) -> list[layout.Exclusion]:

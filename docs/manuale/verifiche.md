@@ -2,7 +2,7 @@
 
 Le Verifiche raccolgono ciò che chiede attenzione, da ogni parte del progetto: le note della posa, le ombre degli ostacoli, le verifiche delle stringhe, ciò che chiede la connessione, le note della producibilità, le stime ancora al posto dei dati, le regole che si applicano. Il pannello sta in basso in tutte le fasi (Ctrl+J); Ctrl+Maiusc+M ci porta la tastiera e le frecce scorrono le voci, con le viste che seguono.
 
-Ogni voce è una frase breve con il suo segno e la sua fonte; la freccia apre il dettaglio (perché, e che cosa fare). Un clic mostra nelle viste l'oggetto di cui parla, con il resto attenuato; un doppio clic porta all'oggetto o alla pagina. Per livello è la vista predefinita; dal menu nella testa si raggruppano per oggetto, per area o «Pronto per la consegna». I filtri «Questa fase» e «Questo oggetto» tengono solo le voci della fase aperta o dell'oggetto selezionato.
+Le voci stanno in una tabella: il segno, la verifica, l'oggetto di cui parla, il riferimento. Un clic su un'intestazione le ordina per quella colonna, un secondo clic rovescia l'ordine; altrimenti vengono prima le voci dell'oggetto selezionato, poi quelle da correggere, da controllare e da sapere. Nella testa i quattro conteggi, segno e numero: un clic nasconde o mostra quel livello. Un clic su una riga la sceglie e apre il dettaglio (perché, e che cosa fare); un doppio clic porta all'oggetto o alla pagina; «Correggi…» e l'occhio compaiono sulla riga sotto il puntatore o scelta. Nella fase Relazione la tabella aggiunge i valori ancora predefiniti, da guardare prima di consegnare.
 
 ## I segni
 
@@ -22,7 +22,7 @@ Un fatto che la relazione citerà: una soglia superata (per esempio, sopra 11,08
 
 ## Superate
 
-Le verifiche passate, ognuna con la sua fonte: ciò che Meridiana ha controllato e trovato a posto. La sezione è chiusa per impostazione, perché venga prima ciò che chiede attenzione.
+Le verifiche passate, ognuna con la sua fonte: ciò che Meridiana ha controllato e trovato a posto. Sono nascoste per impostazione, perché venga prima ciò che chiede attenzione: il loro conteggio, nella testa, le mostra.
 
 ## Fonte
 

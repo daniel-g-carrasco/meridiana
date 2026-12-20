@@ -114,10 +114,10 @@ run(serve_stdio(dispatch, request_factory=ConsentBroker()))
                 self.assertNotIn("MCP esempio", str(asked))
                 nonce = asked["requestState"]
                 result = client.request("tools/call", {**params, "requestState": nonce,
-                    "inputResponses": {nonce: {"action": "accept", "content": {"consent": True}}}})
+                    "inputResponses": {nonce: {"action": "accept", "content": {"decision": "yes"}}}})
                 self.assertFalse(result["result"].get("isError", False))
                 replay = client.request("tools/call", {**params, "requestState": nonce,
-                    "inputResponses": {nonce: {"action": "accept", "content": {"consent": True}}}})
+                    "inputResponses": {nonce: {"action": "accept", "content": {"decision": "yes"}}}})
                 self.assertEqual(replay["result"]["structuredContent"]["error"]["code"], "consent_denied")
                 self.assertFalse(client.request("tools/call", params)["result"].get("isError", False))
 
@@ -129,7 +129,7 @@ run(serve_stdio(dispatch, request_factory=ConsentBroker()))
                 self.assertEqual(asked["method"], "elicitation/create")
                 self.assertNotIn("MCP esempio", str(asked))
                 client.send({"jsonrpc": "2.0", "id": asked["id"],
-                             "result": {"action": "accept", "content": {"consent": True}}})
+                             "result": {"action": "accept", "content": {"decision": "yes"}}})
                 self.assertFalse(client.receive()["result"].get("isError", False))
 
     def test_both_eras_without_elicitation_fail_closed(self):
@@ -168,5 +168,5 @@ run(serve_stdio(dispatch, request_factory=ConsentBroker()))
                     "inputResponses": {nonce: {"action": "decline"}}})
                 self.assertEqual(declined["result"]["structuredContent"]["error"]["code"], "consent_denied")
                 replay = client.request("tools/call", {**params, "requestState": nonce,
-                    "inputResponses": {nonce: {"action": "accept", "content": {"consent": True}}}})
+                    "inputResponses": {nonce: {"action": "accept", "content": {"decision": "yes"}}}})
                 self.assertEqual(replay["result"]["structuredContent"]["error"]["code"], "consent_denied")

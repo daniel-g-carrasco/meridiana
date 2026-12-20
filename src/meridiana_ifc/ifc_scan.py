@@ -37,10 +37,17 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
 from . import ifc_grating, ifc_terrain
+from .archive import ARCHIVE_MAX_BYTES
+
+MAX_RECORD = 16 << 20
+MAX_ENTITIES = 100_000_000
+MAX_PRODUCTS = 4_000_000
+MAX_INDEX_BYTES = 512 << 20
 
 PIECE = 16 << 20                    # bytes a process reads at a time (16 workers: about 3 GB at the peak)
 SMALL_FILE = 48 << 20               # under this the file is read by this process alone: starting processes costs more
@@ -66,7 +73,9 @@ FACEN = re.compile(rb"\n#(\d+)\s*=\s*IFCFACE\s*\(\s*\(([^)]*)\)\s*\)")
 SHELL = re.compile(rb"\n#(\d+)\s*=\s*IFC(?:CLOSEDSHELL|OPENSHELL|CONNECTEDFACESET)\s*\(\s*\(([^)]*)\)\s*\)")
 OTHER = re.compile(rb"\n#(\d+)\s*=\s*(?!(?:IFCCARTESIANPOINT|IFCPOLYLOOP|IFCFACEOUTERBOUND|IFCFACEBOUND|IFCFACE|"
                    rb"IFCCLOSEDSHELL|IFCOPENSHELL|IFCCONNECTEDFACESET)\s*\()([A-Z0-9_]+)\s*\(")
-ROOT = re.compile(rb"\s*'[^']{22}'\s*,")          # an IfcRoot's record starts with its GlobalId
+# Keep products with an absent GlobalId for inspection. The placement and shape
+# references below still have to resolve to the right IFC classes.
+ROOT = re.compile(rb"\s*(?:'[^']{22}'|''|\$)\s*,")
 BULK = {b"IFCCARTESIANPOINT", b"IFCPOLYLOOP", b"IFCFACEOUTERBOUND", b"IFCFACEBOUND", b"IFCFACE", b"IFCCLOSEDSHELL",
         b"IFCOPENSHELL", b"IFCCONNECTEDFACESET"}
 SPATIAL = {"IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCSPACE", "IFCFACILITY", "IFCFACILITYPART",
@@ -92,6 +101,8 @@ def _pieces(path: str, size: int, piece: int) -> list[tuple[int, int]]:
     with open(path, "rb") as fh:
         at = piece
         while at < size:
+            if at - cuts[-1] > piece + MAX_RECORD:
+                raise ScanError("STEP record exceeds limit")
             fh.seek(at)
             buf = fh.read(1 << 20)
             i = buf.find(b"\n#")
@@ -113,11 +124,28 @@ def _flat(lists: list) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     reference."""
     if not lists:
         return np.zeros(0, np.int64), np.zeros(1, np.int64), np.zeros(0, np.int64)
-    ids = np.array([a for a, _b in lists], dtype="S20").astype(np.int64)
+    ids = np.asarray([a for a, _b in lists], dtype=np.int64)
     counts = np.fromiter((b.count(b"#") for _a, b in lists), dtype=np.int64, count=len(lists))
     off = np.zeros(len(lists) + 1, np.int64)
     off[1:] = np.cumsum(counts)
     return ids, off, _ints(b",".join(b for _a, b in lists))
+
+
+_stop_reading = None
+
+
+def _reader_setup(stop, initializer, parent):
+    # This local pool is inside the trusted reader process group. Only the
+    # viewer boundary accepts data-only messages from that group.
+    global _stop_reading
+    _stop_reading = stop
+    if initializer:
+        initializer(parent)
+
+
+def _checkpoint():
+    if _stop_reading is not None and _stop_reading.is_set():
+        raise InterruptedError("Reading stopped")
 
 
 def read_piece(path: str, start: int, end: int) -> dict:
@@ -126,6 +154,11 @@ def read_piece(path: str, start: int, end: int) -> dict:
     with open(path, "rb") as fh:
         fh.seek(start)
         data = fh.read(end - start)
+    for boundary in range(MAX_RECORD, len(data), MAX_RECORD):
+        left = data.rfind(b"\n#", 0, boundary + 1)
+        right = data.find(b"\n#", boundary)
+        if (right if right >= 0 else len(data)) - max(0, left) > MAX_RECORD:
+            raise ScanError("STEP record exceeds limit")
     if start == 0:
         data = b"\n" + data
     stop = data.rfind(b"\nENDSEC") if end >= os.path.getsize(path) else -1      # the DATA's, not the HEADER's
@@ -139,12 +172,16 @@ def read_piece(path: str, start: int, end: int) -> dict:
         nxt = data.find(b"\n#", m.end())
         small.append((int(m.group(1)), t, data[m.end():nxt if nxt >= 0 else len(data)]))
     out: dict = {"small": small, "bytes": end - start}
+    _checkpoint()
     pts = POINT.findall(data)
     counts["IFCCARTESIANPOINT"] = len(pts)
     if pts:
-        a = np.array(pts, dtype="S32")
-        a[:, 3][a[:, 3] == b""] = b"0"
-        out["pt_id"], out["pt_xyz"] = a[:, 0].astype(np.int64), a[:, 1:].astype(np.float64)
+        out["pt_id"] = np.asarray([p[0] for p in pts], dtype=np.int64)
+        coords = np.empty((len(pts), 3), dtype=np.float64)
+        for axis in range(3):
+            coords[:, axis] = [p[axis + 1] or b"0" for p in pts]
+        out["pt_xyz"] = coords
+    _checkpoint()
     ids, off, ref = _flat(LOOPN.findall(data))
     counts["IFCPOLYLOOP"] = len(ids)
     n = np.diff(off)
@@ -156,12 +193,14 @@ def read_piece(path: str, start: int, end: int) -> dict:
         keep = np.repeat(~three, n)
         out["ln_id"], out["ln_ref"] = ids[~three], ref[keep]
         out["ln_off"] = np.r_[0, np.cumsum(n[~three])]
+    _checkpoint()
     bounds = BOUND.findall(data)
     counts["IFCFACEBOUND"] = len(bounds)
     if bounds:
-        a = np.array([(x[0], x[2]) for x in bounds], dtype="S20").astype(np.int64)
-        out["b_id"], out["b_loop"] = a[:, 0], a[:, 1]
-        out["b_outer"] = np.array([x[1] == b"OUTER" for x in bounds], dtype=bool)
+        out["b_id"] = np.asarray([x[0] for x in bounds], dtype=np.int64)
+        out["b_loop"] = np.asarray([x[2] for x in bounds], dtype=np.int64)
+        out["b_outer"] = np.asarray([x[1] == b"OUTER" for x in bounds], dtype=bool)
+    _checkpoint()
     ids, off, ref = _flat(FACEN.findall(data))
     counts["IFCFACE"] = len(ids)
     n = np.diff(off)
@@ -171,6 +210,7 @@ def read_piece(path: str, start: int, end: int) -> dict:
         keep = np.repeat(~one, n)
         out["fn_id"], out["fn_ref"] = ids[~one], ref[keep]
         out["fn_off"] = np.r_[0, np.cumsum(n[~one])]
+    _checkpoint()
     out["s_id"], out["s_off"], out["s_ref"] = _flat(SHELL.findall(data))
     counts["IFCCLOSEDSHELL"] = len(out["s_id"])
     out["counts"] = {k: v for k, v in counts.items() if v}
@@ -283,6 +323,7 @@ class Element:
     terrain: bool = False           # the model's terrain (ifc_terrain, R575 D4)
     grating: bool = False           # a grating recognised by its IFC metadata
     storey_id: int | None = None
+    type_id: int | None = None
 
 
 @dataclass
@@ -306,6 +347,7 @@ class Scan:
     workers: int = 1
     peak_mb: int = 0
     missing_geometry_references: int = 0
+    omitted_products: int = 0
     _model: object = None
     _ids: set | None = None                             # the ids of `elements`, for `points`
     _placements: dict = field(default_factory=dict)     # the placements `points` has made, file units
@@ -356,9 +398,16 @@ class Scan:
 class Model:
     """The arrays of the bulk records and the text of the others, and the geometry made from them."""
 
-    def __init__(self, parts: list):
+    def __init__(self, parts: list, *, consume=False, checkpoint=None):
+        def check():
+            if checkpoint is not None:
+                checkpoint()
+
         def cat(key, dtype, shape=(0,)):
-            arrays = [p[key] for p in parts if key in p]
+            check()
+            arrays = [p.pop(key) if consume else p[key] for p in parts if key in p]
+            if len(arrays) == 1 and consume:
+                return arrays[0]
             return np.concatenate(arrays) if arrays else np.zeros(shape, dtype)
         self.small: dict = {}
         for p in parts:
@@ -372,6 +421,7 @@ class Model:
         at = len(l3_id)
         ln_parts, fn_parts = [], []
         for p in parts:
+            check()
             if "ln_id" not in p or not len(p["ln_id"]):
                 continue
             ids, off, ref = p["ln_id"], p["ln_off"], p["ln_ref"]
@@ -389,7 +439,7 @@ class Model:
         self.loop_id = np.concatenate(loop_ids)
         self.loop_start = np.concatenate(loop_start)
         self.loop_count = np.concatenate(loop_count)
-        self.tri_pts = np.concatenate(tris) if tris else np.zeros((0, 3), np.int64)
+        self.tri_pts = tris[0] if len(tris) == 1 else np.concatenate(tris)
         self.b_id, self.b_loop = cat("b_id", np.int64), cat("b_loop", np.int64)
         self.b_outer = cat("b_outer", bool)
         # faces: the first bound of each; a face with holes is triangulated again with them below (`_refill`)
@@ -401,7 +451,8 @@ class Model:
                 f_id.append(ids[keep])
                 f_bound.append(ref[off[:-1][keep]])
                 fn_parts.append((ids, off, ref))
-        self.f_id, self.f_bound = np.concatenate(f_id), np.concatenate(f_bound)
+        self.f_id, self.f_bound = ((f_id[0], f_bound[0]) if len(f_id) == 1
+                                   else (np.concatenate(f_id), np.concatenate(f_bound)))
         sh = [(p["s_id"], p["s_off"], p["s_ref"]) for p in parts if len(p["s_id"])]
         self.s_id = np.concatenate([s[0] for s in sh]) if sh else np.zeros(0, np.int64)
         offs, refs, base = [np.zeros(1, np.int64)], [], 0
@@ -413,6 +464,9 @@ class Model:
         self.s_ref = np.concatenate(refs) if refs else np.zeros(0, np.int64)
         top = max([int(a.max()) for a in (self.pt_id, self.loop_id, self.b_id, self.f_id, self.s_id) if len(a)]
                   + [max(self.small, default=0)])
+        # A few sparse STEP numbers can otherwise allocate a huge dense index.
+        if top + 1 > MAX_INDEX_BYTES // (np.dtype(np.int32).itemsize + np.dtype(np.uint8).itemsize):
+            raise ScanError("STEP index exceeds memory limit")
         self.row = np.full(top + 1, -1, dtype=np.int32)
         for ids in (self.pt_id, self.loop_id, self.b_id, self.f_id, self.s_id):
             self.row[ids] = np.arange(len(ids), dtype=np.int32)
@@ -430,7 +484,11 @@ class Model:
         # False while only an item's points are wanted (its box and plan): faces as fans, the triangulation in their
         # plane is for what is drawn (it would cost a third more of the scan of a model of 7500 elements)
         self._exact = True
-        self._refill(l3, ln_parts, fn_parts)
+        if consume:
+            parts.clear()
+        del tris, loop_ids, loop_start, loop_count, refs, sh, f_id, f_bound
+        check()
+        self._refill(l3, ln_parts, fn_parts, check)
 
     def _rows_of_points(self, refs: np.ndarray) -> np.ndarray:
         """The rows of point records in `pt_xyz`, -1 where a reference is not a point."""
@@ -443,7 +501,7 @@ class Model:
         rows[inside] = np.where(self.kind[valid] == kind, self.row[valid], -1)
         return rows
 
-    def _refill(self, l3: np.ndarray, ln_parts: list, fn_parts: list) -> None:
+    def _refill(self, l3: np.ndarray, ln_parts: list, fn_parts: list, check) -> None:
         """R575 D5: the loops of four points or more that are not convex, and the faces with holes, triangulated
         again (`polyfill`); the fan made above stays for the convex loops, almost all of them. Their triangles go at
         the end of `tri_pts` and their loop points at them."""
@@ -452,6 +510,7 @@ class Model:
         self.missing_geometry_references = 0
         # Keep the temporary point lookup bounded on models with millions of triangles.
         for first in range(0, n3, 65_536):
+            check()
             points = l3[first:first + 65_536]
             invalid = (self._rows_of_points(points.ravel()).reshape(-1, 3) < 0).any(axis=1)
             self.loop_count[first:first + len(points)][invalid] = 0
@@ -462,6 +521,7 @@ class Model:
         else:
             ln_ref, ln_n = np.zeros(0, np.int64), np.zeros(0, np.int64)
         ln_off = np.r_[0, np.cumsum(ln_n)].astype(np.int64)
+        check()
         ln_rows = self._rows_of_points(ln_ref)
         whole = np.bincount(np.repeat(np.arange(len(ln_n)), ln_n), weights=ln_rows < 0, minlength=len(ln_n)) == 0
         self.loop_count[n3:][~whole] = 0
@@ -473,7 +533,15 @@ class Model:
             if len(bent) != len(ln_n):
                 points = ln_rows[np.repeat(candidates, ln_n)]
                 offsets = np.r_[0, np.cumsum(ln_n[candidates])]
-            bent = bent[polyfill.concave(self.pt_xyz, points, offsets)]
+            # Test whole rings in batches. No ring is split at a batch boundary.
+            flags = np.empty(len(bent), bool)
+            for first in range(0, len(bent), 32_768):
+                check()
+                stop = min(first + 32_768, len(bent))
+                start = offsets[first]
+                flags[first:stop] = polyfill.concave(self.pt_xyz, points[start:offsets[stop]],
+                                                    offsets[first:stop + 1] - start)
+            bent = bent[flags]
         flat, ring_off, poly_off, target = [], [0], [0], []
 
         def ring_rows(lrow: int):
@@ -490,6 +558,7 @@ class Model:
             poly_off.append(poly_off[-1] + 1)
             target.append(n3 + int(k))
         for ids, off, ref in fn_parts:
+            check()
             n = np.diff(off)
             for i in np.flatnonzero(n > 1):
                 bounds = ref[off[i]:off[i + 1]]
@@ -514,6 +583,7 @@ class Model:
                 poly_off.append(poly_off[-1] + len(rings))
                 target.append(int(loops[0]))
                 self.f_bound[fr] = self.b_id[brow[outer]]
+        check()
         bounds = self._rows_of_kind(self.f_bound, 3)
         missing_bound = (self.f_bound != 0) & (bounds < 0)
         known_bound = bounds[bounds >= 0]
@@ -1338,17 +1408,41 @@ def read_pieces(path: str, workers: int, progress: Callable[[float], None], canc
     import multiprocessing
     workers = min(workers, len(ranges))
     ctx = multiprocessing.get_context("spawn")
-    with concurrent.futures.ProcessPoolExecutor(workers, mp_context=ctx, initializer=initializer,
-                                                initargs=(os.getpid(),) if initializer else ()) as pool:
-        futures = [pool.submit(read_piece, path, a, b) for a, b in ranges]
-        order = {f: k for k, f in enumerate(futures)}
-        got: dict = {}
-        for fut in concurrent.futures.as_completed(futures):
-            r = fut.result()
-            got[order[fut]] = r
-            done += r["bytes"]
-            progress(done / size)
-        parts = [got[k] for k in range(len(futures))]
+    stop = ctx.Event()
+    with concurrent.futures.ProcessPoolExecutor(workers, mp_context=ctx, initializer=_reader_setup,
+                                                initargs=(stop, initializer, os.getpid())) as pool:
+        # Do not leave a whole file queued behind a cancellation.
+        pending = iter(enumerate(ranges))
+        futures = {}
+
+        def schedule():
+            item = next(pending, None)
+            if item is not None:
+                index, (a, b) = item
+                futures[pool.submit(read_piece, path, a, b)] = index
+
+        for _ in range(workers):
+            schedule()
+        got = {}
+        try:
+            while futures:
+                ready, _ = concurrent.futures.wait(futures, timeout=.1,
+                                                  return_when=concurrent.futures.FIRST_COMPLETED)
+                if cancelled is not None and cancelled():
+                    raise InterruptedError("Reading stopped")
+                if not ready:
+                    progress(done / size)
+                for future in ready:
+                    result = future.result()
+                    got[futures.pop(future)] = result
+                    done += result["bytes"]
+                    progress(done / size)
+                    schedule()
+        finally:
+            stop.set()
+            for future in futures:
+                future.cancel()
+        parts = [got[k] for k in range(len(ranges))]
     return parts, workers
 
 
@@ -1385,7 +1479,7 @@ def _dms(v) -> float | None:
 
 
 def scan(path, progress: Callable[[float, str], None] | None = None, workers: int | None = None,
-         cancelled=None, *, _choose_workers: Callable[[int], int] | None = None,
+         cancelled=None, *, outlines=True, on_structure=None, checkpoint=None, _choose_workers: Callable[[int], int] | None = None,
          _piece_initializer: Callable[[int], None] | None = None) -> Scan:
     """The elements with a shape of the file at `path`, read the fast way (the module's docstring). `progress(fraction,
     what)`: "scan" while the pieces are read (to 0.7), "solids" while the elements are made. ScanError for a file that
@@ -1397,6 +1491,8 @@ def scan(path, progress: Callable[[float, str], None] | None = None, workers: in
         size = os.path.getsize(path)
     except OSError as error:
         raise ScanError(str(error)) from None
+    if size > ARCHIVE_MAX_BYTES:
+        raise ScanError("IFC exceeds size limit")
     schema = _schema(path)
     if workers is None:
         workers = _choose_workers(max(1, size // PIECE)) if _choose_workers and size > SMALL_FILE else 1
@@ -1408,7 +1504,9 @@ def scan(path, progress: Callable[[float, str], None] | None = None, workers: in
         for k, v in p["counts"].items():
             counts[k] = counts.get(k, 0) + v
     t = time.perf_counter()
-    model = Model(parts)
+    if sum(counts.values()) > MAX_ENTITIES:
+        raise ScanError("Too many STEP entities")
+    model = Model(parts, consume=True, checkpoint=checkpoint)
     del parts
     times["index"] = time.perf_counter() - t
     out = Scan(path=path, schema=schema, size=size, counts=counts, unit_m=_unit_scale(model), workers=used,
@@ -1518,9 +1616,11 @@ def scan(path, progress: Callable[[float, str], None] | None = None, workers: in
             g, seen = parent[g], seen + 1
         return g
 
+    @lru_cache(maxsize=1024)
     def spatial_of(eid: int):
         """The storey and the building of an element (through its group and the aggregations)."""
         g, storey, building, seen = eid, None, None, 0
+        site = project = None
         while seen < 60:
             seen += 1
             up = container.get(g, parent.get(g))
@@ -1531,8 +1631,12 @@ def scan(path, progress: Callable[[float, str], None] | None = None, workers: in
                 storey = up
             elif ty == "IFCBUILDING" and building is None:
                 building = up
+            elif ty == "IFCSITE" and site is None:
+                site = up
+            elif ty == "IFCPROJECT" and project is None:
+                project = up
             g = up
-        return storey, building
+        return storey, building, site, project
     # the products with a shape: a placement and a product definition shape where IfcProduct has them
     cache: dict = {}
     products = []
@@ -1544,7 +1648,24 @@ def scan(path, progress: Callable[[float, str], None] | None = None, workers: in
         a = model.get(rid)[1]
         if len(a) >= 7 and isinstance(a[5], Ref) and isinstance(a[6], Ref) \
                 and model.type_of(a[6]) == "IFCPRODUCTDEFINITIONSHAPE" and model.type_of(a[5]) == "IFCLOCALPLACEMENT":
+            if len(products) >= MAX_PRODUCTS:
+                raise ScanError("Too many IFC products")
             products.append(rid)
+    if products and on_structure:
+        # The shape references are known before evaluating any solid. A product
+        # can still be omitted later, so publish groups only at this point.
+        def location(rid):
+            storey, building, site, project = spatial_of(top_group(rid))
+            ancestors = []
+            for ref in (project, site):
+                if ref is not None:
+                    fields = model.get(ref)[1]
+                    name = fields[2] if len(fields) > 2 else None
+                    ancestors.append((name or f"#{ref}", ref))
+            return (*ancestors, (out.buildings.get(building, ""), building),
+                    (out.storeys.get(storey, ("", None))[0], storey), (_class_name(model.type_of(rid)), None))
+
+        on_structure({str(rid): location(rid) for rid in products})
     times["structure"] = time.perf_counter() - t - times["index"]
     t = time.perf_counter()
     total = len(products)
@@ -1567,14 +1688,15 @@ def scan(path, progress: Callable[[float, str], None] | None = None, workers: in
         if g not in names:
             ga = model.get(g)
             names[g] = (ga[1][2] or "") if ga is not None and len(ga[1]) > 2 and isinstance(ga[1][2], str) else ""
-        storey, building = spatial_of(g)
+        storey, building, _, _ = spatial_of(g)
         st = out.storeys.get(storey, (None, None))
         out.elements.append(Element(
             id=rid, cls=_class_name(ty), name=a[2] if isinstance(a[2], str) else "", guid=a[0] if isinstance(a[0], str) else "",
             group=g, group_name=names[g], storey=st[0] or "", storey_z=st[1], building=building,
             lo=tuple(round(float(v), 3) for v in pts.min(axis=0)), hi=tuple(round(float(v), 3) for v in pts.max(axis=0)),
-            hull=_outline2d(pts), triangles=ntris, mapped=mapped, left_out=left, terrain=terrain_of(rid, ty, a),
-            grating=grating_of(rid, ty, a), storey_id=storey))
+            hull=_outline2d(pts) if outlines else [], triangles=ntris, mapped=mapped, left_out=left, terrain=terrain_of(rid, ty, a),
+            grating=grating_of(rid, ty, a), storey_id=storey, type_id=types.get(rid)))
+    out.omitted_products = total - len(out.elements)
     for key, v in model.left_out.items():
         out.left_out[key] = out.left_out.get(key, 0) + v
     out.maps, out.instances = len(model.maps), model.instances

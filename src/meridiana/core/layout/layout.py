@@ -131,6 +131,7 @@ class Params:
     shade_free: bool = False          # out of the obstacles' shadows in the design window (model.py draws them)
     alignment: str = LEGACY_ALIGNMENT  # or one of ALIGNMENTS (R418)
     target_kwp: float = 0.0           # the power asked of the sub-field, 0 none: how many modules it lays (R417)
+    pitch_turn: float = 0.0           # flush rows turned in the pitch, about its upward normal
     target_from: str = "best"         # one of TARGET_FROM: where the rows of the power asked start
 
 
@@ -350,6 +351,8 @@ def row_azimuth(area: Polygon, surface: Surface, p: Params) -> float:
         return p.azimuth if p.azimuth is not None else default
 
     if p.mounting in ("coplanar", "integrated", "canopy") and surface.tilt > 0:
+        if p.pitch_turn:
+            return Frame.of(surface.azimuth, surface.tilt, True).turned_heading(surface.azimuth, p.pitch_turn)
         return surface.azimuth
     if p.mounting == "east_west":
         return chosen(auto_azimuth(area, east_west=True))   # the front half faces alpha, the back alpha + 180
@@ -411,6 +414,13 @@ class Frame:
         c, s = self._cs(-self.rot)
         v = v * self.slope
         return c * u - s * v, s * u + c * v
+
+    def turned_heading(self, azimuth: float, degrees: float) -> float:
+        """A row direction lifted to the plane, turned there and projected back into plan."""
+        u, v = self.to_work(*Frame.of(azimuth, 0, False).along())
+        a = math.atan2(v, u) + math.radians(degrees)
+        x, y = self.to_plan(math.cos(a), math.sin(a))
+        return -math.degrees(math.atan2(y, x))
 
     def along(self) -> tuple[float, float]:
         """The plan direction of +u: along the row."""

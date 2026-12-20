@@ -59,7 +59,7 @@ Rectangle {
         color: root.state === "done" ? Theme.colors.select_fg : root.state === "stale" ? Theme.colors.text : root.state === "todo" ? Theme.colors.text2 : Theme.colors[root.tone] || Theme.colors.muted }
     // r23-unita: the symbol asked only when shown (a view pill, as the plan's scale, asked it hidden: an image for
     // nothing, and a warning in an engine without the icon provider, pianta/test_aids)
-    Icon { visible: root.counting; name: root.counting ? "symbol:" + root.level : ""; dimDisabled: false; x: 6; y: (parent.height-height)/2; width: 12; height: 12 }
+    Icon { visible: root.counting; name: root.counting ? "symbol:" + root.level : ""; dimDisabled: false; centerInk: true; x: 6; y: (parent.height-height)/2; width: 12; height: 12 }
     CountBadge { visible: root.counting; value: root.text
         color: "transparent"
         ink: root.paintState === "off" ? Theme.colors.muted : Theme.colors.text

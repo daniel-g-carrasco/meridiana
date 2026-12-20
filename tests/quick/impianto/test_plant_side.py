@@ -119,7 +119,7 @@ class Panel(unittest.TestCase):
         self.assertEqual(head.property('text'), f'Sottocampo «{sf.name}»')
         self.plant.session.select('site', '')
         pump(200)
-        self.assertEqual(head.property('text'), 'Prossimi sottocampi')
+        self.assertEqual(head.property('text'), 'Posa predefinita')
 
     def assertInBounds(self):
         found = confini.audit(self.win)

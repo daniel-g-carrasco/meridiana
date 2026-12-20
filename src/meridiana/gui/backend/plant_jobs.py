@@ -43,15 +43,17 @@ class PlantJob(QRunnable):
                     candidates = [r for r in catalog.load('inverters')
                                   if str(r.get('manufacturer', '')).casefold() == maker
                                   and float(r.get('ac_power_nominal_w') or r.get('pac') or 0) > 0]
+                hot = self.options.get('t_cell_max_year')
                 if self.kind == 'sizing_free':
                     # R522: only the modules in no string, the designer's strings and inverters kept
                     result = sizing.choose_free(project, plant.groups_of(project, self.results), candidates,
                                                 self.options['ratio'], self.options['keep'],
-                                                cancelled=self.cancelled.is_set, enough=self.enough.is_set)
+                                                cancelled=self.cancelled.is_set, enough=self.enough.is_set,
+                                                t_cell_max_year=hot)
                 else:
                     result = sizing.choose(project, plant.groups_of(project, self.results),
                                            candidates, self.options['ratio'],
-                                           cancelled=self.cancelled.is_set)
+                                           cancelled=self.cancelled.is_set, t_cell_max_year=hot)
             else:               # 'proposal' (the plant after a change is a job of the mechanism: app/plant_job.py)
                 budget = stringing.SearchBudget(limit=100000, cancelled=self.cancelled.is_set)
                 result = plant.proposal(project, self.results, search=budget,

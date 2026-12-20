@@ -9,7 +9,9 @@ import Meridiana.Theme
 // the sub-fields' «As the project» (`asProject`), the catalogue's products for what is typed (searched by `source` off
 // the window's thread, answered with its `found`), at the foot «Catalogue» and «New product…». A click on a product of
 // the catalogue replaces the one with the check (`taken`); after «Add a model» (`canAdd`, the inverters) it adds one
-// (`added`). Up and Down move over the list, Return takes, Esc empties what is typed and then closes.
+// (`added`): «Add a model» searches at once the models of the maker of the one checked (`maker` of an entry), the
+// words in the field to change (Daniel 10/12/2026: «sparisce il tasto e non succede nulla»). Up and Down move over the
+// list, Return takes, Esc empties what is typed and then closes.
 Item {
     id: root
     objectName: "productField:" + kind
@@ -59,6 +61,7 @@ Item {
             out.push({kind: "group", text: texts.recent})
             for (const r of recent) out.push({kind: "result", name: r.name, line: r.line, record: r.record})
         }
+        if (adding && typed === "") out.push({kind: "group", text: resultsTitle}, {kind: "note", text: texts.search})
         if (typed !== "") {
             const known = answered === typed
             out.push({kind: "group", text: resultsTitle + (known ? " · " + texts.count.replace("{n}", count(matching)).replace("{all}", count(every)) : "")})
@@ -80,7 +83,15 @@ Item {
     function take(index) {
         const item = items[index]
         if (!item) return
-        if (item.kind === "add") { adding = true; current = -1; input.forceActiveFocus(); return }
+        if (item.kind === "add") {
+            adding = true; current = -1
+            const maker = String((checkedEntry || entries[0] || {}).maker || "").trim()
+            input.text = maker !== "" ? maker + " " : ""
+            input.cursorPosition = input.text.length
+            input.forceActiveFocus()
+            if (maker !== "" && source) source.search(kind, input.text)
+            return
+        }
         if (item.kind === "entry") {
             picked(item.key)
             if (canAdd && entries.length > 1) {
@@ -106,12 +117,12 @@ Item {
             root.matching = matching; root.every = every; root.answered = words.trim(); root.results = rows
         }
     }
-    Timer { id: wait; interval: ControlMetrics.searchWait; onTriggered: if (root.source) root.source.search(root.kind, input.text) }
+    Timer { id: wait; interval: AppMetrics.searchWait; onTriggered: if (root.source) root.source.search(root.kind, input.text) }
     TextField {
         id: input
         objectName: "productSearch:" + root.kind
         anchors.fill: parent
-        leftPadding: ControlMetrics.productLens
+        leftPadding: AppMetrics.productLens
         rightPadding: Theme.size.COMPACT
         // closed, the product the field stands for, as a combo box shows its choice; open, the hint is dimmed
         placeholderText: root.text !== "" ? root.text : root.emptyText
@@ -131,7 +142,7 @@ Item {
             event.accepted = true
         }
         Icon { name: "search"; color: Theme.colors.text2; width: Theme.icon.CONTROL; height: width
-            x: Math.round((ControlMetrics.productLens - width) / 2 + Theme.space.XXS); anchors.verticalCenter: parent.verticalCenter }
+            x: Math.round((AppMetrics.productLens - width) / 2 + Theme.space.XXS); anchors.verticalCenter: parent.verticalCenter }
         Arrow { x: Math.round(parent.width - Theme.size.COMPACT / 2 - width / 2); y: Math.round((parent.height - height) / 2)
             active: input.hovered || input.activeFocus || list.visible }
         HoverHandler { id: hover }
@@ -141,7 +152,7 @@ Item {
         id: list
         objectName: "productList:" + root.kind
         align: "end"
-        width: Math.max(root.width, ControlMetrics.productList)
+        width: Math.max(root.width, AppMetrics.productList)
         height: Math.min(ControlMetrics.menuTall, lines.contentHeight + foot.height) + topPadding + bottomPadding
         onClosed: { input.text = ""; root.adding = false; root.results = []; root.answered = ""; root.current = -1 }
         contentItem: Item {
@@ -173,9 +184,9 @@ Item {
                             readonly property bool takeable: modelData.kind === "entry" || modelData.kind === "result"
                             objectName: "productItem:" + modelData.kind
                             width: column.width
-                            height: modelData.kind === "group" ? ControlMetrics.productGroup
-                                  : modelData.kind === "entry" || modelData.kind === "result" ? ControlMetrics.productEntry
-                                  : Theme.size.CONTROL
+                            height: modelData.kind === "group" ? AppMetrics.productGroup
+                                  : modelData.kind === "entry" || modelData.kind === "result" ? AppMetrics.productEntry
+                                  : modelData.kind === "add" ? addModel.implicitHeight + 2 * AppMetrics.productActionGap : Theme.size.CONTROL
                             Rectangle {
                                 anchors.fill: parent
                                 visible: line.takeable
@@ -200,6 +211,7 @@ Item {
                                 color: Theme.colors.muted; elide: Text.ElideRight
                             }
                             Button {
+                                id: addModel
                                 visible: line.modelData.kind === "add"
                                 objectName: "productAddModel"
                                 x: ControlMetrics.menuItemPadH; anchors.verticalCenter: parent.verticalCenter
@@ -223,7 +235,7 @@ Item {
                                 id: units
                                 objectName: "productUnits"
                                 visible: line.modelData.units !== undefined
-                                width: ControlMetrics.productCount
+                                width: AppMetrics.productCount
                                 anchors.right: parent.right; anchors.rightMargin: ControlMetrics.menuItemPadH; anchors.verticalCenter: parent.verticalCenter
                                 decimals: 0; minimum: 1; maximum: 999
                                 value: line.modelData.units || 1
@@ -238,10 +250,11 @@ Item {
                 id: foot
                 anchors.bottom: parent.bottom
                 width: parent.width
-                height: Theme.size.CONTROL + Theme.space.S + Theme.line.HAIR
+                height: Theme.line.HAIR + footRow.implicitHeight + 2 * AppMetrics.productActionGap
                 Rectangle { width: parent.width; height: Theme.line.HAIR; color: Theme.colors.line_soft }
                 Row {
-                    x: ControlMetrics.menuItemPadH; y: Theme.line.HAIR + Theme.space.S / 2
+                    id: footRow
+                    x: ControlMetrics.menuItemPadH; y: Theme.line.HAIR + AppMetrics.productActionGap
                     spacing: Theme.space.XS
                     Button { objectName: "productCatalogue"; flat: true; text: root.texts.catalogue || ""
                         onClicked: { list.close(); root.catalogueAsked() } }

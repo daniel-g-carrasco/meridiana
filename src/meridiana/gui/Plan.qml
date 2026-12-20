@@ -152,6 +152,7 @@ Rectangle {
                 plan.previewA=plan.world(event.x,event.y); plan.previewB=plan.previewA; plan.drawing=true
             }
         }
+        onPressedChanged: dragGrip.track(this, pressed, pressedButtons & Qt.MiddleButton ? Qt.ClosedHandCursor : Qt.CrossCursor)
         onPositionChanged: event => {
             if (pressedButtons & Qt.MiddleButton) {
                 plan.panX += event.x-last.x; plan.panY += event.y-last.y
@@ -204,6 +205,7 @@ Rectangle {
                     plan.previewB=plan.selection.points[handle.index]
                     plan.draggingHandle=true
                 }
+                onPressedChanged: dragGrip.track(this, pressed)
                 onPositionChanged: event => {
                     var p=mapToItem(plan,event.x,event.y)
                     plan.previewB=plan.world(p.x,p.y)

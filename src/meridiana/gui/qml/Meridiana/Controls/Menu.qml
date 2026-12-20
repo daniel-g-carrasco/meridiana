@@ -4,6 +4,8 @@ import QtQuick.Templates as T
 import Meridiana.Theme
 T.Menu {
     id: root
+    readonly property Item overlayLayer: T.Overlay.overlay
+    property PopupGuard popupGuard: PopupGuard { popup: root; layer: root.overlayLayer }
     readonly property real measuredWidth: {
         const revision = Theme.revision
         let widest = Theme.size.CONTROL
@@ -28,7 +30,7 @@ T.Menu {
     property Item opener: null
     property real closedAt: 0
     // R476: one opening for every menu, of a bar, a button or the right button: a fade with a slide of a few pixels,
-    // ControlMetrics.menuReveal long with a soft end. Its size is whole from the first frame, which is drawn
+    // AppMetrics.menuReveal long with a soft end. Its size is whole from the first frame, which is drawn
     // transparent: what a menu costs the first time (its entries laid out, the shadow) is paid in that frame, which
     // is not seen. The unroll of before grew its height from 0, so the entries were laid out while it came, and
     // that frame, slow, came when the time of the roll was over: under load (the suite) the menu showed whole at

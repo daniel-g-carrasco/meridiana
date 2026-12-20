@@ -87,6 +87,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_a_reserved_job_never_gets_folder_manifest_consent(self):
         job = self.job()
+        (self.folder / "reserved-folder").mkdir()
         folder = self.reg.link_folder(job["id"], self.folder / "reserved-folder")
         self.reg.set_manifest_consent(folder["id"], True)
         self.assertTrue((self.folder / "reserved-folder" / registry.MANIFEST_NAME).is_file())
@@ -101,6 +102,7 @@ class RegistryTest(unittest.TestCase):
         self.reg.link_project(job["id"], self.folder / "series_R01.meridiana", "Example design",
                               project_id="series-stable-id", revision="R01")
         folder_path = self.folder / "job-folder"
+        folder_path.mkdir()
         folder = self.reg.link_folder(job["id"], folder_path)
         manifest = folder_path / registry.MANIFEST_NAME
         self.assertFalse(manifest.exists())
@@ -147,6 +149,7 @@ class RegistryTest(unittest.TestCase):
     def test_folder_consent_is_local_and_does_not_travel_with_registry_import(self):
         job = self.job()
         folder_path = self.folder / "job-folder"
+        folder_path.mkdir()
         folder = self.reg.link_folder(job["id"], folder_path)
         self.reg.set_manifest_consent(folder["id"], True)
         self.reg.export(self.folder / "registry.json")
@@ -177,6 +180,8 @@ class RegistryTest(unittest.TestCase):
 
     def test_manifest_failures_are_per_folder_and_retried_after_the_database_commit(self):
         job = self.job()
+        (self.folder / "first").mkdir()
+        (self.folder / "second").mkdir()
         first = self.reg.link_folder(job["id"], self.folder / "first")
         second = self.reg.link_folder(job["id"], self.folder / "second")
         original = registry.atomic.write_json

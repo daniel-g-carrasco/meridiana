@@ -9,8 +9,9 @@ Controls.OverlayField {
     required property var plan
     required property var backend
     required property var pills
-    property var pill: pills.find(function(p) { return p.side===backend.sideIndex })
-    property point centre: {
+    pillBox: pills.find(function(p) { return p.side===backend.sideIndex }) || null
+    badgeWidth: pillBox ? pillBox.badge : disc
+    fallbackCentre: {
         var r=backend.selectedRing, i=backend.sideIndex
         if (i<0 || !r.length) return plan.pointer
         var a=r[i], b=r[(i+1)%r.length]
@@ -19,8 +20,6 @@ Controls.OverlayField {
     colours: backend.planColors
     badge: backend.sideIndex+1
     visible: backend.sideEditing
-    x: Math.max(0,Math.min(plan.width-width,pill ? pill.x : centre.x-width/2))
-    y: Math.max(0,Math.min(plan.height-height,pill ? pill.y : centre.y-height/2))
     Component.onCompleted: input.objectName="sideLengthField"
     onVisibleChanged: if (visible) edit(backend.sideValue)
     onAccepted: {

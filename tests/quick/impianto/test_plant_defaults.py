@@ -76,7 +76,7 @@ class Defaults(unittest.TestCase):
         self.assertEqual(self.panels.kind, 'defaults')
         side = item(self.win, 'plant-inspector')
         heading = within(side, 'panelContextTitle')
-        self.assertEqual(heading.property('text'), 'Prossimi sottocampi')
+        self.assertEqual(heading.property('text'), 'Posa predefinita')
         wait_for(lambda: within(side, 'editor:params.mounting') is not None, 10)
         # R629: the module of the next sub-fields is the project's, the first row of «Products»
         for name in ('editor:params.mounting', 'productSearch:modules', 'editor:params.portrait', 'editor:params.gap',

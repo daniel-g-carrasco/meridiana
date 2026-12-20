@@ -8,10 +8,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QPointF, QSize, Qt, QTimer, QUrl, Slot
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF
+from PySide6.QtCore import Property, QObject, QPointF, QTimer, QUrl, Slot
 from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtQuick import QQuickImageProvider
 
 from meridiana.app import assistant as core
 from meridiana.app.assistant import figure
@@ -50,43 +48,6 @@ class FigureBridge(QObject):
                 for eye in figure.eyes(p, bool(small))]
 
 
-def paint_figure(painter, side: float, p: dict | None = None, place: tuple | None = None) -> None:
-    """Meridio still, with QPainter: the same outlines in the same order as Character.qml (figure.projected)."""
-    p = p or figure.POSES['rest']
-    painter.setPen(Qt.PenStyle.NoPen)
-    for layer, key, points in figure.projected(p, side, place):
-        painter.setBrush(QColor(figure.colour(layer, key)))
-        painter.drawPolygon(QPolygonF(_points(points)))
-    for eye in figure.projected_eyes(p, side, place):
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(figure.INK))
-        painter.drawPolygon(QPolygonF(_points(eye['outline'])))
-        if eye['arch']:
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(figure.INK), eye['arch_line'], Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            painter.drawPolyline(QPolygonF(_points(eye['arch'])))
-
-
-class FigureImages(QQuickImageProvider):
-    """Meridio still as an icon (the status bar's button): image://assistant/sticker, filling the size asked."""
-
-    def __init__(self):
-        super().__init__(QQuickImageProvider.ImageType.Image)
-
-    def requestImage(self, identifier, size, requestedSize):
-        dimensions = requestedSize if requestedSize.isValid() and not requestedSize.isEmpty() else QSize(18, 18)
-        image = QImage(dimensions, QImage.Format.Format_ARGB32_Premultiplied)
-        image.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(image)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        side = min(dimensions.width(), dimensions.height())
-        paint_figure(painter, side, place=figure.fitted(side))
-        painter.end()
-        size.setWidth(dimensions.width())
-        size.setHeight(dimensions.height())
-        return image
-
-
 def labels():
     result = dict(name=core.NAME, close=_('Close'), dock=_('Dock in the panels'),
                 floating=_('Float over the views'), attach=_('Attach documents or images'), more=_('More of Meridio'),
@@ -122,8 +83,6 @@ def install_assistant(engine, *, chat=None, help_service=None, theme=None):
     tokens = install_controls(engine, theme)
     if not getattr(engine, '_assistant_figure', None):
         engine._assistant_figure = FigureBridge(engine)
-        engine._assistant_images = FigureImages()
-        engine.addImageProvider('assistant', engine._assistant_images)
     service = help_service or AssistantHelp(engine)
     engine._assistant_help = service
     engine._assistant_chat = chat

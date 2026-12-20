@@ -10,6 +10,11 @@ Label {
     TextActions { id: commands; target: root; readOnly: true; wholeText: root.copyText }
     C.ContextMenu.onRequested: position => root.forceActiveFocus(Qt.PopupFocusReason)
     C.ContextMenu.menu: TextMenu { actions: commands }
+    function openTextMenu(x, y) {
+        root.forceActiveFocus(Qt.PopupFocusReason)
+        const menu = C.ContextMenu.menu; if (!menu.visible) menu.popup(root, x, y)
+    }
+    ContextTap { onRequested: position => root.openTextMenu(position.x, position.y) }
     Keys.onShortcutOverride: event => { event.accepted = event.matches(StandardKey.Copy) }
     Keys.onPressed: event => {
         if (event.matches(StandardKey.Copy)) { commands.execute("copy"); event.accepted = true }

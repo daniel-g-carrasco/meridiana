@@ -16,6 +16,7 @@ from meridiana.core.model import settings as schema
 from meridiana.i18n import _, number
 from meridiana.app.session import ProjectSession, set_path
 from .plant_jobs import PlantJob
+from .work import finish
 from .plant_presenter import draft_words, input_cards, optimizer_words, present
 from .rows import RowsModel
 
@@ -48,9 +49,10 @@ class _Search:
         if self.handle is not None and self.handle.active:
             self.handle.cancel()
 
-    def end(self):
+    def end(self, state):
+        """An adopted search's row goes, saying how it ended (work.finish): "done" only for a proposal given."""
         if self.handle is not None and self.handle.adopted:
-            self.handle.end()
+            finish(self.handle, state)
 
 
 class _Flag:
@@ -103,7 +105,9 @@ class PlantBackend(QObject):
         self._jobs, self._search = set(), None
         # R732: the cards of the inverters and of the inputs of the one in hand, changed in place (rows.RowsModel)
         self._cards = RowsModel(lambda unit: unit['number'], self)
-        self._input_cards = RowsModel(lambda row: (row['unit'], row['mppt']), self)
+        # the inputs' cards keyed by the input alone (Daniel 10/12/2026: another inverter in hand took every card away
+        # and made them again, a few a turn, and the Strings shrank and grew): they stay, only their words change
+        self._input_cards = RowsModel(lambda row: row['mppt'], self)
         self.selectionChanged.connect(lambda: self.notify('cards'))
         self._closed = False
         # the plant after a change: a job in the layout's process (R598, app/plant_job.py), taken in pieces as before
@@ -326,7 +330,7 @@ class PlantBackend(QObject):
         e = self.session.project.energy
         s = e.get('strings') or {}
         return dict(strategy=s.get('strategy', schema.Strings.strategy), n_series=s.get('n_series') or 0,
-                    dc_ac=e.get('dc_ac_ratio') or schema.EnergySettings.dc_ac_ratio, maker=e.get('inverter_maker', ''),
+                    dc_ac=system.wanted_ratio(e), maker=e.get('inverter_maker', ''),
                     t_min=e.get('t_min', schema.DESIGN_COLD),
                     across=bool(s.get(core.ACROSS)))
 
@@ -480,14 +484,16 @@ class PlantBackend(QObject):
     def _adopt(self, state, mark):
         """Meridiana's strings written down, as `_done` did, unless the project moved on before this turn."""
         if state.auto and state.search_complete and self.settled():
-            if self.builds.current(mark):
+            if not self.builds.current(mark):
+                self._schedule()
+            elif state.search_reason:
+                self.tell(state.search_reason)
+            elif state.strings:
                 def adopt(p):
                     if state.entries is not None:
                         p.energy['inverters'] = state.entries
                     p.energy['strings'] = core.touched(p.energy.get('strings'), core.runs_of(state))
                 self.session.amend(adopt)
-            else:               # the project moved on before this turn: the plant of the project now
-                self._schedule()
         self.notify('dataChanged', 'stateChanged', 'sizingChanged')
 
     @Slot(object, object)
@@ -506,10 +512,15 @@ class PlantBackend(QObject):
         if job is not self._search:
             return
         self._search = None
-        job.end()
         self._clock.stop()
         self.searchProgressChanged.emit()
         current = job.key == self.session.state_key() and job.layout_keys == self.session.layout_keys
+        given = not isinstance(result, Exception) and (job.kind not in ('sizing_free', 'sizing')
+                                                       or (result.ok and result.search_complete))
+        if given and job.kind == 'proposal':
+            given = result.search_complete and not result.search_reason
+        job.end('cancelled' if job.cancelled.is_set() or not current or not self.settled()
+                else 'done' if given else 'failed')
         if job.cancelled.is_set() or not current:
             self.tell(_('The project changed during string search. No old proposal was applied.'))
             self.notify('stateChanged')
@@ -566,25 +577,31 @@ class PlantBackend(QObject):
         p.energy['strings'] = s
 
     def _apply_proposal(self, job, result):
-        failed = [s.why for s in result.strings if not core.acceptable(s)]
-        failed += [c.detail for values in result.checks.values() for c in values
-                   if c.level == 'fail' or c.key == 'imp_total' and c.level == 'warn']
-        if not result.search_complete or failed:
-            self.tell(_('No complete string proposal was applied: {why}').format(
-                why=result.search_reason or failed[0] if failed else result.search_reason))
+        if not result.search_complete:
+            self.tell(_('No complete string proposal was applied: {why}').format(why=result.search_reason))
+            return
+        if result.search_reason:
+            self.tell(result.search_reason)
             return
         runs = core.runs_of(result)
         keep = job.options.get('keep')
-        if not runs or keep is not None and len(runs) <= len(keep):
+        if not runs:
+            self.tell(_('No laid modules are available for string assignment.'))
+            return
+        if keep is not None and len(runs) <= len(keep):
             self.tell(_('No new strings were needed; the existing strings have been kept.'))
             return
         strategy = job.options.get('strategy', '')
         title = _('Complete the strings') if keep is not None else _('Propose the strings: {strategy}').format(
             strategy=core.strategy_names().get(strategy, strategy).lower())
         self._put_runs(title, runs, {'strategy': strategy} if strategy else {}, result.entries)
+        notes = core.conditions_of(result.strings)
+        for k in core.unused(result):
+            notes.append(core.unit_label(result.unit(k)) + ": " + _(
+                "No string on any input: the inverter has nothing to convert. Give at least one string to an input."))
         self.tell(_('Plant > Strings: {n} strings assigned; {m} modules remain unconnected. '
                     'Choose the working inverter and review its inputs. Undo restores the previous wiring.').format(
-                        n=len(runs), m=len(result.left)) + '\n' + '\n'.join(core.conditions_of(result.strings)))
+                        n=len(runs), m=len(result.left)) + '\n' + '\n'.join(notes))
 
     def runs(self):
         result = copy.deepcopy((self.session.project.energy.get('strings') or {}).get('runs') or [])
@@ -917,7 +934,8 @@ class PlantBackend(QObject):
         if not self.freeModules and not (self.state is not None and self.state.left):
             self.tell(_('Every module laid is in a string already: there are no modules in no string.'))
             return
-        options = dict(maker=maker, candidates=copy.deepcopy(candidates), ratio=self.settings['dc_ac'], keep=self.runs())
+        options = dict(maker=maker, candidates=copy.deepcopy(candidates), ratio=self.settings['dc_ac'],
+                       keep=self.runs(), t_cell_max_year=self._year()[0])
         search = _Search('sizing_free', self.session.state_key(), self.session.layout_keys, options)
         search.thread = self._job('sizing_free', **options)
         search.thread.signals.done.disconnect(self._done)
@@ -936,7 +954,7 @@ class PlantBackend(QObject):
             self.tell(_('There is no inverter in the catalogue to size.'))
             return
         self._submit('sizing', plant_search_job.SIZING, maker=maker, candidates=copy.deepcopy(candidates),
-                     ratio=self.settings['dc_ac'])
+                     ratio=self.settings['dc_ac'], t_cell_max_year=self._year()[0])
         self.notify('stateChanged')
 
     def _submit(self, what, kind, **options):
@@ -984,7 +1002,7 @@ class PlantBackend(QObject):
         if self._search is not None:
             search, self._search = self._search, None
             search.interrupt()
-            search.end()
+            search.end('cancelled')
             self._clock.stop()
             self.searchProgressChanged.emit()
             self.tell(_('String search cancelled; the existing strings have been kept.'))

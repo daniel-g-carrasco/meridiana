@@ -19,7 +19,6 @@ Rectangle {
     property real panX: width / 2
     property real panY: height / 2
     property real bearing: 0
-    property rect toolbarBounds: Qt.rect(0,0,0,0)
     property real previousWidth: 0
     property real previousHeight: 0
     property bool fitted: true
@@ -50,6 +49,7 @@ Rectangle {
     readonly property real clickSlop: 6
     property var navigator: Navigation.create(backend.navigationStyle)
     property point pointer: Qt.point(0, 0)
+    property var pressedRidge: null
     property int vertexDragIndex: -1
     property int hotVertex: -1       // the corner the pointer is on (R427): it wins over all that lies under it
     onHotVertexChanged: localHint=hotVertex>=0 ? backend.texts.vertex+" "+backend.texts.corners : ""
@@ -74,6 +74,7 @@ Rectangle {
     // Daniel 27/11/2026, point 3: a drag the plan loses (Ctrl+Shift+S opens the File page and hides it, a phase
     // changes, the press is taken by another item) is let go: nothing applied, the guides gone, the next gesture free.
     function letGestureGo() {
+        if (pressedRidge) pressedRidge.cancelDrag()
         vertexDragIndex=-1; cornerGroup=false; hotVertex=-1
         sideMouse.letGo()
     }
@@ -123,7 +124,6 @@ Rectangle {
             if (x < b[0] + b[2] + air && x + w > b[0] - air && y < b[1] + b[3] + air && y + h > b[1] - air) return false
         return true
     }
-    ViewCorners { anchors.fill: parent; z: Theme.stack.VIEW_FRAME }
     function world(x, y) {
         // the camera in hand, not the one the geometry was last drawn at (worldLayer follows renderCamera)
         var a=bearing*Math.PI/180, c=Math.cos(a), s=Math.sin(a), u=(x-panX)/zoom, v=(y-panY)/zoom
@@ -338,8 +338,19 @@ Rectangle {
         // a camera set at once (framing, a turn, a command, a new size) is drawn at once; a gesture's follows it
         if (!moving || !retained) { drawGeometry(); if (!moving) strokeRest.restart() }
         mapDelay.restart()
-        if(vertexDragIndex<0) hotVertex=-1
         if (backend.sideEditing) backend.cancelSide()
+    }
+    // The pointer that stays while the view moves under it (the wheel, two fingers, a command, a turn, a drag of the
+    // view): what it points at is read again from its point, at the frame that shows the new view and at the end of
+    // a drag of the view (app-template docs/22, «Puntatore fermo»; Qt Quick gives the areas their enter and exit, not
+    // a move): the corner it is on, and the snap and the preview of the tool in hand.
+    function settlePointer() {
+        if (vertexDragIndex >= 0 || mouse.pressed) return
+        hotVertex = vertexMouse.enabled && (mouse.containsMouse || vertexMouse.containsMouse) ? vertexAt(pointer.x, pointer.y) : -1
+        if (mouse.containsMouse && (backend.tool !== "select" || backend.collecting)) {
+            const p = world(pointer.x, pointer.y)
+            backend.pointer(p.x, p.y, mods(pointerModifiers), 1 / zoom)
+        }
     }
     // Pointer devices can send several events before a frame. Moving the shared transforms still invalidates their
     // native descendants: publish one camera to the annotations in the animation phase, before scene graph sync.
@@ -352,6 +363,7 @@ Rectangle {
             plan.applyMotion()
             plan.annotationCamera={x:plan.panX,y:plan.panY,zoom:plan.zoom,bearing:plan.bearing}
             plan.annotationPending=false
+            plan.settlePointer()
         }
     }
     // R496/R498: the labels and the dashes are laid out at the zoom the wheel settled on, and only scaled meanwhile.
@@ -445,6 +457,7 @@ Rectangle {
         pointerModifiers=event.modifiers
         if(event.key===Qt.Key_Shift) pointerModifiers|=Qt.ShiftModifier
         if(event.key===Qt.Key_Control) pointerModifiers|=Qt.ControlModifier
+        if (event.key===Qt.Key_Escape && pressedRidge) { pressedRidge.cancelDrag(); event.accepted=true; return }
         if (event.key===Qt.Key_Escape && vertexDragIndex>=0) { vertexDragIndex=-1; hotVertex=-1; event.accepted=true; return }
         if (backend.tool==="select" && backend.chosenCorners.length>0 && !backend.sideEditing) {
             // R356: Esc lets the corners go, the arrows move them (Shift 1 m, Ctrl 1 cm), a figure opens the measure
@@ -794,6 +807,10 @@ Rectangle {
             stringPress=event.button===Qt.LeftButton && (backend.tool==="string" || backend.tool==="draw_string")
             if(stringPress) { var p=plan.world(event.x,event.y); backend.click(p.x,p.y,plan.mods(event.modifiers)) }
         }
+        onPressedChanged: {
+            dragGrip.track(this, pressed, plan.spaceHeld || (pressedButtons & Qt.MiddleButton) ? Qt.ClosedHandCursor : cursorShape)
+            if (!pressed && navigated) plan.settlePointer()
+        }
         onPositionChanged: function(event) {
             plan.pointer=Qt.point(event.x,event.y)
             plan.pointerModifiers=event.modifiers
@@ -919,6 +936,13 @@ Rectangle {
         viewScale: plan.zoom; offsetX: plan.panX; offsetY: plan.panY; viewRotation: plan.bearing
         colours: backend.planColors
     }
+    Measure.DrawingMenuGuard {
+        drawing: backend.tool !== "select" || backend.collecting
+        onRightPress: (at, modifiers) => {
+            const p = plan.world(at.x, at.y)
+            backend.pointer(p.x, p.y, plan.mods(modifiers), 1 / plan.zoom)
+        }
+    }
     ToolOverlay { anchors.fill: parent; plan: plan; preview: backend.preview }
     Controls.LitSide {
         // R505, R617: the side «Align the view to a side» (and every command that waits for a side) would take: the
@@ -1007,7 +1031,7 @@ Rectangle {
             const x=box[0]+box[2]/2, y=box[1]+box[3]/2
             return Qt.point(plan.panX+plan.zoom*(x*c-y*s), plan.panY+plan.zoom*(x*s+y*c))
         }
-        readonly property real size: Controls.ControlMetrics.planMarker*1.6
+        readonly property real size: Controls.AppMetrics.planMarker*1.6
         visible: shown>0
         opacity: shown
         x: at.x; y: at.y
@@ -1019,7 +1043,7 @@ Rectangle {
             radius: width/2; bottomRightRadius: 0
             rotation: 45
             color: Theme.colors.overlay.select
-            border.width: Controls.ControlMetrics.planMarkerRing; border.color: Theme.colors.overlay.halo
+            border.width: Controls.AppMetrics.planMarkerRing; border.color: Theme.colors.overlay.halo
             Rectangle {
                 anchors.centerIn: parent
                 width: parent.width*.38; height: width; radius: width/2
@@ -1206,6 +1230,7 @@ Rectangle {
         containmentMask: QtObject {
             function contains(point: point): bool { return sideMouse.pressed || sideMouse.sideUnder(point.x,point.y)>=0 }
         }
+        onPressedChanged: dragGrip.track(this, pressed)
         onPositionChanged: function(event) {
             if(!pressed) { side=sideUnder(event.x,event.y); return }
             if(dragging) {
@@ -1268,6 +1293,7 @@ Rectangle {
             if(!pressed) plan.hotVertex=plan.vertexAt(x,y)
         }
         onEntered: follow(mouseX,mouseY)
+        onPressedChanged: dragGrip.track(this, pressed)
         onPositionChanged: function(event) {
             if(!pressed) { follow(event.x,event.y); return }
             plan.pointer=Qt.point(event.x,event.y)
@@ -1314,6 +1340,62 @@ Rectangle {
             plan.hotVertex=plan.vertexAt(event.x,event.y)
         }
     }
+    // Ridge nodes use the same world transform and snaps, independently of the closed outline.
+    Repeater {
+        model: backend.ridgeGrips
+        delegate: MouseArea {
+            id: ridge
+            required property var modelData
+            objectName: "ridgeGrip"+modelData.index
+            enabled: !plan.spaceHeld && !backend.collecting && !backend.sideEditing
+            visible: plan.cornersShown
+            width: Theme.annotation.HIT_POINT*2; height: width
+            acceptedButtons: Qt.LeftButton
+            cursorShape: Qt.SizeAllCursor
+            preventStealing: true
+            hoverEnabled: true
+            readonly property point at: plan.screen(modelData.x, modelData.y)
+            x: at.x-width/2; y: at.y-height/2
+            property point start
+            property point target
+            property bool moving: false
+            function follow(event) {
+                const p = mapToItem(plan, event.x, event.y)
+                if (!moving && Math.hypot(p.x-start.x, p.y-start.y) < plan.clickSlop) return
+                moving = true
+                const w = plan.world(p.x, p.y)
+                target = backend.snapVertex(w.x, w.y, plan.mods(event.modifiers), 1/plan.zoom)
+            }
+            function cancelDrag() { moving = false; plan.pressedRidge = null }
+            onPressed: event => {
+                plan.forceActiveFocus()
+                plan.pressedRidge = ridge
+                start = mapToItem(plan,event.x,event.y)
+            }
+            // Release the cursor before moveRidge rebuilds this delegate, also on Escape.
+            readonly property bool engaged: plan.pressedRidge === ridge
+            onEngagedChanged: dragGrip.track(this, engaged)
+            onPositionChanged: event => { if (engaged) follow(event) }
+            onCanceled: cancelDrag()
+            onReleased: event => {
+                if (!engaged) return
+                plan.pressedRidge = null
+                follow(event)
+                if (moving) {
+                    moving = false
+                    backend.moveRidge(modelData.index, target.x, target.y)
+                }
+            }
+            Controls.ViewPoint {
+                readonly property point place: ridge.moving ? plan.screen(ridge.target.x,ridge.target.y) : ridge.at
+                x: place.x-ridge.x-width/2; y: place.y-ridge.y-height/2
+                width: Theme.annotation.HIT_POINT
+                ink: ridge.containsMouse || ridge.pressed ? backend.planColors.sel : backend.planColors.draw
+                border.color: backend.planColors.halo
+                border.width: Controls.AppMetrics.planStroke
+            }
+        }
+    }
     Repeater {
         model: 2
         delegate: Rectangle {
@@ -1327,7 +1409,7 @@ Rectangle {
             color: modelData.hot || gripMouse.containsMouse ? backend.planColors.sel : backend.planColors.label_bg
             border.color: backend.planColors.sel; border.width: 2
             Controls.Icon {
-                anchors.centerIn: parent; name: modelData.grip
+                centerInFace: true; name: modelData.grip
                 color: modelData.hot || gripMouse.containsMouse ? backend.planColors.label_bg : plan.ink
                 width: parent.width-2*Theme.space.XS; height: width
             }
@@ -1354,6 +1436,7 @@ Rectangle {
                     began=mapToItem(plan,event.x,event.y); plan.forceActiveFocus()
                     backend.startGrip(modelData.grip,modelData.x,modelData.y)
                 }
+                onPressedChanged: dragGrip.track(this, pressed)
                 onPositionChanged: function(event) {
                     if (!pressed) return
                     var pos=mapToItem(plan,event.x,event.y), p=plan.world(pos.x,pos.y)
@@ -1396,15 +1479,8 @@ Rectangle {
         id: compass
         z: Theme.stack.VIEW_BAR
         objectName: "compass"
-        function place() {
-            var left=plan.width-width-Theme.space.M
-            var lower=plan.toolbarBounds.width>0 && plan.toolbarBounds.x+plan.toolbarBounds.width+Theme.space.M>left
-            placeAt(left,lower?plan.toolbarBounds.y+plan.toolbarBounds.height+Theme.space.M:Theme.space.M,lower)
-        }
-        Component.onCompleted: place()
-        Connections { target:plan
-            function onWidthChanged() {compass.place()}
-            function onToolbarBoundsChanged() {compass.place()} }
+        // Daniel 14/12/2026 (study «vista-spazio», A): North keeps its corner; the bar gives way (ViewBar's room)
+        x: plan.width - width - Theme.space.M; y: Theme.space.M
         angle: plan.bearing; points: backend.compassPoints
         tooltipText: turned ? backend.compassText+"\n"+backend.compassTurned.replace("{heading}",headingText) : backend.compassUp
         onNorth: plan.rotateView(-plan.bearing)
@@ -1422,32 +1498,12 @@ Rectangle {
     // with the scale, the compass and the bars above the project's drawing, on a full dark ground; it was in MapLayer,
     // under the drawing, and the modules passed over it and through its half-clear ground. R555 (1): above the drawing,
     // on the one ground of the pills over a view (overlay.glass), as the scale and the coordinates beside it
-    Rectangle {
+    MapCredit {
         id: credit
-        z: Theme.stack.VIEW_BAR
         objectName: "mapCredit"
-        readonly property var maps: backend.maps
-        visible: maps !== null && attribution.text.length > 0 && width >= 4 * Theme.space.M
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: Theme.space.M
-        // the room left of it is the scale's and the coordinates' (their width kept while the pointer is away)
-        readonly property real from: cursorPill.x + cursorPill.width + Theme.space.S
-        width: Math.max(0, Math.min(plan.width - Theme.space.M - from, attribution.implicitWidth + 2*Theme.space.M))
-        height: Theme.size.CONTROL
-        radius: Theme.radius.CONTROL
-        color: Theme.colors.overlay.glass
-        Controls.CopyLabel {
-            id: attribution
-            anchors.fill: parent
-            anchors.leftMargin: Theme.space.M; anchors.rightMargin: Theme.space.M
-            // R516: while the area of the project is kept for the plan without network, its progress after the credit
-            text: credit.maps ? credit.maps.attribution + (credit.maps.offlineText ? "  ·  " + credit.maps.offlineText : "") : ""
-            elide: Text.ElideMiddle; verticalAlignment: Text.AlignVCenter
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.text.secondary.size
-            color: Theme.colors.overlay.ink
-        }
+        maps: backend.maps
+        progress: true
+        from: cursorPill.x + cursorPill.width + Theme.space.S
     }
     // R484: where the pointer is, by the scale (it was in the status bar, where its width changed at every step and
     // moved the rest): a pill of the plan's pills, the digits of one width (Plex's tabular figures) and the pill as
@@ -1488,17 +1544,18 @@ Rectangle {
         id: viewbar; objectName: "planViewBar"
         z: Theme.stack.VIEW_BAR
         x: Theme.space.M; y: Theme.space.M
+        // the row ends before North's corner; the column ends above the bottom row (the scale, the coordinates)
+        roomWidth: compass.x - Theme.space.M - x
+        roomHeight: scaleBar.y - Theme.space.M - y
         plan: plan; backend: plan.backend; viewMode: plan.viewMode; backgroundMenu: backgroundMenu
-        onWidthChanged: plan.toolbarBounds=Qt.rect(x,y,width,height)
-        onHeightChanged: plan.toolbarBounds=Qt.rect(x,y,width,height)
-        Component.onCompleted: plan.toolbarBounds=Qt.rect(x,y,width,height)
-        onBackgroundRequested: backgroundMenu.popup(x,y+height)
     }
     MapNotice {
         id: mapNotice
         maps: backend.maps
         z: Theme.stack.VIEW_BAR
-        x: Theme.space.M; y: plan.toolbarBounds.y + plan.toolbarBounds.height + Theme.space.S
+        // under the bar's row, or beside its column
+        x: viewbar.vertical ? viewbar.x + viewbar.width + Theme.space.S : Theme.space.M
+        y: viewbar.vertical ? viewbar.y : viewbar.y + viewbar.height + Theme.space.S
         rightLimit: compass.x - Theme.space.S
         chooseText: backend.texts.chooseBackground; closeText: backend.texts.closeWindow
         onChooseBackground: backgroundMenu.popup(viewbar.x, viewbar.y + viewbar.height)
@@ -1657,7 +1714,7 @@ Rectangle {
     }
     Controls.Dialog {
         id: relayoutDialog; objectName: "relayoutConfirmation"
-        implicitWidth: Controls.ControlMetrics.dialogSize.relayout.width
+        implicitWidth: Controls.AppMetrics.dialogSize.relayout.width
         acceptText: backend.texts.yes; rejectText: backend.texts.no          // R518: the window's buttons
         Controls.ReadableText { id: relayoutMessage; wrapMode: Text.Wrap }
         onAccepted: backend.confirmRelayout(true)
@@ -1675,7 +1732,7 @@ Rectangle {
     Controls.Dialog {
         id: overlapDialog; objectName: "placeOverlap"
         property string answer: ""
-        implicitWidth: Controls.ControlMetrics.dialogSize.placeOverlap.width
+        implicitWidth: Controls.AppMetrics.dialogSize.placeOverlap.width
         function choose(value) { answer=value; close() }
         Column {
             width: parent.width; spacing: Theme.space.M
@@ -1696,7 +1753,7 @@ Rectangle {
     }
     Controls.Dialog {
         id: coordinatesDialog; objectName: "placeCoordinates"
-        implicitWidth: Controls.ControlMetrics.dialogSize.placeCoordinates.width
+        implicitWidth: Controls.AppMetrics.dialogSize.placeCoordinates.width
         title: backend.placing.texts ? backend.placing.texts.title : ""
         property var info: backend.placing
         property string system: "utm"
@@ -1748,7 +1805,7 @@ Rectangle {
     }
     Controls.Dialog {
         id:sourcesDialog; title:backend.texts.sources
-        implicitWidth: Controls.ControlMetrics.dialogSize.mapSources.width; implicitHeight: Controls.ControlMetrics.dialogSize.mapSources.height
+        implicitWidth: Controls.AppMetrics.dialogSize.mapSources.width; implicitHeight: Controls.AppMetrics.dialogSize.mapSources.height
         bodyScrolls: false
         rejectText: backend.texts.closeWindow
         // R518: «Applica» on the window's row of buttons, the window stays open

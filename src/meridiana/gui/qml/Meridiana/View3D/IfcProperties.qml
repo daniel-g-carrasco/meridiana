@@ -30,7 +30,7 @@ Rectangle {
         iconName: "x"; flat: true; padding: 0
         tip: qsTr("Close")
         Accessible.name: tip
-        onClicked: panel.inspector.select("", -1, [])
+        onClicked: panel.inspector.selectHit({})
     }
     ListView {
         objectName: "ifcPropertiesRows"

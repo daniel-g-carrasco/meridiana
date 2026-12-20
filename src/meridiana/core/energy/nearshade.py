@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import math
 import time
+from typing import NamedTuple
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -33,6 +34,7 @@ from meridiana.core.compute import resources
 from meridiana.i18n import _
 from .year_progress import QUIET
 
+EPS = 1e-7              # metres in front of the receiver plane
 AZ_STEP, EL_STEP = 5.0, 4.0
 AZIMUTHS = np.arange(0.0, 360.0, AZ_STEP)            # of the sun, from North clockwise
 ELEVATIONS = np.arange(2.0, 90.0, EL_STEP)
@@ -142,7 +144,7 @@ def _projected_vertices(solid: Solid, n, d: float, axes: np.ndarray, suns: np.nd
     """Vertices of a convex solid's shadow, clipped to the front of the receiving plane."""
     v = solid.corners
     dist = v @ n - d
-    front = dist > 1e-7
+    front = dist > EPS
     if not front.any():
         return None
     vf, df = v[front], dist[front]
@@ -152,13 +154,18 @@ def _projected_vertices(solid: Solid, n, d: float, axes: np.ndarray, suns: np.nd
         vb, db = v[back], dist[back]
         t = df[:, None] / (df[:, None] - db[None, :])                    # (front, back)
         cross = (vf[:, None, :] + (vb[None, :, :] - vf[:, None, :]) * t[..., None]).reshape(-1, 3)
-    ns = suns @ n                                                         # > 0 for every sun given
-    proj = vf[None, :, :] - suns[:, None, :] * (df[None, :, None] / ns[:, None, None])
-    uv = proj @ axes.T                                                    # (suns, front, 2)
+    uv = _project(vf, df, n, axes, suns)
     if len(cross):
         on_plane = np.broadcast_to(cross @ axes.T, (len(suns), len(cross), 2))
         uv = np.concatenate([uv, on_plane], axis=1)
     return uv
+
+
+def _project(xyz, height, normal, axes, suns):
+    """One or more sets of front vertices, projected along the same sun directions."""
+    rays = suns.reshape((len(suns),) + (1,) * height.ndim + (3,))
+    cosine = (suns @ normal).reshape(rays.shape[:-1])
+    return (xyz - rays * (height / cosine)[..., None]) @ axes.T
 
 
 def _projection_hulls(uv):
@@ -379,14 +386,17 @@ def _lit_suns(n: np.ndarray, needed: np.ndarray | None) -> tuple[np.ndarray, np.
 
 
 def shading(modules: list, solids: list[Solid], tilt: float, azimuth: float,
-            needed: np.ndarray | None = None, layout: tuple[int, int] = (3, 1), cell_count: int = 0, *, detail=QUIET) -> Shading:
+            needed: np.ndarray | None = None, layout: tuple[int, int] = (3, 1), cell_count: int = 0, *,
+            workers: int | None = None, detail=QUIET) -> Shading:
     """The near shading of an array: `modules` are its placed modules (layout.PlacedModule), all with
     `tilt` and `azimuth`; `solids` what can shade them; `needed` the cells of the grid to compute
     (needed_cells), all of them when not given; `layout` the blocks of a module (block_boxes).
 
     Project the finite faces and solids onto each distinct receiver plane. Measure their union on the
     actual module rectangles, bypass blocks and cell cohorts. The panel-only reference attributes the
-    incremental obstacle loss without multiplying the two masks."""
+    incremental obstacle loss without multiplying the two masks. A large array is computed on `workers`
+    processes at once (when None: `resources.workers_for` from POOL_PAIRS on, else here): the planes'
+    shadows first, then the modules' measures a slice of sun positions at a time, with the same numbers."""
     import shapely
     table = np.zeros((len(ELEVATIONS), len(AZIMUTHS)))
     names = sorted({s.name for s in solids if s.name})
@@ -395,8 +405,6 @@ def shading(modules: list, solids: list[Solid], tilt: float, azimuth: float,
     n = plane_axes(tilt, azimuth)[0]
     suns_all, lit = _lit_suns(n, needed)
     suns = suns_all[lit]
-    areas = np.zeros(len(modules))
-    panel_tables = None
     only_panels = all(s.panel for s in solids)
     per_module = np.zeros((len(modules), len(suns)), dtype=np.float32)
     touched = np.zeros((len(modules), len(suns)), dtype=np.float32)
@@ -405,75 +413,66 @@ def shading(modules: list, solids: list[Solid], tilt: float, azimuth: float,
     lit_indices = np.flatnonzero(lit)
     histograms = {}
     cells_per_block = cell_count // nb if cell_count and cell_count % nb == 0 else 0
-    inset = np.array([1e-3, 1e-3, -1e-3, -1e-3])
     planes = module_planes(modules, tilt, azimuth)
-    for i, plane in enumerate(planes, 1):
-        plane_detail = detail.within(_("Plane {n} of {total}").format(n=i, total=len(planes)))
-        mods_index, rects_a = plane.index, plane.rects
-        mods = shapely.box(*rects_a.T)
-        mods_area = shapely.area(mods)
-        areas[mods_index] = mods_area
-        tree = shapely.STRtree(mods)
-        area_blocks = _block_rects(rects_a, layout)
-        blocks = area_blocks + inset
-        union = cast(solids, tilt, azimuth, plane.d, plane.bounds, needed, spin=plane.spin, detail=plane_detail)
-        if union.panels is not None:
-            if panel_tables is None:
-                panel_tables = np.zeros((len(modules), len(ELEVATIONS), len(AZIMUTHS)), dtype=np.float32)
-            panel_label = _("Shadows from neighbouring panels on modules")
-            plane_detail.report(panel_label, 0, len(rects_a))
-            for start, tables in shares(union.panels, rects_a):
-                end = start + len(tables)
-                panel_tables[mods_index[start:end]] = tables
-                plane_detail.report(panel_label, end, len(rects_a))
-        cells, shadow = union.cells, union.shadow
-        if not len(cells):
-            continue
-        ci, mi = tree.query(shadow, predicate="intersects")
-        if len(ci):
-            pair = ci
-            if union.geos:
-                # Clip the union to each receiver once. Measurements of its cells do not need the
-                # contours of all the neighbouring rows. Bound the number of GEOS objects in each call.
-                cut = np.empty(len(ci), dtype=object)
-                for start in plane_detail.counted(_("Clipping shadows to modules (batches)"), range(0, len(ci), 1024)):
-                    batch = slice(start,start+1024)
-                    # clip_by_rect can return the complementary area on a boundary-coincident hole.
-                    cut[batch] = shapely.intersection(shadow[ci[batch]],mods[mi[batch]])
-                rings, pair = _Rings(cut), np.arange(len(ci))
-            else:
-                rings = union.rings()
-            share = rings.areas_in(pair, rects_a[mi]) / mods_area[mi]
-            per_module[mods_index[mi], cells[ci]] = np.clip(share, 0.0, 1.0)
-            # Real union area per bypass block, not only whether an obstacle touches it. Quantized to
-            # 1/65535 to keep the annual geometric cache bounded without a material irradiance error.
-            for b in plane_detail.counted(_("Measuring cell shadows (bypass blocks)"), range(nb)):
-                block_area = rings.areas_in(pair, area_blocks[mi, b]) / (mods_area[mi] / nb)
-                block_fraction[mods_index[mi], b, lit_indices[cells[ci]]] = np.rint(
-                    np.clip(block_area, 0, 1) * 65535).astype(np.uint16)
-                if cells_per_block:
-                    # the cells one by one only where the shadow covers part of the block: a block it covers
-                    # whole has every cell whole, one it leaves clear has every cell clear (R435: on the
-                    # large plant of the trial the cells were four fifths of the shadows' time)
-                    fractions = np.where(block_area[:, None] >= 1 - 1e-9, 1.0, 0.0).repeat(cells_per_block, axis=1)
-                    partial = np.flatnonzero((block_area > 1e-9) & (block_area < 1 - 1e-9))
-                    if len(partial):
-                        # the grid of the cells on every pair's block, as before, then the partial ones: cell_boxes
-                        # reads the grid off the first block it is given, and that must stay the first pair's
-                        cell_rects = cell_boxes(area_blocks[mi, b], cells_per_block)[partial]
-                        cell_area = (mods_area[mi[partial]] / nb / cells_per_block)[:, None]
-                        cut = rings.areas_in(np.repeat(pair[partial], cells_per_block), cell_rects.reshape(-1, 4))
-                        fractions[partial] = np.clip(cut.reshape(-1, cells_per_block) / cell_area, 0, 1)
-                    hist = cell_histogram(fractions, CELL_LEVELS)
+    areas = np.zeros(len(modules))
+    for plane in planes:
+        areas[plane.index] = shapely.area(shapely.box(*plane.rects.T))
+    if workers is None:
+        pairs = len(modules) * len(solids)
+        workers = resources.workers_for(1 << 30, weight=resources.MIN_WEIGHT * pairs // POOL_PAIRS)
+    scene = _Scene(solids, tilt, azimuth, needed, layout, cells_per_block)
+
+    casts, panel_tables = [], None
+    label = _("Projecting shadows on the module planes")
+    stage = detail.stage("cast")
+    stage.report(label, 0, len(planes))
+    results = _plane_results(scene, planes, workers, detail.local())
+    try:
+        for done, (plane, (cells, shadow, geos, panels)) in enumerate(zip(planes, results, strict=True), 1):
+            casts.append((cells, shadow, geos))
+            if panels is not None:
+                if panel_tables is None:
+                    panel_tables = np.zeros((len(modules), len(ELEVATIONS), len(AZIMUTHS)), dtype=np.float32)
+                panel_tables[plane.index] = panels
+            stage.report(label, done, len(planes))
+    finally:
+        results.close()
+
+    total = sum(len(cells) for cells, _shadow, _geos in casts)
+    size = max(1, total) if workers <= 1 else max(MIN_SLICE, math.ceil(total / (SLICES_PER_WORKER * workers)))
+    pieces = []
+    for k, (plane, (cells, shadow, _geos)) in enumerate(zip(planes, casts, strict=True)):
+        first = _first_module(plane, shadow) if cells_per_block else None
+        pieces += [(k, at, min(at + size, len(cells)), first) for at in range(0, len(cells), size)]
+    label = _("Measuring shadows on the modules")
+    stage = detail.stage("measure")
+    stage.report(label, 0, total)
+    results = resources.map_shared(_measure, (scene, planes, casts), pieces, workers)
+    try:
+        done = 0
+        for (k, start, stop, _first), found in zip(pieces, results, strict=True):
+            if found is not None:
+                mods_index = planes[k].index
+                mi, cell, share, block, hist, hits = found
+                rows = mods_index[mi]
+                per_module[rows, cell] = share
+                touched[rows, cell] = hits
+                for b in range(nb):
+                    block_fraction[rows, b, lit_indices[cell]] = block[:, b]
+                if hist is not None:
                     for local in np.unique(mi):
                         selected = mi == local
                         key = int(mods_index[local])
                         if key not in histograms:
                             histograms[key] = np.zeros((nb, CELL_LEVELS - 1, len(suns_all)), dtype=np.uint16)
-                        histograms[key][b][:, lit_indices[cells[ci[selected]]]] = np.rint(
-                            hist[selected, 1:].T * 65535).astype(np.uint16)
-            for block in range(nb):
-                touched[mods_index[mi], cells[ci]] += rings.areas_in(pair, blocks[mi, block]) > 1e-10
+                        histograms[key][:, :, lit_indices[cell[selected]]] = hist[selected].transpose(1, 2, 0)
+            done += stop - start
+            stage.report(label, done, total)
+    finally:
+        results.close()
+    # in the planes' order, then the modules', however the slices came
+    order = [int(i) for plane in planes for i in plane.index]
+    histograms = {key: histograms[key] for key in order if key in histograms}
     table = np.zeros(len(suns_all))
     table[lit] = np.average(per_module, axis=0, weights=areas)
     table = table.reshape(len(ELEVATIONS), len(AZIMUTHS))
@@ -488,6 +487,126 @@ def shading(modules: list, solids: list[Solid], tilt: float, azimuth: float,
                    [pm.key for pm in modules], each, hit.reshape(shape), nb,
                    block_fraction.reshape(len(modules), nb, len(ELEVATIONS), len(AZIMUTHS)), histograms,
                    bool(cells_per_block), each if only_panels else panel_tables, module_sky)
+
+
+# The modules' shading on the processes of the computations (resources.map_shared, as the electrical network and
+# the reflected light): first each plane's shadows (cast once, with the neighbouring panels' shares), then the
+# modules' measures a slice of sun positions at a time. Every number of a module at a sun position comes from its
+# own pair (module, shadow), so planes and slices change nothing: the same bits as in one process.
+
+POOL_PAIRS = 50_000             # (modules x solids) from which the processes pay: about 1,5 s in one
+SLICES_PER_WORKER = 4           # slices of sun positions per process, so that a slow one does not hold the rest
+MIN_SLICE = 8                   # sun positions in a slice at least: below it, shipping costs more than measuring
+
+
+@dataclass
+class _Scene:
+    """What every plane and slice of one array shares: read once by each process (resources.map_shared)."""
+    solids: list
+    tilt: float
+    azimuth: float
+    needed: np.ndarray | None
+    layout: tuple
+    cells_per_block: int
+
+
+def _plane_shadows(scene: _Scene, plane: ModulePlane, detail=QUIET):
+    """The shadows on one plane (cells of the sun grid, geometries, whether GEOS cuts them) and the shares of
+    its modules under the neighbouring panels alone, None without them."""
+    union = cast(scene.solids, scene.tilt, scene.azimuth, plane.d, plane.bounds, scene.needed, spin=plane.spin,
+                 detail=detail)
+    panels = None
+    if union.panels is not None:
+        label = _("Shadows from neighbouring panels on modules")
+        panels = np.empty((len(plane.rects), len(ELEVATIONS), len(AZIMUTHS)), dtype=np.float32)
+        detail.report(label, 0, len(plane.rects))
+        for start, tables in shares(union.panels, plane.rects):
+            end = start + len(tables)
+            panels[start:end] = tables
+            detail.report(label, end, len(plane.rects))
+    return union.cells, union.shadow, union.geos, panels
+
+
+def _plane_results(scene: _Scene, planes: list, workers: int, detail):
+    """_plane_shadows of each plane, in order: on the processes when there are several planes, else here, with
+    the progress of each plane's own steps."""
+    if workers > 1 and len(planes) > 1:
+        yield from resources.map_shared(_plane_shadows, scene, planes, workers)
+        return
+    for i, plane in enumerate(planes, 1):
+        yield _plane_shadows(scene, plane, detail.within(_("Plane {n} of {total}").format(n=i, total=len(planes))))
+
+
+def _first_module(plane: ModulePlane, shadow) -> int:
+    """The module of the plane's first (shadow, module) pair, in the order the pairs are made: the grid of the
+    cells of a block is read off it (cell_boxes), whatever the slice."""
+    import shapely
+    tree = shapely.STRtree(shapely.box(*plane.rects.T))
+    for geometry in shadow:
+        found = tree.query(geometry, predicate="intersects")
+        if len(found):
+            return int(found[0])
+    return 0
+
+
+def _measure(job, item):
+    """The measures of one plane's modules under the shadows of a slice of its sun positions: for each pair
+    (module of the plane, cell of the grid among the lit ones) the shaded share of the module, of each bypass
+    block and of its cells' cohorts, and how many blocks the shadow touches. None when the slice reaches none."""
+    import shapely
+    scene, planes, casts = job
+    k, start, stop, first = item
+    cells, shadow, geos = casts[k]
+    plane = planes[k]
+    rects = plane.rects
+    mods = shapely.box(*rects.T)
+    mods_area = shapely.area(mods)
+    shadow = shadow[start:stop]
+    ci, mi = shapely.STRtree(mods).query(shadow, predicate="intersects")
+    if not len(ci):
+        return None
+    nb = scene.layout[0] * scene.layout[1]
+    area_blocks = _block_rects(rects, scene.layout)
+    blocks = area_blocks + np.array([1e-3, 1e-3, -1e-3, -1e-3])
+    pair = ci
+    if geos:
+        # Clip the union to each receiver once. Measurements of its cells do not need the
+        # contours of all the neighbouring rows. Bound the number of GEOS objects in each call.
+        cut = np.empty(len(ci), dtype=object)
+        for at in range(0, len(ci), 1024):
+            batch = slice(at, at + 1024)
+            # clip_by_rect can return the complementary area on a boundary-coincident hole.
+            cut[batch] = shapely.intersection(shadow[ci[batch]], mods[mi[batch]])
+        rings, pair = _Rings(cut), np.arange(len(ci))
+    else:
+        rings = _Rings(shadow)
+    share = np.clip(rings.areas_in(pair, rects[mi]) / mods_area[mi], 0.0, 1.0).astype(np.float32)
+    block_fraction = np.zeros((len(ci), nb), dtype=np.uint16)
+    per_block = scene.cells_per_block
+    histograms = np.zeros((len(ci), nb, CELL_LEVELS - 1), dtype=np.uint16) if per_block else None
+    # Real union area per bypass block, not only whether an obstacle touches it. Quantized to
+    # 1/65535 to keep the annual geometric cache bounded without a material irradiance error.
+    for b in range(nb):
+        block_area = rings.areas_in(pair, area_blocks[mi, b]) / (mods_area[mi] / nb)
+        block_fraction[:, b] = np.rint(np.clip(block_area, 0, 1) * 65535).astype(np.uint16)
+        if per_block:
+            # the cells one by one only where the shadow covers part of the block: a block it covers
+            # whole has every cell whole, one it leaves clear has every cell clear (R435: on the
+            # large plant of the trial the cells were four fifths of the shadows' time)
+            fractions = np.where(block_area[:, None] >= 1 - 1e-9, 1.0, 0.0).repeat(per_block, axis=1)
+            partial = np.flatnonzero((block_area > 1e-9) & (block_area < 1 - 1e-9))
+            if len(partial):
+                # the grid of the cells on every pair's block, then the partial ones
+                cell_rects = cell_boxes(area_blocks[mi, b], per_block, like=area_blocks[first, b])[partial]
+                cell_area = (mods_area[mi[partial]] / nb / per_block)[:, None]
+                cut = rings.areas_in(np.repeat(pair[partial], per_block), cell_rects.reshape(-1, 4))
+                fractions[partial] = np.clip(cut.reshape(-1, per_block) / cell_area, 0, 1)
+            hist = cell_histogram(fractions, CELL_LEVELS)
+            histograms[:, b] = np.rint(hist[:, 1:] * 65535).astype(np.uint16)
+    hits = np.zeros(len(ci), dtype=np.uint8)
+    for block in range(nb):
+        hits += rings.areas_in(pair, blocks[mi, block]) > 1e-10
+    return mi, cells[start:stop][ci], share, block_fraction, histograms, hits
 
 
 # The light way (study 45, chapter 10): only the shaded share of rectangles on a plane (the tiles of a map, or
@@ -560,15 +679,6 @@ class Cast:
     panels: Cast | None = field(default=None, repr=False)
     only_panels: bool = False
     other: Cast | None = field(default=None,repr=False)
-    extra: Cast | None = field(default=None,repr=False)
-    _rings: object = field(default=None, repr=False)
-
-    _parts: object = field(default=None, repr=False)
-
-    def rings(self) -> _Rings:
-        if self._rings is None:
-            self._rings = _Rings(self.shadow)
-        return self._rings
 
 
 def cast(solids: list[Solid], tilt: float, azimuth: float, d: float, bounds, needed: np.ndarray | None = None,
@@ -597,26 +707,254 @@ def cast(solids: list[Solid], tilt: float, azimuth: float, d: float, bounds, nee
 
 def obstacle_increment(total):
     """The additional obstacle shadow after the panels. The two disjoint areas add to the union."""
+    return _increment(total.panels, total.other)
+
+
+def _increment(panel, other):
     import shapely
-    if total.extra is None:
-        panel,other=total.panels,total.other
-        _,p,o=np.intersect1d(panel.cells,other.cells,return_indices=True)
-        geom=other.shadow.copy()
-        geom[o]=shapely.difference(geom[o],panel.shadow[p])
-        present=~shapely.is_empty(geom)
-        geom=geom[present]
-        vertices=float(shapely.get_num_coordinates(geom).mean()) if len(geom) else 0
-        total.extra=Cast(total.tilt,total.azimuth,total.d,total.lit,other.cells[present],geom,
-                         vertices=vertices,geos=vertices>GEOS_VERTICES)
-    return total.extra
+    _, p, o = np.intersect1d(panel.cells, other.cells, return_indices=True)
+    geom = other.shadow.copy()
+    geom[o] = shapely.difference(geom[o], panel.shadow[p])
+    present = ~shapely.is_empty(geom)
+    geom = geom[present]
+    vertices = float(shapely.get_num_coordinates(geom).mean()) if len(geom) else 0
+    return Cast(other.tilt, other.azimuth, other.d, other.lit, other.cells[present], geom,
+                vertices=vertices, geos=vertices > GEOS_VERTICES)
+
+
+@dataclass
+class GridCast:
+    """A dense roof's shadow boundaries, without GEOS objects. Each batch holds the panel union
+    and the part of the obstacles outside it, indexed by absolute sun cell."""
+    lit: np.ndarray
+    batches: list
+
+
+def _edges(shadow):
+    """Directed edges, with shade on the left (including the rings of holes)."""
+    rings = _Rings(shadow.shadow)
+    if not len(rings.length):
+        return None
+    xy = rings.coords
+    start = np.arange(len(xy) - 1)
+    keep = xy[:-1, 1] != xy[1:, 1]
+    keep[rings.start[1:] - 1] = False
+    start = start[keep]
+    a, b = xy[start], xy[start + 1]
+    ring = np.searchsorted(rings.start, start, side="right") - 1
+    if not len(start):
+        return None
+    # Integrate relative to a local origin, so a small distant panel keeps its orientation.
+    area = np.bincount(ring, (a[:, 0] + b[:, 0] - 2 * xy[rings.start[ring], 0]) * (b[:, 1] - a[:, 1]),
+                       minlength=len(rings.start))
+    reverse = (area * rings.sign < 0)[ring]
+    a[reverse], b[reverse] = b[reverse], a[reverse]
+    cell = np.repeat(shadow.cells, rings.count)[ring]
+    return cell, a, b
+
+
+class PanelRows(NamedTuple):
+    indices: list
+    axes: np.ndarray
+    z: float
+    side: np.ndarray
+    rows: np.ndarray
+    starts: np.ndarray
+    width: float
+    stride: float
+    left: float
+    right: float
+
+
+MIN_ROW_PANELS = 16
+
+
+def panel_rows(solids):
+    """Group translated quadrilaterals by their two side vectors and height. Only faces
+    with a horizontal edge can use the row lookup. Everything else keeps the hull path."""
+    groups = {}
+    for i, solid in enumerate(solids):
+        if solid.panel and solid.corners.shape == (4, 3):
+            key = ((solid.corners - solid.corners[0]).round(9).tobytes(), round(float(solid.corners[0, 2]), 9))
+            groups.setdefault(key, []).append(i)
+    for indices in groups.values():
+        if len(indices) < MIN_ROW_PANELS:
+            continue
+        pts = np.stack([solids[i].corners for i in indices])
+        a, b = pts[0, 1] - pts[0, 0], pts[0, 3] - pts[0, 0]
+        if abs(a[2]) > abs(b[2]):
+            a, b = b, a
+        width = np.linalg.norm(a[:2])
+        if abs(a[2]) > 1e-10 or width < EPS or np.any(abs(pts[:, 2] - pts[:, 0] - a - b) > 1e-9):
+            continue
+        u = a[:2] / width
+        axes = np.array([u, [-u[1], u[0]]])
+        x, y = (pts[:, 0, :2] @ axes.T).T
+        rows, row = np.unique(y.round(9), return_inverse=True)
+        if len(rows) > 128:
+            continue
+        # A single sorted list of left endpoints, with disjoint ranges for successive rows.
+        stride = np.ptp(x) + 2 * width
+        starts = np.sort(x + stride * row)
+        yield PanelRows(indices, axes, pts[0, 0, 2], b, rows, starts, width, stride, x.min(), x.max() + width)
+
+
+def _panel_batch(panels, tilt, azimuth, d, bounds, mask, spin):
+    """Project a batch of four-corner panels together. Panels crossing the plane
+    need the general clipping routine. Keep the order of the solids in each union."""
+    import shapely
+
+    n, u, v = plane_axes(tilt, azimuth)
+    axes = _axes(u, v, spin)
+    if any(p.corners.shape != (4, 3) for p in panels):
+        return _cast(panels, tilt, azimuth, d, bounds, mask, spin)
+    xyz = np.stack([p.corners for p in panels])
+    height = xyz @ n - d
+    if np.any(height <= EPS):
+        return _cast(panels, tilt, azimuth, d, bounds, mask, spin)
+    suns = _lit_suns(n, mask)[0][mask]
+    uv = _project(xyz, height, n, axes, suns)
+    reach = shapely.box(*bounds)
+    cells, shadows = [], []
+    for i, points in enumerate(uv):
+        resources.checkpoint()
+        ids = _reaching(points, bounds)
+        if not len(ids):
+            continue
+        hulls = _projection_hulls(points[ids])
+        hit = hulls[shapely.intersects(hulls, reach)]
+        if len(hit):
+            cells.append(i)
+            shadows.append(_union(hit))
+    return Cast(tilt, azimuth, d, mask, np.array(cells, dtype=int), np.array(shadows, dtype=object))
+
+
+def grid_cast(solids, tilt, azimuth, d, bounds, needed):
+    """Keep the original cast for sparse roofs. Bound the number of simultaneous projections on dense ones."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    panels = [s for s in solids if s.panel]
+    if len(panels) < 64:
+        return cast(solids, tilt, azimuth, d, bounds, needed)
+    others = [s for s in solids if not s.panel]
+    _, lit = _lit_suns(plane_axes(tilt, azimuth)[0], needed)
+    ids = np.flatnonzero(lit)
+    # About 12,000 hulls per thread, fewer for sparse scenes to keep checkpoints close.
+    step = max(1, min(32, 12000 // len(panels)))
+
+    def project(i):
+        resources.checkpoint()
+        cells = ids[i:i + step]
+        mask = np.zeros_like(lit)
+        mask[cells] = True
+        args = tilt, azimuth, d, bounds, mask, 0.
+        base = _panel_batch(panels, *args)
+        other = _cast(others, *args)
+        return cells, _edges(base), _edges(_increment(base, other))
+
+    batches = range(0, len(ids), step)
+    threads = min(4, resources.workers_for(len(batches), weight=len(ids) * len(panels), per_worker=64 << 20))
+    if threads <= 1:
+        return GridCast(lit, list(map(project, batches)))
+    # GEOS releases the GIL during unions. Only numeric contours leave each thread.
+    with ThreadPoolExecutor(threads) as pool:
+        return GridCast(lit, list(pool.map(project, batches)))
+
+
+def _reaching(uv, bounds):
+    """Direction and height are already in the projected coordinates. Reject disjoint
+    envelopes before allocating even a single GEOS hull."""
+    u0, v0, u1, v1 = bounds
+    x, y = uv[:, :, 0], uv[:, :, 1]
+    return np.flatnonzero((x.max(1) >= u0) & (x.min(1) <= u1) & (y.max(1) >= v0) & (y.min(1) <= v1))
+
+
+def _union(parts):
+    import shapely
+    combine = shapely.union_all
+    if len(parts) >= 16 and shapely.geos_version >= (3, 12, 0):
+        combine = getattr(shapely, "disjoint_subset_union_all", combine)
+    return combine(parts)
+
+
+def _spans(lo, hi):
+    """All (input index, strip number) between inclusive integer limits."""
+    count = hi - lo + 1
+    idx = np.repeat(np.arange(len(count)), count)
+    return idx, np.arange(len(idx)) + (hi + 1 - np.cumsum(count))[idx]
+
+
+def _raster(edges, count, grid):
+    """Exact area by Green's theorem. Split each edge into strips, then at column boundaries.
+    A piece contributes (x_mid - right) dy in its column and -dy to every column to its
+    right. Two adjacent differences and a prefix sum suffice, also for holes and overlaps."""
+    rows, cols = grid.shape
+    cell, a, b = edges
+    x, y = (a / grid.step - (grid.iu, grid.iv)).T
+    dx, dy = ((b - a) / grid.step).T
+    low, high = np.minimum(y, y + dy), np.maximum(y, y + dy)
+    i, row = _spans(np.floor(low).clip(0, rows).astype(int), np.floor(high).clip(-1, rows - 1).astype(int))
+    if not len(i):
+        return np.zeros((count, len(grid.index)), dtype=np.float32)
+    y0, y1 = np.maximum(low[i], row), np.minimum(high[i], row + 1)
+    slope = dx[i] / dy[i]
+    left = x[i] + (y0 - y[i]) * slope
+    right = x[i] + (y1 - y[i]) * slope
+    height = (y1 - y0) * np.sign(dy[i])
+    lo, hi = np.minimum(left, right), np.maximum(left, right)
+    # Column -1 collects every piece to the left of the grid. Pieces beyond the right edge contribute zero.
+    j, col = _spans(np.floor(lo).clip(-1, cols).astype(int), np.floor(hi).clip(-1, cols - 1).astype(int))
+    if not len(j):
+        return np.zeros((count, len(grid.index)), dtype=np.float32)
+    start = np.maximum(lo[j], col)
+    start[col < 0] = lo[j[col < 0]]
+    end = np.minimum(hi[j], col + 1)
+    width = hi[j] - lo[j]
+    h = height[j] * np.divide(end - start, width, out=np.ones_like(start), where=width > 0)
+    part = ((start + end) * .5 - col - 1) * h
+    part[col < 0] = 0
+    stride = cols + 2
+    pos = (cell[i[j]] * rows + row[j]) * stride + col + 1
+    size = count * rows * stride
+    diff = np.bincount(pos, part, minlength=size) - np.bincount(pos + 1, part + h, minlength=size)
+    area = diff.reshape(count, rows, stride)[:, :, 1:-1].cumsum(axis=2)
+    return area.reshape(count, -1)[:, grid.index].clip(0, 1).astype(np.float32)
+
+
+def grid_shares(shadows, grid, chunk):
+    """Rasterise a batch of suns at a time. Store only active cells until the tile reader consumes them."""
+    ids = np.flatnonzero(shadows.lit)
+    panels = np.zeros((len(ids), len(grid.index)), dtype=np.float32)
+    extra = np.zeros_like(panels)
+    for cells, base, increment in shadows.batches:
+        resources.checkpoint()
+        where = np.searchsorted(ids, cells)
+        for edges, out in ((base, panels), (increment, extra)):
+            if edges is not None:
+                out[where] = _raster(edges, len(cells), grid)
+    for start in range(0, len(grid.index), chunk):
+        resources.checkpoint()
+        block = slice(start, start + chunk)
+        p = np.zeros((len(grid.index[block]), len(shadows.lit)), dtype=np.float32)
+        p[:, ids] = panels[:, block].T
+        total = p.astype(float)
+        total[:, ids] += extra[:, block].T
+        shape = len(p), len(ELEVATIONS), len(AZIMUTHS)
+        yield start, np.minimum(1, total).reshape(shape), p.reshape(shape)
 
 
 def _cast_bytes(cast):
     size = int(len(cast.shadow) * (256 + 80 * cast.vertices)) + cast.lit.nbytes
-    return size + sum(_cast_bytes(c) for c in (cast.panels,cast.other,cast.extra) if c is not None)
+    return size + sum(_cast_bytes(c) for c in (cast.panels, cast.other) if c is not None)
 
 
 _MAP_CASTS = resources.cache("shading",_cast_bytes)
+
+
+def box_corners(bounds, axes, n, d):
+    """The receiver envelope in world coordinates, including its border tiles."""
+    x0, y0, x1, y1 = bounds
+    return np.array([[x0, y0], [x0, y1], [x1, y0], [x1, y1]]) @ axes + d * n
 
 
 def module_cast(scene_key, solids, tilt, azimuth, plane, needed):
@@ -624,7 +962,10 @@ def module_cast(scene_key, solids, tilt, azimuth, plane, needed):
     found = _MAP_CASTS.get(key)
     if found is None:
         start = time.perf_counter()
-        found = cast(solids, tilt, azimuth, plane.d, plane.bounds, needed, spin=plane.spin)
+        n, u, v = plane_axes(tilt, azimuth)
+        points = box_corners(plane.bounds, _axes(u, v, plane.spin), n, plane.d)
+        relevant = shadow_candidates(solids, points, n, plane.d)
+        found = cast(relevant, tilt, azimuth, plane.d, plane.bounds, needed, spin=plane.spin)
         _MAP_CASTS.put(key, found, cost=time.perf_counter() - start)
     return found
 
@@ -644,28 +985,33 @@ def _cast(solids, tilt, azimuth, d, bounds, needed, spin, *, detail=QUIET):
     more: dict[int, list] = {}
     used = 0
     for s in detail.counted(_("Projecting shadows of solids"), solids):
-        h = _hulls(s, n, d, axes, suns)
-        if h is None:
+        uv = _projected_vertices(s, n, d, axes, suns)
+        if uv is None:
             continue
-        hit = np.flatnonzero(shapely.intersects(h, reach)) if reach is not None else np.arange(len(h))
-        if not len(hit):
+        if reach is None:
+            cells = np.arange(len(uv))
+        else:
+            cells = _reaching(uv, bounds)
+            if not len(cells):
+                continue
+        h = _projection_hulls(uv[cells])
+        if reach is not None:
+            hit = shapely.intersects(h, reach)
+            h, cells = h[hit], cells[hit]
+        if not len(cells):
             continue
         used += 1
-        for c in hit:
+        for c, hull in zip(cells, h, strict=True):
             if count[c] == 0:
-                first[c] = h[c]
+                first[c] = hull
             else:
-                more.setdefault(int(c), [first[c]]).append(h[c])
+                more.setdefault(int(c), [first[c]]).append(hull)
             count[c] += 1
     cells = np.flatnonzero(count > 0)
     shadow = first[cells]
     for i, c in enumerate(detail.counted(_("Combining shadows at sun positions"), cells)):
         if count[c] > 1:
-            parts=np.asarray(more[int(c)],dtype=object)
-            combine=shapely.union_all
-            if len(parts)>=16 and shapely.geos_version>=(3,12,0):
-                combine=getattr(shapely,"disjoint_subset_union_all",combine)
-            shadow[i]=combine(parts)
+            shadow[i] = _union(np.asarray(more[int(c)], dtype=object))
     vertices = float(np.mean(shapely.get_num_coordinates(shadow))) if len(shadow) else 0.0
     return Cast(float(tilt), float(azimuth), d, lit, cells, shadow, len(solids), used, vertices,
                 vertices > GEOS_VERTICES)
@@ -675,11 +1021,10 @@ def _part_shares(shadows, rects, chunk):
     """Cut only the components that reach each tile. A roof-wide union can contain hundreds of disjoint panels."""
     import shapely
 
-    if shadows._parts is None:
-        parts,owner = _polygon_parts(shadows.shadow)
-        shapely.prepare(parts)
-        shadows._parts = (parts, owner, shapely.STRtree(parts), _Rings(parts), shapely.get_num_coordinates(parts))
-    parts, owner, tree, rings, vertices = shadows._parts
+    # These native structures belong to this reading, never to the warm cast cache.
+    parts, owner = _polygon_parts(shadows.shadow)
+    shapely.prepare(parts)
+    tree, rings, vertices = shapely.STRtree(parts), _Rings(parts), shapely.get_num_coordinates(parts)
     cells = np.flatnonzero(shadows.lit)[shadows.cells]
     grid = len(ELEVATIONS) * len(AZIMUTHS)
     for start in range(0, len(rects), chunk):
@@ -718,9 +1063,7 @@ def shares(shadows: Cast, rects: np.ndarray, chunk: int = SHARE_CHUNK, geos: boo
         return
     lit_index = np.flatnonzero(shadows.lit)
     grid = len(ELEVATIONS) * len(AZIMUTHS)
-    rings = shadows.rings() if len(shadows.shadow) and not use_geos else None
-    if len(shadows.shadow):
-        shapely.prepare(shadows.shadow)
+    rings = _Rings(shadows.shadow) if len(shadows.shadow) and not use_geos else None
     for start in range(0, len(rects), chunk):
         resources.checkpoint()          # a stop asked: between two groups
         r = rects[start:start + chunk]
@@ -762,8 +1105,7 @@ def _panels_reaching(modules, solids, tilt, azimuth):
     corners = []
     for plane in planes:
         axes = _axes(east, north, plane.spin)
-        u0, v0, u1, v1 = plane.bounds
-        corners.extend(np.array([[u0, v0], [u0, v1], [u1, v0], [u1, v1]]) @ axes + plane.d * normal)
+        corners.extend(box_corners(plane.bounds, axes, normal, plane.d))
     return shadow_candidates(solids, corners, normal, min(plane.d for plane in planes), panels_only=True)
 
 
@@ -772,22 +1114,24 @@ def shadow_candidates(solids, points, normal, plane_d, *, panels_only=False):
     lower = np.min(points, axis=0) - 1e-6
     upper = np.max(points, axis=0) + 1e-6
     slope = math.tan(math.radians(ELEVATIONS[0]))
-    relevant = []
-    for solid in solids:
-        if solid.panel or not panels_only:
-            pts = solid.corners
-            if (pts @ normal).max() < plane_d - 1e-6:
-                continue
-            delta = np.maximum(lower[:2] - pts[:, :2].max(axis=0), pts[:, :2].min(axis=0) - upper[:2])
-            distance = np.linalg.norm(np.maximum(delta, 0))
-            if pts[:, 2].max() - lower[2] < distance * slope:
-                continue
-        relevant.append(solid)
-    return relevant
+    if not solids:
+        return []
+    corners = np.concatenate([s.corners for s in solids])
+    at = np.cumsum([0] + [len(s.corners) for s in solids[:-1]])
+    hi = np.maximum.reduceat(corners, at, axis=0)
+    lo = np.minimum.reduceat(corners, at, axis=0)
+    delta = np.maximum(lower[:2] - hi[:, :2], lo[:, :2] - upper[:2])
+    distance = np.linalg.norm(np.maximum(delta, 0), axis=1)
+    front = np.maximum.reduceat(corners @ normal, at) >= plane_d - 1e-6
+    keep = front & (hi[:, 2] - lower[2] >= distance * slope)
+    if panels_only:
+        keep |= [not s.panel for s in solids]
+    return [solids[i] for i in np.flatnonzero(keep)]
 
 
 def cached_shading(modules: list, solids: list[Solid], tilt: float, azimuth: float,
-                   needed: np.ndarray | None = None, layout: tuple[int, int] = (3, 1), cell_count: int = 0, *, detail=QUIET) -> Shading:
+                   needed: np.ndarray | None = None, layout: tuple[int, int] = (3, 1), cell_count: int = 0, *,
+                   workers: int | None = None, detail=QUIET) -> Shading:
     """shading(), kept for the same scene: a change of the money or of the losses does not cast the
     shadows again."""
     h = hashlib.sha1(np.array([tilt, azimuth, *layout, cell_count], dtype=float).tobytes())
@@ -807,7 +1151,7 @@ def cached_shading(modules: list, solids: list[Solid], tilt: float, azimuth: flo
     if found is not None:
         return found
     start = time.perf_counter()
-    out = shading(modules, solids, tilt, azimuth, needed, layout, cell_count, detail=detail)
+    out = shading(modules, solids, tilt, azimuth, needed, layout, cell_count, workers=workers, detail=detail)
     _CACHE.put(key, out, cost=time.perf_counter() - start)
     return out
 
@@ -822,10 +1166,12 @@ def block_shares(sh: Shading, modules, azimuth, elevation) -> np.ndarray:
     return np.clip(values.reshape(len(modules), sh.per_module, -1).transpose(0, 2, 1), 0, 1)
 
 
-def cell_boxes(rects, count):
-    """Infer a rectangular grid of equal cells within each block; manufacturer wiring is not known."""
+def cell_boxes(rects, count, like=None):
+    """Infer a rectangular grid of equal cells within each block; manufacturer wiring is not known. The grid is
+    read off the rectangle `like` (the first of `rects` when None)."""
     rects = np.asarray(rects)
-    aspect = (rects[0, 2] - rects[0, 0]) / (rects[0, 3] - rects[0, 1])
+    like = rects[0] if like is None else like
+    aspect = (like[2] - like[0]) / (like[3] - like[1])
     cols = min((k for k in range(1, count + 1) if count % k == 0), key=lambda k: abs(np.log(k * k / count / aspect)))
     rows = count // cols
     x, y = np.meshgrid(np.arange(cols), np.arange(rows))

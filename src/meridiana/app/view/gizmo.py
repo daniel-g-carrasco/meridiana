@@ -12,9 +12,8 @@ cross-hair). Its shapes are mesh.py's (GIZMO_*), in units of that length. The ha
   positive, as move.rotate takes it);
 - "z" up (blue): drawn faint, and nothing takes it: the model is a plan with heights, and a move does not lift an
   object (its height is in its properties) nor tilt it (which the rings about East and North would do).
-The steps, as on the plan (study 16, B6, with Daniel's choice of Ctrl for the copy): with the snaps on, 10 cm and
-15 degrees, with Shift 1 cm and 1 degree; with the snaps off, 1 mm and 0.1 degree. Ctrl held at the release makes
-a copy (the window does it)."""
+The pointer moves in metre steps. Ctrl releases snapping and Alt copies on release.
+Shift adjusts the rotation increment. Typed distances and keyboard nudges are independent."""
 
 from __future__ import annotations
 
@@ -24,6 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from meridiana.core.geometry import mesh
+from meridiana.core.model.move import angle_step
 
 PIXELS = 90.0                   # an arrow on the screen, whatever the distance (R302: it was 120, «troppo grandi»)
 TOLERANCE = 10.0                # pixels from a handle that still take it: well beyond its 2 drawn (task 16b, R302)
@@ -36,8 +36,7 @@ ACTIVE = ("x", "y", "xy", "rz")         # what a press can take: not "z" (see ab
 VERTEX_TOLERANCE = 12.0         # pixels from a corner of the roof that still take it (R303): wider than its mark
 # with Select (R355) the marks stand among what a click selects: little more than the mark itself, not to take its clicks
 VERTEX_TOLERANCE_SELECT = 7.0
-STEPS = {"snap": 0.10, "fine": 0.01, "free": 0.001}      # metres
-ANGLES = {"snap": 15.0, "fine": 1.0, "free": 0.1}        # degrees
+STEPS = {"snap": 1.0, "free": 0.001}      # metres
 
 
 def length(cam, centre, h: float) -> float:
@@ -46,12 +45,10 @@ def length(cam, centre, h: float) -> float:
 
 
 def step(kind: str, mods: set, snaps: bool) -> float:
-    """The step of a drag: "move" in metres or "angle" in degrees. With the snaps (F3) the coarse one, the fine one
-    with Shift; without them the free one."""
-    table = ANGLES if kind == "angle" else STEPS
-    if not snaps:
-        return table["free"]
-    return table["fine"] if "shift" in mods else table["snap"]
+    """Increment for either view, in metres or degrees."""
+    if kind == "angle":
+        return angle_step(mods if snaps else {"ctrl"})
+    return STEPS["free" if not snaps or "ctrl" in mods else "snap"]
 
 
 def stepped(value: float, size: float) -> float:

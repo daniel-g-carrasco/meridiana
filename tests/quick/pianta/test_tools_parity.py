@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import tempfile
 import os
 from dataclasses import asdict
 from pathlib import Path
@@ -203,6 +204,29 @@ class DrawingParity(unittest.TestCase):
         self.text("5"); self.key(Qt.Key_Return)
         self.same("rectangle")
 
+    def test_drawn_menu_holds_the_outline(self):
+        self.tool("subfield")
+        for p in ((3, 3), (12, 3), (12, 12)):
+            self.click(p)
+        at = (4, 12)
+        self.move(at)
+        held = self.controller.drawing.pointer
+        QTest.mouseClick(self.quick, Qt.RightButton, Qt.NoModifier, self.locations(at))
+        menu = self.quick.findChild(QObject, "planContextMenu")
+        self.assertTrue(_setup.wait_until(self.app, lambda: menu.property("opened")))
+        choice = self.quick.findChild(QObject, "planContext-close_outline")
+        self.assertTrue(choice.isEnabled())
+        self.move((2, 15))  # just outside, on the way to the menu
+        QTest.mouseMove(self.quick, choice.mapToScene(choice.boundingRect().center()).toPoint())
+        self.app.processEvents()
+        self.assertTrue(menu.property("visible"))
+        self.assertEqual(self.controller.drawing.pointer, held)
+        QTest.keyClick(self.quick, Qt.Key_Escape)
+        self.assertTrue(_setup.wait_until(self.app, lambda: not menu.property("visible")))
+        self.move((7, 7))
+        self.assertNotEqual(self.controller.drawing.pointer, held)
+        self.assertEqual(len(self.controller.drawing.points), 3)
+
     def test_subfield_and_exclusion_polygons(self):
         # R445: the outline becomes the occupied modules, not the drawn polygon.
         # Four 1.134 m modules with three 0.02 m gaps span 4.596 m from the first point drawn, x=3 (R729: the grid
@@ -243,6 +267,101 @@ class DrawingParity(unittest.TestCase):
         self.capture("slope")
         self.same("draft")
         self.click((20, 10)); self.same("pitch")
+
+    def test_drawn_bend_centres_both_spans_despite_pixel_rounding(self):
+        drawing = self.controller.drawing
+        project = model.Project(name="Elbow")
+        project.buildings = [model.Building("b1", "L", [[0, 0], [20, 0], [20, 10], [8, 10], [8, 20], [0, 20]], 6)]
+        drawing.set_project(project)
+        drawing.set_tool("ridge")
+        drawing.metres_per_pixel = .02
+        drawing.click((4, 20))
+        drawing.move((4, 5.007894736842106))
+        self.assertEqual(drawing.pointer, (4, 5))
+        self.assertEqual(len(drawing.snap.guides), 2)
+        drawing.move((4, 5.007894736842106), {"ctrl"})
+        self.assertNotEqual(drawing.pointer, (4, 5))
+
+    def test_drawn_skew_span_does_not_add_a_diagonal(self):
+        self.tool("ridge")
+        self.click((0, 7))
+        self.click((20, 12))
+        self.assertTrue(self.controller.error)
+        self.assertEqual(len(self.controller.drawing.points), 2)
+        self.assertEqual(self.controller.session.project.buildings[0].roof.type, "flat")
+
+    def test_drawn_ridge_keeps_the_elbow_on_an_unequal_l(self):
+        from meridiana.core.geometry import roofs
+        def shape(project):
+            project.buildings[0].footprint = [[0, 0], [20, 0], [20, 10], [8, 10], [8, 20], [0, 20]]
+            project.subfields.clear()
+        session = self.controller.session
+        session.edit("Unequal L", shape)
+        self.settle()
+        points = [(4, 20), (4, 5), (20, 5)]
+        def draw(line):
+            self.controller.editor.apply_command({"type": "ridge", "points": line, "height": 9})
+        draw(points)
+        self.assertFalse(self.controller.editor.last_error)
+        pitches = session.project.buildings[0].pitches()
+        self.assertEqual(len(pitches), 4)
+        self.assertEqual({q for segment in roofs.ridges(pitches, 6) for q in segment}, set(points))
+        before = copy.deepcopy(session.project.to_json())
+        for line in ([(4, 20), (6, 8), (20, 5)], [(4, 20), (20, 5)], [(4, 20), (4, 5)]):
+            draw(line)
+            self.assertTrue(self.controller.editor.last_error)
+            self.assertEqual(session.project.to_json(), before)
+
+    def test_drawn_ridge_drag_and_height_survive_reopening(self):
+        from meridiana.core.geometry import roof_vertices
+        self.tool("ridge")
+        self.click((0, 10))
+        self.click((20, 10))
+        self.tool("select")
+        session = self.controller.session
+        def high(project):
+            return sorted((h.x, h.y, round(h.z, 3)) for h in roof_vertices.handles(project.buildings[0]) if h.z > 6)
+        start = high(session.project)
+        self.assertEqual(len(start), 2)
+        for angle in (90, 180, 270, 0):
+            self.quick_plan.setProperty("bearing", angle)
+            self.quick_plan.setProperty("panX", 400)
+            self.quick_plan.setProperty("panY", 340)
+            def at(x, y, angle=angle):
+                a = math.radians(angle)
+                return QPoint(round(400 + self.scale * (x * math.cos(a) + y * math.sin(a))),
+                              round(340 + self.scale * (x * math.sin(a) - y * math.cos(a))))
+            QTest.mousePress(self.quick, Qt.LeftButton, Qt.NoModifier, at(0, 10))
+            QTest.mouseMove(self.quick, at(.2, 14))
+            QTest.mouseRelease(self.quick, Qt.LeftButton, Qt.NoModifier, at(.2, 14))
+            self.settle()
+            self.assertEqual(high(session.project), [(0, 14, start[0][2]), start[1]], angle)
+            if angle:
+                session.undo.undo()
+                self.settle()
+        h = next(h for h in roof_vertices.handles(session.project.buildings[0]) if h.x == 0 and h.y == 14)
+        session.edit("Height", lambda p: roof_vertices.set_height(p, "b1", h.corners[0], 11))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "shed.mer"
+            session.save(path)
+            reopened, notice = model.Project.load(path)
+            self.assertFalse(notice)
+        def faces(project):
+            return [list(p.corners_3d()) for p in project.buildings[0].pitches()]
+        self.assertEqual(faces(reopened), faces(session.project))
+        self.assertEqual(high(reopened), [(0, 14, 11), start[1]])
+        self.assertEqual(reopened.buildings[0].footprint, [[0, 0], [20, 0], [20, 20], [0, 20]])
+        session.undo.undo()
+        session.undo.undo()
+        self.assertEqual(high(session.project), start)
+
+    def test_drawn_snap_has_a_contrasting_outline(self):
+        self.tool("ridge")
+        for p in ((0, 0), (0, 10)):
+            self.move(p)
+            mark, = self.drawn("drawingSnap")
+            self.assertGreaterEqual(mark.property("diameter") or 0, 14)
+            self.assertNotEqual(mark.property("ink"), mark.property("outline"))
 
     def test_ridge_height_and_automatic_second_point(self):
         self.tool("ridge")

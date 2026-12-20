@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import Meridiana.Theme
 import Meridiana.Controls as M
-import "../../../src/meridiana/gui/qml/Meridiana/View3D/CubeMath.js" as CubeMath
+import "../../../src/meridiana/gui/qml/Scene3D/CubeMath.js" as CubeMath
 
 // Disposable proposal: production geometry and controls, stronger local feedback.
 Item {

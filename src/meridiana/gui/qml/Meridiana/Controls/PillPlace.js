@@ -16,6 +16,12 @@ function height(text, below, xxs) {
     return text + 2 * xxs + (below || 0)
 }
 
+// Single-line dimensions without a badge, shared by the measuring tool and the typical drawing.
+function size(text, metrics, theme) {
+    return {width: Math.ceil(width(metrics.advanceWidth(text), 0, 0, theme.space.XXS, theme.space.XS, theme.space.S, 0)),
+            height: Math.ceil(height(metrics.height, 0, theme.annotation.LABEL_PAD))}
+}
+
 function overlaps(box, placed) {
     return placed.some(function(o) {
         return box.x < o.x + o.width && box.x + box.width > o.x && box.y < o.y + o.height && box.y + box.height > o.y

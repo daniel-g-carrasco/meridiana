@@ -2,3 +2,14 @@ module Scene3D
 SectionBox 1.0 SectionBox.qml
 SectionHandles 1.0 SectionHandles.qml
 SectionMaterial 1.0 SectionMaterial.qml
+IfcScene 1.0 IfcScene.qml
+IfcSurface 1.0 IfcSurface.qml
+SceneCube 1.0 SceneCube.qml
+SectionControls 1.0 SectionControls.qml
+CameraMath 1.0 CameraMath.js
+Navigation 1.0 Navigation.js
+SectionPanel 1.0 SectionPanel.qml
+SectionGuide 1.0 SectionGuide.qml
+MeasureControls 1.0 MeasureControls.qml
+SceneChoice 1.0 SceneChoice.qml
+SceneNavigation 1.0 SceneNavigation.qml

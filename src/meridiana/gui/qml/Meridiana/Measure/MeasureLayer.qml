@@ -48,9 +48,9 @@ Item {
     readonly property var placed: { const seen = measure ? measure.placedRevision : 0; return measure ? measure.placed(view) : null }
     readonly property var current: display.current || null
     readonly property var elastic: current ? current.elastic || null : null
-    readonly property real mark: M.ControlMetrics.measureMark
-    readonly property real line: M.ControlMetrics.measureLine
-    readonly property real halo: M.ControlMetrics.measureLine + M.ControlMetrics.measureHalo
+    readonly property real mark: M.AppMetrics.measureMark
+    readonly property real line: M.AppMetrics.measureLine
+    readonly property real halo: M.AppMetrics.measureLine + M.AppMetrics.measureHalo
     // A 3D host supplies solid visibility; the plan leaves the world path whole.
     property var visibleParts: null
     property var pointVisible: null
@@ -116,9 +116,7 @@ Item {
     }
     function pillSize(total) {
         const text = total ? total.text || "" : ""
-        return {width: Math.ceil(M.PillPlace.width(pillMetrics.advanceWidth(text), 0, 0, Theme.space.XXS, Theme.space.XS,
-                                                   Theme.space.S, 0)),
-                height: Math.ceil(M.PillPlace.height(pillMetrics.height, 0, Theme.annotation.LABEL_PAD))}
+        return M.PillPlace.size(text, pillMetrics, Theme)
     }
     // the words' sizes as laid out, with the spans (found again only when the measures change)
     readonly property var labels: doneSegments.concat(placed ? (placed.segments || []).map(function(s, i) {
@@ -143,9 +141,9 @@ Item {
     // `places` is also the layout's memory, for the hysteresis.
     function scene(lines, marks, taken) {
         const occupied = obstacles.map(function(b) { return M.LabelPlace.shape(b.x+b.width/2,b.y+b.height/2,b.width,b.height,0) })
-        return {lines: lines, marks: marks, taken: occupied.concat(taken), halo: halo / 2, mark: mark / 2 + M.ControlMetrics.planStroke / 2,
-                gap: Theme.annotation.LABEL_GAP - (wordMetrics.height + 2*Theme.annotation.LABEL_PAD)/2, totalGap: Theme.space.XS, margin: M.ControlMetrics.measureWordMargin,
-                hysteresis: M.ControlMetrics.measureWordHysteresis, outMin: M.ControlMetrics.measureWordOutMin,
+        return {lines: lines, marks: marks, taken: occupied.concat(taken), halo: halo / 2, mark: mark / 2 + M.AppMetrics.planStroke / 2,
+                gap: Theme.annotation.LABEL_GAP - (wordMetrics.height + 2*Theme.annotation.LABEL_PAD)/2, totalGap: Theme.space.XS, margin: M.AppMetrics.measureWordMargin,
+                hysteresis: M.AppMetrics.measureWordHysteresis, outMin: M.AppMetrics.measureWordOutMin,
                 room: room, edge: Theme.space.XS}
     }
     readonly property var params: scene([], [], [])
@@ -417,12 +415,12 @@ Item {
             kind: modelData.kind; centre: measures.at(modelData.a); ink: measures.colors.guide
         }
     }
-    Mark {
+    SnapMark {
         objectName: "measurePointer"
         visible: !!measures.display.pointer && measures.pointerScreen === null && measures.seen(measures.display.pointer.at)
         kind: measures.display.pointer ? measures.display.pointer.kind : "free"
         centre: measures.pointerAt
-        ink: measures.colors.guide
+        colors: measures.colors
     }
     // a click on a measurement made's number or total chooses it (Shift adds, Ctrl adds or takes away), with Select only
     component Pick: MouseArea {
@@ -482,7 +480,7 @@ Item {
         readonly property alias hovered: handler.hovered
         objectName: "measureHover"
         x: centre.x - width / 2; y: centre.y - height / 2
-        width: Math.max(length, M.ControlMetrics.measureHover); height: M.ControlMetrics.measureHover
+        width: Math.max(length, M.AppMetrics.measureHover); height: M.AppMetrics.measureHover
         rotation: angle
         HoverHandler { id: handler }
     }
@@ -517,7 +515,7 @@ Item {
         const p = places[span.key]
         if (!p || p.mode !== "hidden" || !visibleSpan(span)) return null
         const visible = visibleSpan(span), a = at(visible.a), b = at(visible.b), dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy)
-        const half = M.ControlMetrics.measureSign / 2, nx = n > 1e-6 ? -dy / n : 0, ny = n > 1e-6 ? dx / n : 1
+        const half = M.AppMetrics.measureSign / 2, nx = n > 1e-6 ? -dy / n : 0, ny = n > 1e-6 ? dx / n : 1
         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
         return [Qt.point(mx - nx * half, my - ny * half), Qt.point(mx + nx * half, my + ny * half)]
     }

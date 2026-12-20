@@ -113,7 +113,7 @@ class Camera:
     def half_height(self) -> float:
         """The parallel view's metres from the middle of the view to its top edge: what the perspective view shows
         at the depth of the target. The view's magnification (pixels per metre) is h / (2 * half_height)."""
-        d = max(MIN_DISTANCE, float(np.dot(self.target - self.position, self.forward())))
+        d = max(1e-7, float(np.dot(self.target - self.position, self.forward())))
         return d * math.tan(math.radians(self.fov) / 2)
 
     # pixels and rays

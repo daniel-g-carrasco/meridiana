@@ -132,6 +132,7 @@ class Proc:
         flags = 0x08000000 if sys.platform == "win32" else 0                # CREATE_NO_WINDOW
         self.popen = Child(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                       env=env, creationflags=flags)
+
         def pipe_thread(what, target):
             return threading.Thread(target=target, name=resources.thread_name(f"work-{what}-{self.popen.pid}"), daemon=True)
 

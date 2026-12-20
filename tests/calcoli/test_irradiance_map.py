@@ -111,6 +111,26 @@ class IrradianceMap(unittest.TestCase):
                     np.testing.assert_allclose(getattr(level, name).ravel()[grid.index], value, rtol=1e-6, atol=1e-6)
                 self.assertTrue(np.isnan(level.year.ravel()[np.setdiff1d(np.arange(level.year.size), grid.index)]).all())
 
+    def test_dense_grid_integrates_the_same_panel_and_increment_areas(self):
+        from dataclasses import replace
+        surface = self.roof
+        coarse = im.grid_of(surface, 2.)
+        needed = np.zeros_like(self.light.needed)
+        needed[::4, ::6] = True
+        needed[7, 45] = True  # a hole whose edge coincides with a tile boundary
+        light = replace(self.light, needed=needed)
+        old = im.cast_surface(light, surface, coarse)
+        compact = im.cast_surface(light, surface, coarse, compact=True)
+        self.assertIsInstance(compact, nearshade.GridCast)
+        for step in (2., 1., .5):
+            grid = im.grid_of(surface, step)
+            reference = nearshade.shares(old.panels, grid.rects)
+            extra = nearshade.shares(nearshade.obstacle_increment(old), grid.rects)
+            batches = nearshade.grid_shares(compact, grid, nearshade.SHARE_CHUNK)
+            for (_, total, panels), (_, base), (_, more) in zip(batches, reference, extra, strict=True):
+                np.testing.assert_allclose(panels, base, atol=1e-7, rtol=0)
+                np.testing.assert_allclose(total, np.minimum(1, base.astype(float) + more), atol=1e-7, rtol=0)
+
     def test_a_boundary_coincident_hole_uses_its_true_covered_area(self):
         # The fast GEOS rectangular clip can return the complement on this real fixture.
         import shapely

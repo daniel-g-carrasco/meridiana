@@ -122,8 +122,9 @@ Window {{ visible: true; width: {width}; height: {height}; color: Theme.colors.v
         self.assertEqual(self.warnings, [])
 
     def test_tabs_and_charts_are_created_only_on_first_use(self):
-        # Two 160 px canvases cannot both intersect this viewport below the tiles.
-        self.host(height=350)
+        # Two 160 px canvases cannot both intersect this viewport below the tiles (300: the charts' section starts
+        # higher since it is no card in a card, Daniel 18/12/2026).
+        self.host(height=300)
         self.wait(lambda: self.named("chart-first") is not None)
         self.assertIsNone(self.named("chart-second"))
         self.assertIsNone(self.named("chart-unused"))
@@ -286,6 +287,35 @@ Window {{ visible: true; width: {width}; height: {height}; color: Theme.colors.v
         self.wait(lambda: any(item.property("ready") for item in formulas), seconds=15)
         self.assertEqual(self.warnings, [])
 
+    def check_chart_table(self, chart):
+        # Daniel 18/12/2026: the table of a chart meets the sides of the charts' section (as the Checks' table), the title
+        # and the drawing keep the section's margin; the table starts where the drawing starts, under the title
+        from quick._command_geometry import sample, scene_box
+        title, drawing = (chart.findChild(QQuickItem, name) for name in ("chartTitle", "chartDrawing"))
+        self.assertEqual(title.property("textStyle"), "title")
+        if chart.property("isEmpty"):
+            return
+        margin = chart.property("inset")
+        section = scene_box(self.named("result-chart-card"))
+        chart.setProperty("tableMode", True)
+        self.wait(lambda: chart.findChild(QQuickItem, "resultTableHeader") is not None)
+        header = chart.findChild(QQuickItem, "resultTableHeader")
+        left, top, right, _ = scene_box(header)
+        plot = scene_box(drawing)
+        checks = [sample(self.window, header, "table", [left, right], [section[0], section[2]]),
+                  sample(self.window, title, "title", [scene_box(title)[0]], [left + margin]),
+                  sample(self.window, drawing, "drawing", [plot[0], plot[1], plot[2]], [left + margin, top, right - margin])]
+        self.wait(lambda: any(i.property("headed") is True and i.isVisible() for i in items(chart)))
+        columns = {}
+        for cell in items(chart):
+            if cell.property("headed") is None or not cell.isVisible():
+                continue
+            edges = scene_box(cell)[::2]
+            checks.append(sample(self.window, cell, "column", edges, columns.setdefault(cell.property("column"), edges)))
+        self.assertTrue(columns)
+        chart.setProperty("tableMode", False)
+        self.assertEqual([r for r in checks if not r["ok"]], [])
+
     def test_real_year_pages_keep_all_tabs_charts_and_pedigree(self):
         from quick.grafici.fixtures import build_results
 
@@ -307,10 +337,22 @@ Window {{ visible: true; width: {width}; height: {height}; color: Theme.colors.v
                         for chart in tab["charts"]:
                             self.subject.setProperty("contentY", self.subject.property("contentHeight") - 650)
                             self.wait(lambda name=chart["id"]: self.named("chart-" + name) is not None)
+                            with self.subTest(chart=chart["id"]):
+                                self.check_chart_table(self.named("chart-" + chart["id"]))
                     else:
                         record_count = len(page["records"])
                         self.wait(lambda expected=record_count: len([item for item in items(self.subject)
                                               if item.objectName().startswith("pedigree-record-")]) == expected)
+                        from meridiana.gui.style.design import Layout
+                        from quick._command_geometry import scene_box
+                        for table in items(self.subject):
+                            if table.objectName() != "quantityTable" or not table.isVisible():
+                                continue
+                            title = table.parentItem().findChild(QQuickItem, "quantityTitle")
+                            self.assertEqual(title.property("textStyle"), "title")
+                            self.assertEqual(scene_box(title)[0], scene_box(table)[0])
+                            self.assertAlmostEqual(scene_box(table)[1] - scene_box(title)[3], Layout.PAD,
+                                                   delta=.5 / self.window.devicePixelRatio())
                         text = "\n".join(self.texts())
                         for record in page["records"]:
                             self.assertIn(record["title"], text)

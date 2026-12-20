@@ -100,7 +100,8 @@ def census_qml() -> dict:
             if QT_BAR_RE.search(code) and not in_controls:
                 out["qt_bars"].append(f"{r}:{n}")
             for m in INLINE_RE.finditer(code):
-                if m.group(2) not in ("0", "1", "-1") and "/Theme/" not in r and not r.endswith("ControlMetrics.qml"):
+                # the measures' own files: the kit's (ControlMetrics) and Meridiana's (AppMetrics), each value with its name
+                if m.group(2) not in ("0", "1", "-1") and "/Theme/" not in r and not r.endswith(("ControlMetrics.qml", "AppMetrics.qml")):
                     out["inline"].append(f"{r}:{n}:{m.group(1)} {m.group(2)}")
             m = NUMBER_RE.match(code)
             if m and m.group(2) not in ("0", "1"):
@@ -119,7 +120,7 @@ def census_qml() -> dict:
                 if hit:
                     out["unicode"].append(f"{r}:{n}:{''.join(sorted(hit))}")
             out["theme_uses"] += code.count("Theme.")
-            out["metrics_uses"] += code.count("ControlMetrics.")
+            out["metrics_uses"] += code.count("ControlMetrics.") + code.count("AppMetrics.")
             out["qstr"] += code.count("qsTr(")
             out["tr"] += code.count(".tr(")
             out["labels"] += len(re.findall(r"\bL\.\w+", code))
@@ -172,8 +173,23 @@ def census_interfaces() -> dict:
             "tools_quick": sum(1 for t in tools if "quick" in t.name or "meridiana.gui" in t.read_text(encoding="utf-8"))}
 
 
+def model_copies() -> set[Path]:
+    """The files that are the model's copies, kept by their fingerprints (impronte/*.json): the model checks them, and
+    only the model changes them (the common MCP tests in tests/mcp_comune, 12/12/2026)."""
+    return {(ROOT / row["target"]).resolve() for manifest in (ROOT / "impronte").glob("*.json")
+            if manifest.name != "locali.json"
+            for row in json.loads(manifest.read_text(encoding="utf-8")).get("files", ())}
+
+
+def own_tests() -> list[Path]:
+    """Meridiana's own test files, the ones the rules of how a test waits (rule 10) are for."""
+    copies = model_copies()
+    return sorted(p for p in TESTS.rglob("*.py") if "__pycache__" not in p.parts and p.resolve() not in copies)
+
+
 def census_tests() -> dict:
     files = sorted(p for p in TESTS.rglob("*.py") if "__pycache__" not in p.parts)
+    own = own_tests()
     per = collections.Counter(); perl = collections.Counter(); tests = collections.Counter()
     for p in files:
         r = rel(p).split("/")
@@ -190,7 +206,7 @@ def census_tests() -> dict:
     counts = {}
     for name, rx in patterns.items():
         c = collections.Counter()
-        for p in files:
+        for p in own:
             for line in p.read_text(encoding="utf-8").splitlines():
                 if re.search(rx, line):
                     c[rel(p)] += 1

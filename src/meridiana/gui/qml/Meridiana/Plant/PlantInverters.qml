@@ -118,6 +118,28 @@ Column {
                 onModelDataChanged: units.claim(this)
                 onDatasheet: record => { root.sheet = record; sheetDialog.open() } }
         }
+        M.FormRow {
+            objectName: "plant-ratio-row"
+            width: parent.width; label: qsTr("DC/AC ratio wanted")
+            tip: qsTr("The modules' power over the inverters' AC power: «Choose automatically» picks the size closest to it. The energy cut shows on the scale once the year is computed")
+            M.NumberField {
+                objectName: "plant-ratio"
+                width: parent.width; minimum: .5; maximum: 2; decimals: 2; stepSize: .05
+                value: root.backend.settings.dc_ac
+                onValueEdited: value => root.backend.setEnergy("dc_ac_ratio", value)
+            }
+        }
+        // Daniel 10/12/2026 («quando cambia il rapporto DC/AC non succede nulla»): the ratio wanted stands before the command
+        // it guides, also before any inverter is chosen; inverters off its band are offered to be chosen again for it,
+        // of the maker they were sized with (the sizing's window when the project has none)
+        M.Button {
+            objectName: "plant-resize"
+            width: parent.width
+            visible: root.plantData.offTarget === true && !root.backend.searching
+            text: qsTr("Resize the inverters")
+            tip: qsTr("The DC/AC ratio of the inverters is out of the band of the one wanted: Meridiana chooses them again for it. They replace the inverters in the list (one undo step)")
+            onClicked: root.backend.settings.maker ? root.backend.sizeInverters(root.backend.settings.maker) : root.actions.open("sizing")
+        }
         PlantCommand { objectName: "plant-inverter-auto"; width: parent.width; command: "inverter_auto"; actions: root.actions
             busy: root.backend.searchKind === "sizing" || root.backend.searchKind === "sizing_free"
             busyText: qsTr("Choosing the inverters…"); onClicked: root.actions.open("sizing") }
@@ -170,16 +192,6 @@ Column {
             }
             M.Button { objectName: "plant-free-close"; flat: true; text: qsTr("Close"); onClicked: root.backend.dismissSizing() }
         }
-        PlantFormRow {
-            objectName: "plant-ratio-row"
-            width: parent.width; label: qsTr("DC/AC ratio wanted")
-            tip: qsTr("The modules' power over the inverters' AC power: «Choose automatically» picks the size closest to it. The energy cut shows on the scale once the year is computed")
-            M.NumberField {
-                width: parent.width; minimum: .5; maximum: 2; decimals: 2; stepSize: .05
-                value: root.backend.settings.dc_ac
-                onValueEdited: value => root.backend.setEnergy("dc_ac_ratio", value)
-            }
-        }
         PlantClipScale { width: parent.width; backend: root.backend }
     }
 
@@ -191,7 +203,8 @@ Column {
         width: parent.width; title: qsTr("Strings")
         helpId: "plant.strings"
         M.Button {
-            parent: stringsSection; x: parent.width - 16 - Theme.space.XS - width; y: 2; width: 20; height: 20; flat: true; padding: Theme.space.XXS
+            parent: stringsSection; x: parent.width - M.ControlMetrics.helpMark - Theme.space.XS - width
+            y: (stringsSection.headHeight - height) / 2; compact: true; flat: true
             objectName: "plant-strings-view"; iconName: root.view === "cards" ? "layout-grid" : root.view === "diagram" ? "rows-3" : "table"
             tip: qsTr("How the strings are shown: the inputs as cards, or a single-line diagram")
             onClicked: views.popup(this, 0, height)
@@ -245,7 +258,7 @@ Column {
         nested: true; collapsible: true
         width: parent.width; title: qsTr("Conditions of the checks")
         helpId: "plant.conditions"
-        PlantFormRow {
+        M.FormRow {
             width: parent.width; label: qsTr("Lowest temperature of the site"); wrapLabel: true
             M.NumberField { width: parent.width; value: root.backend.settings.t_min; minimum: -40; maximum: 20; decimals: 1; unit: "°C"
                 onValueEdited: value => root.backend.setEnergy("t_min", value) }
@@ -265,7 +278,7 @@ Column {
         readonly property var unit: root.units.find(u => u.number === sf.inverter)
         readonly property real labels: Math.max(inverterRow.words, inputRow.words)
         M.CopyLabel { width: parent.width; text: subfieldGroup.sf.name || ""; textStyle: "strong"; elide: Text.ElideRight }
-        PlantFormRow {
+        M.FormRow {
             id: inverterRow
             readonly property real words: Theme.measureText(label, "body").width
             width: parent.width; label: qsTr("Inverter of the proposal"); labelWidth: subfieldGroup.labels
@@ -274,7 +287,7 @@ Column {
                 options: [{key: 0, label: qsTr("automatic")}].concat(root.units.map(u => ({key: u.number, label: u.label})))
                 onChosen: value => root.backend.assignSubfield(root.actions.selectedSubfield, value, 0) }
         }
-        PlantFormRow {
+        M.FormRow {
             id: inputRow
             readonly property real words: Theme.measureText(label, "body").width
             width: parent.width; label: qsTr("Input of the proposal"); labelWidth: subfieldGroup.labels
@@ -290,7 +303,7 @@ Column {
     M.Dialog {
         id: sheetDialog; objectName: "plant-datasheet-dialog"
         title: qsTr("Datasheet"); rejectText: qsTr("Close")
-        implicitWidth: M.ControlMetrics.dialogSize.datasheet.width; implicitHeight: M.ControlMetrics.dialogSize.datasheet.height
+        implicitWidth: M.AppMetrics.dialogSize.datasheet.width; implicitHeight: M.AppMetrics.dialogSize.datasheet.height
         bodyScrolls: false
         ListView {
             clip: true; model: root.backend.recordDetails(root.sheet)

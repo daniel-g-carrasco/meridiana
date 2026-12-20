@@ -3,6 +3,8 @@ import QtQuick.Templates as T
 import Meridiana.Theme
 T.ToolTip {
     id: root
+    readonly property Item overlayLayer: T.Overlay.overlay
+    property PopupGuard popupGuard: PopupGuard { popup: root; layer: root.overlayLayer; tip: true }
     property bool measured: false
     readonly property var layout: measured ? Theme.tooltipLayout(text) : ({width: 0, height: 0, html: ""})
     // R379, R468, R550: the wait has one source, in ControlMetrics, the same for every tooltip
@@ -45,21 +47,22 @@ T.ToolTip {
     // not open (Popup.qml and Menu.qml keep the same rule)
     readonly property bool reachable: !parent || parent.enabled
     onReachableChanged: if (!reachable) close()
-    onVisibleChanged: if (visible && (held || !reachable)) close()
+    readonly property bool mayOpen: reachable && !held
+    onVisibleChanged: if (visible && !mayOpen) close()
     // the control may be gone when it fires (a row deleted under the pointer): no pointer, nothing held
     Timer { id: away; interval: 150; onTriggered: if (!pointer || !pointer.hovered) root.held = false }
-    Connections { target: pointer; function onHoveredChanged() { if (!pointer.hovered) away.restart() } }
+    Connections { target: pointer; function onHoveredChanged() { if (pointer && !pointer.hovered) away.restart() } }
     // Who sets shownAt keeps it: a tooltip that follows a pointer of its own (R425: the plan's module under the
     // pointer); the others take the pointer where it is when they appear (R550)
     property bool placed: false
     onAboutToShow: {
         measured = true
-        if (!placed) shownAt = pointer.hovered ? pointer.point.position : lastAt
+        if (!placed) shownAt = pointer && pointer.hovered ? pointerNow : lastAt
     }
     // R615: the theme's text on the ground of the menus at Theme's TIP_ALPHA (`tooltip_bg`), their line and corner
     contentItem: Label { opacity: root.held ? 0 : 1; text: root.layout.html; textFormat: Text.RichText; textStyle: "body"; color: Theme.colors.text; wrapMode: Text.WordWrap }
     background: Rectangle { objectName: "tipGround"; opacity: root.held ? 0 : 1; color: Theme.colors.tooltip_bg; radius: Theme.radius.CARD
         border.width: Theme.line.HAIR; border.color: Theme.colors.line }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.reducedMotion ? 0 : ControlMetrics.tipEnter } }
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.reducedMotion ? 0 : ControlMetrics.tipExit } }
+    exit: Transition { enabled: !root.held; NumberAnimation { property: "opacity"; to: 0; duration: Theme.reducedMotion ? 0 : ControlMetrics.tipExit } }
 }

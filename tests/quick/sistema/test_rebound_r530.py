@@ -1,6 +1,6 @@
 """R530 (Daniel 07/11/2026: «quando si arrivava al fondo di un qualsiasi scrolling, c'era una sorta di rimbalzo. Come mai
-adesso non c'è più?»): at the end of a list, the wheel pushes the content a little past it and it comes back to 0
-within Theme.motion.FAST + NORMAL; in the middle of the list the wheel only scrolls; the frames keep coming.
+adesso non c'è più?»): at the end of a side panel, the wheel pushes the content a little past it and it comes back to 0
+within Theme.motion.FAST + NORMAL; in the middle of the panel the wheel only scrolls; the frames keep coming.
 
     python -m unittest quick.sistema.test_rebound_r530
 """
@@ -15,10 +15,8 @@ from PySide6.QtTest import QTest
 from quick.sistema import test_controls
 
 SCENE = '''Item { width: 300; height: 200
-    property alias list: view
-    ListView { id: view; objectName: "list"; anchors.fill: parent; clip: true; model: 60
-        delegate: M.Label { required property int index; width: ListView.view.width; height: 24; text: "Row " + index }
-        M.ScrollBar.vertical: M.ScrollBar { }
+    M.PanelPage { anchors.fill: parent; flickable.objectName: "list"
+        Repeater { model: 60; M.Label { required property int index; height: 24; text: "Row " + index } }
     }
 }'''
 

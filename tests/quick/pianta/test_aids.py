@@ -5,7 +5,7 @@ import time
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPoint, Qt, QUrl
+from PySide6.QtCore import QObject, QPoint, Qt, QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow  # noqa: F401
 from PySide6.QtTest import QSignalSpy, QTest
@@ -111,26 +111,6 @@ class AidsQuick(unittest.TestCase):
         QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, QPoint(456, 28))
         self.assertEqual(spy.count(), 1)
         self.assertFalse(self.errors, self.errors)
-
-    def place(self, x, y, lower):
-        self.assertTrue(QMetaObject.invokeMethod(self.compass, 'placeAt', Q_ARG('QVariant', x),
-                                                Q_ARG('QVariant', y), Q_ARG('QVariant', lower)))
-
-    def test_corner_change_animates_once_latest_target_wins_and_reduced_motion_is_immediate(self):
-        self.place(436, 8, False)
-        self.place(436, 236, True)
-        self.assertTrue(self.compass.property('travelling'))
-        self.place(436, 236, True)
-        self.place(436, 8, False)
-        self.wait(lambda: not self.compass.property('travelling'))
-        self.assertAlmostEqual(self.compass.y(), 8)
-        self.theme.configure({'reducedMotion': True})
-        self.place(436, 236, True)
-        self.assertFalse(self.compass.property('travelling'))
-        self.assertAlmostEqual(self.compass.y(), 236)
-        self.place(400, 246, True)
-        self.assertFalse(self.compass.property('travelling'))
-        self.assertEqual((self.compass.x(), self.compass.y()), (400, 246))
 
     def test_scale_has_round_lengths_cm_m_km_and_fixed_pixel_height(self):
         for mpp in (.001, .003, .01, .1, 1, 12, 170, 1500):

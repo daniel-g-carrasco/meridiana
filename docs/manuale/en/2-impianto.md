@@ -19,6 +19,10 @@ In the **Row** menu, choose **Row in a new area** to place two module types or m
 
 ## The panel on the right
 
+In **Modules**, arrows point downhill. In an east-west layout they point away from the ridge on either side. The bottom row in plan is the left row in section. If the layout has only one row, the preview shows that row alone.
+
+Hover over a dimension to highlight the measured span. Tick marks show the endpoints even when the value sits on an extension of the line. Click an editable value, type the number and press Enter to confirm or Esc to cancel. Calculated values appear in lighter type.
+
 Manage the whole plant from the panel on the right of the phase; there is nothing above the plan.
 
 The inverter selected in the **Strings** menu, including by selecting one of its strings on the plan, shows all

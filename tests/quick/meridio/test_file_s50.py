@@ -91,11 +91,16 @@ class Base(unittest.TestCase):
 
 class MeridioOverFileTest(Base):
     # -- the four buttons that did nothing (study 50, 2.3) --------------------------------------------------------
-    def test_the_status_bar_button_opens_him_over_file(self):
+    def test_the_status_bar_button_turns_him_off_and_on_over_file(self):
         self.open_file()
-        self.assertTrue(find(self.window, 'assistantCharacter').isVisible(), 'File open: the character hidden')
-        click(self.app, self.window, point(item(self.window, 'statusMeridio')))
-        self.assert_there('«Meridio» of the status bar')
+        avatar = find(self.window, 'assistantCharacter')
+        button = item(self.window, 'statusMeridio')
+        self.assertTrue(avatar.isVisible())
+        click(self.app, self.window, point(button))
+        self.assertFalse(avatar.isVisible())
+        click(self.app, self.window, point(button))
+        self.assertTrue(avatar.isVisible())
+        self.assertFalse(self.layer.property('opened'))
 
     def test_ask_meridio_of_a_help_bubble_opens_him_over_the_settings(self):
         self.open_file('preferences:appearance')

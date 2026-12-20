@@ -175,16 +175,56 @@ class DialogsTest(unittest.TestCase):
         self.backend.cancel()
         self.assertEqual(self.cfg.shortcuts, before)
 
+    def test_registry_edit_search_series_and_guarded_removal(self):
+        from contextlib import closing
+
+        with tempfile.TemporaryDirectory() as folder, closing(Registry(Path(folder) / "registry.db")) as db:
+            self.backend.set_registry(db)
+            self.backend.open("registry")
+            page = self.backend.registryPage
+            self.assertTrue(page.saveClient("", "", "Fictional Blue"))
+            client, = page.state["clients"]
+            cid = client["id"]
+            self.assertTrue(page.saveClient(cid, client["updated"], "Fictional Amber"))
+            self.assertFalse(page.saveClient(cid, client["updated"], "Stale"))
+            self.assertTrue(page.status)
+            self.assertTrue(page.saveJob("", "", "00127", "Moon", cid, False))
+            self.assertFalse(page.saveJob("", "", "00127", "Duplicate", cid, False))
+            self.assertTrue(page.status)
+            job, = page.state["jobs"]
+            jid = job["id"]
+            self.assertTrue(page.saveJob(jid, job["updated"], "00128", "Comet", cid, False))
+            page.refreshRegistry("amber 128")
+            self.assertEqual([row["name"] for row in page.state["jobs"]], ["Comet"])
+            page.selectJob(jid)
+            self.assertTrue(page.linkFolder(Path(folder).as_uri()))
+            fid = page.state["folders"][0]["id"]
+            self.assertTrue(page.manifestConsent(fid, True))
+            file = Path(folder) / "Comet.mer"
+            self.session.project.save(file)
+            self.assertTrue(page.linkProject(file.as_uri()))
+            series, = page.state["projects"]
+            self.assertFalse(page.remove("client", cid, db.client(cid)["updated"]))
+            self.assertFalse(page.remove("job", jid, db.job(jid)["updated"]))
+            self.assertTrue(page.remove("project", series["id"], ""))
+            self.assertTrue(file.is_file())
+            self.assertTrue(page.remove("folder", fid, ""))
+            self.assertIsNone(db.manifest_at(Path(folder)))
+            self.assertTrue(page.remove("job", jid, db.job(jid)["updated"]))
+            self.assertTrue(page.remove("client", cid, db.client(cid)["updated"]))
+            self.assertEqual(db.list_clients(), [])
+            self.backend.set_registry(None)
+
     def test_registry_validation_reserved_job_and_import_preview(self):
         with tempfile.TemporaryDirectory() as folder:
             registry = Registry(Path(folder) / "registry.sqlite")
             self.backend.set_registry(registry)
             self.backend.open("registry")
-            self.assertFalse(self.backend.saveClient(""))
-            self.assertTrue(self.backend.saveClient("Client"))
+            self.assertFalse(self.backend.registryPage.saveClient("", "", ""))
+            self.assertTrue(self.backend.registryPage.saveClient("", "", "Client"))
             cid = registry.list_clients()[0]["id"]
-            self.assertFalse(self.backend.saveJob("abc", "Job", cid, False))
-            self.assertTrue(self.backend.saveJob("00001", "Job", cid, True))
+            self.assertFalse(self.backend.registryPage.saveJob("", "", "abc", "Job", cid, False))
+            self.assertTrue(self.backend.registryPage.saveJob("", "", "00001", "Job", cid, True))
             self.backend.open("new")
             self.backend.setValue("job_id", registry.list_jobs()[0]["id"])
             self.backend.setValue("reserved", False)

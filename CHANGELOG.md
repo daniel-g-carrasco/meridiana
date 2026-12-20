@@ -3,10 +3,60 @@
 What changed in Meridiana, version by version, the newest first. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 are `0.x`, development releases, published on GitHub as a signed Windows
-installer (the installed program updates itself), and later as a Flatpak. The same notes, shorter, are in the app's metainfo, which
+installer (the installed program updates itself), and as a signed Flatpak. The same notes, shorter, are in the app's metainfo, which
 software centres show.
 
 ## [Unreleased]
+
+## [0.2.4] - 2026-12-20
+
+### Added
+- Linux users can download the signed Flatpak and its signed inventory from the release page.
+
+- Draw a ridge through a bend, then drag its points in plan or enter their heights in 3D.
+- Edit dimensions directly in the module preview. Hover over a dimension to see which span it measures.
+- Switch Meridio on or off from the status bar. Ctrl+L turns it on and opens the conversation.
+
+### Changed
+- Help > Connect an assistant… connects an MCP client (Claude Code, Codex) to the project open in the window:
+  read only, or read and change. Every change, Undo and Redo asks in the window, No by default; «Allow for this
+  session» is a box of its own, given only there, and an open padlock in the status bar shows the trust while it
+  lasts and ends it with a click. The client copies its line from the window; the start options with a token and an
+  allow list for the open window are gone (only the automated tests open the link at the start).
+- Every job of the bar says how it ended: a tick only for one that did its work, not after an error or a cancel.
+- The Plant's summary at the right of the bar shows three figures, the kWp laid, the kW AC and the DC/AC,
+  each with what it is under it, and a line more only for what is wrong (modules not connected, energy cut).
+  Wide, what is selected is a fourth figure; nothing moves when the selection changes.
+- The Checks are one table: the sign, the check, the object, the reference; a click on a heading orders them.
+  The views, «This phase» and «This object» are gone: the checks of the object selected come first. The
+  values still at their default are in the table in the Report phase. The counts at the head are a sign and
+  a number, still a switch for their level, and the title stands where every card's title stands.
+- The report's pages meet the sides and the foot of their card, without a frame of their own; the title stands on
+  the line of the other cards' titles, with the page and the zoom at its right. While the preview is written, its
+  progress is the line under the title.
+- The bar at the foot of the window keeps its words on one line, also while a job runs, and a thin rule separates
+  the hint, the job, the measure and the buttons. Meridio's button is an icon like the four beside it. When the
+  production ends well, its thread turns for a moment into a tick.
+- In the Plant panel the labels of Module, Inverter, Battery and of the inverters' fields stand on the line of
+  their fields' words; a label of two lines keeps its first line there.
+- The branches of a tree are drawn as quarter circles, and its rows grow when a branch opens.
+- A button with a menu whose entries are all busy has no arrow to open it; its tooltip says how to stop the job.
+
+### Fixed
+- The right button opens the menu of a text again (cut, copy, paste, select all) in every field, in the
+  Properties, in the cells of a table and on the copyable values and formulas: since the plan map was drawn on
+  the 3D ground it opened nothing anywhere in the window.
+- The production of a large plant no longer stays for many minutes on the reflected light with the bar going
+  back and forth: the modules' reflected light uses every processor, with the same results, and the bar counts
+  the modules done. On a plant of 1249 modules the year took a third to a quarter of the time.
+- The shading of the obstacles on the modules uses every processor too, with the same results: on the same
+  plant it takes a third to a fifth of the time it did.
+- The time left in the status bar is that of the whole production, not of the step in hand.
+- The sun map now integrates finite panel shadows directly over the tile grid. Dense roofs use less
+  memory and load faster, including the reflected light on each module.
+- The sun map with modules laid no longer stops with «needed more memory than allowed» on a PC with little free
+  memory: the modules' reflected light goes on in smaller groups instead of refusing to start, while the map's
+  process held a fraction of its share.
 
 ## [0.2.3] - 2026-12-07
 

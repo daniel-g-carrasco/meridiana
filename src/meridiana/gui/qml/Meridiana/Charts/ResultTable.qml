@@ -10,7 +10,7 @@ M.Table {
     property var tableData: ({headers: [], rows: [], units: [], totals: []})
     property int decimals: 0
     ChartServices { id: services }
-    variant: "view"
+    variant: "card"
     selectionMode: "multiple"
     viewName: "resultTableView"
     headerName: "resultTableHeader"

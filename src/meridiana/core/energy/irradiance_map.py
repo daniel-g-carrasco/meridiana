@@ -294,7 +294,8 @@ def reaching(light: Light, surface: MapSurface, bounds) -> list:
     d = surface.d
     u0, v0, u1, v1 = bounds
     out = []
-    for s in surface.solids:
+    corners = nearshade.box_corners(bounds, axes, n, d)
+    for s in nearshade.shadow_candidates(surface.solids, corners, n, d):
         if not s.panel and not light.losses.use_near:
             continue
         h = float((s.corners @ n - d).max())
@@ -308,11 +309,12 @@ def reaching(light: Light, surface: MapSurface, bounds) -> list:
     return out
 
 
-def cast_surface(light: Light, surface: MapSurface, grid: Grid) -> nearshade.Cast:
+def cast_surface(light: Light, surface: MapSurface, grid: Grid, *, compact=False) -> nearshade.Cast | nearshade.GridCast:
     """The shadows of `surface` cast once, within the box of `grid`: give the coarsest grid, and the cast serves every
-    finer grid nested in it (its tiles lie in the coarse ones) and every day (the cells cover the year's sun)."""
-    return nearshade.cast(reaching(light, surface, grid.bounds), surface.tilt, surface.azimuth, surface.d, grid.bounds,
-                          light.needed)
+    finer grid nested in it (its tiles lie in the coarse ones) and every day (the cells cover the year's sun).
+    With compact=True the reader may receive directed edges instead of GEOS objects."""
+    cast = nearshade.grid_cast if compact else nearshade.cast
+    return cast(reaching(light, surface, grid.bounds), surface.tilt, surface.azimuth, surface.d, grid.bounds, light.needed)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -395,8 +397,11 @@ def _check_cells(light: Light, shadows: nearshade.Cast, n: np.ndarray) -> None:
         raise ValueError("the cast does not hold every cell this light reads: cast the surface again")
 
 
-def _figures(reader, shadows, rects, chunk):
-    if shadows.panels is not None:
+def _figures(reader, shadows, rects, chunk, grid=None):
+    if isinstance(shadows, nearshade.GridCast):
+        for start, tables, panels in nearshade.grid_shares(shadows, grid, chunk):
+            yield start, reader.read(tables, panels, reference_values=True)
+    elif shadows.panels is not None:
         increment=nearshade.obstacle_increment(shadows)
         for (start,panels),(_,extra) in zip(nearshade.shares(shadows.panels,rects,chunk),
                                            nearshade.shares(increment,rects,chunk),strict=True):
@@ -474,7 +479,7 @@ def _surface_reflection(light, surface, rects):
         pts = np.column_stack([gu.ravel(), gv.ravel()]) @ axes + surface.d * n
         corners = np.repeat(pts[:, None, :], 4, axis=1)
         annual = np.zeros(len(pts))
-        for ids, batch in reflection.groups(corners, size=8):
+        for ids, batch in reflection.groups(corners):
             annual[ids] = reflection.annual(scene, batch, surface.tilt, surface.azimuth, light)
         field = ku, kv, annual.reshape(gu.shape)
         _REFLECTED_FIELD.put(key, field)
@@ -487,7 +492,7 @@ def _surface_reflection(light, surface, rects):
 def read(
     light: Light,
     reader: Reader,
-    shadows: nearshade.Cast,
+    shadows: nearshade.Cast | nearshade.GridCast,
     grid: Grid,
     *,
     chunk: int = nearshade.SHARE_CHUNK,
@@ -500,7 +505,7 @@ def read(
     size = grid.shape[0] * grid.shape[1]
     year, loss, hours = (np.full(size, np.nan, dtype=np.float32) for _ in range(3))
     total = len(grid.rects)
-    for start, figures in _figures(reader, shadows, grid.rects, chunk):
+    for start, figures in _figures(reader, shadows, grid.rects, chunk, grid):
         at = grid.index[start : start + len(figures[0])]
         y, l, h, reference = figures
         if light.losses.albedo and reader.surface is not None and reader.surface.reflectors is not None:

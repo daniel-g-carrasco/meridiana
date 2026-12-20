@@ -210,6 +210,71 @@ class Steps(unittest.TestCase):
             setup("en")
 
 
+def placed_words(pdf: bytes) -> list[tuple[str, float, float]]:
+    """Every run of text of the first page with where it starts (x, y in points, y from the bottom)."""
+    from pypdf import PdfReader
+    out = []
+
+    def visit(text, cm, tm, _font, _size):
+        if text.strip():        # the text's matrix inside the current one
+            out.append((text, tm[4] * cm[0] + tm[5] * cm[2] + cm[4], tm[4] * cm[1] + tm[5] * cm[3] + cm[5]))
+    PdfReader(io.BytesIO(pdf)).pages[0].extract_text(visitor_text=visit)
+    return out
+
+
+class StepTable(unittest.TestCase):
+    """Daniel 10/12/2026 (a page of «Parameters and methods»): in a step's table the columns Quantity and Source were
+    a syllable wide, their words broken at every syllable, and a long list as a value took the whole width and was
+    written over the quantity. The value's columns took a long text's whole line (`auto`), the others were what was
+    left (`fr`): nothing, under a list of obstacles."""
+
+    def test_a_long_list_as_a_value_leaves_quantity_and_source_their_room(self):
+        from meridiana.app.report import engine, steps
+        from meridiana.app.report.compose import texts
+        from meridiana.core.energy.pedigree import Quantity, Source, Step
+        if not engine.available():
+            raise unittest.SkipTest("the typst package is not installed")
+        names = ", ".join(f"Canopy number {k} of the south yard" for k in range(1, 9)) + " and 25 more"
+        step = Step("a.obstacles", "Shading of the obstacles", r"f_o = \frac{A_{s}}{A_{m}}", "The obstacles cast shadows.",
+                    [Quantity("", "obstacles", names, "",
+                              Source("computed", "from the scene as drawn: obstacles with their height, modules laid")),
+                     Quantity(r"f_{sky,o}", "share of the diffuse sky still seen", 79.8, "%", Source("computed", ""), 1)],
+                    Quantity(r"\bar{f_o}", "irradiance lost to the obstacles over the year", 1.23, "%",
+                             Source("computed", ""), 2))
+        doc = document([steps.step_block(step, "9.1")])
+        doc["texts"] = texts()
+        with engine.Build() as build:
+            pdf = build.compile(doc).pdf
+        text = squeeze(pages_text(pdf)[0])
+        # no word of the short columns broken across lines (Typst marks a break inside a word with a soft hyphen)
+        for word in ("Quantity", "irradiance", "computed:from", "diffuse", "obstacleswiththeirheight"):
+            self.assertIn(word, text, word)
+        words = placed_words(pdf)
+        label = next(x for t, x, _y in words if t.strip().startswith("obstacles"))
+        value = min(x for t, x, _y in words if "Canopy" in t)
+        source = min(x for t, x, _y in words if t.strip().startswith("computed"))
+        # the value starts after the quantity's room, and its column leaves the source's
+        self.assertGreater(value - label, 70, (label, value))
+        self.assertGreater(source - value, 60, (value, source))
+
+    def test_a_column_is_never_narrower_than_its_longest_word(self):
+        # the same rule in every table of the report: in a column of 4 % of the width «Selfconsumption» was broken at
+        # every syllable (Self-con-sump-tion), and with no hyphenation it would run over the next column
+        from meridiana.app.report import blocks, engine
+        if not engine.available():
+            raise unittest.SkipTest("the typst package is not installed")
+        rows = [("Building 1 of the south yard, a shed roof over the whole hall", "675", "Selfconsumption", "12,5")]
+        doc = document([blocks.table(rows, ["On", "Area, m²", "Selfconsumption, %", "Net present value, €"],
+                                     right=(1, 3), widths=("80%", "4%", "4%", "12%"))])
+        with engine.Build() as build:
+            pdf = build.compile(doc).pdf
+        self.assertIn("Selfconsumption12,5", squeeze(pages_text(pdf)[0]))
+        row = [(t.strip(), x) for t, x, y in placed_words(pdf) if y < 750]
+        word = next(x for t, x in row if t == "Selfconsumption")
+        after = next(x for t, x in row if t.startswith("12"))
+        self.assertGreater(after - word, 70, (word, after))         # 40 pt before the rule, the word broken
+
+
 class NoPlant(unittest.TestCase):
     def test_a_project_without_modules_is_said_not_stopped_on_a_division_by_zero_r459(self):
         from _fixtures import capannone

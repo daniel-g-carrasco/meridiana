@@ -12,25 +12,31 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = sys.platform == "win32"
 
-# Keep the core, Quick Shell and Quick settings in their own test processes.
+# Keep the core, the model's common modules, Quick Shell and Quick settings in their own test processes.
 SUITES = {
     "core": (
         "nucleo.test_mcp_files.FileTests",
-        "nucleo.test_mcp_live.LiveTest",
+        "nucleo.test_mcp_window.WindowDocument",
         "nucleo.test_mcp_no_network.NetworkTests",
         "nucleo.test_mcp_policy.PolicyTests",
         "nucleo.test_mcp_protocol.ProtocolTests",
         "nucleo.test_mcp_reading.ReadingTests",
         "nucleo.test_mcp_reading.WorkerReadingTests",
     ),
+    # the model's common MCP modules with their own tests (impronte/mcp.json, tests/mcp_comune)
+    "common": tuple(f"mcp_comune.test_mcp_{name}" for name in (
+        "files", "jobs", "launch", "link", "review", "session", "shared", "stdio")),
     "live-window": ("quick.shell.test_mcp_live.LiveWindowTest",),
     "settings": ("quick.sistema.test_mcp_settings.McpSettingsTests.test_worker_reads_the_same_profile_file_as_gui",),
 }
-EXPECTED_COUNTS = {"core": 64, "live-window": 2, "settings": 1}
+EXPECTED_COUNTS = {"core": 67, "common": 107, "live-window": 2, "settings": 1}
 WINDOWS_ONLY = {
-    "nucleo.test_mcp_files.FileTests.test_kernel_reader_excludes_writer",
-    "nucleo.test_mcp_files.FileTests.test_kernel_reader_excludes_real_gui_save",
-    "nucleo.test_mcp_files.FileTests.test_unverifiable_acl_entry_fails_closed",
+    "core": {
+        "nucleo.test_mcp_files.FileTests.test_kernel_reader_excludes_writer",
+        "nucleo.test_mcp_files.FileTests.test_kernel_reader_excludes_real_gui_save",
+        "nucleo.test_mcp_files.FileTests.test_unverifiable_acl_entry_fails_closed",
+    },
+    "common": {"mcp_comune.test_mcp_files.Folders.test_without_pywin32_the_allow_list_is_refused_on_windows"},
 }
 
 
@@ -82,7 +88,7 @@ def main(evidence: Path) -> int:
         skipped = set(result["skips"])
         print(f"MCP {suite}: {result['run'] - result['skipped']} executed, {result['skipped']} skipped, "
               f"{len(result['failures'])} failures, {len(result['errors'])} errors", flush=True)
-        expected_skips = WINDOWS_ONLY if suite == "core" and not WINDOWS else set()
+        expected_skips = set() if WINDOWS else WINDOWS_ONLY.get(suite, set())
         if result["run"] != count or result["skipped"] != len(expected_skips) or skipped != expected_skips:
             print(f"MCP {suite}: expected {count} tests and skips {sorted(expected_skips)}, "
                   f"got {result['run']} tests and skips {result['skips']}", file=sys.stderr, flush=True)

@@ -1,14 +1,21 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Basic as Basic
 import Meridiana.Theme
 import Meridiana.Controls as M
 import Meridiana.ChartBackend 1.0
 
+// Daniel 18/12/2026 (the results as the Checks, the Report and the views): the page meets the card's edges. At the top
+// the figures, at the card's margin; then the charts' section edge to edge, as a docked card's body: a line, the head
+// (the tabs where a title stands, the switch between chart and table where the commands stand, as the Checks' counts),
+// a line, and the tab: its charts at the margin, its table from edge to edge with the Checks' headings.
 M.ScrollPage {
-    leftMargin: 0; air: Theme.space.XL; airInside: true; spacing: 0; implicitHeight: 0
+    leftMargin: 0; air: 0; airInside: true; spacing: 0; implicitHeight: 0
+    barOverContent: true
     id: root
     objectName: "results-scroll"
+    readonly property real margin: M.ControlMetrics.cardMargin
+    // one switch for the charts of the tab in view, in the section's head
+    property bool tableMode: false
     property var pageData: ({})
     readonly property bool productionPage: pageData.kind === "production"
     property var productionJob: productionPage && typeof work !== "undefined" && work
@@ -75,27 +82,18 @@ M.ScrollPage {
         font.pixelSize: Theme.type.BODY
         color: Theme.colors.text
     }
-    component Command: Basic.Button {
-        id: button
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.type.BODY
-        leftPadding: Theme.space.L
-        rightPadding: Theme.space.L
-        topPadding: Theme.space.M
-        bottomPadding: Theme.space.M
-        contentItem: M.Label { text: button.text; color: Theme.colors.text; horizontalAlignment: Text.AlignHCenter }
-        background: Rectangle {
-            radius: Theme.radius.CONTROL
-            color: button.down || button.checked ? Theme.colors.line_soft : button.hovered ? Theme.colors.chrome : "transparent"
-            border.width: Theme.focusRing(button) ? Theme.line.FOCUS : 0
-            border.color: Theme.colors.focus
-        }
-    }
     Column {
         id: contents
-        x: Theme.space.XL
-        width: Math.max(0, root.width - 2 * Theme.space.XL)
-        spacing: Theme.space.L
+        width: root.width
+        spacing: 0
+        Column {
+            id: figures
+            objectName: "result-figures"
+            x: root.margin
+            width: Math.max(0, parent.width - 2 * x)
+            topPadding: root.margin
+            bottomPadding: root.margin
+            spacing: M.ControlMetrics.cardMargin
         Copy {
             width: parent.width
             text: root.pageData.basis ? root.pageData.basis.text : ""
@@ -159,7 +157,7 @@ M.ScrollPage {
                         Copy { id: tileLabel; width: parent.width-(tile.modelData.help ? M.ControlMetrics.helpMark + 2*Theme.space.S - Theme.space.L : 0); height: tiles.labelHeight; text: tile.modelData.label || ""; color: Theme.colors.text2; font.pixelSize: Theme.type.SMALL }
                         Item {
                             width: parent.width; height: figure.implicitHeight
-                            Copy { copyText: (tile.modelData.label || "") + "\t" + tile.valueParts.join(" "); id: figure; objectName: "tile-value-" + tile.index; text: tile.valueParts[0]; font.pixelSize: Theme.type.DISPLAY; font.weight: Font.DemiBold; color: root.stale ? Theme.colors.muted : Theme.colors.text }
+                            Copy { copyText: (tile.modelData.label || "") + "\t" + tile.valueParts.join(" "); id: figure; objectName: "tile-value-" + tile.index; text: tile.valueParts[0]; font.features: M.AppMetrics.tabularFigures; font.pixelSize: Theme.type.DISPLAY; font.weight: Font.DemiBold; color: root.stale ? Theme.colors.muted : Theme.colors.text }
                             Copy { copyText: (tile.modelData.label || "") + "\t" + tile.valueParts.join(" "); id: unit; objectName: "tile-unit-" + tile.index; x: figure.width + Theme.space.XS; anchors.baseline: figure.baseline; text: tile.valueParts[1] }
                         }
                         Copy {
@@ -183,7 +181,7 @@ M.ScrollPage {
             visible: text.length > 0
             color: Theme.colors.text2
         }
-        Command {
+        M.Button {
             objectName: "results-empty-action"
             visible: root.tabs.length === 0 && !!root.pageData.empty && !!root.pageData.action
             text: root.pageData.action === "choose_battery" ? (services.labels.chooseBattery || services.labels.source) : services.labels.calculate
@@ -199,28 +197,48 @@ M.ScrollPage {
                 row: root.productionJob
             }
         }
-        Rectangle {
+        }
+        // the charts' section, edge to edge of the card (its tables meet the edges: flushZone)
+        Item {
           id: chartCard
+          objectName: "result-chart-card"
+          readonly property bool flushZone: true
+          readonly property real bodyMargin: root.margin
           width: parent.width
-          // R740 (Daniel 22/11/2026: «hanno tutti margini diversi, poco simmetrici»): the card's two lines
-          // (ControlMetrics.cardMargin from its border, the kit's edges) hold the tabs, the line under them, the charts'
-          // titles, their switches and their drawing; one step, cardMargin, above and under the line and at the foot
-          readonly property real foot: M.ControlMetrics.cardMargin
-          height: chartContents.implicitHeight + chartContents.y + foot
+          height: chartContents.implicitHeight
           visible: root.tabs.length > 0 && !(calculation.visible && root.pageData.empty)
-          color: "transparent"
-          border.width: 1; border.color: Theme.colors.line_soft
-          radius: Theme.radius.CARD
+          // the charts of the tab in view: the switch shows when one of them can be a table
+          readonly property bool switchable: {
+              const tab = root.tabs[root.currentIndex]
+              return !!tab && (tab.charts || []).some(chart => chart.kind !== "message" && !!chart.table)
+          }
           Column {
            id: chartContents
            objectName: "result-card-contents"
-           x: M.ControlMetrics.cardMargin; y: x
-           width: parent.width-2*x
-           spacing: x
+           width: parent.width
+           spacing: 0
+        Rectangle { objectName: "result-head-line"; width: parent.width; height: Theme.line.HAIR; color: Theme.colors.line
+            visible: figures.visible && figures.height > 0 }
+        Item {
+            id: head
+            objectName: "result-head"
+            width: parent.width
+            // a title bar (Daniel 18/12/2026, «le barre del titolo, qualsiasi elemento contengano, ... devono avere le
+            // stesse dimensioni, e da tutti gli elementi ci devono essere gli stessi spazi»): ControlMetrics.headBar high,
+            // the tabs and the switch a control high, headInset from the sides, headGap between them; the tabs take the
+            // room the switch leaves, as a group's tabs in a card's head (DockPanel). Its numbers are a card's
+            // (CardLayout), under the same names: the measure of the tests reads them here (tests/quick/aiuti/testate.py)
+            readonly property real headInset: M.ControlMetrics.headInset
+            readonly property real headGap: M.ControlMetrics.headGap
+            readonly property real controlHeight: Theme.size.CONTROL
+            height: M.ControlMetrics.headBar
         M.Segments {
             id: tabBar
             objectName: "result-tabs"
-            width: Math.min(implicitWidth, parent.width)
+            x: head.headInset
+            anchors.verticalCenter: parent.verticalCenter
+            height: head.controlHeight
+            width: Math.max(0, parent.width - 2 * x - (tableSwitch.visible ? tableSwitch.width + head.headGap : 0))
             visible: root.tabs.length > 0
             model: root.tabs.map(tab => tab.title)
             currentIndex: root.currentIndex
@@ -235,16 +253,29 @@ M.ScrollPage {
                 }
             }
         }
-        Rectangle { objectName: "result-tabs-line"; width: parent.width; height: 1; color: Theme.colors.line_soft }
+        M.Segments {
+            id: tableSwitch
+            objectName: "chartSwitch"
+            anchors.right: parent.right; anchors.rightMargin: head.headInset
+            anchors.verticalCenter: parent.verticalCenter
+            height: head.controlHeight
+            visible: chartCard.switchable
+            model: [services.labels.graph, services.labels.table]
+            currentIndex: root.tableMode ? 1 : 0
+            onActivated: index => root.tableMode = index === 1
+            Item { objectName: "tableButton"; x: tableSwitch.padding+tableSwitch.segmentX(1); width: tableSwitch.segmentWidth(1); height: tableSwitch.height }
+            Item { objectName: "graphButton"; x: tableSwitch.padding; width: tableSwitch.segmentWidth(0); height: tableSwitch.height }
+        }
+        }
+        Rectangle { objectName: "result-tabs-line"; width: parent.width; height: Theme.line.HAIR; color: Theme.colors.line }
         Item {
             id: tabBody
             visible: root.tabs.length > 0
             width: parent.width
-            // R495: the room under the tabs down to the page's foot, every margin above and under it counted (the card's
-            // own top, chartContents.y, was missing: 4 px over, a bar that never went away however tall the window).
-            // Whole pixels, so a sum of fractions never leaves the bar on for half a pixel.
-            readonly property real availableHeight: Math.max(160, Math.floor(root.height - contents.y - chartCard.y
-                - chartContents.y - tabBody.y - chartCard.foot - Theme.space.XL))
+            // R495: the room under the tabs down to the page's foot, every line above it counted. Whole pixels, so a sum
+            // of fractions never leaves the bar on for half a pixel.
+            readonly property real availableHeight: Math.max(Theme.size.CHART_MIN_HEIGHT, Math.floor(root.height - chartCard.y
+                - chartContents.y - tabBody.y))
             implicitHeight: root.displayedPage ? root.displayedPage.implicitHeight : availableHeight
             height: implicitHeight
             Repeater {
@@ -265,12 +296,12 @@ M.ScrollPage {
                     sourceComponent: Column {
                         id: pageContent
                         width: pageLoader.width
-                        spacing: Theme.space.L
+                        spacing: 0
                         property Item firstChart: null
                         // R495: what the page shows besides its charts (the note, the provenance) takes its room
                         // first; the charts share the rest, each never under its own minimum.
-                        readonly property real besides: (pageNote.visible ? pageNote.height + spacing : 0)
-                            + (pagePedigree.visible && pagePedigree.height > 0 ? pagePedigree.height + spacing : 0)
+                        readonly property real besides: (pageNote.visible ? pageNote.height : 0)
+                            + (pagePedigree.visible && pagePedigree.height > 0 ? pagePedigree.height + 2 * root.margin : 0)
                         readonly property bool prepared: (pageLoader.modelData.charts || []).length === 0 ||
                             (firstChart !== null && firstChart.status === Loader.Ready && firstChart.item.readyForDisplay)
                         onPreparedChanged: if (prepared && pageLoader.status === Loader.Ready && pageLoader.index === root.currentIndex) root.reveal(pageLoader.index, pageContent)
@@ -281,6 +312,7 @@ M.ScrollPage {
                             delegate: M.WholeLoader {
                                 id: chartLoader
                                 required property var modelData
+                                required property int index
                                 property bool wasVisible: false
                                 readonly property bool intersects: {
                                     const offset = root.contentY
@@ -290,9 +322,8 @@ M.ScrollPage {
                                         && position + height >= offset && position < offset + root.height
                                 }
                                 width: pageLoader.width
-                                height: Math.max(item ? item.minimumHeight : 160+Theme.size.CHIP+Theme.space.S,
-                                    Math.floor((tabBody.availableHeight - pageContent.besides
-                                        - Math.max(0, chartItems.count-1)*pageContent.spacing) / Math.max(1, chartItems.count)))
+                                height: Math.max(item ? item.minimumHeight : Theme.size.CHART_MIN_HEIGHT + Theme.size.CONTROL + M.ControlMetrics.titleGap,
+                                    Math.floor((tabBody.availableHeight - pageContent.besides) / Math.max(1, chartItems.count)))
                                 wanted: wasVisible
                                 // Software and D3D11 can lose a chart delegate during nested incubation.
                                 // The tab still loads in slices and each chart is built only when first visible.
@@ -305,19 +336,28 @@ M.ScrollPage {
                                     interval: 16
                                     onTriggered: if (chartLoader.intersects) chartLoader.wasVisible = true
                                 }
+                                // two charts of a tab one above the other: a line between them, as between two rows
+                                Rectangle { visible: chartLoader.index > 0; width: parent.width; height: Theme.line.HAIR
+                                    color: Theme.colors.line; z: 1 }
                                 sourceComponent: Chart {
                                     objectName: "chart-" + chartLoader.modelData.id
                                     chartData: chartLoader.modelData
+                                    inset: root.margin
+                                    switchShown: false
+                                    tableMode: root.tableMode
                                     emptyTitle: root.productionPage && root.pageData.empty
                                                 ? root.pageData.status || chartLoader.modelData.message : ""
                                     onActionRequested: action => root.actionRequested(action)
                                 }
                             }
                         }
-                        M.ReadableText { id: pageNote; width: parent.width; text: pageLoader.modelData.note || ""; visible: text.length > 0 }
+                        M.ReadableText { id: pageNote; x: root.margin; width: parent.width - 2 * root.margin
+                            text: pageLoader.modelData.note || ""; visible: text.length > 0 }
+                        Item { width: 1; height: root.margin; visible: pagePedigree.visible && pagePedigree.height > 0 }
                         Pedigree {
                             id: pagePedigree
-                            width: parent.width
+                            x: root.margin
+                            width: parent.width - 2 * root.margin
                             records: pageLoader.modelData.records || []
                             sourceKinds: root.pageData.source_kinds || ({})
                             limits: pageLoader.modelData.records ? (root.pageData.limits || []) : []
@@ -326,6 +366,7 @@ M.ScrollPage {
                             viewport: root.flickable
                             renderingEnabled: pageLoader.status === Loader.Ready && pageLoader.index === root.displayedIndex
                         }
+                        Item { width: 1; height: root.margin; visible: pagePedigree.visible && pagePedigree.height > 0 }
                     }
                 }
             }
@@ -333,7 +374,8 @@ M.ScrollPage {
           }
         }
         Loader {
-            width: parent.width
+            x: root.margin
+            width: parent.width - 2 * root.margin
             active: root.tabs.length === 0 && (root.pageData.records || []).length > 0
             sourceComponent: Pedigree {
                 records: root.pageData.records || []

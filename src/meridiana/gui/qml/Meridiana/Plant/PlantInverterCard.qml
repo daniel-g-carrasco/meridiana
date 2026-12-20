@@ -142,11 +142,12 @@ Rectangle {
             color: unit.current ? Theme.colors.accent_fg : Theme.colors.text
         }
         MouseArea {
-            id: discMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            id: discMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.OpenHandCursor
             // The panel scrolls around the cards, but must not steal a handle's press.
             preventStealing: true
             property point start
             onPressed: mouse => { start = mapToItem(unit.parent, mouse.x, mouse.y); unit.takeFocus() }
+            onPressedChanged: dragGrip.track(this, pressed, Qt.ClosedHandCursor)
             onPositionChanged: mouse => {
                 if (!pressed) return
                 const end = mapToItem(unit.parent, mouse.x, mouse.y)
@@ -243,7 +244,7 @@ Rectangle {
     M.Button {
         id: more
         x: unit.width - width - Theme.space.S; y: (header.height-height)/2
-        width: 27; height: 27; padding: 0; iconName: "ellipsis"; flat: true
+        compact: true; iconName: "ellipsis"; flat: true
         tip: qsTr("Rename, move, datasheet, string, empty, take out")
         Accessible.name: qsTr("Inverter's menu")
         menu: menu                                      // R480: under it, pressed while open

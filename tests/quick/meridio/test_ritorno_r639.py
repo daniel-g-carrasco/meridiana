@@ -1,23 +1,17 @@
-"""R639 (Daniel 15/11/2026, on the laptop: «mi è sparito meridio e non so come rifarlo comparire. Tasto in basso a
-destra non serve»).
-
-The ways that left him nowhere, each with the status bar's «Meridio» that must always bring him back in view, inside
-the window: docked with his conversation open and the right side hidden by its button of the status bar (his tab
-closed with the others: the bubble was in a tab not shown, the character hidden because the conversation was open,
-and «Meridio» chose a tab that was not there); the same with the clean screen; the assistant turned off in the
-Settings; a place left outside the window; a profile with a place outside the window, read at the start.
-"""
+"""Meridio's status switch, conversation shortcut and recovery when the layout hides his dock."""
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt
+from PySide6.QtTest import QTest
 
 from _fixtures import capannone
 from meridiana.app import jobs
 from meridiana.data import atomic
 from meridiana.gui.application import QuickWindow, create_app
+from meridiana.i18n import _
 from quick.gestures import click, point, pump, wait_for
 from quick.meridio.support import KeyStore, Voice
 
@@ -97,6 +91,16 @@ class BackTest(unittest.TestCase):
         click(self.app, self.window, point(find(self.window, 'statusMeridio')))
         pump(400)
 
+    def shortcut(self):
+        QTest.keyClick(self.window, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
+        pump(400)
+
+    def assert_switch(self, enabled):
+        button = find(self.window, 'statusMeridio')
+        self.assertEqual(button.property('checked'), enabled)
+        self.assertEqual(button.property('seen'), enabled)
+        self.assertEqual(button.property('tip'), _('Disable Meridio') if enabled else _('Enable Meridio'))
+
     def dock_open(self):
         self.host.shell.trigger('assistant')
         wait_for(lambda: self.layer.property('opened'), 5)
@@ -111,9 +115,12 @@ class BackTest(unittest.TestCase):
         click(self.app, self.window, point(find(self.window, 'statusPanelRight')))
         pump(400)
         self.assertTrue(self.seen(), 'docked, the right side hidden: Meridio nowhere')
-        self.status_button()        # closes him: the character is there
-        self.assertTrue(self.seen())
         self.status_button()
+        self.assertFalse(self.seen())
+        self.status_button()
+        self.assertFalse(self.layer.property('opened'))
+        self.assertTrue(self.seen())
+        self.shortcut()
         self.assertTrue(self.layer.property('opened'))
         self.assertTrue(self.seen(), 'the status bar\'s «Meridio» did not bring him back')
         # docked, opened again he is his tab (R503), shown
@@ -130,7 +137,7 @@ class BackTest(unittest.TestCase):
         pump(400)
         self.assertTrue(self.seen(), 'docked, every card closed: Meridio nowhere')
         self.status_button()
-        self.status_button()
+        self.shortcut()
         self.assertTrue(self.layer.property('opened'))
         self.assertTrue(self.seen())
 
@@ -142,12 +149,59 @@ class BackTest(unittest.TestCase):
         self.status_button()
         self.assertTrue(self.seen(), 'turned off: the status bar\'s «Meridio» did nothing')
         self.assertTrue(self.chat.cfg.assistant, 'shown again, the setting says so')
+        self.assertFalse(self.layer.property('opened'))
+
+    def test_switch_persists_and_shortcut_from_off_enables_and_opens(self):
+        self.assert_switch(True)
+        self.chat.cfg.assistant_prepare_on_start = True
+        self.chat.windowReady()
+        self.assertTrue(self.chat.startup_timer.isActive())
+        hint = find(self.window, 'statusHint')
+        self.assertNotEqual(hint.property('text'), self.chat.status)
+        self.chat.host.set_status("Assistant notice")
+        self.assertEqual(self.host.shell.notice, "Assistant notice")
+        self.status_button()
+        self.assertFalse(self.host.shell.notice)
+        self.chat.refresh()
+        self.assertFalse(self.host.shell.notice)
+        self.assertNotEqual(hint.property('text'), self.chat.status)
+        self.assert_switch(False)
+        self.assertFalse(self.seen())
+        self.assertFalse(self.layer.property('motionEnabled'))
+        self.assertFalse(self.chat.startup_timer.isActive())
+
+        previous = self.host
+        previous.close()
+        self.app.processEvents()
+        self.hosts.remove(previous)
+        self.start()
+        self.assert_switch(False)
+        self.assertFalse(self.seen())
+        self.assertFalse(self.chat.startup_timer.isActive())
+
+        self.shortcut()
+        self.assert_switch(True)
+        self.assertTrue(self.layer.property('opened'))
+        self.assertTrue(shown(find(self.window, 'assistantBubble')))
+        self.shortcut()
+        self.assert_switch(True)
+        self.assertFalse(self.layer.property('opened'))
+        character = find(self.window, 'assistantCharacter')
+        self.assertTrue(shown(character))
+        click(self.app, self.window, point(character))
+        wait_for(lambda: shown(find(self.window, 'assistantBubble')), 5)
+        self.host.shell.set_notice_text("Project notice")
+        self.status_button()
+        self.assertEqual(self.host.shell.notice, "Project notice")
+        self.assert_switch(False)
+        self.assertFalse(self.layer.property('opened'))
+        self.assertFalse(self.seen())
 
     def test_a_place_outside_the_window_comes_back_inside(self):
         self.layer.setProperty('avatarX', 5000)
         self.layer.setProperty('avatarY', -400)
         pump(100)
-        self.status_button()
+        self.shortcut()
         self.assertTrue(self.layer.property('opened'))
         self.assertTrue(self.inside(find(self.window, 'assistantCharacter')), 'opened outside the window')
         self.assertTrue(self.inside(find(self.window, 'assistantBubble')))
@@ -161,13 +215,13 @@ class BackTest(unittest.TestCase):
         self.start()
         self.assertTrue(self.seen(), 'started with a place outside the window: Meridio nowhere')
 
-    def test_escape_then_the_status_button(self):
+    def test_escape_then_the_shortcut(self):
         self.host.shell.trigger('assistant')
         wait_for(lambda: self.layer.property('opened'), 5)
         self.chat.host.dismissRequested.emit()
         wait_for(lambda: not self.layer.property('opened'), 5)
         self.assertTrue(self.seen())
-        self.status_button()
+        self.shortcut()
         self.assertTrue(self.layer.property('opened'))
         self.assertTrue(self.seen())
 

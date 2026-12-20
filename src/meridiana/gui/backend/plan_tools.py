@@ -9,7 +9,9 @@ import math
 from copy import deepcopy
 from dataclasses import asdict
 
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Point, Polygon
+
+from meridiana.app.view.plan_probe import reference_segments
 
 from meridiana.core.layout import manual, room
 from meridiana.core.geometry import roofs, sides
@@ -29,7 +31,8 @@ def ridge_building(buildings, points):
     under = [b for b in buildings if len(b.footprint) >= 3 and Polygon(b.footprint).buffer(1e-6).covers(first)]
     if not under:
         return None
-    whole = [b for b in under if all(Polygon(b.footprint).buffer(1e-6).covers(Point(q)) for q in points)]
+    line = LineString(points) if len(points) > 1 else first
+    whole = [b for b in under if Polygon(b.footprint).buffer(1e-6).covers(line)]
     return min(whole or under, key=lambda b: Polygon(b.footprint).area)
 
 
@@ -97,15 +100,7 @@ class DrawingMachine:
         self._row_cache = None
         self._row_base = {}
         self._grid_cache = None
-        segments = []
-        if project is not None:
-            rings = [b.footprint for b in project.buildings]
-            rings += [p.ring for b in project.buildings for p in b.pitches()]
-            rings += [s.ring for s in project.subfields] + [e.ring for e in project.exclusions]
-            for ring in rings:
-                pts = [tuple(p) for p in ring]
-                segments.extend(zip(pts, pts[1:] + pts[:1], strict=True))
-        self.set_references(segments)
+        self.set_references(reference_segments(project))
 
     def set_results(self, results):
         self.results = results
@@ -269,6 +264,8 @@ class DrawingMachine:
                 return []
             self.points.append(p)
             building = self._ridge_building()
+            if len(self.points) == 1 and building is not None:
+                self.snapper.track_medians(building.footprint, p)
             if len(self.points) == 2 and building is not None and len(building.footprint) == 4:
                 return self.finish()
             return []

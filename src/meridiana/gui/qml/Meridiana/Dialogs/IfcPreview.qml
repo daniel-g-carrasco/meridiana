@@ -53,6 +53,7 @@ Canvas {
         enabled: !!(root.backend && root.backend.state.solids !== undefined && root.backend.state.solids !== null)
         cursorShape: enabled ? Qt.CrossCursor : Qt.ArrowCursor
         onPressed: (e) => { root.dragFrom = Qt.point(e.x, e.y); root.dragTo = root.dragFrom }
+        onPressedChanged: dragGrip.track(this, pressed)
         onPositionChanged: (e) => { root.dragTo = Qt.point(e.x, e.y); root.requestPaint() }
         onReleased: (e) => {
             const a = root.planOf(root.dragFrom), b = root.planOf(Qt.point(e.x, e.y))

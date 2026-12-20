@@ -82,6 +82,10 @@ class Fidelity(unittest.TestCase):
         self.assertEqual(field.property('height'), pill.property('height'))
         self.assertAlmostEqual(field.property('x'), pill.property('x'), delta=1)
         self.assertAlmostEqual(field.property('y'), pill.property('y'), delta=1)
+        centre = pill.x() + pill.width()/2
+        for text in ('1', '12345,67'):
+            item(self.window, 'sideLengthField').setProperty('text', text)
+            self.assertAlmostEqual(field.x() + field.width()/2, centre)
         QTest.keyClick(self.window, Qt.Key_Escape)
         self.assertFalse(self.controller.sideEditing)
 

@@ -12,6 +12,11 @@ Rectangle {
     property var chartData: ({kind: "message", message: "", table: {headers: [], rows: []}})
     property string emptyTitle: ""
     property bool tableMode: false
+    // Daniel 18/12/2026 (the results as the Checks and the views: «a filo»): in a section that meets the card's edges
+    // the title and the drawing keep `inset` from the sides, above and under, the table meets the edges; the switch
+    // between chart and table is the section's, in its head (`switchShown` false)
+    property real inset: 0
+    property bool switchShown: true
     property real viewStart: 0
     property real viewEnd: 1
     property var hiddenSeries: []
@@ -22,6 +27,10 @@ Rectangle {
     property int readinessRevision: 0
     property int pathBuilds: 0
     property bool tableVisited: false
+    // A masked software table paints its first frame after the loader has returned.
+    // Keep the chart until that frame exists, including with reduced motion.
+    readonly property bool tableReady: tableLoader.status === Loader.Ready && !!tableLoader.item
+        && (!tableLoader.item.software || !tableLoader.item.needsMask || tableLoader.item.rasterRevision > 0)
     // R494 (Daniel 06/11/2026: style B «Terra e talpa», study in meridiana-studio-grafici): columns capped in width,
     // 2 px of the card between stacked pieces, the data end rounded, the unit atop the axis, the legend above; under
     // the pointer a band on the column, the others dimmed, a solid guide on lines and a card with every series, its
@@ -29,7 +38,7 @@ Rectangle {
     // through, and grid, axes, text, band and card take the theme's tokens. The series are charts_scene.SERIES.
     property var look: ({bars: true, gap: 2, card: true, solidGuide: true, unitTop: true, lineKeys: true, animate: true,
                          barFraction: .52, barMax: 44, radius: 3, dim: .35, band: .06, lineWidth: 2, area: .12,
-                         legendTop: true, keySize: 10, keyRadius: 2, legendSpacing: 18})
+                         legendTop: true, keySize: 10, keyRadius: 2, legendSpacing: Theme.space.XL})
     function lk(key, fallback) { return look && look[key] !== undefined ? look[key] : fallback }
     readonly property var ch: look && look.chrome ? (Theme.dark ? look.chrome.dark : look.chrome.light) : ({})
     readonly property color muted: ch.muted || colors.muted
@@ -109,7 +118,7 @@ Rectangle {
     readonly property bool readyForDisplay: {
         const revision = readinessRevision
         if (isEmpty) return true
-        if (tableMode) return tableLoader.status === Loader.Ready
+        if (tableMode) return tableReady
         if (!geometry || layerRepeater.count !== geometry.layers.length) return false
         for (let i=0;i<layerRepeater.count;i++) {
             const seriesItem=layerRepeater.itemAt(i)
@@ -135,7 +144,7 @@ Rectangle {
     property string exportKind: "svg"
     signal actionRequested(string action)
     color: "transparent"
-    readonly property real minimumHeight: buttons.height + Theme.space.S + Math.max(160,
+    readonly property real minimumHeight: 2 * inset + buttons.height + M.ControlMetrics.titleGap + Math.max(Theme.size.CHART_MIN_HEIGHT,
         chartData.kind === "changes" ? ((chartData.categories || []).length+2)*(Math.ceil(tickMetrics.height)+Theme.space.S) : 0)
     implicitHeight: chartData.kind === "changes" ? Math.max(330, (chartData.categories.length+3)*(textSize+10)) : 380
     ChartServices { id: services; onErrorOccurred: message => root.error = message }
@@ -236,53 +245,63 @@ Rectangle {
         if (data.stacked && parts.length>1) parts.push(services.labels.total+" "+fmt(total)+" "+data.unit)
         readout=label+(parts.length ? ": "+parts.join(" · ") : "")
     }
+    // The reading under a pointer that does not move follows the span shown (the wheel, a window dragged, a double
+    // click, the menu): read again from the pointer's point once the span has changed (app-template docs/22,
+    // «Puntatore fermo»; Qt Quick gives no move to a pointer that stays)
+    function settleInspect() { if (pointer.containsMouse) inspect(pointer.mouseX, pointer.mouseY) }
+    onViewStartChanged: Qt.callLater(settleInspect)
+    onViewEndChanged: Qt.callLater(settleInspect)
     onChartDataChanged: { geometry=null; hiddenSeries=[]; readout=""; hoverIndex=-1; hoverRow=-1; reset(); prepare() }
     onVisibleChanged: if (visible && !geometry) prepare()
     onTableModeChanged: { if (tableMode) tableVisited=true; if (!tableMode && !geometry) prepare() }
     Component.onCompleted: prepare()
     FontMetrics { id: unitMetrics; font.family: Theme.fontFamily; font.pixelSize: Theme.type.SMALL }
 
-    Text {
-        id: heading; objectName: "chartTitle"; x: 0; y: (buttons.height-height)/2; width: parent.width-buttons.width-Theme.space.M
-        text: root.chartData.title || ""; color: root.ink; font.family: Theme.fontFamily
-        font.pixelSize: root.textSize; font.weight: Font.DemiBold; elide: Text.ElideRight
+    M.Label {
+        id: heading; objectName: "chartTitle"; textStyle: "title"
+        x: root.inset; y: root.inset
+        height: buttons.height
+        width: Math.max(0, parent.width - 2 * root.inset - (buttons.visible ? buttons.width + Theme.space.M : 0))
+        text: root.chartData.title || ""; color: root.ink; elide: Text.ElideRight
     }
     M.Segments {
-        id: buttons; objectName: "chartSwitch"; anchors.right: parent.right; y: 0; visible: !root.isEmpty
+        id: buttons; objectName: root.switchShown ? "chartSwitch" : ""; anchors.right: parent.right; anchors.rightMargin: root.inset
+        y: heading.y; visible: root.switchShown && !root.isEmpty
         model: [services.labels.graph, services.labels.table]
         currentIndex: root.tableMode ? 1 : 0
         onActivated: index => root.tableMode = index === 1
-        Item { objectName: "tableButton"; x: buttons.padding+buttons.segmentX(1); width: buttons.segmentWidth(1); height: buttons.height }
-        Item { objectName: "graphButton"; x: buttons.padding; width: buttons.segmentWidth(0); height: buttons.height }
+        Item { objectName: root.switchShown ? "tableButton" : ""; x: buttons.padding+buttons.segmentX(1); width: buttons.segmentWidth(1); height: buttons.height }
+        Item { objectName: root.switchShown ? "graphButton" : ""; x: buttons.padding; width: buttons.segmentWidth(0); height: buttons.height }
     }
     Rectangle {
-        id: drawing; objectName: "chartDrawing"; anchors { left: parent.left; right: parent.right; top: buttons.bottom; bottom: parent.bottom; topMargin: Theme.space.S }
+        id: drawing; objectName: "chartDrawing"; anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom; topMargin: M.ControlMetrics.titleGap
+            leftMargin: root.inset; rightMargin: root.inset; bottomMargin: root.inset }
         color: "transparent"
         // R740: an empty chart draws no axis, grid or line: the empty state alone
         visible: opacity>0 && !root.isEmpty
-        opacity: root.isEmpty || !root.tableMode || tableLoader.status!==Loader.Ready ? 1 : 0
+        opacity: root.isEmpty || !root.tableMode || !root.tableReady ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.reducedMotion ? 0 : 90 } }
         Text {
             x: plot.x; y: 0; width: parent.width-x; height: 22
             text: root.readout; color: root.ink2; visible: !root.lk("card", false)
-            font.family: Theme.fontFamily; font.pixelSize: Theme.type.CAPTION; elide: Text.ElideRight
+            font.family: Theme.fontFamily; font.pixelSize: Theme.type.CAPTION; font.features: M.AppMetrics.tabularFigures; elide: Text.ElideRight
         }
         Flow {
-            id: legend; x: plot.x; y: root.lk("legendTop", false) ? 0 : parent.height - height; spacing: root.lk("legendSpacing", 14)
-            width: parent.width-x-24
+            id: legend; x: plot.x; y: root.lk("legendTop", false) ? 0 : parent.height - height; spacing: root.lk("legendSpacing", Theme.space.XL)
+            width: Math.max(0, parent.width - x)
             visible: (root.chartData.series || []).length > 1
             Repeater {
                 model: root.chartData.series || []
                 delegate: Item {
                     required property int index; required property var modelData
                     objectName: "legend-entry-" + index
-                    width: legendText.implicitWidth+19; height: Math.max(16,tickMetrics.height+2)
+                    width: legendText.x + legendText.implicitWidth; height: Math.max(Theme.icon.CONTROL, tickMetrics.height + Theme.space.XXS)
                     readonly property bool lineKey: root.lk("lineKeys", false) && root.chartData.kind === "line"
-                    Rectangle { x: 0; y: (parent.height-height)/2; width: parent.lineKey ? 14 : 12; height: parent.lineKey ? 3 : (root.lk("keySize", 12))
+                    Rectangle { id: key; x: 0; y: (parent.height-height)/2; width: parent.lineKey ? Theme.icon.CONTROL : Theme.space.L; height: parent.lineKey ? Theme.line.HAIR + Theme.space.XXS : root.lk("keySize", Theme.space.L)
                         radius: parent.lineKey ? 1.5 : root.lk("keyRadius", 2); color: root.seriesColors[index%8]; opacity: root.shown(modelData[0]) ? 1 : .4 }
-                    Text { id: legendText; x: 17; anchors.verticalCenter: parent.verticalCenter
+                    Text { id: legendText; x: key.width + Theme.space.XS; anchors.verticalCenter: parent.verticalCenter
                         text: modelData[0]; color: root.shown(modelData[0]) ? root.ink2 : root.colors.muted
-                        font.family: Theme.fontFamily; font.pixelSize: Theme.type.CAPTION; font.strikeout: !root.shown(modelData[0])
+                        font.family: Theme.fontFamily; font.pixelSize: Theme.type.CAPTION; font.features: M.AppMetrics.tabularFigures; font.strikeout: !root.shown(modelData[0])
                     }
                     MouseArea { anchors.fill: parent; onClicked: root.toggle(parent.modelData[0]); cursorShape: Qt.PointingHandCursor }
                     Accessible.role: Accessible.CheckBox; Accessible.name: modelData[0]; Accessible.checked: root.shown(modelData[0])
@@ -294,7 +313,7 @@ Rectangle {
             anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom
                 leftMargin: root.geometry ? Math.min(root.geometry.left,parent.width*.43) : 64
                 rightMargin: root.chartData.kind === "heatmap" ? 76 : 0
-                topMargin: (root.lk("legendTop", false) && legend.visible ? legend.implicitHeight + 10 : 0) + (root.lk("unitTop", false) ? unitMetrics.height + 12 : 22)
+                topMargin: (root.lk("legendTop", false) && legend.visible ? legend.implicitHeight + Theme.space.M : 0) + (root.lk("unitTop", false) ? unitMetrics.height + Theme.space.L : 22)
                 bottomMargin: tickMetrics.height + 10 + (root.chartData.xlabel ? unitMetrics.height+2 : 0) + (legend.visible && !root.lk("legendTop", false) ? legend.implicitHeight+4 : 0) }
             Text {
                 visible: root.lk("unitTop", false) && !["heatmap","changes"].includes(root.chartData.kind)
@@ -416,7 +435,7 @@ Rectangle {
                                         x: parent.modelData.value >= 0 ? parent.width+5 : -width-5
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.fmt(parent.modelData.value,1)+root.chartData.unit
-                                        font.family: Theme.fontFamily; font.pixelSize: Theme.type.CAPTION; color: root.ink2
+                                        font.family: Theme.fontFamily; font.pixelSize: Theme.type.CAPTION; font.features: M.AppMetrics.tabularFigures; color: root.ink2
                                     }
                                 }
                             }
@@ -476,7 +495,7 @@ Rectangle {
                         width: 1; height: parent.height
                         ChartGuide { anchors.fill: parent; color: root.ink2 }
                         Text { x: 5; text: root.geometry && root.geometry.mark ? root.geometry.mark.label : ""
-                            font.family: Theme.fontFamily; font.pixelSize: Theme.type.CAPTION; color: root.ink2 }
+                            font.family: Theme.fontFamily; font.pixelSize: Theme.type.CAPTION; font.features: M.AppMetrics.tabularFigures; color: root.ink2 }
                     }
                 }
                 Rectangle {
@@ -510,6 +529,7 @@ Rectangle {
             MouseArea {
                 id: pointer; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 property real startX: 0; property real startView: 0; property bool dragging: false
+                onPressedChanged: dragGrip.track(this, pressed, pressedButtons & Qt.MiddleButton ? Qt.ClosedHandCursor : Qt.CrossCursor)
                 onPositionChanged: mouse => {
                     root.inspect(mouse.x,mouse.y)
                     if (pressed && Math.abs(mouse.x-startX)>4) dragging=true
@@ -576,11 +596,11 @@ Rectangle {
                         color: parent.modelData.color || "transparent"; visible: !!parent.modelData.color }
                     Text { width: card.valueWidth; horizontalAlignment: Text.AlignRight; text: parent.modelData.value
                         color: root.ink; font.family: Theme.fontFamily; font.pixelSize: Theme.type.SMALL; font.weight: Font.DemiBold
-                        font.features: ({"tnum": 1}) }
+                        font.features: M.AppMetrics.tabularFigures }
                     Text { width: card.nameWidth; text: parent.modelData.name || ""; visible: card.nameWidth > 0; color: root.ink2
                         font.family: Theme.fontFamily; font.pixelSize: Theme.type.SMALL }
                     Text { text: parent.modelData.share || ""; visible: text !== ""; color: root.muted
-                        font.family: Theme.fontFamily; font.pixelSize: Theme.type.SMALL; font.features: ({"tnum": 1}) }
+                        font.family: Theme.fontFamily; font.pixelSize: Theme.type.SMALL; font.features: M.AppMetrics.tabularFigures }
                 }
             }
             Rectangle { visible: !!(root.tip && root.tip.total); width: cardColumn.width; height: 1; color: root.ch.cardLine || root.colors.line }
@@ -589,17 +609,17 @@ Rectangle {
                 Item { width: 12; height: 1 }
                 Text { width: card.valueWidth; horizontalAlignment: Text.AlignRight; text: root.tip ? root.tip.total : ""
                     color: root.ink; font.family: Theme.fontFamily; font.pixelSize: Theme.type.SMALL; font.weight: Font.DemiBold
-                    font.features: ({"tnum": 1}) }
+                    font.features: M.AppMetrics.tabularFigures }
                 Text { text: services.labels.total; color: root.ink2; font.family: Theme.fontFamily; font.pixelSize: Theme.type.SMALL }
             }
         }
     }
     Loader {
         id: tableLoader
-        anchors { left: parent.left; right: parent.right; top: buttons.bottom; bottom: parent.bottom; topMargin: Theme.space.S }
+        anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom; topMargin: M.ControlMetrics.titleGap }
         active: root.tableVisited && !root.isEmpty
-        visible: opacity>0
-        opacity: root.tableMode && status===Loader.Ready ? 1 : 0
+        visible: root.tableMode || opacity > 0
+        opacity: root.tableMode && root.tableReady ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.reducedMotion ? 0 : 90 } }
         sourceComponent: ResultTable { tableData: root.chartData.table; decimals: root.chartData.decimals || 0 }
     }

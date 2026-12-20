@@ -185,6 +185,12 @@ def _join(parts: list) -> tuple[np.ndarray, np.ndarray]:
     return (np.concatenate([p[0] for p in parts]), np.concatenate([p[1] + b for p, b in zip(parts, base, strict=True)]))
 
 
+def colour_key(e, c, grating_colour=None):
+    rgba = grating_colour(c) if e.grating and grating_colour else (
+        c if c is not None else CLASS_COLOURS.get(e.cls, OTHER_COLOUR) + (1.0,))
+    return tuple(int(round(x / QUANTUM)) for x in rgba)
+
+
 def build(scan: ifc_scan.Scan, progress: Callable[[float], None] | None = None, cancelled=None,
           only: set | None = None, *, grating_colour: Callable | None = None) -> dict:
     """The context mesh of a scan (the module's docstring): `vertices` float32 (n, 3) metres around `centre` (float64,
@@ -217,9 +223,7 @@ def build(scan: ifc_scan.Scan, progress: Callable[[float], None] | None = None, 
         if parts and e.grating:
             gratings.append(e.id)
         for v, f, c in parts:
-            rgba = grating_colour(c) if e.grating and grating_colour else (
-                c if c is not None else CLASS_COLOURS.get(e.cls, OTHER_COLOUR) + (1.0,))
-            key = tuple(int(round(x / QUANTUM)) for x in rgba)
+            key = colour_key(e, c, grating_colour)
             by_colour.setdefault(key, []).append((e.id, (v * k - centre).astype(np.float32), f))
     vertices, faces, pieces, colours, elements, piece_of = [], [], [], [], [], []
     at_v = at_f = 0

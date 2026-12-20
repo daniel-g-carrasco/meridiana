@@ -17,7 +17,7 @@ Item {
     // Study 50, D9: where the panels are not (the File page and the Settings) he is shown floating, still docked:
     // `docked` is the setting, `dockedNow` how he is laid out; back among the panels he is their tab again
     property bool dockAllowed: true
-    readonly property bool dockedNow: docked && dockAllowed
+    readonly property bool dockedNow: assistantEnabled && docked && dockAllowed
     onDockedNowChanged: placeBubble()
     property Item dockItem: null
     property bool opened: false
@@ -25,8 +25,8 @@ Item {
     property string page: "conversation"
     property string phaseKey: "model"
     property var places: ({})
-    // R642: his side, the one source (app/assistant/figure.SIZE through ControlMetrics.figure), and its half
-    readonly property real figureSize: M.ControlMetrics.figure
+    // R642: his side, the one source (app/assistant/figure.SIZE through AppMetrics.figure), and its half
+    readonly property real figureSize: M.AppMetrics.figure
     readonly property real figureHalf: figureSize / 2
     property rect homeRect: Qt.rect(0, 0, width, height)
     property real topInset: 0
@@ -47,7 +47,7 @@ Item {
     property point flipFrom: Qt.point(0, 0)
     property bool whatsThis: false
     property bool useShortcuts: true
-    readonly property bool motionEnabled: animated && !Theme.reducedMotion
+    readonly property bool motionEnabled: assistantEnabled && animated && !Theme.reducedMotion
     onMotionEnabledChanged: if (chat) chat.setMotion(motionEnabled)
     property var returnState: null
     property rect avoidRect: Qt.rect(0, 0, 0, 0)
@@ -102,7 +102,15 @@ Item {
         : page === "conversation" || heightByHand ? Math.min(bubbleHeight, room)
         : Math.min(fittedHeight, Math.max(0, room - 2 * Theme.space.M))
     readonly property bool temporary: returnState !== null
-    readonly property bool characterVisible: assistantEnabled || temporary
+    readonly property bool characterVisible: assistantEnabled
+    readonly property bool canOpen: assistantEnabled || temporary
+    onAssistantEnabledChanged: {
+        if (!assistantEnabled) {
+            dismiss()
+            flip.stop()
+            flipProgress = 1
+        }
+    }
     signal placementSaved(real x, real y, real width, real height, bool docked)
     signal attachmentRequested()
     signal helpUnavailable(string id)
@@ -171,8 +179,8 @@ Item {
             projectSpot = null; movedInFile = false
             if (temporary || dragging) return
             relocating = false
-            avatarX = clamp(was.x, 0, width - M.ControlMetrics.figure)
-            avatarY = clamp(was.y, topInset, bottomEdge - M.ControlMetrics.figure)
+            avatarX = clamp(was.x, 0, width - M.AppMetrics.figure)
+            avatarY = clamp(was.y, topInset, bottomEdge - M.AppMetrics.figure)
             return
         }
         if (projectSpot === null) projectSpot = {x: avatarX, y: avatarY}
@@ -180,7 +188,7 @@ Item {
         // he changes place with the page, at once: sliding across the window while File fades in, he seemed to
         // go with the page (test_file_s50, MeridioThroughFileFadeTest)
         relocating = false
-        const size = M.ControlMetrics.figure
+        const size = M.AppMetrics.figure
         avatarX = clamp(fileSide.x + fileSide.width - size - Theme.space.L, 0, width - size)
         avatarY = clamp(fileSide.y + fileSide.height - size - Theme.space.L, topInset, bottomEdge - size)
     }
@@ -316,13 +324,13 @@ Item {
     }
     // R639: inside the window, whatever left him out of it (a place saved for a larger window, the bars grown)
     function bringIn() {
-        const size = M.ControlMetrics.figure
+        const size = M.AppMetrics.figure
         const x = clamp(avatarX, 0, width - size), y = clamp(avatarY, topInset, bottomEdge - size)
         if (x === avatarX && y === avatarY) return
         relocating = false
         avatarX = x; avatarY = y
     }
-    function open() { if (!characterVisible) return; opened = true; panelRequested(); placeBubble(); Qt.callLater(focusQuestion) }
+    function open() { if (!canOpen) return; opened = true; panelRequested(); placeBubble(); Qt.callLater(focusQuestion) }
     function dismiss() {
         if (helpService && helpService.tourActive) helpService.pauseTour()
         if (returnState !== null) {
@@ -363,7 +371,7 @@ Item {
     onTailOffsetChanged: placeBubble()
     onWidthChanged: { avatarX = clamp(avatarX, 0, width - figureSize); placeBubble() }
     onHeightChanged: { avatarY = clamp(avatarY, topInset, bottomEdge - figureSize); placeBubble() }
-    onDockedChanged: { opened = true; placeBubble() }
+    onDockedChanged: { if (assistantEnabled) opened = true; placeBubble() }
     onOpenedChanged: { if (chat) chat.setOpened(opened); if (opened) Qt.callLater(focusQuestion) }
     Component.onCompleted: { placeBubble(); if (chat) { chat.setMotion(motionEnabled); chat.setOpened(opened) } }
     Behavior on avatarX { enabled: root.relocating && !root.dragging; NumberAnimation { duration: root.motionEnabled ? Theme.motion.SLIDE : 0; easing.type: Theme.motion.EASE } }
@@ -409,19 +417,20 @@ Item {
         }
         function onDismissed() { root.dismiss() }
         function onAskRequested(text) {
+            if (!root.assistantEnabled) return
             root.page = "conversation"
             if (root.chat) root.chat.setDraft(text)
         }
     }
     Connections {
-        target: root.chat
+        target: root.assistantEnabled ? root.chat : null
         function onSetupRequested() { root.page = "setup"; root.open(); avatar.react("puzzled") }
         function onOpenRequested() { root.open() }
     }
     Connections {
         // R619: an answer ended, failed, a change of his applied: his face says it for a moment (a chat without the
         // signal, a test's, is left alone)
-        target: root.chat
+        target: root.assistantEnabled ? root.chat : null
         ignoreUnknownSignals: true
         function onReacted(name) { avatar.react(name) }
     }
@@ -472,7 +481,7 @@ Item {
         x: root.dockedNow ? (root.dockItem ? 0 : root.dockRect.x) : root.bubbleX * root.flipProgress + root.flipFrom.x * (1-root.flipProgress)
         y: root.dockedNow ? (root.dockItem ? 0 : root.dockRect.y) : root.bubbleY * root.flipProgress + root.flipFrom.y * (1-root.flipProgress)
         width: root.actualWidth; height: root.actualHeight
-        opacity: root.opened && root.characterVisible && (!root.dockedNow || root.dockVisible) ? 1 : 0
+        opacity: root.opened && root.canOpen && (!root.dockedNow || root.dockVisible) ? 1 : 0
         visible: opacity > 0
         enabled: root.opened
         Behavior on opacity { NumberAnimation {
@@ -491,7 +500,7 @@ Item {
             id: outline
             anchors.fill: parent
             visible: !root.dockedNow
-            tail: root.dockedNow ? "" : root.tail
+            tail: root.dockedNow || !root.assistantEnabled ? "" : root.tail
             at: root.tail === "left" || root.tail === "right" ? root.avatarY + root.figureHalf - bubble.y : root.avatarX + root.figureHalf - bubble.x
             cornerRadius: root.dockedNow ? Theme.radius.CARD : 10
         }
@@ -533,10 +542,8 @@ Item {
                 Item { Layout.fillWidth: true }
                 // R474: the two buttons of the head the same icon button (the three dots were a character of the font,
                 // of another size from the cross)
-                M.Button { objectName: "assistantMenuButton"; iconName: "ellipsis"; flat: true; padding: 0; tip: root.texts.more || ""; menu: menu
-                    Layout.preferredWidth: Theme.size.CONTROL; Layout.preferredHeight: Theme.size.CONTROL }
-                M.Button { objectName: "assistantHelpClose"; iconName: "x"; flat: true; padding: 0; tip: root.texts.close; onClicked: root.dismiss()
-                    Layout.preferredWidth: Theme.size.CONTROL; Layout.preferredHeight: Theme.size.CONTROL }
+                M.Button { visible: root.assistantEnabled; objectName: "assistantMenuButton"; iconName: "ellipsis"; flat: true; compact: true; tip: root.texts.more || ""; menu: menu }
+                M.Button { objectName: "assistantHelpClose"; iconName: "x"; flat: true; compact: true; tip: root.texts.close; onClicked: root.dismiss() }
                 M.Menu {
                     id: menu
                     M.MenuItem { text: root.texts.attach; enabled: !!root.chat; onTriggered: root.chat.choose_attachments() }
@@ -555,7 +562,7 @@ Item {
                 sourceComponent: root.page === "help" ? helpPage : root.page === "manual" ? manualPage : root.page === "tour" ? tourPage : root.page === "setup" ? setupPage : root.page === "local" ? localPage : conversationPage
             }
         }
-        Component { id: helpPage; HelpPage { service: root.helpService } }
+        Component { id: helpPage; HelpPage { assistantEnabled: root.assistantEnabled; service: root.helpService } }
         Component { id: manualPage; ManualPage { service: root.helpService } }
         Component { id: tourPage; TourPage { service: root.helpService } }
         Component { id: setupPage; SetupPage { backend: root.chat ? root.chat.setupBackend : null; texts: root.texts } }
@@ -612,7 +619,10 @@ Item {
             onCanceled: root.resizing = false
             // R648: whatever ends the gesture (a release lost outside the window, a grab taken by the compositor), the
             // grip is not held any more once it is not pressed
-            onPressedChanged: if (!pressed) root.resizing = false
+            onPressedChanged: {
+                dragGrip.track(this, pressed)
+                if (!pressed) root.resizing = false
+            }
             // R632 (Daniel 15/11/2026: «spostala un po' più in basso e a destra così da dargli un leggerissimo margine
             // dall'angolo e dalle lo stesso colore del bordino del fumetto»): its strokes touched the rounded corner;
             // drawn a step in from it along the corner's diagonal, the same from both edges, in the outline's colour.

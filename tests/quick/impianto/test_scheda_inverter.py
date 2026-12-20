@@ -90,16 +90,18 @@ class InverterCard(unittest.TestCase):
         self.at_width(300)
         self.assertFalse(item(self.win, 'inverter-title-1').property('truncated'))
 
-    def test_r754_a_band_at_the_head_stands_the_card_margin_from_its_top(self):
-        margin = 12 + 1                                      # ControlMetrics.cardMargin: Theme.space.L + the line
-        for name, band in (('rightPanel', 'propertiesGroupTabs'), ('checksPanel', 'checks-views')):
+    def test_r754_a_band_at_the_head_stands_the_bar_inset_from_its_top(self):
+        # R754, then Daniel 19/12/2026 (margini_R02, «ci sta!»: the title bars 44 high, every thing in them 8 from the sides and 8 from the next): the group's tabs are a thing of the
+        # card's title bar, headInset from its top and its side, the body headInset under them
+        for name, band in (('rightPanel', 'propertiesGroupTabs'),):       # the Checks have no band since R793
             card, part = item(self.win, name), item(self.win, band)
+            inset = card.property('headInset')
             self.assertTrue(part.isVisible(), band)
             at = part.mapRectToItem(card, QRectF(0, 0, part.width(), part.height()))
-            self.assertEqual(at.y(), margin, band)
-            self.assertGreaterEqual(card.property('contentItem').y() - at.bottom(), margin - 1, band)
+            self.assertEqual(at.y(), inset, band)
+            self.assertGreaterEqual(card.property('contentItem').y() - at.bottom(), inset - 1, band)
         tabs = item(self.win, 'propertiesGroupTabs').mapRectToItem(item(self.win, 'rightPanel'), QRectF())
-        self.assertEqual(tabs.x(), margin)
+        self.assertEqual(tabs.x(), item(self.win, 'rightPanel').property('headInset'))
 
 
 if __name__ == '__main__':

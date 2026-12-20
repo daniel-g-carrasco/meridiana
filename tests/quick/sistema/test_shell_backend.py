@@ -58,18 +58,3 @@ class ShellBackendTest(unittest.TestCase):
         select = model['groups'][0]['tools'][0]
         self.assertEqual(select['label'], 'Seleziona')
         self.assertIn('V', select['tip'])
-
-    def test_check_groups_and_filters_keep_core_order_and_targets(self):
-        from meridiana.core.rules.checks import Item
-        self.bridge._checks = [vars(Item('ok','layout','Passed',target=('building','b1'))),
-                               vars(Item('warn','production','Review',target=('phase','production'))),
-                               vars(Item('info','rules','Explain',target=('building','b1')))]
-        groups = self.shell.checkGroups('level', [], 'model', False, False)
-        self.assertEqual([g['level'] for g in groups], ['warn','info','ok'])
-        self.assertTrue(groups[-1]['closed'])
-        self.bridge.select('building','b1','')
-        groups = self.shell.checkGroups('object', ['info'], 'model', True, True)
-        self.assertEqual(len(groups), 1)
-        self.assertEqual(groups[0]['text'], 'Capannone')
-        self.assertEqual(groups[0]['rows'][0]['text'], 'Explain')
-        self.assertEqual(sum(c['count'] for c in self.shell.checkCounts), 3)

@@ -96,6 +96,25 @@ class StaticRule(unittest.TestCase):
                         wrong.append(f'{path.name}:{line_no}: {name} without the alias of Meridiana.Controls')
         self.assertEqual(wrong, [])
 
+    # the pills of the plan and the 3D view: their clicks go through to the view, whose right button opens its menu;
+    # their C.ContextMenu is the keyboard's only (a ContextTap would open a second menu over the view's)
+    VIEW_PILLS = {'LengthPill.qml', 'SpanLabel.qml'}
+
+    def test_every_context_menu_has_its_context_tap(self):
+        """The right button opens the menu of an item through its ContextTap (TextMenus): every item that holds a
+        C.ContextMenu.menu has one, but the view's pills."""
+        wrong = []
+        for path in sorted(QML.rglob('*.qml')):
+            text = path.read_text(encoding='utf8')
+            holders = len(re.findall(r'\bContextMenu\.menu\s*:', text))
+            taps = len(re.findall(r'\bContextTap\s*\{', text))
+            if path.name in self.VIEW_PILLS:
+                if taps:
+                    wrong.append(f'{path.name}: a view pill with a ContextTap')
+            elif holders != taps:
+                wrong.append(f'{path.name}: {holders} ContextMenu.menu, {taps} ContextTap')
+        self.assertEqual(wrong, [])
+
 
 class EveryMenu(unittest.TestCase):
     @classmethod
@@ -312,6 +331,29 @@ class EveryMenu(unittest.TestCase):
     def test_every_menu_is_symmetric(self):
         self.assertEqual(self.failures, [], self.measured)
 
+    def test_the_right_button_on_a_property_opens_its_text_menu(self):
+        """In the program's window, which has its 3D view (the defect's condition): the «Name» of the building in the
+        Properties, as Daniel's real click on the Dell (19/12/2026)."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        self.win.showPhase('model')
+        self.session.select('building', self.session.project.buildings[0].id)
+        field = None
+
+        def found():
+            nonlocal field
+            field = next((i for i in items(self.win.contentItem()) if i.objectName() == 'editor:name'
+                          and i.isVisible() and i.width() > 0), None)
+            return field is not None
+        self.assertTrue(_setup.wait_for(found, 3000), 'the Properties show no «Name»')
+        pump(200)
+        QTest.mouseClick(self.win, Qt.RightButton, pos=field.mapToScene(QPointF(12, field.height() / 2)).toPoint())
+        self.assertTrue(_setup.wait_for(lambda: open_menus(field), 1000), 'no menu on the «Name» of the Properties')
+        shown = open_menus(field)
+        self.assertEqual([m.objectName() for m in shown], ['textContextMenu'])
+        QMetaObject.invokeMethod(shown[0], 'close')
+        pump(150)
+
     def test_the_guard_has_opened_the_menus_of_the_program(self):
         names = set(self.measured)
         self.assertGreaterEqual(len(names), 20, sorted(names))
@@ -322,16 +364,82 @@ class EveryMenu(unittest.TestCase):
                         (sorted(names), self.empty))
 
 
+SUBSCENE = (b'import QtQuick\nimport QtQuick3D\nWindow { width: 120; height: 120; visible: false\n'
+            b'    View3D { anchors.fill: parent; Node { Rectangle { width: 10; height: 10 } } } }')
+
+
+def open_menus(root):
+    """The popup menus open under `root`, a Loader's content's too; an item's C.ContextMenu.menu is made when it is first
+    asked for."""
+    found = {}
+    for item in items(root):
+        try:
+            for o in item.findChildren(QObject):
+                if o.inherits('QQuickMenu') and o.property('visible'):
+                    found[key_of(o)] = o
+        except RuntimeError:
+            pass
+    return list(found.values())
+
+
 class TextMenus(unittest.TestCase):
-    def test_shared_text_menu_has_the_same_symmetric_margins(self):
-        from PySide6.QtCore import QPoint, Qt
+    """The right button opens the menu of a text (19/12/2026, on the Dell: a real right click on the Properties' «Name»
+    field opened no menu). Qt 6.12 sends no QContextMenuEvent in any window once a 2D item lives in a 3D scene of the
+    process (QQuickDeliveryAgentPrivate::subsceneAgentsExist, the program's 3D view); ContextTap opens the menu itself.
+    A scene like that is made first here, as the program's window makes it: before the fix every case was red (the
+    menus opened only in a process without the program's window, so only alone)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtQml import QQmlComponent, QQmlEngine
+        from PySide6.QtCore import QUrl
+        _setup.quick_app()
+        cls.engine = QQmlEngine()
+        component = QQmlComponent(cls.engine)
+        component.setData(SUBSCENE, QUrl())
+        cls.subscene = component.create()
+        assert cls.subscene is not None, [e.toString() for e in component.errors()]
+        pump(50)
+
+    @classmethod
+    def tearDownClass(cls):
+        from shiboken6 import isValid
+        if isValid(cls.subscene):           # the scenes' cleanup may have taken every window already
+            cls.subscene.deleteLater()
+            pump(50)
+
+    def right_click(self, window, item, x=12):
+        from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
+        QTest.mouseClick(window, Qt.RightButton, pos=item.mapToScene(QPointF(x, item.height() / 2)).toPoint())
+
+    def test_the_right_button_opens_the_menu_of_each_kind_of_field(self):
+        from quick.aiuti.text_scene import TextScene
+        cases = (('a plain field', 'TextField', '', 'textContextMenu'),
+                 ('a number field', 'NumberField', 'value: 12', 'textContextMenu'),
+                 ('a cell of a table', 'Table', 'height: 120; rowName: "row"; columns: [{key: "a", title: "Name"}, '
+                                                '{key: "b", title: "Value"}]; model: [{a: "Roof", b: "12"}]', ''))
+        for label, kind, extra, name in cases:
+            with self.subTest(label):
+                scene = TextScene()
+                self.addCleanup(scene.doCleanups)
+                root, window = scene.scene(kind, extra)
+                target = root if kind != 'Table' else next(i for i in items(root) if i.objectName() == 'row0')
+                self.right_click(window, target, x=12 if kind != 'Table' else 150)
+                self.assertTrue(_setup.wait_for(lambda root=root: open_menus(root), 1000), f'{label}: no menu')
+                pump(100)
+                shown = open_menus(root)
+                self.assertEqual([m.objectName() for m in shown], [name], label)
+                QMetaObject.invokeMethod(shown[0], 'close')
+                pump(100)
+
+    def test_shared_text_menu_has_the_same_symmetric_margins(self):
         from quick.aiuti.text_scene import TextScene
         scene = TextScene()
         self.addCleanup(scene.doCleanups)
         root, window = scene.scene('TextField')
         root.forceActiveFocus()
-        QTest.mouseClick(window, Qt.RightButton, pos=QPoint(25, 12))
+        self.right_click(window, root, x=25)
         self.assertTrue(_setup.wait_for(lambda: scene.evaluate(root, 'textActions.menuActive'), 500))
         pump(250)
         menu = next(o for o in root.findChildren(QObject) if o.objectName() == 'textContextMenu')

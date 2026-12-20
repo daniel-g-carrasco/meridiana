@@ -14,9 +14,9 @@ from shapely.geometry import Polygon
 from meridiana.app.platform import config
 from meridiana.app.interface import layout_commands
 from meridiana.app.interface import navigation, theme_colors, view_colours
-from meridiana.app.view import plan_modules, plan_wiring
+from meridiana.app.view import gizmo, plan_modules, plan_wiring
 from meridiana.gui.style.design import Highlight
-from meridiana.core.geometry import geo, sides
+from meridiana.core.geometry import geo, roof_vertices, sides
 from meridiana.core.model import model, move
 from meridiana.i18n import number
 from meridiana.app.session import ProjectSession
@@ -69,6 +69,11 @@ KEPT_TRIM_MS = 15000         # the strings' scenes kept are measured against the
 VIEW_TOOLS = (('view_plan', 'view_3d', 'view_both'), ('fit', 'zoom_in', 'zoom_out'),
               ('view_align',), ('snaps', 'ortho'), ('background',))
 VIEW_ICONS = {'view_plan': 'plan', 'view_3d': '3d', 'view_both': 'both'}
+# Daniel 14/12/2026 (study «vista-spazio», A): when the plan is narrow the bar keeps first Fit and Background, then the
+# zoom's pair, Align, the snaps and Ortho; the three views go first, together, to «…» (Controls/ViewTools.qml)
+VIEW_RANKS = {'fit': 0, 'background': 1, 'zoom_in': 2, 'zoom_out': 2, 'view_align': 3, 'snaps': 4, 'ortho': 5,
+              'view_plan': 6, 'view_3d': 6, 'view_both': 6}
+VIEW_PAIRS = {'zoom_in': 'zoom', 'zoom_out': 'zoom', 'view_plan': 'views', 'view_3d': 'views', 'view_both': 'views'}
 
 class PlanController(QObject):
     sceneChanged = Signal()             # the project or its layouts drawn again (its bounds; objects and modules have theirs)
@@ -848,7 +853,7 @@ class PlanController(QObject):
         return {'select': _('Select'), 'move': _('Move'), 'rotate': _('Rotate'), 'remove': _('Delete'),
                 'undo': _('Undo'), 'fit': _('Fit to the drawing'), 'draw': _('Draw'), 'background': _('Background'),
                 'sources': _('Map sources'), 'otherSources': _('Other sources…'), 'otherSourcesTip': _('Every source with its area and its licence, the default choice and your own sources (WMS, WMTS, XYZ): Settings > Maps'), 'importImage': _('Import an image…'), 'importImageTip': _('A PNG, a JPEG or the first page of a PDF, under the drawing: then in scale with two points'), 'rename': _('Rename'), 'name': _('Name:'), 'cancel': _('Cancel'),
-                'chooseBackground': _('Choose the background'),
+                'chooseBackground': _('Choose the background'), 'moreTools': _('More commands'),
                 'apply': _('Apply'), 'closeWindow': _('Close'), 'north': _('North up'), 'align': _('Align the view to a side'),
                 'northClick': _('Click: North up again (N)'), 'yes': _('Yes'), 'no': _('No'),
                 'close': _('Close the outline'), 'back': _('Remove the last point (Backspace)'),
@@ -858,10 +863,9 @@ class PlanController(QObject):
                 'vertex': _('Drag the corner; it snaps to the other outlines, Ctrl drags it free.'),
                 'corners': _('Click: this corner only · Shift+click: add · Ctrl+click: add or take away · a window: the corners in it. Drag one of them, the arrows or a measure typed move them together.'),
                 'cornersField': _('Move {n} corners by (East; North)'),
-                'gripMove': _('Move: drag it where it goes, or click it and then click the place. Ctrl held at the end makes a '
-                              'copy; Enter or Space pass to Rotate.'),
-                'gripRotate': _('Rotate about the middle: drag it, or click it and then click the direction. Steps of 15°, 5° '
-                                'with Ctrl, 90° with Shift; Ctrl held at the end makes a copy; Enter or Space pass to Move.')}
+                'gripMove': _('Move: drag it where it goes, or click it and then click the place. Alt held at the end makes a '
+                              'copy; Enter or Space pass to Rotate.') + "\n" + navigation.move_hint(),
+                'gripRotate': navigation.rotate_hint()}
 
     @Property('QVariantList', constant=True)
     def viewTools(self):
@@ -869,6 +873,7 @@ class PlanController(QObject):
         known = {c.id: c for c in commands()}
         own = {'background': _('Background')}      # not a command of the catalogue
         return [dict(command=key, icon=VIEW_ICONS.get(key, key), group=i,
+                     rank=VIEW_RANKS[key], pair=VIEW_PAIRS.get(key, ''),
                      tip=(own[key] if key in own else known[key].text.replace('&', '')
                           + (' ('+known[key].keys[0]+')' if known[key].keys else '')))
                 for i, group in enumerate(VIEW_TOOLS) for key in group]
@@ -1255,6 +1260,10 @@ class PlanController(QObject):
                     else:
                         self.editor.apply_command(command)
                         if self.editor.last_error:
+                            if command["type"] == "ridge":
+                                self.drawing.points = command["points"]
+                                self.drawing.ridge_height = command["height"]
+                                self.drawing.error = self.editor.last_error
                             raise ValueError(self.editor.last_error)
             machine = self.editor if self._tool in EDIT_TOOLS else self.drawing
             self._error = getattr(machine, 'last_error', getattr(machine, 'error', ''))
@@ -1464,8 +1473,13 @@ class PlanController(QObject):
         if gesture is not None and gesture.mode == 'rotate':
             return point
         chain = [gesture.base] if gesture is not None and gesture.base is not None else []
-        return self._move_snapper.snap(point, chain, self._mpp,
-                                      free=not self.editor.snaps_on).point
+        free = not self.editor.snaps_on or 'ctrl' in mods
+        hit = self._move_snapper.snap(point, chain, self._mpp, free=free)
+        # Exact object snaps and typed lengths take precedence over the metre grid.
+        if not chain or gesture.typing or free or hit.kind not in ('free', 'direction'):
+            return hit.point
+        size = gizmo.step('move', mods, self.editor.snaps_on)
+        return tuple(base + gizmo.stepped(x-base, size) for x, base in zip(hit.point, gesture.base, strict=True))
 
     @Slot(float, float, int)
     def drag(self, x, y, bits):
@@ -1749,6 +1763,24 @@ class PlanController(QObject):
     def sweep(self, ring, kind, bits):
         self.calls['sweep'] += 1
         self._run(lambda: self.editor.select_area(ring, kind, modifiers(bits)))
+
+    @Property('QVariantList', notify=overlayChanged)
+    def ridgeGrips(self):
+        # Keep the outline a ring: a ridge must never become an extra wall or a side label.
+        return self._memoised('ridgeGrips', self._ridge_grips)
+
+    def _ridge_grips(self):
+        kind, oid = self.editor.selection[:2]
+        if (self._tool != 'select' or kind not in ('building', 'pitch') or kind not in self.editor.selectable()
+                or self.session.selected_many() or self.editor.selected_module[0]):
+            return []
+        b = self.session.project.building(roof_vertices.owner_of(kind, oid))
+        return [dict(index=i, x=h.x, y=h.y, z=h.z) for i, h in roof_vertices.ridge_handles(b).items()]
+
+    @Slot(int, float, float)
+    def moveRidge(self, index, x, y):
+        if any(g['index'] == index for g in self.ridgeGrips):
+            self._apply_now(dict(type='ridge_vertex', index=index, point=(x, y)))
 
     @Slot(int, float, float)
     def vertex(self, index, x, y):

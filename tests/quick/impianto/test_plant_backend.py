@@ -156,10 +156,32 @@ class PlantBackendTest(unittest.TestCase):
         self.backend.undo()
         self.assertEqual(self.session.project.economics['battery'], patch['battery'])
 
+    def test_no_catalogue_inverter_explains_the_missing_limits_and_preserves_the_layout(self):
+        before = self.session.snapshot()
+        self.backend.propose({'strategy': 'serpentine', 'replace': True})
+        self.wait()
+        self.assertIn('MPPT', self.backend.message)
+        self.assertFalse(self.backend.runs())
+        self.assertEqual(before, self.session.snapshot())
+
+    def test_not_enough_inputs_does_not_replace_the_design_with_a_partial_result(self):
+        self.wired()
+        before = self.session.snapshot()
+        expected = plant.proposal(self.session.project, self.results, strategy='serpentine')
+        self.assertTrue(expected.left and expected.strings and expected.search_reason)
+        self.backend.propose({'strategy': 'serpentine', 'replace': True})
+        self.wait()
+        self.assertEqual(self.backend.message, expected.search_reason)
+        self.assertEqual(before, self.session.snapshot())
+
+    def enough_inputs(self):
+        # 128 generic modules, at most two parallels per tracker without a known series fuse.
+        self.backend.addInverter(inverter_record(ac_power_nominal_w=60000, mppt_count=4,
+                                                 dc_current_max_per_mppt_a=[30]*4,
+                                                 dc_isc_max_per_mppt_a=[40]*4))
+
     def test_async_proposal_matches_core_and_preserves_snapshot(self):
-        self.backend.addInverter(inverter_record(ac_power_nominal_w=100000,
-                                                 dc_current_max_per_mppt_a=[300, 300],
-                                                 dc_isc_max_per_mppt_a=[400, 400]))
+        self.enough_inputs()
         self.wait()
         before = self.session.snapshot()
         expected = plant.proposal(self.session.project, self.results, strategy='serpentine')
@@ -167,6 +189,7 @@ class PlantBackendTest(unittest.TestCase):
         self.assertEqual(before, self.session.snapshot())
         self.wait()
         self.assertTrue(expected.search_complete)
+        self.assertFalse(expected.search_reason)
         self.assertEqual(self.backend.runs(), plant.runs_of(expected))
         self.backend.undo()
         self.wait()
@@ -175,7 +198,7 @@ class PlantBackendTest(unittest.TestCase):
     def test_r598_meridianas_strings_written_down_only_for_the_project_they_were_made_of(self):
         # the plant comes from its job (app/plant_job.py) and is taken in pieces of the window's turns: the last one
         # writes Meridiana's strings down (amend), and only when the project is still the one the plant was made of
-        self.backend.addInverter(inverter_record())
+        self.enough_inputs()
         self.wait()
         asks = []
         ask, self.backend.builds.ask = self.backend.builds.ask, lambda: asks.append(True)    # no job meanwhile

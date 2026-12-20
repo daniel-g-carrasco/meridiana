@@ -160,6 +160,7 @@ def later_laying_layouts(frozen, lang):
     for name, project in data.items():
         for params in project.get("params", []):
             params.setdefault("setback", 0.0)
+            params.setdefault("pitch_turn", 0.0)  # Existing flush rows start aligned with their pitch.
         said = laying.get(name)
         if said:
             project["checks"][0:0] = said["checks"]

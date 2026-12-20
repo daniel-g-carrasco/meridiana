@@ -28,20 +28,20 @@ Surface {
     fill: framed ? Theme.colors.card : "transparent"
     borderWidth: framed ? Theme.line.HAIR : 0
     rounded: framed
-    ListView { id: view; objectName: "surfaceScroll"; anchors.fill: parent; anchors.margins: root.framed ? 1 : 0
-        anchors.rightMargin: root.framed ? 1 + Theme.size.SCROLLBAR : 0; clip: true; currentIndex: -1; boundsBehavior: Flickable.StopAtBounds
+    ListView { id: view; objectName: "surfaceScroll"; anchors.fill: parent; anchors.margins: root.frameThickness
+        anchors.rightMargin: root.innerLane ? root.frameThickness + Theme.size.SCROLLBAR : 0; clip: true; currentIndex: -1; boundsBehavior: Flickable.StopAtBounds
         onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
         delegate: MenuItem { required property var model; required property int index
             readonly property var rowData: model.modelData !== undefined ? model.modelData : model
             width: view.width; height: root.rowHeight; topPadding: 0; bottomPadding: 0
             // the edges' rule (ControlMetrics): the ground on the body's lines without a frame, the words rowPad in
-            leftPadding: ControlMetrics.rowGround(root.framed) + ControlMetrics.rowPad
-            rightPadding: ControlMetrics.rowGround(root.framed) + ControlMetrics.rowPad
+            leftPadding: ControlMetrics.rowGround(root.frameThickness > 0) + ControlMetrics.rowPad
+            rightPadding: ControlMetrics.rowGround(root.frameThickness > 0) + ControlMetrics.rowPad
             contentItem: Item {
                 Icon { id: rowIcon; visible: parent.parent.iconName !== ""; name: parent.parent.iconName; width: Theme.icon.LIST; height: width; anchors.verticalCenter: parent.verticalCenter }
                 Label { x: rowIcon.visible ? rowIcon.width+Theme.space.S : 0; width: parent.width-x; height: parent.height; text: parent.parent.text; elide: Text.ElideRight; enabled: root.enabled }
             }
-            background: Rectangle { x: ControlMetrics.rowGround(root.framed); width: parent.width - 2 * x; radius: ControlMetrics.rowRadius
+            background: Rectangle { x: ControlMetrics.rowGround(root.frameThickness > 0); width: parent.width - 2 * x; radius: ControlMetrics.rowRadius
                 color: ControlMetrics.rowFill(parent.highlighted, parent.hovered, root.enabled) }
             text: typeof rowData === "string" ? rowData : rowData[root.textRole] || ""
             iconName: typeof rowData === "string" ? "" : rowData[root.iconRole] || ""
@@ -49,9 +49,9 @@ Surface {
             onPressed: { root.forceActiveFocus(Qt.MouseFocusReason); view.currentIndex = index }
             onClicked: root.activated(index)
         }
-        T.ScrollBar.vertical: ScrollBar { fades: false; parent: root; flickable: view; inMargin: !root.framed
-            x: root.framed ? root.width-width-1 : root.width
-            y: root.framed ? 1 : 0; height: root.height-2*y }
+        T.ScrollBar.vertical: ScrollBar { fades: false; parent: root; flickable: view; inMargin: !root.innerLane
+            x: root.innerLane ? root.width-width-root.frameThickness : root.width
+            y: root.frameThickness; height: root.height-2*y }
     }
     EdgeFades { flickable: view; ground: root.fill; spansSurface: !root.framed }
 }

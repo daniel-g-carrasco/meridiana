@@ -456,7 +456,9 @@ class AutomaticErrors(unittest.TestCase):
         p = plant_project([(wide, 1), (narrow, 1)], {"auto": True, "strategy": "serpentine"})
         out = plant.build(p, groups=[self.group(grid(4, 24))])
         self.assertFalse(out.left)
-        self.assertEqual(len(out.strings), 4)
+        # Four strings of 24 used only the wide inverter. Equal power needs 2 x 24 and 4 x 12.
+        self.assertEqual([[len(s.modules) for s in out.strings if s.inverter == i] for i in (1, 2)],
+                         [[24, 24], [12, 12, 12, 12]])
         self.assertTrue(all(s.state == "ok" for s in out.strings),
                         [(s.label, len(s.modules), s.why) for s in out.strings])
 

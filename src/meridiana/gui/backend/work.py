@@ -74,6 +74,12 @@ def rest_after(spent_ms: float) -> int:
     return int(min(PERIOD_MS, max(REST_MS, spent_ms)))
 
 
+def finish(row, state='done'):
+    """An adopted row ended by an owner that knows how its work ended (job.ENDS): the bar ticks a row that is done."""
+    row.outcome_told = True
+    row.end(state)
+
+
 class WorkBackend(QObject):
     rowsChanged = Signal()
     # R731: told only when the commands in progress change, not at every step of a job: every button of the toolbar
@@ -81,6 +87,9 @@ class WorkBackend(QObject):
     busyChanged = Signal()
     slotsChanged = Signal()
     noticed = Signal(str, str)      # a job failed: its sentence for the status bar, and the command that retries it
+    # a job leaving the bar: its row's id and how it ended (app/work/job.py ENDS), for the tick of a job that ended
+    # well (Shell/WorkBar.qml, the kit 11/12/2026); "" when the owner of an adopted row did not say (finish)
+    ended = Signal(str, str)
     _woken = Signal()               # from any thread: the window's thread pumps soon
 
     def __init__(self, session, bridge=None, parent=None):
@@ -93,6 +102,7 @@ class WorkBackend(QObject):
         self.year = None                # the year's progress, adopted while the bridge says it is busy
         self.center = Center(self._post, tell=self._tell)
         self.center.subscribe(self._refresh)
+        self.center.subscribe_ends(self._ended)
         # told with the change itself (R547 `at_once`, 0,1 ms): a job's quiet counts from the gesture, not from its turn
         # in the views told a piece each after the frame (the layout of an addition started 0,4 s later, 14/11/2026)
         session.subscribe(self.center.changed, at_once=True)
@@ -198,7 +208,7 @@ class WorkBackend(QObject):
             self.year = self.center.adopt(YEAR_TITLE, cancel=cancel, slot=YEAR_SLOT)
         elif not busy and self.year is not None:
             year, self.year = self.year, None
-            year.end()
+            finish(year, self._year_outcome())
             return
         if self.year is not None:
             if not self.year.active:            # cancelled from the bar: the bridge's next busy adopts a new one
@@ -211,6 +221,24 @@ class WorkBackend(QObject):
                 self.year.progress(0, 0, phase)
             else:
                 self.year.progress(float(fraction), 1.0, phase)
+
+    def _year_outcome(self):
+        """How the year in the bar ended: done only when it came and is the project's as it is now."""
+        if getattr(self.bridge, 'error', ''):
+            return 'failed'
+        session = self.session
+        energy = getattr(session, 'energy', None) or {}
+        outdated = getattr(session, 'year_outdated', None)
+        return 'done' if energy.get('sim') and callable(outdated) and not outdated() else 'cancelled'
+
+    def _ended(self, handle):
+        # An adopted row ends "done" unless its owner says otherwise (Handle.end's default), also after an error or a
+        # cancel: only a row ended with finish() is known to be done. Every owner of today says it (Daniel 12/12/2026,
+        # «Sì, a tutti i lavori»; tests/quick/shell/test_esiti_lavori.py); a new one that forgets gets no tick
+        state = handle.state
+        if handle.adopted and state == 'done' and not getattr(handle, 'outcome_told', False):
+            state = ''
+        self.ended.emit(str(handle.id), state)
 
     def close(self):
         if self._closed:

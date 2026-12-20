@@ -183,7 +183,7 @@ Rectangle {
         // ControlMetrics.pageLeast; below that it gives no more, and he may stand over its edge.
         readonly property real pageX: root.backend.metrics.pageX
         readonly property real column: width - 2 * pageX                       // the column with no limit
-        readonly property real meridioRoom: M.ControlMetrics.figure + 2 * Theme.space.L
+        readonly property real meridioRoom: M.AppMetrics.figure + 2 * Theme.space.L
         readonly property real given: Math.max(0, Math.min(meridioRoom - (column - Math.min(Theme.layout.PAGE_WIDTH, column)),
                                                            column - M.ControlMetrics.pageLeast))
         // what the pages lay themselves out in (each with its margins): the side less what is given to Meridio

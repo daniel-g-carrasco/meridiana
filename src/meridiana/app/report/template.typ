@@ -201,10 +201,34 @@
 
 // the tables, «grid»: rules across and down in a light grey, the head on a grey ground, the numbers on the comma
 #let grid-stroke = 0.4pt + grid-colour
+// the least room of a step's columns of words beside its values (Daniel 10/12/2026): a word never broken in them
+#let table-least = (quantity: 34mm, source: 28mm)
+// a value in words longer than this takes more lines: aligned on the left, as a text, not on the right as a number
+#let long-value = 44
+// Daniel 10/12/2026: no word broken at a syllable in a column. A column is never narrower than its longest word
+// (`least`, measured in the table's type); the columns wider than theirs give way, in proportion to what they have
+// over it. Without the rule a narrow column broke its words at every syllable, or with no hyphenation they ran into
+// the next column.
+#let plain(c) = {
+  if c == none { "" } else if type(c) == str { c } else if type(c) == array { c.map(plain).join(" ") }
+  else if type(c) == dictionary { plain(c.at("b", default: c.at("bb", default: c.at("m", default: none)))) }
+  else { "" }
+}
+#let longest-word(cells, style: x => text(weight: 600, x)) = cells.map(c => plain(c).split(regex("[ \t\n]+"))
+  .map(w => measure(style(w)).width).fold(0pt, calc.max)).fold(0pt, calc.max)
+#let fit-widths(room, shares, least) = {
+  let total = shares.sum()
+  let widths = shares.zip(least).map(((s, l)) => calc.max(room * s / total, l))
+  let over = widths.sum() - room
+  let spare = widths.zip(least).map(((w, l)) => w - l).sum()
+  if over > 0pt and spare > 0pt {
+    widths = widths.zip(least).map(((w, l)) => w - (w - l) * calc.min(1, over / spare))
+  }
+  widths
+}
 #let head-text(h) = text(7.8pt, weight: 600, fill: rgb("#3a3a37"), h)
 #let data-table(b) = {
   let n = b.widths.len()
-  let columns = if b.source { b.widths.slice(0, n - 1).map(w => w * 1fr) + (15mm,) } else { b.widths.map(w => w * 1fr) }
   let has-head = b.head != none
   let decimal-col = range(n).map(i => i in b.right
     and b.rows.any(r => type(r) == array and r.len() > i and type(r.at(i)) == str and r.at(i).contains(",")))
@@ -230,19 +254,28 @@
     }
   }
   set table.cell(breakable: false)
-  set text(font: table-font, stretch: table-stretch, size: S.table_size * 1pt, weight: 400)
+  // no word broken at a syllable in a column (Daniel 10/12/2026: a long name in a narrow one)
+  set text(font: table-font, stretch: table-stretch, size: S.table_size * 1pt, weight: 400, hyphenate: false)
   set par(leading: 0.42em, justify: false)
-  block(width: 100%, breakable: true, above: sp("taba"), below: sp("tabb"),
+  block(width: 100%, breakable: true, above: sp("taba"), below: sp("tabb"), layout(size => {
+    let words = b.widths.len() - (if b.source { 1 } else { 0 })
+    let rows = b.rows.filter(r => type(r) == array)
+    let least = range(words).map(i => calc.max(
+      longest-word(rows.map(r => r.at(i, default: none))),
+      if has-head { longest-word((b.head.at(i),), style: head-text) } else { 0pt }) + 8pt)
+    let room = size.width - (if b.source { 15mm } else { 0pt })
+    let columns = fit-widths(room, b.widths.slice(0, words), least) + (if b.source { (15mm,) } else { () })
     table(columns: columns, inset: (x: 4pt, y: S.table_pad * 1pt),
       align: (x, y) => (if x in b.right { right } else { left }) + top,
-      stroke: grid-stroke, ..cells))
+      stroke: grid-stroke, ..cells)
+  }))
 }
 
 #let facts(b) = {
   let with-source = b.rows.any(r => r.len() > 2)
   let cells = ()
   for row in b.rows {
-    let value = if type(row.at(1)) == str and row.at(1).len() > 44 { left } else { right }
+    let value = if type(row.at(1)) == str and row.at(1).len() > long-value { left } else { right }
     cells.push(text(fill: txt2, inline(row.at(0))))
     cells.push(table.cell(align: value, if b.strong { text(weight: 600, inline(row.at(1))) } else { inline(row.at(1)) }))
     if with-source {
@@ -251,11 +284,16 @@
   }
   block(width: 100%, breakable: false, above: sp("taba"), below: sp("tabb"), {
     set table.cell(breakable: false)
-    set text(font: table-font, stretch: table-stretch, size: 8.5pt)
+    set text(font: table-font, stretch: table-stretch, size: 8.5pt, hyphenate: false)
     set par(leading: 0.42em, justify: false)
-    table(columns: if with-source { (b.ratio.at(0) * 1fr, b.ratio.at(1) * 1fr, auto) }
-                   else { (b.ratio.at(0) * 1fr, b.ratio.at(1) * 1fr) },
-      inset: (x: 3.6pt, y: 3.4pt), stroke: grid-stroke, ..cells)
+    layout(size => {
+      let source = if with-source { b.rows.map(r => measure(text(6.6pt, font: mono-font, inline(r.at(2, default: "")))).width)
+                                    .fold(0pt, calc.max) + 7.2pt } else { 0pt }
+      let least = range(2).map(i => longest-word(b.rows.map(r => r.at(i))) + 7.2pt)
+      let columns = fit-widths(size.width - source, b.ratio.slice(0, 2), least)
+      table(columns: if with-source { columns + (source,) } else { columns },
+        inset: (x: 3.6pt, y: 3.4pt), stroke: grid-stroke, ..cells)
+    })
   })
 }
 
@@ -480,27 +518,45 @@
       let w(x) = if strong { text(weight: 600, x) } else { x }
       (table.cell(align: left + horizon, fill: fill, sym),
        table.cell(fill: fill, w(q.label)),
-       ..(if q.int == "" { (table.cell(colspan: 2, align: right, fill: fill, w(q.value)),) }
+       ..(if q.int == "" { (table.cell(colspan: 2, fill: fill, w(q.value),
+                              align: if type(q.value) == str and q.value.len() > long-value { left } else { right }),) }
           else { (table.cell(align: right, inset: (right: 0pt), fill: fill, w(q.int)),
                   table.cell(align: left, inset: (left: 0pt), fill: fill, w(q.rest))) }),
        table.cell(fill: fill, text(fill: txt2, size: 7.4pt, inline(q.source))))
     }
     for q in b.inputs { rows += cell(q) }
     if b.result != none { rows += cell(b.result, strong: true, fill: tint) }
-    set text(font: table-font, stretch: table-stretch, size: 8.4pt)
+    set text(font: table-font, stretch: table-stretch, size: 8.4pt, hyphenate: false)
     set par(leading: 0.42em, justify: false)
     set table.cell(breakable: false)
     let header = (table.header(table.cell(fill: head-fill, head-text(T.symbol)), table.cell(fill: head-fill, head-text(T.quantity)),
       table.cell(fill: head-fill, colspan: 2, align: right, head-text(T.value)), table.cell(fill: head-fill, head-text(T.source))),)
-    block(width: 100%, above: 2pt, below: sp("par"), breakable: true,
-      table(columns: (13mm, 1fr, auto, auto, 0.9fr), inset: (x: 4pt, y: 3.4pt), align: top,
+    // Daniel 10/12/2026 (a page of «Parametri e metodi»: Grandezza and Fonte a syllable wide, a list of obstacles written
+    // over the quantity): the value's two columns are as wide as the numbers' parts and a text's value need, never more
+    // than what leaves the quantity and the source their least room (`table-least`); a longer value wraps in them. As
+    // `auto` columns they took a long text's whole line, and the `fr` columns had what was left: nothing.
+    block(width: 100%, above: 2pt, below: sp("par"), breakable: true, layout(size => {
+      let pad = 4pt
+      let all = b.inputs.map(q => (q, false)) + (if b.result != none { ((b.result, true),) } else { () })
+      let wide(x, strong) = measure(if strong { text(weight: 600, [#x]) } else { [#x] }).width
+      let most(list) = list.fold(0pt, calc.max)
+      let numbers = all.filter(((q, _s)) => q.int != "")
+      let whole = most(numbers.map(((q, s)) => wide(q.int, s))) + pad
+      let rest = most(numbers.map(((q, s)) => wide(q.rest, s))) + pad
+      let words = most(all.filter(((q, _s)) => q.int == "").map(((q, s)) => wide(q.value, s))) + 2 * pad
+      let head = measure(head-text(T.value)).width + 2 * pad          // the column's title on one line
+      let value = calc.min(calc.max(whole + rest, words, head), size.width - 13mm - table-least.quantity - table-least.source)
+      // the room a text's value adds goes to the whole numbers: the numbers stay on the right, on their comma
+      let rest = calc.min(rest, value)
+      table(columns: (13mm, 1fr, value - rest, rest, 0.9fr), inset: (x: pad, y: 3.4pt), align: top,
         stroke: (x, y) => {
           // the whole and the decimals are one column: no rule between the two
           if x == 2 { (top: grid-stroke, bottom: grid-stroke, left: grid-stroke, right: none) }
           else if x == 3 { (top: grid-stroke, bottom: grid-stroke, left: none, right: grid-stroke) }
           else { grid-stroke }
         },
-        ..header, ..rows))
+        ..header, ..rows)
+    }))
   }
   if b.at("worked", default: ()).len() > 0 {
     if b.example != "" {

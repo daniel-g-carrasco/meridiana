@@ -20,6 +20,7 @@ PLACERS = {'Controls/ScrollPage.qml', 'Controls/ScrollBar.qml', 'Controls/List.q
            'Controls/Table.qml', 'Controls/Dialog.qml'}
 # what may look like a soft end and is not one, each with its reason
 ALLOWED = {
+    ('Plant/TypicalPreview.qml', 'Gradient'): "ground shadows under the modules in the side elevation",
     ('View3D/Viewport.qml', 'Gradient'): "the sky behind the 3D scene, a background, nothing scrolls under it",
     ('Controls/ViewMask.qml', 'ShaderEffect'): "the selection's highlight on the plan (selection.frag)",
     ('Controls/Surface.qml', 'ShaderEffect'): "the kit's Surface masks its corners (surface.frag); EdgeFades dissolves",
@@ -31,6 +32,7 @@ SHADERS_ALLOWED = {
     'Plan/selection.frag': "the selection's highlight on the plan",
     'View3D/context.frag': "the material of the 3D context",
     'View3D/dots.frag': "the 3D view's dots",
+    'View3D/ground.frag': "the plan background on the flat 3D ground",
     'View3D/ribbon.frag': "the 3D view's ribbons",
     'View3D/sun_map_surface.frag': "sun map texture on the 3D surfaces",
     'View3D/sun_map_section_instance.frag': "sun map colours on instanced modules",
@@ -81,7 +83,7 @@ class OneSoftEnd(unittest.TestCase):
             for match in uses.finditer(text):
                 with self.subTest(name):
                     self.assertIn(name, PLACERS, 'EdgeFades is placed by the scrolling components, not by a page')
-                    names = set(re.findall(r'(\w+)\s*:', match.group(1)))
+                    names = set(re.findall(r'(?:^|[;\n])\s*(\w+)\s*:', match.group(1)))
                     # R633: `held`, the heads M.ScrollPage holds at the edges of a panel's page (HeldHeads.qml)
                     # spansSurface (r39, the kit's hybrid): false where the sides are closed, the shadow instead of the dissolve
                     # ground (the kit's List and Tree on a Surface): the opaque fill the dissolve is painted with

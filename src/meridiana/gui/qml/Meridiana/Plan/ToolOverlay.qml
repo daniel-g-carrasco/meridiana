@@ -230,16 +230,15 @@ Item {
                 width: Theme.annotation.POINT; height: width
                 color: "transparent"
                 border.color: overlay.drawColor
-                border.width: MC.ControlMetrics.planStroke
+                border.width: MC.AppMetrics.planStroke
             }
         }
-        MC.ViewStroke {
-            id: snapMarker
+        SnapMark {
             objectName: "drawingSnap"
-            readonly property point at: overlay.draft.pointer ? overlay.screen(overlay.draft.pointer) : Qt.point(0,0)
+            centre: overlay.draft.pointer ? overlay.screen(overlay.draft.pointer) : Qt.point(0,0)
             visible: !!overlay.draft.pointer && ["vertex","midpoint","intersection","close","edge"].indexOf(overlay.draft.snap) >= 0
-            ink: overlay.guideColor
-            svg: MC.ViewMarks.path(overlay.draft.snap === "close" ? "vertex" : overlay.draft.snap, at, Theme.annotation.POINT/2)
+            colors: overlay.colors
+            kind: overlay.draft.snap || "free"
         }
         MC.ViewStroke {
             id: transformMark

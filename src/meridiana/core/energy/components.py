@@ -440,6 +440,8 @@ class InverterSpec:
     imax_by_strings: list | None = None        # per tracker: {number of occupied inputs: operating current}
     imax_per_input: list | None = None          # rating of each physical input on each tracker, when documented
     iscmax_per_input: list | None = None
+    dc_max_w: float | None = None             # array power at STC from the catalogue, not the AC nameplate
+    dc_max_per_mppt_w: list | None = None
 
     @staticmethod
     def _limit(values, mppt: int) -> float | None:
@@ -488,6 +490,8 @@ class InverterSpec:
                    count=count, vdc_max=rec.get("dc_voltage_max_v"), vmppt_min=rec.get("mppt_voltage_min_v"),
                    vmppt_max=rec.get("mppt_voltage_max_v"), mppt_count=rec.get("mppt_count"),
                    phases=rec.get("phases"),
+                   dc_max_w=cls._limit([rec.get("dc_power_max_w")], 0),
+                   dc_max_per_mppt_w=_per_input(rec, "dc_power_max_per_mppt_w", None),
                    imax_per_mppt=_per_input(rec, "dc_current_max_per_mppt_a", "dc_current_max_a"),
                    iscmax_per_mppt=_per_input(rec, "dc_isc_max_per_mppt_a", None),
                    imax_total=float(rec["dc_current_max_a"]) if isinstance(rec.get("dc_current_max_a"), (int, float)) else None,

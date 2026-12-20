@@ -1,7 +1,8 @@
-"""R740 (Daniel 22/11/2026: «hanno tutti margini diversi, poco simmetrici, linee, testi»): inside a result card
-everything stands on its two lines, ControlMetrics.cardMargin from the card's border; one step above and under the
-line under the tabs; an empty chart draws no axis and shows the kit's empty state with the command that gives what
-is missing."""
+"""R740 (Daniel 22/11/2026: «hanno tutti margini diversi, poco simmetrici, linee, testi»): in the results everything
+stands on its two lines, ControlMetrics.cardMargin from the card's border; an empty chart draws no axis and shows the
+kit's empty state with the command that gives what is missing. Daniel 18/12/2026 (the results as the Checks): the
+charts' section meets the card's sides, its head (the tabs, the switch) between two lines that cross it from edge to
+edge, the tabs as far from the one above as from the one under them, the chart's title a margin under the second."""
 import unittest
 
 from PySide6.QtCore import QPointF
@@ -28,37 +29,53 @@ class ResultCardLines(unittest.TestCase):
     wait = base.ResultPages.wait
 
     def card_lines(self):
-        contents = self.named("result-card-contents")
-        card = contents.parentItem()
-        margin = contents.x()
+        card = self.named("result-chart-card")
+        margin = card.property("bodyMargin")
         left, right, top, _bottom = edges(card)
-        return contents, left + margin, right - margin, top, margin
+        return card, left + margin, right - margin, top, margin
 
     def check_lines(self, chart_id):
         self.wait(lambda: self.named("chart-" + chart_id) is not None)
         chart = self.named("chart-" + chart_id)
         self.wait(lambda: chart.property("readyForDisplay"))
-        contents, left, right, top, margin = self.card_lines()
-        tabs, line = self.named("result-tabs"), self.named("result-tabs-line")
-        self.assertAlmostEqual(edges(tabs)[2] - top, margin, delta=1, msg="tabs from the card's top")
-        lefts = {"tabs": edges(tabs)[0], "line": edges(line)[0], "chart": edges(chart)[0],
-                 "title": edges(chart.findChild(QQuickItem, "chartTitle"))[0]}
-        for name, x in lefts.items():
-            self.assertAlmostEqual(x, left, delta=1, msg=f"{name} off the left line")
-        switch = chart.findChild(QQuickItem, "chartSwitch")
-        rights = {"line": edges(line)[1], "chart": edges(chart)[1]}
-        if switch.isVisible():
-            rights["switch"] = edges(switch)[1]
+        card, left, right, _top, margin = self.card_lines()
+        page = self.subject
+        self.assertAlmostEqual(edges(card)[0], edges(page)[0], delta=.5, msg="the section meets the page's left side")
+        self.assertAlmostEqual(edges(card)[1], edges(page)[1], delta=.5, msg="the section meets the page's right side")
+        tabs, line, head = self.named("result-tabs"), self.named("result-tabs-line"), self.named("result-head")
+        for name, rule in (("under the head", line),):
+            self.assertAlmostEqual(edges(rule)[0], edges(card)[0], delta=.5, msg=f"the line {name} from the left edge")
+            self.assertAlmostEqual(edges(rule)[1], edges(card)[1], delta=.5, msg=f"the line {name} to the right edge")
+        title = chart.findChild(QQuickItem, "chartTitle")
+        # the head is a title bar (Daniel 19/12/2026 (margini_R02, «ci sta!»: the title bars 44 high, every thing in them 8 from the sides and 8 from the next)): its tabs and its switch
+        # headInset from the section's edges; the chart under it keeps the card's margin
+        inset = head.property("headInset")
+        lefts = {"tabs": (edges(tabs)[0], edges(card)[0] + inset), "title": (edges(title)[0], left)}
+        for name, (x, want) in lefts.items():
+            self.assertAlmostEqual(x, want, delta=1, msg=f"{name} off the left line")
+        self.assertEqual(chart.findChild(QQuickItem, "chartSwitch"), None, "one switch, the section's")
+        rights = {}
+        switch = self.named("chartSwitch")
+        if switch is not None and switch.isVisible():
+            rights["switch"] = (edges(switch)[1], edges(card)[1] - inset)
             plot = chart.findChild(QQuickItem, "plotArea")
             if plot.isVisible():
-                rights["axis"] = edges(plot)[1]
-        for name, x in rights.items():
-            self.assertAlmostEqual(x, right, delta=1, msg=f"{name} off the right line")
-        above = edges(line)[2] - edges(tabs)[3]
-        under = edges(chart)[2] - edges(line)[3]
-        self.assertAlmostEqual(above, under, delta=1, msg="the steps above and under the line")
-        self.assertAlmostEqual(above, margin, delta=1)
+                rights["axis"] = (edges(plot)[1], right)
+        for name, (x, want) in rights.items():
+            self.assertAlmostEqual(x, want, delta=1, msg=f"{name} off the right line")
+        above = edges(tabs)[2] - edges(head)[2]
+        under = edges(line)[2] - edges(tabs)[3]
+        self.assertAlmostEqual(above, under, delta=1, msg="the tabs in the middle of the head")
+        self.assertAlmostEqual(edges(title)[2] - edges(line)[3], margin, delta=1, msg="the title a margin under the line")
         return chart
+
+    def test_each_chart_and_its_table_share_the_title_and_the_column_edges(self):
+        self.host(base.sample_page(), width=900, height=920)
+        for key in ("first", "second"):
+            self.wait(lambda key=key: self.named("chart-" + key) is not None)
+            chart = self.named("chart-" + key)
+            with self.subTest(key=key):
+                base.ResultPages.check_chart_table(self, chart)
 
     def test_a_card_with_data_stands_on_its_two_lines(self):
         self.host(base.sample_page(), width=900, height=700)
@@ -70,7 +87,8 @@ class ResultCardLines(unittest.TestCase):
         self.host(page, width=900, height=700)
         chart = self.check_lines(chart_id)
         self.assertFalse(chart.findChild(QQuickItem, "chartDrawing").isVisible(), "an empty chart draws no axis")
-        self.assertFalse(chart.findChild(QQuickItem, "chartSwitch").isVisible())
+        switch = self.named("chartSwitch")
+        self.assertFalse(switch is not None and switch.isVisible(), "no switch over an empty chart")
         empty = chart.findChild(QQuickItem, "chartEmpty")
         self.assertTrue(empty.isVisible())
         self.assertTrue(empty.property("title"))
@@ -126,9 +144,7 @@ class ResultCardLines(unittest.TestCase):
 
 
 class PlantCardLines(unittest.TestCase):
-    """R740 on the Plant phase (r45): the Checks card and the Plant card (its Inverter section with the strings) stand
-    on their two lines too, cardMargin from the card's border: the head's title and tools, the list and its rows, the
-    sections and, inside the open section, what the strings part holds on that section's own lines."""
+    """The Plant inspector and the Checks title keep the card margin. The table fills its card to the edges."""
     @classmethod
     def setUpClass(cls):
         import tempfile
@@ -148,6 +164,10 @@ class PlantCardLines(unittest.TestCase):
                                theme={"theme": "light", "reducedMotion": True})
         cls.host.bridge.accept_layout(cls.host.bridge.session.generation, results, keys)
         cls.win = cls.host.window
+        # The offscreen screen may be smaller than one panel at DPR 2.
+        if cls.app.platformName() == "offscreen":
+            cls.host.keep_on_screen = lambda: None
+            cls.host._placement.timeout.disconnect()
         _setup.fixed_viewport(cls.win, 1600, 960)
         cls.win.show()
         cls.host.shell.trigger("phase_plant")
@@ -178,18 +198,81 @@ class PlantCardLines(unittest.TestCase):
         for item in right_items:
             self.assertAlmostEqual(edges(item)[1], right, delta=1, msg=f"{item.objectName()} off the right line")
 
-    def test_the_checks_card_stands_on_its_two_lines(self):
+    def test_visible_action_faces_in_every_phase(self):
+        from meridiana.gui.package_check import PHASES
+        from meridiana.gui.style.design import Size
+        from quick._command_geometry import command_records, sample
+        from quick.gestures import pump, wait_for
+        self.addCleanup(self.win.showPhase, "plant")
+        for phase in PHASES:
+            self.win.showPhase(phase)
+            wait_for(lambda phase=phase: self.win.property("phase") == phase)
+            pump(550)
+            self.win.runCommand("focus_checks")
+            pump(400)
+            wait_for(lambda: any(i.objectName() == "checks-notes" and i.isVisible()
+                                 for i in self.items(self.win.contentItem())))
+            seen = set()
+            records = []
+            for button in self.items(self.win.contentItem()):
+                if not button.isVisible() or not button.inherits("QQuickAbstractButton"):
+                    continue
+                name = button.objectName()
+                side = None
+                if name.startswith("checks-filter-"):
+                    records.append(sample(self.win, button, "counter", [button.height()], [Size.CHIP]))
+                elif name == "cardClose":
+                    side = Size.CONTROL         # a thing of a title bar, a control high (Daniel 19/12/2026 (margini_R02, «ci sta!»: the title bars 44 high, every thing in them 8 from the sides and 8 from the next))
+                elif name in {"checks-notes", "variantAdd", "plant-strings-view"} or name.startswith(
+                        ("checks-eye-", "tree-variant-rename-", "tree-variant-delete-")):
+                    side = Size.CHIP
+                elif (name.startswith(("statusPanel", "planView-", "scene", "section")) and button.property("iconName")
+                      and not name.endswith("Arrow")) or name in {
+                        "statusHelp", "statusMeridio", "sunPlay", "sunDesign"}:
+                    side = Size.CONTROL
+                elif button.property("iconName") and not button.property("text") and button.property("compact"):
+                    side = Size.CONTROL if button.property("mode") is not None else Size.CHIP
+                elif button.property("iconName") and not button.property("text"):
+                    side = Size.CONTROL
+                elif not button.property("iconName"):
+                    continue
+                seen.add(name)
+                records.extend(command_records(self.win, button, side))
+            with self.subTest(phase=phase):
+                self.assertTrue({"cardClose", "checks-notes", "checks-filter-ok"} <= seen, seen)
+                self.assertEqual([r for r in records if not r["ok"]], [])
+
+    def test_checks_table_fills_the_card_and_shades_only_hidden_rows(self):
         from quick.gestures import wait_for
         # The adaptive layout may initially fold the Checks card on a short desktop.
         self.win.runCommand("focus_checks")
         self.host.bridge.request_checks()
         wait_for(lambda: not self.host.bridge.checks_feed.busy())
-        card, rows = self.named("checksPanel"), self.named("checks-list")
-        wait_for(lambda: rows.property("count") > 0, 30)
-        listed = [i for i in rows.property("contentItem").childItems() if i.objectName().startswith("checks-")]
+        card, table, view = self.named("checksPanel"), self.named("checks-list"), self.named("checks-view")
+        wait_for(lambda: table.property("count") > 0, 30)
+        listed = [i for i in view.property("contentItem").childItems() if i.objectName().startswith("checks-row-")]
         self.assertTrue(listed)
-        self.on_lines(card, [self.named("checks-tools"), rows] + listed, [rows] + listed)
-        self.assertAlmostEqual(card.property("titleX"), card.property("bodyMargin"), msg="the head's title on the line")
+        left, right, _, bottom = edges(card)
+        self.assertAlmostEqual(edges(table)[0], left, delta=.5)
+        self.assertAlmostEqual(edges(table)[1], right, delta=.5)
+        self.assertAlmostEqual(edges(table)[3], bottom, delta=.5)
+        for row in listed:
+            self.assertAlmostEqual(edges(row)[0], left, delta=.5)
+        self.assertTrue(card.property("needsMask"))
+        # the title in the bar, headInset from the card's side (Daniel 19/12/2026 (margini_R02, «ci sta!»: the title bars 44 high, every thing in them 8 from the sides and 8 from the next))
+        self.assertAlmostEqual(card.property("titleX"), card.property("headInset"))
+
+        parts = {obj.objectName(): obj for obj in self.items(table)}
+        top, foot = parts["topUndershoot"], parts["bottomUndershoot"]
+        self.assertAlmostEqual(edges(top)[2], edges(parts["tableHeader"])[3], delta=.5)
+        self.assertAlmostEqual(edges(foot)[3], edges(view)[3], delta=.5)
+        start = view.property("originY")
+        travel = view.property("contentHeight") - view.height()
+        self.assertGreater(travel, 0)
+        self.addCleanup(view.setProperty, "contentY", start)
+        for fraction, above, below in ((0, False, True), (.5, True, True), (1, True, False)):
+            view.setProperty("contentY", start + fraction * travel)
+            wait_for(lambda expected=(above, below): (top.isVisible(), foot.isVisible()) == expected, 3)
 
     def test_the_plant_card_and_its_strings_stand_on_their_lines(self):
         card = self.named("rightPanel")

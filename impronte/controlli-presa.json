@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "group": "controlli-presa",
+  "upstream_version": "851f7eaf5ba302061a399545daff982d05b71ca5",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Dialog.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Dialog.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ScrollBar.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/ScrollBar.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Slider.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Slider.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ReadableText.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/ReadableText.qml"
+    ]
+  ],
+  "replacements": [
+    [
+      "Casa.",
+      "Meridiana."
+    ],
+    [
+      "Reveal { id: revealer }",
+      "Reveal { id: revealer; item: root.contentItem; duration: Theme.motion.FAST }"
+    ]
+  ],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Dialog.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Dialog.qml",
+      "sha256": "5487c1b483a0c0b9013f1c451d9fb62f07102e81b690fb73dd483066cb17ede2",
+      "baseline_version": "851f7eaf5ba302061a399545daff982d05b71ca5"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ReadableText.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/ReadableText.qml",
+      "sha256": "19ee72acbac2344c4a5b4adb707de66d75afa3905dbb08e3638ded873e301a15",
+      "baseline_version": "851f7eaf5ba302061a399545daff982d05b71ca5"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ScrollBar.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/ScrollBar.qml",
+      "sha256": "6afba777dded8d0cc07ecefb591ad40a30470a10325e57c7e310deebce819351",
+      "baseline_version": "851f7eaf5ba302061a399545daff982d05b71ca5"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Slider.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Slider.qml",
+      "sha256": "a0bffca19a6fd1b8f9bb0e2a5f45928409759c6f67f6bcd1899ccbcc51f34ba3",
+      "baseline_version": "851f7eaf5ba302061a399545daff982d05b71ca5"
+    }
+  ]
+}

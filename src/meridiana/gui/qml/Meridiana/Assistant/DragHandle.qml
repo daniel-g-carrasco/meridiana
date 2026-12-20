@@ -8,13 +8,14 @@ MouseArea {
     property bool moved: false
     // R570: carrying Meridio is his: a drag handler behind him (the order of the inverters) does not take it over
     preventStealing: true
-    cursorShape: pressed ? Qt.ClosedHandCursor : toggleOnClick ? Qt.PointingHandCursor : Qt.SizeAllCursor
+    cursorShape: toggleOnClick ? Qt.PointingHandCursor : Qt.SizeAllCursor
     onPressed: mouse => {
         assistant.relocating = false
         pressPoint = mapToItem(assistant, mouse.x, mouse.y)
         start = Qt.point(assistant.avatarX, assistant.avatarY)
         moved = false
     }
+    onPressedChanged: dragGrip.track(this, pressed, Qt.ClosedHandCursor)
     onPositionChanged: mouse => {
         if (!pressed) return
         const p = mapToItem(assistant, mouse.x, mouse.y)

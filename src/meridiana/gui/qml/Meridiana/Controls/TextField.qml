@@ -25,10 +25,24 @@ T.TextField {
     C.ContextMenu.menu: TextMenu { actions: textCommands }
     function openTextMenu(x, y) { const menu = C.ContextMenu.menu; if (!menu.visible) menu.popup(root, x, y) }
     onPressAndHold: event => root.openTextMenu(event.x, event.y)
+    ContextTap { onRequested: position => root.openTextMenu(position.x, position.y) }
 
     Loader { active: textCommands.pasteError !== ""
         sourceComponent: ToolTip { parent: root; text: textCommands.pasteError; visible: root.hovered } }
     clip: true
+    // the field's «?» at its right end (Daniel 21/11/2026, the help of a search, as Meridiana's): the help of `helpKey`
+    // (Help.show, services['help'] or the host's helpBook) in its bubble beside the field
+    property string helpKey: ""
+    HelpMark { id: fieldHelp; objectName: "fieldHelp"; helpKey: root.helpKey; helpPlace: "field"; visible: root.helpKey !== ""
+        anchors.right: parent.right; anchors.rightMargin: Theme.space.XS; anchors.verticalCenter: parent.verticalCenter
+        onExampleSelected: example => {
+            if (root.readOnly) return
+            root.text = example
+            root.cursorPosition = root.length
+            root.forceActiveFocus(Qt.OtherFocusReason)
+            root.textEdited()
+        }
+    }
     property bool invalid: false
     implicitWidth: Theme.size.READING / 2
     implicitHeight: Math.max(Theme.size.CONTROL, contentHeight + 2 * Theme.space.XS)

@@ -108,7 +108,7 @@
       "helpTip": "Mounting"
     },
     "plant_defaults_help": {
-      "title": "Defaults for the next sub-fields",
+      "title": "Default layout",
       "short": "Mounting",
       "text": "No sub-field is selected: these settings hold for the sub-fields you draw from now on, for «Fill an area» and for «A sub-field on each pitch». The sub-fields already drawn do not change; select one to change it.",
       "source": [],
@@ -175,7 +175,7 @@
       "helpTip": "Montaggio"
     },
     "plant_defaults_help": {
-      "title": "Predefinite per i prossimi sottocampi",
+      "title": "Posa predefinita",
       "short": "Montaggio",
       "text": "Nessun sottocampo selezionato: queste impostazioni valgono per i sottocampi che disegni da ora, per «Riempi un'area» e per «Un sottocampo per ogni falda». I sottocampi già disegnati non cambiano; selezionane uno per modificarlo.",
       "source": [],

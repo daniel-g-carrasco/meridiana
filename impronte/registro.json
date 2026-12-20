@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "group": "registro",
+  "upstream_version": "9b2caa3419d37af406def3b18356303bc2094b36",
+  "mappings": [
+    [
+      "comune/src/data/registry.py",
+      "src/meridiana/data/registry.py"
+    ],
+    [
+      "comune/tests/test_shared_registry.py",
+      "tests/nucleo/test_shared_registry.py"
+    ],
+    [
+      "qt/registry/registry_page.py",
+      "src/meridiana/gui/backend/registry_page.py"
+    ],
+    [
+      "qt/registry/RegistryPage.qml",
+      "src/meridiana/gui/qml/Meridiana/Dialogs/RegistryPage.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Dialogs/SystemFileDialog.qml",
+      "src/meridiana/gui/qml/Meridiana/Dialogs/SystemFileDialog.qml"
+    ]
+  ],
+  "replacements": [
+    [
+      "import Casa.",
+      "import Meridiana."
+    ],
+    [
+      "from ...data.registry import",
+      "from meridiana.data.registry import"
+    ],
+    [
+      "from ...i18n import",
+      "from meridiana.i18n import"
+    ]
+  ],
+  "files": [
+    {
+      "source": "comune/src/data/registry.py",
+      "target": "src/meridiana/data/registry.py",
+      "sha256": "5d3bbbe9e6f0a3e6e264683ed005110f89b381e03ef11bf98c2cec29a491c708",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
+    },
+    {
+      "source": "qt/registry/registry_page.py",
+      "target": "src/meridiana/gui/backend/registry_page.py",
+      "sha256": "bd27e1b7737600f44fc0c4b4d2284e7e4bda45284c211e8336f13eec8f474575",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
+    },
+    {
+      "source": "qt/registry/RegistryPage.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Dialogs/RegistryPage.qml",
+      "sha256": "03108a306a74dc220f273f53a7c81cad023a68ff07348e42be1865a0fbfdf57a",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Dialogs/SystemFileDialog.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Dialogs/SystemFileDialog.qml",
+      "sha256": "cdfed17766e75644b47a58963334fae37cebb87c99bb6b7275a2141f0ce63a42",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
+    },
+    {
+      "source": "comune/tests/test_shared_registry.py",
+      "target": "tests/nucleo/test_shared_registry.py",
+      "sha256": "0353ceb8219fe63c05b466a6f9f52eccad31ddbfcac30d2a9a007f28776fb043",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
+    }
+  ]
+}

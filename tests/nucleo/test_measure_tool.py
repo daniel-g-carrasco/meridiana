@@ -462,12 +462,13 @@ class Snaps(unittest.TestCase):
         t.leave()
         self.assertTrue(t.polar)                          # one state for the session and both views
 
-    def test_the_plans_guides_are_drawn_in_the_plan_only(self):
+    def test_the_guides_keep_the_same_elevation_in_plan_and_3d(self):
         t = self.t
         t.click(P(0, 0, 2))
         t.move(P(5, 5, 2, guides=({"a": (0, 0), "b": (5, 5), "kind": "polar", "label": "45°"},)))
-        self.assertEqual(t.display("plan")["guides"], [{"a": [0, 0, 2], "b": [5, 5, 2], "kind": "polar", "label": "45°"}])
-        self.assertEqual(t.display("3d")["guides"], [])
+        expected = [{"a": [0, 0, 2], "b": [5, 5, 2], "kind": "polar", "label": "45°"}]
+        for view in ("plan", "3d"):
+            self.assertEqual(t.display(view)["guides"], expected, view)
 
 
 class WordsOnTheDrawingAndInTheHint(unittest.TestCase):

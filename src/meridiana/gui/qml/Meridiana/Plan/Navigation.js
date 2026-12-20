@@ -58,7 +58,7 @@ function create(style) {
             var out=[];
             if(this.last === null) this.last=[x,y];
             if(this.held.length && !this.moved && this.start !== null &&
-                    Math.abs(x-this.start[0])+Math.abs(y-this.start[1])>4) this.moved=true;
+                    Math.abs(x-this.start[0])+Math.abs(y-this.start[1])>4) { this.moved=true; this.last=this.start; }
             if(!this.held.length && !this.match([],this.mods) && !this.gesture) { this.last=[x,y]; return out; }
             if(this.moved || !this.held.length) out=out.concat(this.switchGesture(x,y));
             if(this.gesture) out.push(action(this.gesture,"move",x,y,x-this.last[0],y-this.last[1],this.mods));

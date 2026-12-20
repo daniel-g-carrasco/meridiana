@@ -115,13 +115,16 @@ Window {{ visible: true; width: {width}; height: {height}; color: Theme.colors.v
     def test_366_columns_are_virtualized_and_header_follows_horizontal_scroll(self):
         self.host(table_data(24, 366), width=340)
         view = self.named("resultTableView")
-        self.assertLess(len(list(visual_items(self.subject))), 300)
+        # Count the table (including header and footer) inside Casa's surface.
+        content = self.subject.property("contentItem")
+        self.assertLess(len(list(visual_items(content))), 300)
+        self.assertNotIn("Energy 361", self.texts())
         view.setProperty("contentX", self.evaluate("columnLeft(360)"))
         self.wait(lambda: "Energy 361" in self.texts())
         self.assertNotIn("Energy 1", self.texts())
         self.assertAlmostEqual(self.named("resultTableHeader").property("contentX"), view.property("contentX"))
         self.assertAlmostEqual(self.named("resultTableTotal").property("contentX"), view.property("contentX"))
-        self.assertLess(len(list(visual_items(self.subject))), 300)
+        self.assertLess(len(list(visual_items(content))), 300)
         self.assertEqual(self.warnings, [])
 
     def test_empty_state_belongs_to_chart_even_after_selecting_table(self):
@@ -185,7 +188,8 @@ Window {{ visible: true; width: {width}; height: {height}; color: Theme.colors.v
                     self.app.processEvents()
                     image = self.window.grabWindow()
                     self.assertFalse(image.isNull())
-                    dpr = image.devicePixelRatio()
+                    # Offscreen software can return a DPR-1 image of a DPR-2 window.
+                    dpr = image.width() / self.window.width()
                     background = image.pixelColor(int(5*dpr), int(300*dpr))
                     painted = 0
                     for y in range(int(100*dpr), int(420*dpr), max(1, int(3*dpr))):

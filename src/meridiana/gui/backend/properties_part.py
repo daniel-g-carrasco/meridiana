@@ -29,7 +29,6 @@ class Inspectors(QObject):
         self.tree = ProjectTreeBackend(session, self, FoldMemory(cfg, paths.config_file if cfg is not None and paths
                                                                  else None))
         self._published = None
-        self._phase, self._before_delivery = 'model', 'level'
         self.root = None
         self._side, self._side_segment = None, []
         self._marks3d = []
@@ -88,13 +87,8 @@ class Inspectors(QObject):
         phase = self.root.property('phase')
         # Modelling has the small contextual help on each C3 group, as in Widgets: the card's help button is hidden
         # there by Workbench.qml (propertiesHelp), the other phases keep it
+        # R793: in the Report phase the table adds by itself what the delivery view held (ChecksBackend._source)
         self.checks.setPhase(phase)
-        if phase == 'report' and self._phase != 'report':
-            self._before_delivery = self.checks.view
-            self.checks.setView('delivery')
-        elif self._phase == 'report' and self.checks.view == 'delivery':
-            self.checks.setView(self._before_delivery)
-        self._phase = phase
 
     @Slot()
     def publish(self):

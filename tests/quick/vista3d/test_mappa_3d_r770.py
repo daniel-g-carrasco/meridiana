@@ -38,7 +38,10 @@ def render(out: Path) -> int:
     os.environ.update({"QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "rhi", "QSG_RENDER_LOOP": "basic"})
     import time
 
+    from unittest.mock import patch
+
     from PySide6.QtCore import QObject
+    from PySide6.QtGui import QColor, QImage
     from PySide6.QtWidgets import QApplication
 
     from _fixtures import clear_sky_meteo, mixed, write_cache
@@ -47,6 +50,10 @@ def render(out: Path) -> int:
     from meridiana.app.session import ProjectSession
     from meridiana.app.sun_map import SunMap
     from meridiana.core.energy import nearshade
+    from meridiana.app.platform import config
+    from meridiana.gui.backend.plan import PlanController
+    from meridiana.gui.backend.scene_part import SceneControls
+    from meridiana.gui.backend.settings import SettingsBackend
     from meridiana.gui.backend.plan_map import PlanMapBackend
     from meridiana.gui.backend.scene_sun_map import SceneSunMap, register_type
     from meridiana.gui.backend.work import WorkBackend
@@ -66,7 +73,28 @@ def render(out: Path) -> int:
     solar = SceneSunMap(plan)
     register_type()
 
+    # Populate only the plan's disk cache. No server, second provider or 3D tile request.
+    drawing = PlanController(session, cache=out, manage_layout=False)
+    maps = drawing.maps
+    maps.setSource("osm")
+    maps.updateView(-5, -5, 45, 45, .2, 1)
+    tile = QImage(256, 256, QImage.Format_ARGB32_Premultiplied)
+    tile.fill(QColor("blue"))
+    for key in maps.state.wanted:
+        path = maps.loader._path(*key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not tile.save(str(path), "PNG"):
+            raise OSError(path)
+    maps.retryBackground()
+    settings = SettingsBackend(config.Config(), out / "config.json")
+
     def setup(engine, scene):
+        controls = SceneControls(engine, None)
+        controls.settings = settings
+        settings.stateChanged.connect(controls.configure)
+        maps.install(engine)
+        engine.rootContext().setContextProperty("sceneControls", controls)
+        engine.rootContext().setContextProperty("planBackend", drawing)
         solar.follow(scene)
         engine.rootContext().setContextProperty("sunScene", solar)
 
@@ -116,6 +144,26 @@ def render(out: Path) -> int:
             measures["pictures"][shot("tetto-" + ("ombre" if shadows else "senza-ombre"))] = {
                 "shadow": pixel([SHADOW[0], 0.0, -SHADOW[1]]), "roof": pixel([ROOF[0], 9.5, -ROOF[1]])}
         view.setProperty("shadows", True)
+        wait_for(lambda: maps.state.wanted <= maps.state.loaded.keys())
+        credit = view.findChild(QObject, "groundCredit")
+        measures["default"] = credit.isVisible()
+        settle(app, .3)
+        shot("grass")
+        with patch.object(maps.loader, "request") as requests, patch.object(maps.loader, "read") as reads:
+            settings.setValue("ground_map", True)
+            settle(app, .3)
+            measures["credit"] = [credit.isVisible(), js(credit, "children[0].text"), maps.attribution]
+            measures["saved"] = config.load(out / "config.json").extra.get("ground_map")
+            measures["edge"] = [pixel([20, 0, -n]) for n in (35, 42, 47)]
+            shot("aerial")
+            view.setProperty("shadows", False)
+            settle(app, .3)
+            shot("aerial-lit")
+            view.setProperty("shadows", True)
+            settings.setValue("ground_map", False)
+            settle(app, .3)
+            shot("restored")
+            measures["requests"] = requests.call_count + reads.call_count
         # the same without the map: the shadows on the lawn are the same
         plan.setOn(False)
         wait_for(lambda: not solar.on and not plan.drawing)
@@ -139,6 +187,8 @@ def render(out: Path) -> int:
         (out / "measures.json").write_text(json.dumps(measures), "utf-8")
         return 0
     finally:
+        drawing.close()
+        settings.close()
         solar.close()
         host.close()
         plan.close()
@@ -173,6 +223,24 @@ class SunMap3DTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
+
+    def test_ground_map_uses_plan_cache_and_preserves_sun_and_grass(self):
+        m = self.measures
+        self.assertFalse(m["default"])
+        self.assertTrue(m["saved"])
+        shown, label, expected = m["credit"]
+        self.assertTrue(shown and expected)
+        self.assertEqual(label, expected)
+        self.assertEqual(m["requests"], 0)
+        self.assertEqual((self.out / "grass.png").read_bytes(), (self.out / "restored.png").read_bytes())
+        delta = [np.max(abs(read(self.out, "grass", p) - read(self.out, "aerial", p))) for p in m["edge"]]
+        self.assertGreater(delta[0], delta[1] + 5)
+        self.assertGreater(delta[1], 5)
+        self.assertLessEqual(delta[2], 1)
+        points = m["pictures"]["tetto-ombre"]
+        shadow, roof = points["shadow"], points["roof"]
+        self.assertGreater(np.max(read(self.out, "aerial-lit", shadow) - read(self.out, "aerial", shadow)), 15)
+        np.testing.assert_array_equal(read(self.out, "grass", roof), read(self.out, "aerial", roof))
 
     def test_the_sun_keeps_its_shadow_off_the_map(self):
         m = self.measures

@@ -86,9 +86,9 @@ def prepare(app, host, view, kind, seed, rate, duration, setup):
         target = find(host.window, 'assistantCharacter') or find(host.window, 'assistantTitle')
     elif kind == 'report-scroll':
         host.window.showPhase('report')
-        if not setup.wait_until(app, lambda: find(host.window, 'reportPreview') is not None, 120):
+        if not setup.wait_until(app, lambda: find(host.window, 'exportPreview') is not None, 120):
             raise TimeoutError('report preview not available')
-        preview = find(host.window, 'reportPreview')
+        preview = find(host.window, 'exportPreview')
         target = preview.property('contentItem')
         if not setup.wait_until(app, lambda: float(target.property('contentHeight') or 0) > target.height()+20, 180):
             raise TimeoutError('report pages did not become scrollable')

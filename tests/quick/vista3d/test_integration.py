@@ -68,8 +68,7 @@ class IntegratedSceneTest(unittest.TestCase):
         self.assertEqual([b.x() for b in buttons], sorted(b.x() for b in buttons))
         self.assertIn('(Home)', buttons[0].property('tip'))
         self.assertIn('(F)', buttons[2].property('tip'))
-        scroll = item(win, 'sceneToolbarScroll')
-        self.assertLessEqual(scroll.property('contentWidth'), scroll.width())
+        self.assertFalse(item(win, 'sceneViewMore').isVisible(), 'a wide 3D: every tool in the row, no «…»')
         for index in (3, 0, 2):
             click(self.app, win, point(buttons[index]))
             pump(30)
@@ -88,10 +87,10 @@ class IntegratedSceneTest(unittest.TestCase):
         pump(30)
         self.assertFalse(buttons[1].property('checked'))
 
-    def test_cube_toolbar_moves_below_cube_in_a_narrow_view(self):
-        from PySide6.QtCore import QPoint
-        from PySide6.QtGui import QWheelEvent
-        from PySide6.QtTest import QSignalSpy
+    def test_cube_and_north_keep_their_corner_and_tools_give_way_in_a_narrow_view(self):
+        # Daniel 14/12/2026 (study «vista-spazio», A with B's column): the tools start at 8, 8 and never pass over the
+        # cube or North; a tall narrow view takes them in a column, a small one puts the rest in «…», from where they
+        # still work (tests/quick/shell/test_viste_a_filo.py has the rule size by size)
         from quick.gestures import click, drag, item, point, pump, wait_for
 
         win = self.host.window
@@ -104,49 +103,36 @@ class IntegratedSceneTest(unittest.TestCase):
         toolbar = item(win, 'sceneToolbar')
         cube = item(win, 'viewCube')
         north = item(win, 'sceneNorth')
-        scroll = item(win, 'sceneToolbarScroll')
-        threshold = round(toolbar.x() + toolbar.implicitWidth() + self.view.width() - cube.x())
 
         def resize_pane(width):
-            # Move the real SplitView handle. The host owns the viewport's width.
+            # Move the real divider: its grip lies over the hair between the plan and the 3D.
             pane_left = pane.mapToScene(QPointF(0, pane.height() / 2))
             plan_right = plan.mapToScene(QPointF(plan.width(), 0)).x()
             start = QPointF((pane_left.x() + plan_right) / 2, pane_left.y())
             drag(self.app, win, start, start + QPointF(pane.width() - width, 0), steps=8)
             wait_for(lambda: abs(self.view.width() - width) <= 1 and self.view.width() == pane.width())
 
-        for width in (530, threshold + 2, threshold - 2, 250, 140, 250, threshold + 2, 530):
+        def box(node):
+            return node.mapRectToItem(self.view, node.boundingRect())
+
+        for width in (530, 330, 250, 140, 250, 530):
             resize_pane(width)
+            self.assertEqual((toolbar.x(), toolbar.y()), (8, 8))
             self.assertLessEqual(toolbar.x() + toolbar.width(), self.view.width())
-            if width >= threshold:
-                self.assertLess(toolbar.y(), cube.y() + cube.height())
-                self.assertLessEqual(toolbar.x() + toolbar.width(), cube.x())
-                self.assertEqual(scroll.property('contentX'), 0)
-            else:
-                self.assertGreaterEqual(toolbar.y(), cube.y() + cube.height())
-                self.assertFalse(toolbar.boundingRect().intersects(north.mapRectToItem(toolbar, north.boundingRect())))
-            if width in (250, 140):
-                bar = item(win, 'sceneToolbarHorizontalBar')
-                end = scroll.property('contentWidth') - scroll.width()
-                self.assertGreater(end, 0)
-                self.assertTrue(bar.isVisible())
-                self.assertLess(bar.property('size'), 1)
-                self.assertGreaterEqual(bar.y(), item(win, 'sceneHome').height())
-                pos = point(scroll)
-                for _ in range(5):
-                    QCoreApplication.sendEvent(win, QWheelEvent(pos, pos, QPoint(), QPoint(-120, 0),
-                        Qt.NoButton, Qt.NoModifier, Qt.ScrollPhase.NoScrollPhase, False))
-                    pump(100)
-                wait_for(lambda: not scroll.property('moving'), seconds=2)
-                self.assertAlmostEqual(scroll.property('contentX'), end, delta=1)
+            self.assertEqual(cube.isVisible(), self.view.width() >= 280 and self.view.height() >= 260)
+            for sign in (cube, north):
+                if sign.isVisible():
+                    self.assertFalse(box(toolbar).intersects(box(sign)), (width, sign.objectName()))
+            if width == 140:
                 before = data(self.view, 'cameraState')
-                button = item(win, 'sceneZoomOut')
-                clicked = QSignalSpy(button.clicked)
-                zoom_out = point(button)
-                self.assertTrue(scroll.contains(scroll.mapFromScene(zoom_out)))
-                click(self.app, win, zoom_out)
+                zoom_out = item(win, 'sceneZoomOut')
+                if box(toolbar).contains(box(zoom_out)):
+                    click(self.app, win, point(zoom_out))
+                else:
+                    click(self.app, win, point(item(win, 'sceneViewMore')))
+                    wait_for(lambda: item(win, 'sceneViewMore-sceneZoomOut', required=False) is not None)
+                    click(self.app, win, point(item(win, 'sceneViewMore-sceneZoomOut')))
                 pump(80)
-                self.assertEqual(clicked.count(), 1)
                 self.assertNotEqual(data(self.view, 'cameraState'), before)
 
     def test_move_and_select_stay_synchronised_with_plan(self):
@@ -160,6 +146,237 @@ class IntegratedSceneTest(unittest.TestCase):
         self.assertFalse(self.view.property('snaps'))
         self.view.setProperty('snaps',True)
         self.assertTrue(self.host.plan.snapsEnabled)
+
+    def test_select_edits_roof_corners_without_taking_other_clicks(self):
+        from quick.gestures import click, drag, item, key, point
+        from ._fidelity_support import pixels
+
+        win, view, session = self.host.window, self.view, self.host.bridge.session
+        self.host.shell.trigger('phase_model')
+        win.setProperty('viewMode', '3d')
+        self.assertTrue(wait_until(self.app, lambda: len(self.host.scene.triangles[0]) and not self.host.scene.drawing))
+        settle(self.app, .4)
+        dots = item(win, 'vertexDots')
+        self.assertFalse(dots.property('visible'))
+        from PySide6.QtQuick import QSGRendererInterface
+        # The software scene graph has no Qt Quick 3D meshes to pick or photograph.
+        rendered = win.rendererInterface().graphicsApi() != QSGRendererInterface.GraphicsApi.Software
+        if rendered:
+            click(self.app, win, point(view, *data(view, 'projectPoint([20,9.5,-10])')))
+        else:
+            session.select("building", "b1")
+        self.assertEqual(session.selection, ('building', 'b1'))
+        self.assertEqual(self.host.plan.tool, 'select')
+        self.assertTrue(wait_until(self.app, lambda: dots.property('visible'), 2))
+        self.assertFalse(view.property('moveMode'))
+        corners = data(view, 'verticesData.map(c => projectPoint(c.point))')
+        self.assertEqual(len(corners), 4)
+        if rendered:
+            grab = view.grabToImage()
+            ready = []
+            grab.ready.connect(lambda: ready.append(True))
+            self.assertTrue(wait_until(self.app, lambda: ready))
+            image = pixels(grab.image())
+            scale = image.shape[1] / view.width()
+            for x, y in corners:
+                # The white centre and dark rim must both reach the rendered roof.
+                i, j, r = round(x*scale), round(y*scale), round(7*scale)
+                patch = image[j-r:j+r, i-r:i+r, :3]
+                self.assertTrue((patch.max(axis=2) < 100).any())
+                self.assertTrue((patch.min(axis=2) > 225).any())
+
+        click(self.app, win, point(view, *corners[0]))
+        field = item(win, 'vertexHeight')
+        self.assertTrue(field.isVisible())
+        field.findChild(QObject, 'overlayFieldInput').setProperty('text', '12')
+        key(self.app, win, Qt.Key_Return)
+        self.assertFalse(field.isVisible())
+
+        def height():
+            return data(view, 'verticesData[0].point[1]')
+
+        self.assertTrue(wait_until(self.app, lambda: abs(height() - 12) < .001))
+        start = point(view, *data(view, 'projectPoint(verticesData[0].point)'))
+        drag(self.app, win, start, start + QPointF(0, -30), steps=6)
+        self.assertTrue(wait_until(self.app, lambda: height() > 12))
+        self.assertTrue(wait_until(self.app, lambda: not self.host.scene.drawing))
+        session.select('pitch', 'b1:0')
+        self.assertTrue(dots.property('visible'))
+        click(self.app, win, point(view, 60, view.height()*.6))
+        self.assertTrue(wait_until(self.app, lambda: session.selection == ('site', '')))
+        self.assertFalse(dots.property('visible'))
+        self.assertEqual(self.host.plan.tool, 'select')
+
+    def test_ring_drag_is_in_the_roof_plane(self):
+        import math
+        from quick.gestures import item, mouse, point, pump
+        win, view = self.host.window, self.view
+        self.host.shell.trigger('phase_model')
+        win.setProperty('viewMode', 'both')
+        session = self.host.bridge.session
+
+        def roof(p):
+            p.buildings[0].roof = model.Roof(type="mono", tilt=35, eave_side=0)
+            p.subfields.append(model.SubField(id="s1", name="South", building="b1", pitch=0,
+                params={"mounting":"coplanar"}, ring=[[15,7],[25,7],[25,13],[15,13]]))
+
+        session.edit("Field", roof)
+        session.select("subfield", "s1")
+        self.host.plan.setTool("move")
+        scene = self.host.scene
+        self.assertTrue(wait_until(self.app, lambda: len(scene.triangles[0]) and not scene.drawing))
+        pump(400)
+        self.assertAlmostEqual(scene.gizmo["normal"][1], math.cos(math.radians(35)))
+        x, y, z = scene.gizmo["centre"]
+        radius = data(view, "metresAt(gizmoData.centre)") * 90 * .8
+
+        def ring(degrees):
+            a, tilt = math.radians(degrees), math.radians(35)
+            d = radius * math.sin(a)
+            xyz = [x + radius*math.cos(a), y + d*math.sin(tilt), z - d*math.cos(tilt)]
+            return point(view, *data(view, f"projectPoint({xyz})"))
+
+        start, end = ring(157.5), ring(210)
+        left, none = Qt.LeftButton, Qt.NoButton
+        mouse(self.app, win, QEvent.MouseMove, start, none, none)
+        self.assertEqual(view.property("gizmoHot"), "rz",
+                         (start, data(view, "[gizmoData, moveMode, sceneHeight]"), view.width(), view.height()))
+        mouse(self.app, win, QEvent.MouseButtonPress, start, left, left)
+        self.assertEqual(view.property("lastHandle"), "rz")
+        mouse(self.app, win, QEvent.MouseMove, end, none, left)
+        self.assertIn("°", item(win, "moveDelta").property("value"))
+        self.app.sendEvent(win, QKeyEvent(QEvent.KeyPress, Qt.Key_Control, Qt.ControlModifier))
+        self.assertAlmostEqual(data(view, "gizmoValue[2]"), 52.5, delta=1.5)
+        self.app.sendEvent(win, QKeyEvent(QEvent.KeyRelease, Qt.Key_Control, Qt.NoModifier))
+        angle = data(view, "gizmoValue[2]")
+        self.assertIn(angle, (50,55))
+        mouse(self.app, win, QEvent.MouseButtonRelease, end, left, none)
+        self.assertEqual(session.project.subfields[0].params["pitch_turn"], angle)
+
+    def test_constraint_follows_the_drag_only(self):
+        from quick.gestures import item, mouse, point, pump
+        win = self.host.window
+        self.host.shell.trigger('phase_model')
+        win.setProperty('viewMode', 'both')
+        session = self.host.bridge.session
+        sf = model.SubField(id="s1", name="South", building="b1", pitch=0,
+                            ring=[[1,1],[39,1],[39,19],[1,19]])
+        session.edit("Field", lambda p: p.subfields.append(sf))
+        session.select("subfield", "s1")
+        self.host.plan.setTool("move")
+        scene = self.host.scene
+        self.assertTrue(wait_until(self.app, lambda: len(scene.triangles[0]) and not scene.drawing))
+        pump(400)
+        notice = item(win, 'sceneConstraint')
+        start = point(item(win, 'planeGrip'))
+        end = start + QPointF(60, 10)
+        left, none = Qt.LeftButton, Qt.NoButton
+        mouse(self.app, win, QEvent.MouseButtonPress, start, left, left)
+        for dest, invalid in ((end, True), (start, False), (end, True)):
+            mouse(self.app, win, QEvent.MouseMove, dest, none, left)
+            self.assertTrue(wait_until(self.app, lambda expected=invalid: notice.isVisible() == expected))
+            self.assertEqual(bool(scene.error), invalid)
+        mouse(self.app, win, QEvent.MouseButtonRelease, end, left, none)
+        self.assertFalse(notice.isVisible())
+        self.assertFalse(scene.error)
+        self.assertEqual(session.project.subfields[0].ring[0], [1,1])
+
+    def test_ctrl_before_press_releases_a_selected_corner_but_click_still_toggles(self):
+        from PySide6.QtGui import QMouseEvent
+        from quick.gestures import point, pump
+        win, view = self.host.window, self.view
+        self.host.shell.trigger("phase_model")
+        win.setProperty("viewMode", "3d")
+        self.host.bridge.session.select("building", "b1")
+        self.host.plan.setTool("move")
+        scene = self.host.scene
+        self.assertTrue(wait_until(self.app, lambda: len(scene.triangles[0]) and not scene.drawing))
+        pump(400)
+        scene.beginVertex(0, False)
+
+        def gesture(dy):
+            start = point(view, *data(view, "projectPoint(verticesData[0].point)"))
+            end = start + QPointF(0, dy)
+            left, none = Qt.LeftButton, Qt.NoButton
+            for event, pos, button, buttons in ((QEvent.MouseButtonPress, start, left, left),
+                                                 (QEvent.MouseMove, end, none, left),
+                                                 (QEvent.MouseButtonRelease, end, left, none)):
+                self.app.sendEvent(win, QMouseEvent(event, pos, pos, pos, button, buttons, Qt.ControlModifier))
+            pump(200)
+
+        gesture(-23)
+        delta = view.property("vertexDelta")
+        self.assertGreater(delta, 0)
+        self.assertNotEqual(delta, round(delta))
+        self.assertAlmostEqual(data(view, "verticesData[0].point[1]"), 9.5 + delta, places=3)
+        # Committing a height ends the selection. Start with that corner selected again.
+        scene.beginVertex(0, False)
+        self.assertTrue(data(view, "verticesData[0].selected"))
+        gesture(0)
+        self.assertFalse(data(view, "verticesData[0].selected"))
+
+    def test_horizontal_handle_in_both_views(self):
+        from quick.gestures import item, mouse, point, pump
+        win, view = self.host.window, self.view
+        self.host.shell.trigger('phase_model')
+        win.setProperty('viewMode', 'both')
+        session = self.host.bridge.session
+        session.select('building', 'b1')
+        self.host.plan.setTool('move')
+        self.assertTrue(wait_until(self.app, lambda: len(self.host.scene.triangles[0]) and not self.host.scene.drawing))
+        pump(400)
+        grip = item(win, 'planeGrip')
+        self.assertTrue(grip.isVisible())
+        # Even with a roof vertex directly behind the badge, the visible XY control wins.
+        cx, cy = data(view, "projectPoint(verticesData[0].point)")
+        grip.setX(cx - grip.width()/2)
+        grip.setY(cy - grip.height()/2)
+        start = point(grip)
+        left, none = Qt.LeftButton, Qt.NoButton
+        mouse(self.app, win, QEvent.MouseMove, start, none, none)
+        self.assertEqual(view.property('gizmoHot'), 'xy')
+        self.assertTrue(item(win, 'vertexTip').property('text'))
+        mouse(self.app, win, QEvent.MouseButtonPress, start, left, left)
+        end = start + QPointF(36, 12)
+        mouse(self.app, win, QEvent.MouseMove, end, none, left)
+        pump(60)
+        dx, dy, angle = data(view, 'gizmoValue')
+        self.assertNotEqual((dx, dy), (0, 0))
+        self.assertEqual(angle, 0)
+        self.assertEqual((dx, dy), (round(dx), round(dy)))
+        self.app.sendEvent(win, QKeyEvent(QEvent.KeyPress, Qt.Key_Control, Qt.ControlModifier))
+        self.assertNotEqual(data(view, 'gizmoValue'), [dx,dy,angle])
+        self.assertFalse(view.property('copying'))
+        self.app.sendEvent(win, QKeyEvent(QEvent.KeyRelease, Qt.Key_Control, Qt.NoModifier))
+        preview = item(win, 'sceneMovePreview')
+        self.assertTrue(preview.isVisible())
+        pill = item(win, 'moveDelta')
+        self.assertTrue(pill.isVisible())
+        for axis in ('ΔX', 'ΔY'):
+            self.assertIn(axis, pill.property('value'))
+        self.assertEqual(data(preview, 'paths[0].length'), 5)
+        self.assertEqual(data(preview, 'delta'), [dx, dy, angle])
+        self.assertGreater(abs(preview.x()) + abs(preview.y()), 1)
+        mouse(self.app, win, QEvent.MouseButtonRelease, end, left, none)
+        self.assertFalse(preview.isVisible())
+        self.assertFalse(pill.isVisible())
+        self.assertEqual(len(session.project.buildings), 1)
+        x, y = session.project.building('b1').footprint[0]
+        self.assertAlmostEqual(x, dx, places=3)
+        self.assertAlmostEqual(y, dy, places=3)
+        self.assertTrue(wait_until(self.app, lambda: not self.host.scene.drawing))
+        from PySide6.QtGui import QMouseEvent
+        start = point(grip)
+        end = start + QPointF(-32, 12)
+        menu = win.property('menuOpen')
+        mouse(self.app, win, QEvent.MouseButtonPress, start, left, left)
+        self.app.sendEvent(win, QKeyEvent(QEvent.KeyPress, Qt.Key_Alt, Qt.AltModifier))
+        self.assertTrue(view.property('copying'))
+        self.app.sendEvent(win, QMouseEvent(QEvent.MouseMove, end, end, end, none, left, Qt.AltModifier))
+        self.app.sendEvent(win, QMouseEvent(QEvent.MouseButtonRelease, end, end, end, left, none, Qt.AltModifier))
+        self.app.sendEvent(win, QKeyEvent(QEvent.KeyRelease, Qt.Key_Alt, Qt.NoModifier))
+        self.assertEqual(win.property('menuOpen'), menu)
+        self.assertEqual(len(session.project.buildings), 2)
 
     def test_real_orbit_and_pan_in_the_workbench(self):
         from .pilot_scene import perform

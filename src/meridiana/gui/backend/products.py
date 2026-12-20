@@ -231,8 +231,9 @@ class ProductsBackend(QObject):
         working = self.plant.working
         shown = model_key(entries[keys[working - 1][0]]['record']) if 0 < working <= len(keys) else ''
         shown = shown or (models[0]['key'] if models else '')
+        # `maker`: «Add a model» starts its search from the maker of the model checked (Daniel 10/12/2026)
         return [dict(key=m['key'], name=name_of(m['record']), line=inverter_line(m['record']), count=m['count'],
-                     checked=m['key'] == shown) for m in models]
+                     checked=m['key'] == shown, maker=m['record'].get('manufacturer', '')) for m in models]
 
     @Property('QVariantList', notify=changed)
     def batteries(self):

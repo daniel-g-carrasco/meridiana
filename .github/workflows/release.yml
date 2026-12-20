@@ -7,7 +7,7 @@ name: Release
 #   Direct3D 11 (quick.shell.test_native_frames with MERIDIANA_QUICK_NATIVE=1), the PyInstaller bundle and what it
 #   must hold, the bundle's check (meridiana.gui.package_check), the portable zip, the Inno Setup installer, a silent
 #   install and an update over the running program. The same steps as build-aux/windows/build.ps1 on the PC.
-# - "release" on a v* tag: signs the installer and the zip with minisign and uploads them. It does nothing until
+# - "release" on a v* tag: signs the Windows packages, Flatpak and inventory with minisign and uploads them. It does nothing until
 #   the secret MINISIGN_SECRET_KEY exists (an environment secret of "release", docs/progetto.md section 4).
 # test.yml runs the Linux suite on the same commit: a tag is pushed only on a commit whose CI is green.
 #
@@ -234,11 +234,16 @@ jobs:
             build/quick-parity/
             build/quick-native/
 
+  flatpak:
+    needs: version
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/flatpak-build.yml
+
   release:
-    # a v* tag: the installer and the zip, signed, on the release. The only job that can write; it runs nothing
+    # a v* tag: the Windows and Linux packages, signed, on the release. The only job that can write; it runs nothing
     # of the build. The environment "release" holds the secret (and, if Daniel adds the rule, asks his approval
     # before the job starts); without the secret the job says so and stops before signing anything.
-    needs: windows
+    needs: [windows, flatpak]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     environment: release
@@ -261,6 +266,11 @@ jobs:
         with:
           name: meridiana-windows
           path: artifact
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: steps.key.outputs.on == 'true'
+        with:
+          name: meridiana-flatpak-x86_64
+          path: linux
       - name: Sign with the project's key (minisign), checked before anything is uploaded
         if: steps.key.outputs.on == 'true'
         # the installed app runs an update only with this signature (updates.py, the same public key:
@@ -278,14 +288,15 @@ jobs:
              *) printf 'untrusted comment: releases\n%s\n' "$MINISIGN_SECRET_KEY" ;;
            esac | tr -d '\r' > "$key")
           for f in "artifact/dist/meridiana-setup-${GITHUB_REF_NAME}-windows-x64.exe" \
-                   "artifact/dist/meridiana-${GITHUB_REF_NAME}-windows-x64-portable.zip"; do
+                   "artifact/dist/meridiana-${GITHUB_REF_NAME}-windows-x64-portable.zip" \
+                   linux/meridiana-linux-x86_64.flatpak{,.inventory.json}; do
             test -f "$f"
             minisign -S -s "$key" -m "$f" -x "$f.minisig" \
-              -t "timestamp:$(date +%s) file:$(basename "$f") hashed" </dev/null
+              -t "timestamp:$(date +%s) file:$(basename "$f") hashed tag:$GITHUB_REF_NAME" </dev/null
             minisign -V -P "$PUBLIC_KEY" -m "$f" -x "$f.minisig"
           done
           rm -f "$key"
-      - name: The release, created if the Flatpak workflow has not yet, with the files attached
+      - name: Attach the signed Windows and Linux packages
         if: steps.key.outputs.on == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -296,5 +307,6 @@ jobs:
             || gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" \
                  --title "Meridiana ${GITHUB_REF_NAME#v}" --generate-notes
           gh release upload "${GITHUB_REF_NAME}" "$setup" "$zip" "$setup.minisig" "$zip.minisig" \
-            "artifact/dist/meridiana-windows-inventory.json" \
+            linux/meridiana-linux-x86_64.flatpak{,.inventory.json}{,.minisig} \
+            linux/meridiana-flatpak-inventory.json "artifact/dist/meridiana-windows-inventory.json" \
             --repo "${GITHUB_REPOSITORY}" --clobber

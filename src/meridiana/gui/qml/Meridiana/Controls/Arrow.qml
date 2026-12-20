@@ -14,21 +14,15 @@ Item {
     property string direction: "down"          // down, up, right, left
     property bool active: false
     property color color: !enabled ? Theme.disabledText : active ? Theme.colors.text2 : Theme.colors.muted
-    readonly property real dpr: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
     readonly property bool across: direction === "right" || direction === "left"
     implicitWidth: across ? ControlMetrics.arrowDepth : 2 * ControlMetrics.arrowDepth
     implicitHeight: across ? 2 * ControlMetrics.arrowDepth : ControlMetrics.arrowDepth
-    // where the item is in the window, read again when it or its control moves or changes size
-    readonly property point scene: { x; y; width; height; visible; parent && parent.x; parent && parent.y
-                                     return mapToItem(null, 0, 0) }
-    Image {
-        x: ControlMetrics.pixelSnap(root.scene.x, (root.width - width) / 2, root.dpr)
-        y: ControlMetrics.pixelSnap(root.scene.y, (root.height - height) / 2, root.dpr)
+    Icon {
+        centerInFace: true
         width: root.implicitWidth; height: root.implicitHeight
-        sourceSize: Qt.size(width, height)
-        smooth: false
-        source: "image://meridiana/control:arrow-" + root.direction + "/" + encodeURIComponent(root.color.toString())
-                + "/" + (Theme.dark ? "dark" : "light") + "/on"
+        name: "control:arrow-" + root.direction
+        color: root.color
+        dimDisabled: false
     }
     Accessible.ignored: true
 }

@@ -90,6 +90,7 @@ Window {
                         notes: [galleryText.legendNote]
                         colors: [5, 4, 3, 2, 1, 0].map(t => Theme.colors.sun_map["amber_" + t]) }
                     Base.SplitView { width: parent.width; height: Theme.size.NAV; orientation: Qt.Horizontal
+                        onResizingChanged: dragGrip.track(this, resizing, Qt.SplitHCursor)
                         handle: M.SplitHandle { }
                         M.Label { text: galleryText.normal; Base.SplitView.preferredWidth: 120 }
                         M.Label { text: galleryText.active; Base.SplitView.fillWidth: true }

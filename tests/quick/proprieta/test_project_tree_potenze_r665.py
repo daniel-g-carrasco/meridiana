@@ -1,7 +1,7 @@
 """R665 (Daniel 16/11/2026: «in scheda Project si può eliminare l'indicazione 1-subfields, no subfields? e mantenere solo
 la potenza? per i sottocampi mettiamoci anche la potenza. Se la scheda si restringe troppo, i nomi scompaiono e si
 vedono solo potenze»): in the Project tree a building shows its kWp, a sub-field its modules and kWp; the value is
-never cut: the name gives way to it, cut at its end, and goes when not even ControlMetrics.treeNameLeast of its
+never cut: the name gives way to it, cut at its end, and goes when not even AppMetrics.treeNameLeast of its
 characters fit (the value alone, the name in the tooltip).
 
     python -m unittest quick.proprieta.test_project_tree_potenze_r665

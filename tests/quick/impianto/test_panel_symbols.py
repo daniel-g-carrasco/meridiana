@@ -59,7 +59,10 @@ Item { width: 100; height: 100
                     source = drawing.property('source').toString().removeprefix('image://meridiana/')
                     self.assertTrue(source.startswith('symbol:ok/'))
                     self.assertEqual(source.split('/')[2], mode)
-                    raster, = [image for key, (image, _) in provider._rendered.items() if key[0] == source]
+                    # the provider keeps the drawing under the seven drawing fields, the size apart (the kit, 11/12/2026)
+                    drawing_key = source.rsplit('/', 1)[0]
+                    raster, = [image for key, (image, _) in provider._rendered.items()
+                               if key[0] == drawing_key and (key[1], key[2]) == (extent, extent)]
                     self.assertEqual(raster.size(), size)
 
                     # Draw the approved symbol directly at the physical extent

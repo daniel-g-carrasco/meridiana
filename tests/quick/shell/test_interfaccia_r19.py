@@ -133,18 +133,26 @@ class Workbench(unittest.TestCase):
         pills = [n for n in descendants(bar) if n.metaObject().className().startswith('Pill') and n not in work]
         self.assertEqual([(p.objectName(), p.property('text'), p.parentItem().objectName()) for p in pills], [],
                          'no pill of a count in the status bar')
-        source = (Path(__file__).resolve().parents[3] / 'src/meridiana/gui/qml/Meridiana/Shell/Workbench.qml').read_text(encoding='utf-8')
-        foot = source[source.index('footer: RowLayout'):source.index('objectName: "statusMeasure"')]
+        # the bar is the kit's (Shell/StatusBar.qml) and the window gives it its own buttons (Workbench.qml, footer)
+        shell = Path(__file__).resolve().parents[3] / 'src/meridiana/gui/qml/Meridiana/Shell'
+        source = (shell / 'Workbench.qml').read_text(encoding='utf-8')
+        foot = (shell.parents[1] / 'Casa/Shell/StatusBar.qml').read_text(encoding='utf-8') + source[source.index('footer: Casa.StatusBar'):source.index('id: assistantStage')]
         self.assertNotIn('checkCounts', foot)
         self.assertNotIn('M.Pill', foot)
 
-    def test_r486_the_hint_is_as_far_from_the_side_as_the_panels(self):
+    def test_r486_the_status_bar_lines_up_with_the_panels_at_both_ends(self):
         self.phase('model')
-        from meridiana.gui.style.design import Layout
+        from meridiana.gui.style.design import Layout, Space
         hint = item(self.win, 'statusHint')
-        self.assertAlmostEqual(scene_rect(hint)[0], Layout.EDGE, delta=0.5)          # the panels' and the bar's end
+        # Casa returns the notice icon's space to the hint when there is no notice.
+        mark = item(self.win, 'statusNoticeIcon')
+        icon = scene_rect(mark)
+        self.assertAlmostEqual(icon[0], Layout.EDGE, delta=0.5)
+        start = Layout.EDGE + (icon[2] + Space.XS if mark.isVisible() else 0)
+        self.assertAlmostEqual(scene_rect(hint)[0], start, delta=0.5)
         # its middle on the bar's middle, as the buttons beside it
         meridio = scene_rect(item(self.win, 'statusMeridio'))
+        self.assertAlmostEqual(meridio[0] + meridio[2], self.win.width() - Layout.EDGE, delta=0.5)
         h = scene_rect(hint)
         self.assertAlmostEqual(h[1] + h[3] / 2, meridio[1] + meridio[3] / 2, delta=1.0)
 

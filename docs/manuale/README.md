@@ -139,7 +139,8 @@ Nella pagina del registro, **Collega cartella** aggiunge una cartella esistente 
 
 Meridio ha sempre l'aspetto adesivo, con il bordo bianco. Le Impostazioni non offrono una scelta di disegno; anche i profili precedenti usano l'adesivo.
 
-- **Ctrl+L**, o un clic sul personaggio, apre la conversazione. Meridio legge il progetto (verifiche, risultati, regole, il manuale) e risponde con le fonti; se una cifra viene da un valore di serie o da una stima lo dice; non cambia niente da solo: propone, e la proposta si applica con un clic e si annulla con Ctrl+Z.
+- **Meridio** nella barra di stato accende e spegne il personaggio. Il pulsante indica lo stato e il suggerimento dice quale azione esegue. La scelta vale anche in Impostazioni > Assistente e viene ricordata al riavvio.
+- **Ctrl+L**, o un clic sul personaggio, apre la conversazione. Se Meridio è spento, Ctrl+L lo accende e apre la conversazione. Meridio legge il progetto (verifiche, risultati, regole, il manuale) e risponde con le fonti; se una cifra viene da un valore di serie o da una stima lo dice; non cambia niente da solo: propone, e la proposta si applica con un clic e si annulla con Ctrl+Z.
 - **Da dove prende norme e soglie**: solo dalle fonti che il programma porta con sé, cioè le regole e le verifiche con le loro fonti, le 80 attività dell'Allegato I del DPR 151/2011, questo manuale e i documenti che gli alleghi. Risponde prima alla domanda, poi dice su che cosa si fonda e quali dati del progetto ha letto; se la risposta dipende da un dato che non ha, dice che cosa succede in ogni caso e chiede quel dato. Se nessuna fonte ha la risposta lo dice e nomina il documento che la darebbe: una cifra a memoria non la scrive.
 - **Dove pensa**: con il modello locale del PC, attivo di serie, o con Claude, se lo scegli, con la tua chiave e il tuo consenso. Per un progetto riservato Meridio usa sempre il modello locale. L’accesso dei client esterni segue le regole del server MCP descritte più avanti.
 
@@ -161,7 +162,7 @@ File > Impostazioni > Assistente > **Modelli locali su questo PC** cerca da sola
 
 - Il suggerito di serie è **Qwen3.5-9B**, circa 6,6 GB da scaricare, stimato per una scheda da 8 GB; con poca memoria propone il 4B. Una scelta esplicita già salvata viene conservata. I modelli più grandi restano selezionabili.
 - Aprendo Meridio, o entrando nella casella, il modello locale viene preparato in secondo piano se non è già caricato. **Preparo il modello…** compare nella casella: puoi scrivere e inviare, la domanda aspetta la preparazione. Con memoria libera insufficiente o non rilevabile la preparazione viene saltata e il suggerimento lo spiega; puoi comunque inviare una domanda.
-- **Prepara Meridio all'avvio del programma**, in Impostazioni > Assistente, è disattivata di serie. Se la attivi, il lavoro parte tre secondi dopo l'apertura della finestra, con priorità bassa nella coda dei lavori e lo stesso controllo della memoria libera.
+- **Prepara Meridio all'avvio del programma**, in Impostazioni > Assistente, è disattivata di serie. Se la attivi e Meridio è acceso, il lavoro parte tre secondi dopo l'apertura della finestra, con priorità bassa nella coda dei lavori e lo stesso controllo della memoria libera.
 - Le finestre condividono il modello sullo stesso server. Ollama lo conserva per 30 minuti; chiudere Meridiana non lo scarica, perché un'altra finestra potrebbe usarlo.
 
 ## I capitoli
@@ -256,34 +257,21 @@ Il server registra ogni lettura di progetto in `mcp-audit.log` prima di consegna
 
 ### Sessione aperta di Meridiana
 
-Genera un token nuovo con `python -c "import secrets; print(secrets.token_hex(16))"`. Custodiscilo come l’elenco privato. Avvia la finestra dal checkout con il profilo e l’elenco scelti. Apri un progetto autorizzato.
+Apri il progetto in Meridiana e scegli **Aiuto > Collega un assistente…**. Scegli che cosa può fare l’assistente: **Sola lettura** oppure **Lettura, navigazione e modifiche**. Meridiana copia negli appunti una riga con il codice della sessione. La prima volta usa **Copia per Claude Code** o **Copia per Codex**, incolla la riga in un terminale e riavvia il client. Alle connessioni successive basta **Copia il codice** e riavviare il server nel client. Il codice vale per un solo client e smette di funzionare quando la finestra si scollega. Meridiana non scrive mai nei file del client.
 
-`python bin/meridiana --profile $profile --mcp-allowlist $allowlist --mcp-session $token --mcp-edit $project`
+Da un checkout installa le dipendenze opzionali con `python -m pip install ".[mcp]"`. Il client avvia il lanciatore che Meridiana tiene nella sua cartella dei dati: esegue `python -m meridiana --mcp --window clipboard` con la stessa installazione della finestra. Con il **Flatpak** il lanciatore esegue `flatpak run --command=meridiana io.github.daniel_g_carrasco.meridiana` e il canale sta in `$XDG_RUNTIME_DIR/app/io.github.daniel_g_carrasco.meridiana`.
 
-Nel client usa gli stessi percorsi assoluti e lo stesso token. Ometti `--mcp-edit` nella finestra e `--edit` nel client per la sola lettura.
-
-`python -B -m meridiana.app.mcp --profile $profile --allowlist $allowlist --live-session $token --edit`
-
-Con il **Flatpak**, apri la finestra dalla stessa sessione utente Linux del client. Usa percorsi assoluti accessibili a entrambi, per esempio in `$HOME/Meridiana-MCP`, con una cartella del profilo separata da quella del progetto.
-
-`flatpak run io.github.daniel_g_carrasco.meridiana --profile "$profile" --mcp-allowlist "$allowlist" --mcp-session "$token" --mcp-edit "$project"`
-
-Configura il client per avviare il processo dalla stessa revisione di Meridiana, con il Python dell’ambiente sul sistema host in cui hai installato `.[mcp]`. Aggiungi `--flatpak` per usare il socket della finestra in `$XDG_RUNTIME_DIR/app/io.github.daniel_g_carrasco.meridiana`.
-
-`python -B -m meridiana.app.mcp --profile "$profile" --allowlist "$allowlist" --live-session "$token" --flatpak --edit`
-
-Il client legge la sessione anche quando contiene modifiche da salvare. Il trasporto usa una pipe nominata su Windows o un socket locale su Linux. **Chiedi** mostra nella finestra il consenso per la lettura dei riservati. Con **Consenti sempre** la lettura è automatica. Con **Blocca sempre** l’accesso è negato. Ogni modifica richiede una conferma nella finestra, con i valori esatti prima e dopo, anche quando la lettura è già autorizzata. L’audit registra richieste e conferme senza titoli, percorsi o valori di progetto.
+Il client legge il progetto della finestra, anche con modifiche da salvare. Ogni modifica, Annulla o Ripeti chiede conferma nella finestra, con le operazioni e i valori prima e dopo: **No** (il pulsante con il fuoco; valgono No anche Invio, Esc e nessuna risposta entro 60 secondi) oppure **Sì**. Per non sentirti più chiedere, spunta **Consenti per questa sessione** prima di Sì: un lucchetto aperto compare nella barra di stato finché dura la fiducia, e un clic sul lucchetto la toglie. Dal modulo del client arrivano solo Sì o No: la fiducia per la sessione si dà solo nella finestra. Anche in fiducia, Annulla e Ripeti di un passo fatto a mano chiedono sempre, e oltre 30 richieste al minuto o 500 nella sessione torna la domanda. Un progetto riservato segue **Impostazioni > Privacy**: con **Blocca sempre** la finestra non offre nulla, con **Chiedi** mostra l’avviso prima della scelta. Lo stesso comando offre **Togli la fiducia** e **Scollega**. Aprire un altro progetto scollega l’assistente.
 
 | Strumento | Operazione nella sessione aperta |
 | --- | --- |
-| `get_active_project` | Associa al client l’handle del file aperto e restituisce revisione e stato di salvataggio. Se chiede il consenso per un riservato, ripeti la chiamata dopo la scelta nella finestra. |
-| `project_summary`, `read_selection`, `read_checks` | Leggono progetto, selezione e verifiche in memoria. |
-| `read_results`, `read_pedigree` | Leggono risultati e provenienza disponibili in memoria. |
-| `search_manual`, `read_more` | Consultano il manuale e le pagine delle risposte. |
-| `propose_edit` | Mostra l’anteprima dei campi consentiti di edifici, sottocampi, esclusioni, energia, consumi ed economia. |
-| `propose_fix` | Mostra l’anteprima di una correzione diretta indicata dalle verifiche. |
-| `propose_undo` | Mostra il prossimo Annulla o Ripeti se il passo viene da una modifica MCP e la sessione coincide con la sua base. |
-| `apply_change` | Chiede la conferma nella finestra per la proposta di questo client. Restituisce `pending` durante l’attesa. |
-| `change_status` | Legge l’esito con handle, revisione e ID della proposta originali. Dopo l’applicazione restituisce la nuova revisione se il client ha ancora accesso. |
+| `open_document` | Handle, revisione e riepilogo del progetto aperto. |
+| `project_summary`, `read_selection`, `read_checks`, `read_results`, `read_pedigree` | Leggono progetto, selezione, verifiche, risultati e provenienza in memoria. |
+| `search_manual`, `read_more` | Consultano il manuale e le pagine di una risposta lunga. |
+| `edit`, `fix` | Mostrano l’anteprima di una modifica consentita (edifici, sottocampi, esclusioni, energia, consumi, economia) o della correzione diretta di una verifica. |
+| `propose_group` | Mostra l’anteprima di un gruppo ordinato di `edit` e `fix`. |
+| `apply_change` | Chiede la conferma nella finestra e applica la proposta come un solo passo di Annulla. La risposta arriva quando l’operatore decide. |
+| `change_status` | Legge l’esito di una proposta. |
+| `undo`, `redo` | Chiedono la conferma nella finestra, poi annullano o ripetono un passo. |
 
-Il progetto o la politica possono cambiare tra anteprima e conferma. In caso di `stale_context`, richiama `get_active_project` e prepara una nuova anteprima. Il consenso scade dopo al massimo due minuti. Le modifiche MCP entrano nello storico della finestra. Per scriverle su disco usa **Salva** o **Salva con nome**. La modalità con finestra chiusa offre la lettura dei file salvati. Il ponte lavora sul solo file aperto nell’elenco, con richieste fino a 32 KiB e risposte fino a 16 KiB. Le correzioni che lanciano comandi, calcoli o richieste di rete restano nella finestra.
+Se il progetto cambia tra anteprima e conferma, la risposta è `stale_context`: rileggi e prepara una nuova anteprima. Le modifiche MCP entrano nello storico della finestra. Per scriverle su disco usa **Salva**, **Salva con nome** oppure **Salva come nuova revisione** (Ctrl+Maiusc+R), che scrive un file nuovo accanto con il suffisso `_R01`, `_R02`… e lascia il precedente com’era. Il registro tecnico `mcp-audit.log`, nella cartella di stato del profilo, annota modifiche e risposte senza titoli, percorsi o valori di progetto. Richieste fino a 32 KiB, risposte fino a 16 KiB. Le correzioni che lanciano comandi, calcoli o richieste di rete restano nella finestra.

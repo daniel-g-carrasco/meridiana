@@ -1,5 +1,5 @@
 """The defaults of the next sub-fields under the native mouse, on its own desktop (R523): with nothing selected the
-Plant's Panels says «Prossimi sottocampi»; the fire bands switched on with a click there, landscape
+Plant's Panels says «Posa predefinita»; the fire bands switched on with a click there, landscape
 modules and a gap chosen, a sub-field drawn with four clicks shows and is made of modules laid that way; the sub-field
 drawn before does not change; Ctrl+Z takes back the sub-field and its bands in one step; saved and opened again, the
 defaults are there.
@@ -141,7 +141,7 @@ class DefaultsBeforeDrawing(unittest.TestCase):
 
     def test_with_nothing_selected_the_panel_says_it_changes_the_defaults(self):
         self.assertEqual(self.seen['kind'], 'defaults')
-        self.assertIn(self.seen['heading'], ('Prossimi sottocampi', 'Next sub-fields'))
+        self.assertIn(self.seen['heading'], ('Posa predefinita', 'Default layout'))
         self.assertTrue(self.seen['check_found'])
         self.assertEqual(self.seen['after_click'], {'params': {'azimuth': 0.0}})        # the click reached the form
         self.assertEqual(self.seen['defaults'], {'fire_bands': True, 'params': {'azimuth': 0.0, 'portrait': False,

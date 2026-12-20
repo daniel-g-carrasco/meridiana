@@ -1,6 +1,7 @@
 """Shared icon source and installation of the Quick control library."""
 from __future__ import annotations
 
+from functools import cache
 from urllib.parse import unquote
 
 from PySide6.QtCore import QByteArray, QPointF, QRect, QRectF, QSize, Qt
@@ -8,6 +9,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtQuick import QQuickImageProvider
 from PySide6.QtSvg import QSvgRenderer
 
+from meridiana.gui.backend.ink import crop_ink, paint_badge
 from meridiana.gui.backend.tokens import install_theme
 from meridiana.app.platform import log
 from meridiana.gui.style import icons, symbols
@@ -23,6 +25,11 @@ class IconProvider(QQuickImageProvider):
         self._rendered = {}
 
     def requestImage(self, identifier, size, requestedSize):
+        # Icon.qml puts the device size after the seven drawing fields.
+        if identifier.count('/') == 7:
+            identifier, pixels = identifier.rsplit('/', 1)
+            width, height = pixels.split('x')
+            requestedSize = QSize(int(width), int(height))
         # The same icon at the same size is asked again whenever its item is made or laid out again (45 renders at
         # each resize, 06/11/2026): rendered once, kept (a few hundred small images at most).
         key = (identifier, requestedSize.width(), requestedSize.height())
@@ -42,9 +49,6 @@ class IconProvider(QQuickImageProvider):
         name = parts[0]
         color = QColor(unquote(parts[1])) if len(parts) > 1 else QColor('black')
         dimensions = requestedSize if requestedSize.isValid() else QSize(24, 24)
-        if len(parts) == 8:  # Icon.qml supplies physical pixels, including when the logical size is fractional.
-            width, height = parts[7].split('x')
-            dimensions = QSize(int(width), int(height))
         dimensions = QSize(max(1, dimensions.width()), max(1, dimensions.height()))
         if name.startswith('progress:'):
             ratio = float(parts[2])
@@ -91,7 +95,9 @@ class IconProvider(QQuickImageProvider):
             return image
         painter = QPainter(image)
         rect = QRectF(0, 0, dimensions.width(), dimensions.height())
-        if name.startswith('sign:'):
+        if name.startswith('badge:'):
+            paint_badge(painter, rect, name.removeprefix('badge:'), color)
+        elif name.startswith('sign:'):
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.fillPath(symbols.sign(name.removeprefix('sign:'), rect), color)
         elif name == 'control:grip':
@@ -203,9 +209,18 @@ class IconProvider(QQuickImageProvider):
             except (KeyError, OSError, ValueError) as error:
                 log.complain(f"icon {name}", error)
         painter.end()
-        size.setWidth(dimensions.width())
-        size.setHeight(dimensions.height())
+        if len(parts) > 4 and parts[4] == 'ink':
+            image = crop_ink(image)
+        size.setWidth(image.width())
+        size.setHeight(image.height())
         return image
+
+
+@cache
+def _register_raster():
+    from PySide6.QtQml import qmlRegisterType
+    from .surface import RasterSurface
+    qmlRegisterType(RasterSurface, 'Meridiana.Raster', 1, 0, 'RasterSurface')
 
 
 def install_controls(engine, theme=None):
@@ -215,13 +230,13 @@ def install_controls(engine, theme=None):
         provider = IconProvider(tokens)
         engine.addImageProvider('meridiana', provider)
         engine._meridiana_icons = provider
-    from . import surface
-    surface.install()                           # Surface.qml's software compositor (R658)
+    _register_raster()
     from . import report_pages
     report_pages.install(engine)                # the report's preview, drawn at the size shown (R509)
     from . import text_editing
     text_editing.install(engine)
-    from . import wheel_clock
+    from . import preview_drag, wheel_clock
+    preview_drag.install(engine)
     wheel_clock.install(engine)                 # R752: the time of the fingers, not of the delivery
     from . import scroll_log
     scroll_log.install(engine)                  # R752: off unless MERIDIANA_SCROLL_LOG names a file

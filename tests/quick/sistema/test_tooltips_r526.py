@@ -66,15 +66,14 @@ class TooltipWait(unittest.TestCase):
         self.assertTrue(_setup.wait_for(lambda: root.findChild(QObject, 'inBox').property('opened'), 3000))
         root.setProperty('kept', False)             # the delegate with its tooltip open destroyed
         root.setProperty('boxShown', False)         # the control of an open tooltip hidden (a menu, a window closing)
-        _control, tip = self.tip(root, 'second')
         QTest.mouseMove(window, QPoint(300, 110))
+        _control, tip = self.tip(root, 'second')
         self.assertGreater(self.shown_after(tip), WAIT, 'R468: the tooltip waits 700 ms')
 
     def test_r550_the_next_tooltip_waits_too_and_comes_at_the_pointer(self):
         root, window = self.scene(SCENE)
-        _first, first = self.tip(root, 'first')
-        _second, second = self.tip(root, 'second')
         self.hover(window, QPoint(30, 105), QPoint(60, 110))
+        _first, first = self.tip(root, 'first')
         self.assertGreater(self.shown_after(first), WAIT - .1)
         corner = self.corner_of(first)
         self.assertEqual((corner.x(), corner.y()), (60 + 2, 110 + 21), 'below and right of the pointer')
@@ -82,6 +81,7 @@ class TooltipWait(unittest.TestCase):
         self.hover(window, QPoint(60, 110), QPoint(240, 112))
         start = time.monotonic()
         self.hover(window, QPoint(240, 112), QPoint(290, 118))     # the pointer goes on moving on the control
+        _second, second = self.tip(root, 'second')
         self.assertFalse(second.property('visible'), 'R550: no tooltip at once')
         self.assertGreater(time.monotonic() - start + self.shown_after(second), WAIT, 'R550: the next waits too')
         corner = self.corner_of(second)
@@ -89,8 +89,8 @@ class TooltipWait(unittest.TestCase):
 
     def test_r550_at_the_window_s_edges_the_tooltip_goes_left_of_and_above_the_pointer(self):
         root, window = self.scene(SCENE)
-        _corner, tip = self.tip(root, 'corner')
         self.hover(window, QPoint(500, 370), QPoint(580, 385))
+        _corner, tip = self.tip(root, 'corner')
         self.shown_after(tip)
         corner = self.corner_of(tip)
         width, height = tip.property('width'), tip.property('height')

@@ -1,7 +1,7 @@
 """Serializable electrical observations for QML, without recomputing physics."""
 import re
 
-from meridiana.core.energy import plant, optimizers, system
+from meridiana.core.energy import plant, optimizers, sizing, system
 from meridiana.i18n import _, ngettext, number, unit_label
 
 
@@ -310,7 +310,8 @@ def present(state, project):
     ratio, loss = plant.dcac(state)
     return dict(units=units, strings=strings, inputs=inputs, total=totals(state), totalTip=system.describe(project.energy),
                 summary=summary(state), conditionsText=conditions(state), left=len(state.left),
-                ratio=number(ratio, 2), clipping=number(loss, 1) + ' %' if loss is not None else '', clippingPct=loss,
+                ratio=number(ratio, 2), offTarget=bool(entries) and sizing.off_target(ratio, system.wanted_ratio(project.energy)),
+                clipping=number(loss, 1) + ' %' if loss is not None else '', clippingPct=loss,
                 notes=list(state.notes), corrections=list(state.corrections),
                 conditions=_('Typical year') if state.year else _('Design conditions'),
                 temperatures=f'{number(state.t_min, 1)} / {number(state.t_cell_cold, 1)} / {number(state.t_cell_max, 1)} °C')

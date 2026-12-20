@@ -546,6 +546,7 @@ class MapController(QObject):
     """Qt transport for PlanMaps. updateView is called when a gesture settles, never at each move."""
 
     changed = Signal()
+    extentChanged = Signal()
     error = Signal(str)
 
     def __init__(self, cache_dir: Path, parent=None, *, origin=None, sources=None, offline=False):
@@ -571,6 +572,24 @@ class MapController(QObject):
         self.area = None                # the area of the project kept ahead (plan_offline.AreaDownload), R516
         self._area_key = None
         self._offline_text = ''
+
+    @Property('QVariantList', notify=extentChanged)
+    def extent(self):
+        """The settled plan in scene axes (east, south), in metres."""
+        west, south, east, north = self.state.bounds
+        return [west, -north, east - west, north - south]
+
+    @Slot(QObject, result=int)
+    def textureLimit(self, window):
+        # The map is one RGBA layer. Stay within 4 MiB on Intel and unknown devices.
+        from PySide6.QtGui import QRhi
+        rhi = window.rhi() if window else None
+        if not rhi:
+            return 1024
+        driver = rhi.driverInfo()
+        name = bytes(driver.deviceName).lower()
+        cap = 1024 if not name or driver.vendorId == 0x8086 or b'intel' in name else 2048
+        return min(cap, rhi.resourceLimit(QRhi.ResourceLimit.TextureSizeMax))
 
     def _memory_url(self, tile):
         identifier = self.provider.url_of(tile)
@@ -602,7 +621,10 @@ class MapController(QObject):
 
     @Slot(float, float, float, float, float, float)
     def updateView(self, west, south, east, north, mpp, dpr=1):
+        previous = self.state.bounds
         self.state.set_view((west, south, east, north), mpp, dpr)
+        if previous != self.state.bounds:
+            self.extentChanged.emit()
         self._refresh()
         self._fetch_ahead()
 

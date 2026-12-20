@@ -82,6 +82,21 @@ class SceneProbeTest(unittest.TestCase):
         self.assertIsNotNone(p.ray)
         self.assertIsNotNone(p.edge)                        # one of the corner's edges: the arrows' reference
 
+    def test_drawn_parallel_guide_stays_on_the_visible_pitch(self):
+        p = self.at((12, 2.1, 6 + 2.1 * T20), Wanted(SNAPS, True, ((4, 2, 6 + 2 * T20),)))
+        self.assertEqual(p.kind, "face")
+        self.assertAlmostEqual(p.point[1], 2)
+        self.assertAlmostEqual(p.point[2], 6 + 2 * T20, places=5)
+        self.assertEqual(p.guides[0].kind, "parallel")
+
+    def test_drawn_median_is_also_offered_on_a_visible_3d_edge(self):
+        p = self.at((12, 0, 6), Wanted(SNAPS, True, ()))
+        self.assertEqual(p.kind, "midpoint")
+        guide, = p.guides
+        self.assertAlmostEqual(guide.a[0], 12)
+        self.assertAlmostEqual(guide.b[0], 12)
+        self.assertFalse(self.at((12, 0, 6), NONE).guides)
+
     def test_the_middle_of_an_edge(self):
         p = self.at((12.2, 0.0, 5.9))
         self.assertEqual(p.kind, "midpoint")

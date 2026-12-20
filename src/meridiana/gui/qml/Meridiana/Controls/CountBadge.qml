@@ -9,14 +9,17 @@ Rectangle {
     color: Theme.colors.overlay.badge
     implicitHeight: Theme.annotation.COUNT_HEIGHT
     implicitWidth: value.length === 1 ? implicitHeight
-                   : Math.max(implicitHeight, number.implicitWidth + 2 * Theme.annotation.COUNT_PAD)
+                   : Math.max(implicitHeight, metrics.advanceWidth(root.value) + 2 * Theme.annotation.COUNT_PAD)
     radius: height / 2
     antialiasing: true
-    Text {
+    FontMetrics { id: metrics; font: number.badgeFont }
+    Icon {
         id: number
-        anchors.centerIn: parent; text: root.value; color: root.ink
-        font.family: Theme.fontFamily; font.pixelSize: Theme.annotation.LABEL_SIZE
-        font.weight: Theme.annotation.WEIGHT
-        font.features: {"tnum": 1}
+        anchors.fill: parent
+        badgeText: root.value
+        badgeFont: Qt.font({family: Theme.fontFamily, pixelSize: Theme.annotation.LABEL_SIZE,
+                            weight: Theme.annotation.WEIGHT})
+        color: root.ink
+        tabularBadge: true
     }
 }

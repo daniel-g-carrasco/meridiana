@@ -7,7 +7,6 @@ from pathlib import Path
 
 import shiboken6
 from PySide6.QtCore import QPointF, QUrl
-from PySide6.QtGui import QFontMetricsF
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 
@@ -15,6 +14,7 @@ import _setup
 from _fixtures import capannone
 from meridiana.app.work import sample
 from meridiana.gui.application import QuickWindow, create_app
+from meridiana.gui.style.design import Motion, Size, Space
 from meridiana.i18n import _
 from quick.aiuti.finestra_libera import settled, window_stays_free
 from quick.gestures import click, item, point, wait_for_layout
@@ -46,7 +46,8 @@ class WorkBar(unittest.TestCase):
         feed, since = self.host.bridge.checks_feed, []
 
         def quiet():
-            if self.host.bridge.busy or feed.busy() or self.work.rows:
+            # the bar too: the row of a job that ended well stays a moment with its tick (the kit, 11/12/2026)
+            if self.host.bridge.busy or feed.busy() or self.work.rows or self.bar().isVisible():
                 since.clear()
                 return False
             since[:] = since or [time.perf_counter()]
@@ -72,12 +73,12 @@ class WorkBar(unittest.TestCase):
     def test_one_job_shows_past_the_wait_with_what_it_does_its_bar_and_cancel(self):
         start = time.perf_counter()
         handle, _got = self.submit()
-        self.assertFalse(self.bar().isVisible(), 'not before Theme.motion.SIGN')
+        self.assertFalse(self.bar().isVisible(), 'not before Theme.motion.PATIENCE')
         self.assertTrue(_setup.wait_for(lambda: self.bar().isVisible()))
         shown = time.perf_counter() - start
-        self.assertGreaterEqual(shown, 0.14)
-        # R731: the sign within ~150 ms of the start (a turn of the pump and a frame on top of Theme.motion.SIGN)
-        self.assertLess(shown, 0.25)
+        delay = Motion.PATIENCE / 1000
+        self.assertGreaterEqual(shown, delay - 0.01)
+        self.assertLess(shown, delay + 0.10)
         self.assertEqual(self.bar('statusProgressText').property('text'), _('Counting'))
         self.assertFalse(self.bar('statusProgressPhase').isVisible(), 'a phase that is the title is not said twice')
         self.assertTrue(_setup.wait_for(lambda: self.bar('statusProgressBar').property('value') > 0))
@@ -85,13 +86,15 @@ class WorkBar(unittest.TestCase):
         self.assertTrue(self.bar('statusProgressPercent').property('text').endswith(' %'))
         self.assertTrue(self.bar('statusProgressCancel').isVisible())
         self.assertFalse(self.bar('statusProgressMore').isVisible())
-        # Cancel: the bar goes at once, the job's process stops after
+        # Cancel takes effect at once. The row fades after its minimum display time.
         cancel = self.bar('statusProgressCancel')
         clicked = time.perf_counter()
         click(self.app, self.win, point(cancel))
         self.assertEqual(handle.state, 'cancelled')
-        self.assertFalse(self.bar().isVisible(), 'gone with the click, not with the process')
+        self.assertFalse(cancel.isEnabled())
         self.assertLess(time.perf_counter() - clicked, 0.05)
+        self.assertIsNone(self.bar().property('held'))
+        self.assertTrue(_setup.wait_for(lambda: not self.bar().isVisible()))
 
     def test_two_jobs_the_first_and_a_pill_that_opens_the_others(self):
         first, _got = self.submit(slot='first')
@@ -134,7 +137,14 @@ class WorkBar(unittest.TestCase):
         self.assertEqual(self.bar('statusProgressLeft').property('text'), '· ' + _('about {n} s').format(n=4))
         self.assertEqual(self.bar('statusProgressPhase').property('text'), _('finest tiles'))
         self.assertEqual(self.bar('statusProgressPercent').property('text'), '60 %')
-        # the phase is the part that gives way in a narrow window, never the percentage, the time or Cancel
+        self.win.resize(1400, 900)  # show() may have clamped the initial size to the offscreen display
+        # At full width the whole row fits. In a narrow window Casa reserves
+        # the percentage and Cancel, shortens the title and drops the estimate.
+        settled(self.win)
+        wait_for_layout(self.win)
+        for name in ('statusProgressText', 'statusProgressPercent', 'statusProgressLeft', 'statusProgressCancel'):
+            self.assertTrue(self.bar(name).isVisible(), name)
+            self.assertFalse(self.bar(name).property('truncated'), name)
         try:
             self.win.resize(800, 900)
             help_button = self.bar('statusHelp')
@@ -142,7 +152,11 @@ class WorkBar(unittest.TestCase):
             self.assertTrue(_setup.wait_for(lambda: self.win.width() == 800
                                             and right(cancel) <= point(help_button).x() - help_button.width() / 2))
             wait_for_layout(self.win)
-            for name in ('statusProgressText', 'statusProgressPercent', 'statusProgressLeft', 'statusProgressCancel'):
+            title = self.bar('statusProgressText')
+            self.assertTrue(title.isVisible())
+            self.assertGreater(title.width(), 0)
+            self.assertEqual(self.bar('statusProgressLeft').isVisible(), title.parentItem().width() >= Size.READING)
+            for name in ('statusProgressPercent', 'statusProgressCancel'):
                 part = self.bar(name)
                 self.assertTrue(part.isVisible(), name)
                 self.assertLessEqual(right(part), 800, name)
@@ -151,6 +165,30 @@ class WorkBar(unittest.TestCase):
         finally:
             self.win.resize(1400, 900)
             settled(self.win)               # the window laid out again before the next test (the guard) measures
+
+    def test_a_job_that_ended_well_leaves_a_tick_and_an_end_not_told_leaves_none(self):
+        """The kit's bar (11/12/2026): the row of a job that ended well stays with its thread turned into a tick, then
+        goes. The kit reports an adopted job without an explicit outcome as unspecified. Only an explicit
+        success gets the tick, never an unspecified outcome or failure."""
+        from meridiana.gui.backend.work import finish
+        ends = []
+        self.work.ended.connect(lambda row, state: ends.append(state))
+
+        def run(end):
+            handle = self.center.adopt('Sun map', cancel=lambda: None, slot='adopted')
+            handle.progress(40, 100, 'preview')
+            self.assertTrue(_setup.wait_for(lambda: self.bar().isVisible()))
+            end(handle)
+            _setup.wait_for(lambda: self.bar().property('held') is not None, 400)
+            return self.bar().property('held') is not None
+        self.assertTrue(run(lambda handle: finish(handle, 'done')), 'a job that ended well keeps its row with the tick')
+        self.assertTrue(_setup.wait_for(lambda: self.bar('statusProgressDone').isVisible(), 3000))
+        self.assertFalse(self.bar('statusProgressCancel').property('enabled'))
+        self.assertTrue(_setup.wait_for(lambda: not self.bar().isVisible(), 6000), 'the tick goes by itself')
+        self.assertFalse(run(lambda handle: handle.end()), 'an end not told is not ticked')
+        self.assertTrue(_setup.wait_for(lambda: not self.bar().isVisible(), 3000))
+        self.assertFalse(run(lambda handle: finish(handle, 'failed')), 'a failure is not ticked')
+        self.assertEqual(ends[-3:], ['done', 'unspecified', 'failed'])
 
     def test_a_page_shows_the_row_of_its_own_job_by_its_slot(self):
         component = QQmlComponent(self.host.engine)
@@ -248,11 +286,10 @@ class WordsAndBar(unittest.TestCase):
         bar = self.bar('statusProgressBar')
         phase = self.bar('statusProgressPhase')
         words = phase if phase.isVisible() else self.bar('statusProgressText')
-        end = words.mapToScene(QPointF(min(words.property('contentWidth'), words.width()), 0)).x()
-        return bar.mapToScene(QPointF(0, 0)).x() - end, bar
+        end = words.mapToScene(QPointF(words.width(), 0)).x()
+        return bar.mapToScene(QPointF(0, 0)).x() - end, bar, words
 
     def test_the_bar_stands_one_step_after_the_words_of_every_job(self):
-        from meridiana.gui.style.design import Space
         handle = self.center.adopt('Report preview', cancel=lambda: None, slot='adopted')
         self.addCleanup(handle.end)
         handle.progress(1, 26, 'page 1 of 26')
@@ -265,17 +302,10 @@ class WordsAndBar(unittest.TestCase):
                 handle.progress(done, total, phase)
                 self.assertTrue(_setup.wait_for(lambda p=phase: self.bar('statusProgressPhase').property('text') == p))
                 settled(self.win)
-                gap, bar = self.gap()
-                # Reserve the actual rendered digit widths for a running count.
-                # The remaining gap has the same bounds as a phase without a count.
-                maximum = Space.S + 5
-                if phase.startswith('page '):
-                    from math import ceil
-                    metrics = QFontMetricsF(self.bar('statusProgressPhase').property('font'))
-                    reserve = metrics.horizontalAdvance('page 00 of 00') - metrics.horizontalAdvance(phase)
-                    maximum = max(maximum, Space.S + ceil(reserve) + 1)
-                self.assertGreaterEqual(gap, Space.S - 1, gap)
-                self.assertLessEqual(gap, maximum, gap)
+                gap, bar, words = self.gap()
+                # Casa measures the actual layout gap separately from the space for digits.
+                self.assertAlmostEqual(gap, Space.S, delta=1)
+                self.assertLessEqual(words.width() - words.property('contentWidth'), 12)
                 lefts[phase] = round(bar.mapToScene(QPointF(0, 0)).x())
         self.assertEqual(lefts['page 1 of 26'], lefts['page 21 of 26'], 'a count that runs does not move the bar')
 

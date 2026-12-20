@@ -7,9 +7,10 @@ import Meridiana.Theme
 // total runs a piece a quarter long along it. The words go above it (M.WorkRow), never inside.
 T.ProgressBar {
     id: root
+    property bool seam: false
     implicitWidth: Theme.size.READING / 2
     implicitHeight: ControlMetrics.progressThread
-    background: Rectangle { objectName: "progressGroove"; radius: height / 2; color: Theme.colors.line_soft }
+    background: Rectangle { objectName: "progressGroove"; radius: root.seam ? 0 : height / 2; color: Theme.colors.line_soft }
     // R555 (15) (Daniel 09/11/2026: «nelle finestre flottanti i bordi delle barre restano tagliati»): no clip: the piece
     // is the part of its run that lies on the track, with its own round ends, shorter at the two ends of the track.
     // D6: the pieces read their track by its id, never `parent`, which is null while the window is taken apart
@@ -24,7 +25,7 @@ T.ProgressBar {
         Rectangle { id: fill; objectName: "progressFill"
             x: Math.max(0, track.runX)
             width: Math.max(0, Math.min(track.width, track.runX + track.runWidth) - x)
-            height: track.height; radius: height / 2
+            height: track.height; radius: root.seam ? 0 : height / 2
             color: root.enabled ? Theme.colors.text2 : Theme.disabledText
             visible: width > 0
         }

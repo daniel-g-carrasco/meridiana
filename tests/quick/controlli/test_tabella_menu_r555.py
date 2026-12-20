@@ -8,8 +8,8 @@ around the table. Before: the two at the top not drawn at all (the shortcuts' he
 
 Menus (Daniel, the Sub-field's menu: «il margine destro dopo la scorciatoia deve essere uguale al sinistro prima del
 simbolo»; «il suggerimento della voce si apre sopra il menu e ne copre il bordo»): from the hover's grey to the first ink
-(the icon) and from the last ink (the key) to the grey, the same within one device pixel; the tooltip of an entry
-does not cover the menu's frame; the menu keeps its width under the pointer (R491) and the entry under it has the
+(the icon) and from the last ink (the key) to the grey, the same within one device pixel; hovering an entry
+leaves only the menu open; the menu keeps its width under the pointer (R491) and the entry under it has the
 hover's grey (R525). Before: 5 px at the left, 28 at the right; the tooltip over the frame."""
 import json
 import os
@@ -130,14 +130,10 @@ def measure():
         found['hovered'] = [left, right, grey]
         found['width'] = [width, menu.property('width')]
         popup_item = first.parentItem().parentItem().parentItem()      # entry > list's content > list > popup
-        frame = max((c for c in popup_item.childItems() if c is not first.parentItem().parentItem()),
-                    key=lambda c: c.width() * c.height())
-        f = frame.mapToScene(QPointF(0, 0))
-        found['frame'] = [f.x(), f.y(), frame.width(), frame.height()]
         overlay = popup_item.parentItem()
-        tips = [c for c in overlay.childItems() if c is not popup_item and c.isVisible() and c.opacity() > 0]
-        found['tips'] = [[t.mapToScene(QPointF(0, 0)).x(), t.mapToScene(QPointF(0, 0)).y(), t.width(), t.height()]
-                         for t in tips]
+        found['menu'] = menu.property('visible')
+        found['others'] = [c.objectName() for c in overlay.childItems()
+                           if c is not popup_item and c.isVisible() and c.opacity() > 0]
         out[theme] = found
         view.close()
     print(json.dumps(out))
@@ -186,13 +182,10 @@ class TablesAndMenus(unittest.TestCase):
             self.assertEqual(found['width'][0], found['width'][1], where)
             self.assertNotEqual(found['hovered'][2], found['margins'][2], f'{where}: no hover grey')
 
-    def test_the_tooltip_of_an_entry_does_not_cover_the_menu(self):
+    def test_hovering_an_entry_leaves_only_the_menu_open(self):
         for where, found in self.each():
-            self.assertTrue(found['tips'], f'{where}: no tooltip shown')
-            fx, fy, fw, fh = found['frame']
-            for x, y, w, h in found['tips']:
-                apart = x >= fx + fw or x + w <= fx or y >= fy + fh or y + h <= fy
-                self.assertTrue(apart, f'{where}: the tooltip {x, y, w, h} covers the menu {fx, fy, fw, fh}')
+            self.assertTrue(found['menu'], where)
+            self.assertEqual(found['others'], [], where)
 
 
 if __name__ == '__main__':

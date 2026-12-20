@@ -99,11 +99,10 @@ class LiveCompute(unittest.TestCase):
             return any(0 < part.get('completed', 0) < part.get('total', 0) for part in observations)
 
         self.assertTrue(self.wait(intermediate, 60), observations[-5:])
-        for part in observations:
-            if part.get('phase') == 3:
-                expected = part['completed'] / part['total'] if part['total'] else None
-                self.assertEqual(part['fraction'], expected)
-        self.assertTrue(any(p.get('phase') == 3 and p['fraction'] is None for p in observations))
+        # the bar's fraction is the share of the whole year, not that of the count in hand: it only rises
+        shares = [part['fraction'] for part in observations if part.get('phase') == 3]
+        self.assertEqual(shares, sorted(shares))
+        self.assertTrue(all(0.0 <= share < 1.0 for share in shares), shares)
         calculator = self.bridge._calculator
         pid = calculator.process.processId()
         self.bridge.cancelCompute()
@@ -132,6 +131,23 @@ class LiveCompute(unittest.TestCase):
         self.assertEqual(self.bridge._calculator.restarts, 1)
         self.assertNotEqual(self.bridge._calculator.process.processId(), first)
         self.assertEqual(wait_gone([first], 5), [])
+
+    def test_quit_reaps_two_warm_workers_and_runs_finalizers(self):
+        # A forced exit skips the POSIX semaphore finalizers even when the exit code is zero.
+        program = """import atexit, runpy
+atexit.register(print, 'finalized', flush=True)
+runpy.run_module('meridiana.gui.backend.shell_compute', run_name='__main__')
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", program, "--serve", "--memory-records", "--parent", str(os.getpid())],
+            input=b"warm\nquit\n", capture_output=True, timeout=120, check=True,
+            env=dict(os.environ, MERIDIANA_WORKERS="2"))
+        warm = next(line for line in result.stdout.splitlines() if line.startswith(b"warm "))
+        workers = [int(pid) for pid in warm.split()[1:]]
+        self.assertEqual(len(workers), 2)
+        self.assertEqual(wait_gone(workers), [])
+        self.assertIn(b"finalized", result.stdout)
+        self.assertNotIn(b"leaked semaphore", result.stderr)
 
     def test_closing_ends_the_process(self):
         pid = self.year()

@@ -18,7 +18,10 @@ def area_names() -> dict:
 def string_why() -> dict:
     """Why a check of the strings (energy/stringing.py, by the key of the check without the input's number)
     fails or warns, and what to do about it."""
+    dc_max = _("The modules' power at STC is above the inverter's maximum DC power of its datasheet. Fewer "
+               "modules, or a larger inverter.")
     return {
+        "dc_max": dc_max,
         "uoc": _("On the coldest morning the open-circuit voltage of the string is highest; above the maximum DC "
                  "voltage of the inverter or of the modules it damages them. Fewer modules in series, or an inverter "
                  "with a higher maximum voltage."),
@@ -66,8 +69,7 @@ def string_why() -> dict:
                        "neutral links instead of them. Check the inverter's part number."),
         "opt_gap": _("On one inverter unit SolarEdge allows at most 5 optimizers between the shortest and the longest "
                      "string. Make the strings more alike."),
-        "opt_dc_max": _("The modules' power at STC is above the inverter's maximum DC power of its datasheet. Fewer "
-                        "modules, or a larger inverter."),
+        "opt_dc_max": dc_max,
         "opt_min_dc": _("SolarEdge's table asks the commercial inverters for 11 kW at STC at least. More modules, or a "
                         "smaller inverter."),
         "opt_hub": _("The Home Hub takes only optimizers with one module each. Choose one module on each optimizer."),

@@ -20,8 +20,8 @@ Rectangle {
     property string lastSelection: ""
     property string selectionAnchor: ""
     color: Theme.colors.panel
-    implicitWidth: M.ControlMetrics.pageSize.tree.width
-    implicitHeight: M.ControlMetrics.pageSize.tree.height
+    implicitWidth: M.AppMetrics.pageSize.tree.width
+    implicitHeight: M.AppMetrics.pageSize.tree.height
     // form E of the kit's tree (Daniel 20/11/2026): the bar's condensed Plex, the air of the density chosen
     FontMetrics { id: rowMetrics; font.family: Theme.barFontFamily; font.pixelSize: Theme.text.body.size }
 
@@ -182,13 +182,13 @@ Rectangle {
             }
             // R637 (Daniel 15/11/2026, the Project card: «mi sembra un po' troppo spazio ancora»): the first level
             // starts at the card's margin (its arrow's box there, nothing more before it), each level
-            // ControlMetrics.treeIndent further; a row of the first level without an arrow (the site) puts its icon in
+            // AppMetrics.treeIndent further; a row of the first level without an arrow (the site) puts its icon in
             // the arrows' column, its text under the groups' text
             readonly property bool topItem: row.modelData.depth === 0 && !row.modelData.group && row.modelData.fold === ""
             Item {
                 // the edges' rule (ControlMetrics): the words and the marks rowPad in from the row's ground
                 anchors { fill: parent; topMargin: row.modelData.group ? Theme.space.M : 0; rightMargin: M.ControlMetrics.rowPad
-                          leftMargin: M.ControlMetrics.rowPad + row.modelData.depth * M.ControlMetrics.treeIndent }
+                          leftMargin: M.ControlMetrics.rowPad + row.modelData.depth * M.AppMetrics.treeIndent }
                 // R575: the group's arrow, as a section's (Section.qml): a click opens or closes it
                 Item {
                     id: arrow
@@ -202,7 +202,7 @@ Rectangle {
                 }
                 Item {
                     id: lead
-                    anchors { fill: parent; leftMargin: row.topItem ? 0 : M.ControlMetrics.treeArrow + Theme.space.XXS }
+                    anchors { fill: parent; leftMargin: row.topItem ? 0 : M.AppMetrics.treeArrow + Theme.space.XXS }
                     // the row's sign on the painted middle of its words' first line, as a check box's (R753: a drawing whose
                     // weight is not in the middle of its square, Phosphor's warehouse, stood above a name with descenders)
                     readonly property real signY: textRow.y + M.ControlMetrics.firstLineMiddle(name.visible ? name : tail) - 8
@@ -225,17 +225,17 @@ Rectangle {
                         id: textRow
                         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
                                   leftMargin: row.modelData.group || row.modelData.kind === "fold" ? 0
-                                            : row.topItem ? M.ControlMetrics.treeArrow + Theme.space.XXS : 22 }
-                        spacing: M.ControlMetrics.treeGap
+                                            : row.topItem ? M.AppMetrics.treeArrow + Theme.space.XXS : 22 }
+                        spacing: M.AppMetrics.treeGap
                         // R665 (Daniel 16/11/2026: «se la scheda si restringe troppo, i nomi scompaiono e si vedono solo
                         // potenze»): a building's or a sub-field's value (its kWp, its modules) is never cut: the name
-                        // gives way to it, cut at its end, and goes when not even ControlMetrics.treeNameLeast of its
+                        // gives way to it, cut at its end, and goes when not even AppMetrics.treeNameLeast of its
                         // characters and the dots fit (the value alone stays, the name in the tooltip)
                         readonly property bool valued: (row.modelData.value || "") !== ""
                         readonly property real valueWidth: valued ? Math.ceil(Theme.measureText(row.modelData.tail, "body", true).width) : 0
                         readonly property real nameRoom: width - valueWidth - spacing
                         readonly property bool nameHidden: valued && nameRoom < Math.ceil(Theme.measureText(
-                            row.modelData.label.substring(0, M.ControlMetrics.treeNameLeast) + "…", "body", true).width)
+                            row.modelData.label.substring(0, M.AppMetrics.treeNameLeast) + "…", "body", true).width)
                         // R575: otherwise the name keeps at least half of a narrow row, the tail (counts, kWp) gives way first
                         M.Label {
                             id: name
@@ -290,9 +290,9 @@ Rectangle {
                 required property var modelData
                 M.Button { objectName: "tree-variant-" + modelData.id; text: modelData.name; active: modelData.active; flat: true; Layout.fillWidth: true
                     onClicked: root.backend.switchVariant(modelData.id) }
-                M.Button { objectName: "tree-variant-rename-" + modelData.id; iconName: "ellipsis"; tip: root.backend.labels.renameVariant; flat: true
+                M.Button { objectName: "tree-variant-rename-" + modelData.id; iconName: "ellipsis"; compact: true; tip: root.backend.labels.renameVariant; flat: true
                     onClicked: root.editName("variant", modelData.id, modelData.name) }
-                M.Button { objectName: "tree-variant-delete-" + modelData.id; iconName: "trash"; tip: root.backend.labels.deleteVariant; flat: true; enabled: !modelData.active
+                M.Button { objectName: "tree-variant-delete-" + modelData.id; iconName: "trash"; compact: true; tip: root.backend.labels.deleteVariant; flat: true; enabled: !modelData.active
                     onClicked: root.backend.deleteVariant(modelData.id) }
             }
         }

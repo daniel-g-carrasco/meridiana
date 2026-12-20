@@ -106,7 +106,10 @@ Rectangle {
             wheelEnabled: false
             WheelHandler { objectName: "sunHourWheel"; onWheel: function(event) { root.wheelHour(event) } }
             onMoved: { if (!pressed) root.commitHour(); else if (!sunRest.running) sunRest.start() }
-            onPressedChanged: if (!pressed) { sunRest.stop(); root.commitHour() }
+            onPressedChanged: {
+                dragGrip.track(hour, pressed, Qt.ArrowCursor)
+                if (!pressed) { sunRest.stop(); root.commitHour() }
+            }
             background: Rectangle {
                 x: hour.leftPadding; y: (hour.height-height)/2; width: hour.availableWidth; height: 4; radius: 2
                 color: Theme.colors.line

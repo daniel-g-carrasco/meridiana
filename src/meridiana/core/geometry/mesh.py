@@ -462,10 +462,12 @@ def building_edges(footprint: list[Point], pitches, base: float = 0.0) -> np.nda
     return np.concatenate(parts) if parts else np.zeros((0, 2, 3))
 
 
-def module_edges(m, along: float, across: float, thickness: float = 0.035) -> np.ndarray:
-    """The outline of a module's face, where module_table draws it."""
+def module_edges(m, along: float, across: float, thickness: float = 0.035, *, midplane=False) -> np.ndarray:
+    """The outline where module_table draws it, on the top face or the layout's midplane."""
     mat, (tx, ty, tz) = _module_transform(m, along, across, thickness)
-    corners = [mat @ np.array(c) + (tx, ty, tz) for c in ((-50, 50, -50), (50, 50, -50), (50, 50, 50), (-50, 50, 50))]
+    face = 0 if midplane else 50
+    corners = [mat @ np.array(c) + (tx, ty, tz)
+               for c in ((-50, face, -50), (50, face, -50), (50, face, 50), (-50, face, 50))]
     return np.array([[a, b] for a, b in zip(corners, corners[1:] + corners[:1], strict=True)], dtype=np.float64)
 
 

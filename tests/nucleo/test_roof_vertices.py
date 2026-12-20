@@ -427,17 +427,17 @@ class Drag(unittest.TestCase):
         px, py = c.project(origin, W, H)
         drag = gizmo.HeightDrag.begin(c, px, py, W, H, origin)
         tx, ty = c.project(origin + gizmo.UP * 1.26, W, H)
-        self.assertAlmostEqual(drag.update(c, tx, ty, W, H), 1.3)
-        self.assertAlmostEqual(drag.update(c, tx, ty, W, H, {"shift"}), 1.26)
+        self.assertAlmostEqual(drag.update(c, tx, ty, W, H), 1.0)
+        self.assertAlmostEqual(drag.update(c, tx, ty, W, H, {"ctrl"}), 1.26)
         self.assertAlmostEqual(drag.update(c, tx, ty, W, H, snaps=False), 1.26, places=2)
         # Orthographic rays make the transverse displacement independent of height.
         c.ortho = True
         px, py = c.project(origin, W, H)
         drag = gizmo.HeightDrag.begin(c, px, py, W, H, origin)
         tx, ty = c.project(origin + gizmo.UP * 1.26, W, H)
-        baseline = drag.update(c, tx, ty, W, H, {"shift"})
+        baseline = drag.update(c, tx, ty, W, H, {"ctrl"})
         self.assertAlmostEqual(baseline, 1.26)
-        self.assertAlmostEqual(drag.update(c, tx + 80, ty, W, H, {"shift"}), baseline)
+        self.assertAlmostEqual(drag.update(c, tx + 80, ty, W, H, {"ctrl"}), baseline)
 
 
 class Everywhere(unittest.TestCase):

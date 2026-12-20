@@ -14,7 +14,7 @@ Report collects the deliverables. The panel on the right lists them with their s
 - **PDF attachments** are embedded in the project when you save it. You can then move or send the `.mer` file alone without losing datasheets and certificates; on opening, Meridiana restores them in its cache. If an attachment was never embedded and its original file can no longer be found, the warning says so clearly.
 - **Variants compared** (Variants > Compare the variants…, Ctrl+Shift+C): production, self-consumption and economics of each variant, side by side.
 
-Before delivery, [Checks](verifiche.md) in Ready for delivery mode collect what needs fixing and checking, defaults and estimates still in use. Other deliverables (dimensioned plan, DXF, IFC4, CSV lists) will come with their tasks.
+Before delivery, in the Report phase the [Checks](verifiche.md) add the values still at their default to what needs fixing and checking; estimates still in use are among the items. Other deliverables (dimensioned plan, DXF, IFC4, CSV lists) will come with their tasks.
 
 <a id="navigare-nellanteprima"></a>
 

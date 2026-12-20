@@ -597,11 +597,84 @@ class MemoryQuota(Base):
         self.assertEqual(len(told), 1)
         self.assertIn(str(len(surfaces)), told[0])
 
+    def test_a_cast_that_crosses_the_guard_is_reported_before_reading(self):
+        result, fine, surfaces, most = self.run_with(quota=1000, base=500, per_cast=400)
+        self.assertEqual(most, 1)
+        self.assertFalse(fine)
+        self.assertCountEqual(result[ij.LEFT_OUT], surfaces)
+
     def test_without_a_quota_everything_is_kept_as_before(self):
         from meridiana.app.work.job import Context
         kept = {}
         ij.run(ij.request_of(project().to_json(), self.weather, None), Context(1, (0, 1), kept, lambda _m: None))
         self.assertEqual(len(kept["casts"]), len(kept["parts"][1]))
+
+
+class PeakMemory(Base):
+    """19/12/2026: the heaviest map of tests/quick/pianta/test_sun_map.py (the shed of Rho filled with modules: their
+    figures with the reflected light, on the processes of R779) through the Center as the window asks it, its peak
+    measured as the worker measures it (each process with its pool, every WATCH_S) and printed. On a PC with less
+    than memory.RESERVE free the job has one process of 2 GiB and no room for new work: the modules' reflected light
+    was refused, 0.8 MiB, and the map stopped as «over the quota» while its process held 311 MB."""
+
+    def heaviest(self):
+        from _fixtures import capannone_rho
+        p = capannone_rho()
+        p.subfields[0].filled = True
+        return p
+
+    def peak(self, label):
+        start = time.perf_counter()
+        handle, got = self.submit(self.request(self.heaviest()), kind=ij.KIND)
+        self.assertTrue(self.until(lambda: got["done"] or got["failed"], 300), "the map has ended")
+        self.assertEqual(got["failed"], [])
+        results = got["done"][0] if isinstance(got["done"][0], list) else [got["done"][0]]
+        self.assertEqual(sum(r["modules"] for r in results), 1, "the modules have their figures")
+        self.assertEqual([r.get(ij.LEFT_OUT, []) for r in results], [[]] * len(results), "no surface left out")
+        count = len(results)
+        print(f"\nsun map, {label}: {count} process(es), peak {handle.peak_memory / 2**20:.0f} MiB of "
+              f"{ij.KIND.memory / 2**20:.0f}, {time.perf_counter() - start:.1f} s")
+        self.assertGreater(handle.peak_memory, 0)
+        self.assertLessEqual(handle.peak_memory, ij.KIND.memory)
+        return count
+
+    def test_the_heaviest_map_ends_within_its_memory(self):
+        self.peak("the PC as it is")
+
+    def test_on_a_pc_short_of_memory_the_map_still_ends(self):
+        from meridiana.core.compute import memory
+        total = (memory.system_memory() or (32 * 2**30, 0))[0] // 2**20
+        with mock.patch.dict(os.environ, {"MERIDIANA_MEMORY_FAKE": f"{total},{memory.RESERVE // 2**20 - 48}"}):
+            self.assertEqual(self.peak("the PC under its reserve"), 1, "one process: no room for more")
+
+
+    def test_example_with_finite_panels_in_one_process(self):
+        """One cold job for both regressions: the example took over 330 s and exceeded 2 GiB."""
+        from meridiana.core.model.model import Project
+        from meridiana.gui.sample import recorded_weather
+
+        project, _ = Project.load(_setup.ROOT / "docs/quick/compat/fixtures/rho.meridiana")
+        weather = self.store / "weather"
+        self.assertTrue(recorded_weather(project, weather))
+        start = time.perf_counter()
+        handle, got = self.submit(ij.request_of(project.to_json(), weather, None))
+        self.assertTrue(self.until(lambda: got["done"] or got["failed"], 180), "example timed out")
+        seconds = time.perf_counter() - start
+        self.assertFalse(got["failed"])
+        result = got["done"][0]
+        self.assertNotIn(ij.LEFT_OUT, result)
+        self.assertEqual(result["read"], 5)
+        fine = {k for k, data in got["events"] if data.get("fine")}
+        self.assertEqual(fine, {"b1:0", "b2:0", "b2:2", "b3:0", "b4:0"})
+        arrays = next(data["arrays"] for k, data in got["events"] if k == ij.MODULES)
+        self.assertEqual(sum(len(a["year"]) for a in arrays), 778)
+        peak = handle.peak_memory / 2**20
+        print(f"\nexample sun map, one process: {seconds:.1f} s, peak {peak:.0f} MiB")
+        with self.subTest(measure="peak MiB"):
+            self.assertGreater(peak, 0)
+            self.assertLess(peak, 700)
+        with self.subTest(measure="elapsed seconds"):
+            self.assertLess(seconds, 150)
 
 
 class RoundEdges(unittest.TestCase):

@@ -70,11 +70,25 @@ class TheCheck(unittest.TestCase):
         return {f.kind for f in confini.audit(self.window(body), strict=True)}
 
     def test_r406_a_text_on_the_status_bar(self):
+        # a card drawn by a page (R754: cardFrame), which cuts nothing; the kit's M.Card masks what leaves it
         self.assertIn('barra-di-stato', self.kinds(
-            'M.Card { width: 300; height: 200; Text { y: 560; text: "sotto la scheda" } }'))
+            'Rectangle { property bool cardFrame: true; width: 300; height: 200; Text { y: 560; text: "sotto la scheda" } }'))
 
     def test_a_text_out_of_its_card(self):
-        self.assertIn('fuori-contenitore', self.kinds('M.Card { width: 300; height: 100; Text { y: 300; text: "fuori" } }'))
+        self.assertIn('fuori-contenitore', self.kinds(
+            'Rectangle { property bool cardFrame: true; width: 300; height: 100; Text { y: 300; text: "fuori" } }'))
+
+    def test_a_text_cut_by_its_card(self):
+        # the kit's card is a Surface: it cuts what leaves it, also under the software renderer, where its content is
+        # drawn by the surface's raster (the walk must see inside it)
+        self.assertIn('tagliato', self.kinds(
+            'M.Card { width: 300; height: 100; Text { y: 60; text: "a metà\\nfuori\\ndalla scheda" } }'))
+
+    def test_a_text_inside_its_card_is_seen(self):
+        window = self.window('M.Card { width: 300; height: 100; Text { text: "dentro" } }')
+        walk = confini._Walk(window)
+        walk.run()
+        self.assertIn('dentro', [text for _shown, text, *_rest in walk.texts])
 
     def test_a_text_out_of_the_window(self):
         self.assertIn('fuori-finestra', self.kinds('Item { x: 780; Text { text: "oltre il bordo della finestra" } }'))
@@ -105,6 +119,12 @@ class TheCheck(unittest.TestCase):
 
     def test_a_field_with_no_room_for_its_value(self):
         self.assertIn('deformato', self.kinds('M.ComboBox { width: 30; model: ["uno"] }'))
+
+    def test_a_card_must_be_reachable_within_the_scroll_range(self):
+        page = 'Flickable { width: 300; height: 100; contentHeight: 800; clip: true; M.Card { %s } }'
+        self.assertNotIn('scheda-grande', self.kinds(page % 'y: 620; width: 280; height: 150'))
+        self.assertIn('scheda-grande', self.kinds(page % 'y: 690; width: 280; height: 150'))
+        self.assertIn('scheda-grande', self.kinds(page % 'y: 620; width: 900; height: 150'))
 
     def test_a_card_larger_than_the_window(self):
         self.assertIn('scheda-grande', self.kinds('M.Card { width: 900; height: 200; title: "grande" }'))

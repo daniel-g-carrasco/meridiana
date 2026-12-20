@@ -38,6 +38,20 @@ Item {
     // R637: the bar in the margin of the card at the page's right (M.ScrollBar.inMargin), and the page as
     // wide as it is (M.PanelPage); otherwise its lane is kept inside the page (R100)
     property bool barInMargin: false
+    // A page whose content meets its sides (Meridiana's results, Daniel 18/12/2026: the charts' section edge to edge of
+    // the card): the page as wide as it is, and the bar in its own right margin over it (the content keeps that margin
+    // free; only the lines and the tables that meet the edge pass under it)
+    property bool barOverContent: false
+    // whether the page fills the zone of a card where the content meets the edges (M.CardLayout flush): asked of what
+    // holds it as the kit's Surface does (Meridiana's page is an Item); its bar reads it from here
+    readonly property bool edgeToEdge: {
+        for (let up = parent; up; up = up.parent) {
+            if (up.flushZone !== undefined) return up.flushZone
+            if (up.surfaceKind !== undefined) break
+        }
+        return false
+    }
+    readonly property bool usesMargin: barInMargin && !edgeToEdge
     readonly property bool keepsHeads: keepHeads
     function keepHead(section) { heads.keep(section) }
     function dropHead(section) { heads.drop(section) }
@@ -54,14 +68,15 @@ Item {
     Flickable {
         id: view
         y: root.airInside ? 0 : root.air
-        width: Math.max(0, root.width - (root.barInMargin ? 0 : Theme.size.SCROLLBAR))
+        width: Math.max(0, root.width - (root.usesMargin || root.barOverContent ? 0 : Theme.size.SCROLLBAR))
         height: Math.max(0, root.height - (root.airInside ? 0 : 2 * root.air))
         contentWidth: width
         contentHeight: page.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         C.ScrollBar.vertical: ScrollBar { id: bar; fades: false; parent: root; flickable: view
-            inMargin: root.barInMargin; x: view.width; height: root.height }
+            inMargin: root.usesMargin || root.barOverContent; x: root.barOverContent ? root.width - width : view.width
+            height: root.height }
         Column {
             id: page
             x: root.leftMargin

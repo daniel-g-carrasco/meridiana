@@ -30,12 +30,13 @@ QtObject {
         close()
         if (again || !key || !mark || typeof helpBook === "undefined" || !helpBook) return
         const entry = helpBook.entry(key)
-        if (!entry.text) return
+        if (!entry.text && !(entry.groups && entry.groups.length)) return
         const made = maker.createObject(mark, {entry: entry, helpPlace: mark.helpPlace !== undefined ? mark.helpPlace : "field",
                                                flicks: scrollers(mark)})
         bubble = made
         root.mark = mark
         made.closed.connect(() => root.forget(made))
+        if (typeof mark.exampleSelected === "function") made.exampleSelected.connect(mark.exampleSelected)
         made.open()
     }
     // the bubble goes when what holds its mark scrolls (Microsoft's teaching tip: a light dismiss)

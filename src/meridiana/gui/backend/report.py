@@ -29,6 +29,7 @@ from . import scroll_log
 from . import report_pages       # imported with the page: never for the first time on a delivery (30 ms)
 from .report_ahead import AheadPreview
 from .report_year import RequestSignals, YearWrite
+from .work import finish
 
 
 WORKER = "meridiana.gui.backend.report_worker"
@@ -756,14 +757,18 @@ class ReportBackend(AheadPreview, QObject):
     def _page_drawn(self, want):
         self._draw_pending.discard(want)
         if not self._draw_pending:
-            self._reset_drawings()
+            self._end_drawings('done')
         self.pageDrawn.emit(want)
 
     @Slot()
     def _reset_drawings(self):
+        self._end_drawings('cancelled')
+
+    def _end_drawings(self, state):
+        """The row of the pages being drawn goes, saying how it ended (work.finish): "done" when all were drawn."""
         self._draw_pending.clear()
         if self._draw_row is not None:
-            self._draw_row.end()
+            finish(self._draw_row, state)
             self._draw_row = None
 
     def close(self):

@@ -68,7 +68,7 @@ def run(request: dict, ctx):
         if candidates is None:
             candidates = candidates_of(options["maker"])
         result = sizing.choose(project, plant.groups_of(project, results), candidates, options["ratio"],
-                               cancelled=stopped).light()     # the plants stay here: the window reads none of them
+                               t_cell_max_year=options.get("t_cell_max_year"), cancelled=stopped).light()     # the plants stay here: the window reads none of them
     else:
         budget = stringing.SearchBudget(limit=100000, cancelled=stopped)
         result = plant.proposal(project, results, search=budget,

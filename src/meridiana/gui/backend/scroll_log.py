@@ -2,7 +2,7 @@
 
 One JSON line per record, times in ms on the monotonic clock (time.perf_counter):
 - ``event``: a wheel or touchpad event as the window receives it (phase, pixelDelta, angleDelta, device, source,
-  Qt's own timestamp); the one backend/touchpad.TouchpadPace
+  Qt's own timestamp); the one meridiana_ifc_qt/touchpad.TouchpadPace
   sends again scaled comes as a second event with the same qt_ms;
 - ``take``: what an area of Controls/Scrolling.qml did with it (area, delta, from, to, how: set, glide, outer, edge);
 - ``coast``: the coast after the fingers left (speed, reach, duration) or why there was none;

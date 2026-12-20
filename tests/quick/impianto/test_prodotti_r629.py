@@ -270,6 +270,30 @@ class Products(unittest.TestCase):
         self.session.undo.undo()
         wait_for(lambda: self.products.rows['inverters'] == '', 10)
 
+    def test_add_a_model_lists_the_models_of_the_maker_at_once(self):
+        """Daniel 10/12/2026: «quando seleziono "aggiungi un modello" sparisce il tasto e non succede nulla. Inoltre
+        vorrei che avesse un minimo di margini armonizzati»."""
+        hand = Gestures(self)
+        first = self.result(hand, 'inverters', 'huawei sun2000 10ktl')
+        hand.click(first)
+        wait_for(lambda: self.products.rows['inverters'] != '', 10)
+        self.addCleanup(lambda: [self.session.undo.undo() for _ in range(2)])
+        hand.click(self.field('inverters'))
+        add = one(self.side, 'productAddModel')
+        self.assertIsNotNone(add)
+        row = add.parentItem()
+        # the button half a space S off the row's top and bottom, the foot's line under it
+        self.assertGreaterEqual(add.y(), 4)
+        self.assertGreaterEqual(row.height() - add.y() - add.height(), 4)
+        hand.click(add)
+        wait_for(lambda: one(self.side, 'productItem:result') is not None, 30)
+        maker = self.session.project.energy['inverters'][0]['record']['manufacturer']
+        self.assertEqual(self.field('inverters').property('text').strip(), maker)
+        hand.click(one(self.side, 'productItem:result'))
+        wait_for(lambda: sum(e['count'] for e in self.session.project.energy['inverters']) == 2, 10)
+        self.assertEqual(hand.clicks, 5)
+        self.assertTrue(all(e['record']['manufacturer'] == maker for e in self.session.project.energy['inverters']))
+
     def test_the_battery_in_two_clicks(self):
         hand = Gestures(self)
         first = self.result(hand, 'batteries', 'luna2000 10')

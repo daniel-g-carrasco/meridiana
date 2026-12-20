@@ -58,6 +58,7 @@ class SceneControls(QObject):
     orbitMode = Property(str, lambda self: self._cfg().orbit, notify=navigationChanged)
     pivotMode = Property(str, lambda self: self._cfg().pivot, notify=navigationChanged)
     pivotHint = Property(bool, lambda self: bool(self._cfg().pivot_hint), notify=navigationChanged)
+    groundMap = Property(bool, lambda self: self._cfg().extra.get('ground_map') is True, notify=navigationChanged)
     # the 3D's edges (study 41, slice E): "full", "moving" (lighter while the view moves), "low"
     edgeQuality = Property(str, lambda self: self._cfg().edges_3d, notify=navigationChanged)
     moveMode = Property(bool, lambda self: self._move, notify=toolChanged)

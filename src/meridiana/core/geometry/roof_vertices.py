@@ -26,7 +26,7 @@ from dataclasses import dataclass
 import numpy as np
 from shapely.geometry import Polygon
 
-from . import roof_join
+from . import roof_join, roofs
 from meridiana.i18n import _, number
 
 GROUND = 0.0            # m: no corner goes under the ground
@@ -124,6 +124,28 @@ def handles(b) -> list[Handle]:
         points = [corners[i][j] for i, j in group]
         out.append(Handle(tuple(group), points[0][0], points[0][1], sum(q[2] for q in points) / len(points)))
     return out
+
+
+def ridge_handles(b):
+    """Keep the indices of the 3D handles. A ridge end belongs to both slopes, even after a height edit."""
+    if b is None or b.roof.type not in ("hip", "gable", "free"):
+        return {}
+    return {i: h for i, h in enumerate(handles(b)) if len(h.corners) > 1 and h.z > b.height + 1e-6}
+
+
+def move_ridge(project, bid, index, point):
+    """One undo step moves all incident corners, leaving the footprint and every height alone."""
+    b = project.building(bid)
+    handle = ridge_handles(b).get(index)
+    if handle is None:
+        raise ValueError(_("there is no such corner"))
+    to_manual(project, b)
+    touched = {i for i, j in handle.corners}
+    _freeze(b, touched)
+    for i, j in handle.corners:
+        b.roof.free_pitches[i]["ring"][j] = list(point)
+    roofs.check_cover(b.footprint, [fp["ring"] for fp in b.roof.free_pitches])
+    settled(b, touched)
 
 
 def obstacle_handles(project, oid: str) -> list[Handle]:

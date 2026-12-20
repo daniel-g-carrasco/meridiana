@@ -1,4 +1,5 @@
-"""The views fill their hosts and keep the card's narrow padding, equal on four sides, after panel gestures (R694)."""
+"""The views fill their hosts and meet the card's edges on four sides, after panel gestures (R694; since Daniel
+14/12/2026 «bordo a bordo»: no padding left round them, the card covers its own corners)."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,10 +60,9 @@ class ViewMargins(unittest.TestCase):
                            central.height() - max(b.y() for a, b in corners))
                 with self.subTest(mode=mode, gesture=gesture, margins=margins):
                     for margin in margins:
-                        # the card's padding as before 16/11 (Space.S): equal on the four sides and narrow,
-                        # Daniel 17/11/2026 on 12 px everywhere: «ma perché i margini delle mappe sono diventati
-                        # improvvisamente più larghi??»
-                        self.assertAlmostEqual(margin, 6, delta=0.01)
+                        # the card's padding was 6 px (Space.S) on the four sides (Daniel 17/11/2026); since Daniel
+                        # 14/12/2026 the views go from edge to edge of the card, after every gesture
+                        self.assertAlmostEqual(margin, 0, delta=0.01)
 
             try:
                 for mode in ('plan', '3d', 'both'):
@@ -81,8 +81,11 @@ class ViewMargins(unittest.TestCase):
                         pump(500)
                         measure(mode, 'reopen' if opened else 'close')
                         self.assertEqual(project.isVisible(), opened)
+                    # the title held at its left end: Meridio, over everything, may stand in its middle
+                    # under the middle: Meridio, over everything, starts in the middle of the views and would take
+                    # the next press on the title (the views edge to edge moved him by 6 px onto it)
                     drag(self.app, win, point(item(win, 'checksTitleDrag')),
-                         point(workspace, workspace.width()/2, workspace.height()/2), steps=20, pause=20)
+                         point(workspace, workspace.width()/2, workspace.height()/2 + 150), steps=20, pause=20)
                     measure(mode, 'float checks')
                     self.assertTrue(item(win, 'checksPanel').property('floating'))
                     drag(self.app, win, point(item(win, 'checksTitleDrag')),

@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QPalett
 
 from meridiana.app.interface import north_sign, theme_colors
 from meridiana.gui.style import design, icons
-from meridiana.gui.style.theme import FONTS, SystemAccent, _font_families
+from meridiana.gui.style.theme import FONTS, SystemAccent, _font_families, mono_font_family
 
 
 def _constants(cls):
@@ -115,10 +115,11 @@ class ThemeTokens(QObject):
         self._maps = {name.lower(): _constants(getattr(design, name))
                       for name in ('Space', 'Radius', 'Type', 'Size', 'Line', 'Motion', 'Layout', 'Bar', 'Icon',
                                    'Stack', 'Highlight', 'Annotation')}
-        self._maps['icon'].update(STROKE=o['iconStroke'], LIGHT_FROM=icons.LIGHT_FROM)
+        self._maps['icon'].update(STROKE=o['iconStroke'], LIGHT_FROM=icons.LIGHT_FROM, LIGHT_MIN_DPR=1.5)
         # the curves are names in design.Motion (it has no Qt): the Quick reads the numbers of its Easing.* (F4)
-        for name in ('EASE', 'EASE_IN', 'EASE_SWING', 'EASE_COAST'):
-            self._maps['motion'][name] = QEasingCurve.Type[getattr(design.Motion, name)].value
+        for name, value in self._maps['motion'].items():
+            if name.startswith('EASE'):
+                self._maps['motion'][name] = QEasingCurve.Type[value].value
         # Read the current Widgets scale, subtract its offset and apply this engine's.
         delta = design.TEXT_SIZES[o['textSize']] - design.TEXT_SIZES[design.text_size()]
         for name in ('TINY', 'CAPTION', 'SMALL', 'BODY', 'TITLE', 'HEADING', 'DISPLAY', 'CONTROL', 'MICRO'):
@@ -141,6 +142,7 @@ class ThemeTokens(QObject):
             app_font.setFamily(self._family)
             QGuiApplication.setFont(app_font)
         self._bar_family = tight or self._family
+        self._mono_family = mono_font_family()
         self._tokens = {k: v for k, v in self._colors.items() if isinstance(v, str)}
         self._tokens.update({'plan_' + k: v for k, v in self._colors['plan'].items()})
         self._tokens.update(body=self._text['body']['size'], title=self._text['title']['size'],
@@ -286,24 +288,6 @@ class ThemeTokens(QObject):
         colours = {key: [c.name() for c in pair] for key, pair in tints(level, self._colors, self._dark).items()}
         return colours | dict(width=size_hint(text, font, design.Size.CHIP, reserve='88').width())
 
-    @Slot(str, float, int, result='QVariantMap')
-    def glyphAxis(self, text, size, weight):
-        """Where a sign's ink stands, from the font's outline, in pixels from the pen's origin on the baseline: `axis`
-        the middle of its lowest separate piece (the dot of «?» or «!»), `top` and `bottom` its ink's edges (R596:
-        HelpMark centres the «?» by its dot and its ink, not by its advance and its line box)."""
-        from PySide6.QtGui import QPainterPath
-        font = QFont(self._family)
-        font.setPixelSize(max(1, round(size)))
-        font.setWeight(QFont.Weight(weight))
-        path = QPainterPath()
-        path.addText(0, 0, font, text)
-        pieces = [polygon.boundingRect() for polygon in path.toSubpathPolygons() if polygon.size() > 2]
-        if not pieces:
-            return dict(axis=QFontMetricsF(font).horizontalAdvance(text) / 2, top=0.0, bottom=0.0)
-        lowest = max(pieces, key=lambda r: r.center().y())
-        box = path.boundingRect()
-        return dict(axis=lowest.center().x(), top=box.top(), bottom=box.bottom())
-
     disabledText = Property(str, lambda self: theme_colors.faded_text(self._colors), notify=changed)
     colors = Property('QVariantMap', lambda self: self._colors, notify=changed)
     status = Property('QVariantMap', lambda self: dict(theme_colors.STATUS), constant=True)
@@ -326,6 +310,7 @@ class ThemeTokens(QObject):
     tokens =Property('QVariantMap', lambda self: self._tokens, notify=changed)
     fontFamily = Property(str, lambda self: self._family, notify=changed)
     barFontFamily = Property(str, lambda self: self._bar_family, notify=changed)
+    monoFontFamily = Property(str, lambda self: self._mono_family, constant=True)
     dark = Property(bool, lambda self: self._dark, notify=changed)
     reducedMotion = Property(bool, lambda self: self._options['reducedMotion'], notify=changed)
     # Daniel 21/11/2026: the change of phase animated (the tab's marker sliding, the pages fading in and out) only

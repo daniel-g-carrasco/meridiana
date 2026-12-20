@@ -26,9 +26,10 @@ ColumnLayout {
     spacing: Theme.space.S
     component HeaderButton: M.Button {
         flat: true
+        compact: !text || !menuArrow
         implicitHeight: Theme.size.CHIP
-        implicitWidth: Math.max(24, contentItem.implicitWidth+8)
-        leftPadding: 4; rightPadding: 4; topPadding: 2; bottomPadding: 2
+        implicitWidth: compact ? implicitHeight : contentItem.implicitWidth + 2 * Theme.space.XS
+        padding: Theme.space.XS
         font.weight: Font.Normal
     }
     RowLayout {
@@ -263,7 +264,7 @@ ColumnLayout {
         visible: !root.low
         Layout.fillWidth: true
         M.Button { objectName: "assistantAttach"; text: root.texts.attachShort; tip: root.texts.attach; Layout.fillWidth: true; enabled: !!root.backend; onClicked: files.open() }
-        M.Button { objectName: "assistantShowView"; flat: true; iconName: "image"; tip: root.texts.view; enabled: root.backend ? root.backend.canShowView : false; onClicked: root.backend.showView() }
+        M.Button { objectName: "assistantShowView"; compact: true; flat: true; iconName: "image"; tip: root.texts.view; enabled: root.backend ? root.backend.canShowView : false; onClicked: root.backend.showView() }
     }
     // R636 (Daniel 15/11/2026: «darei la possibilità alla casella di input di testo di meridio di accettare anche il
     // multiriga se gli si sta scrivendo un messaggio più lungo»): the common field that grows with its text
@@ -273,7 +274,7 @@ ColumnLayout {
         id: question
         objectName: "assistantQuestion"
         Layout.fillWidth: true
-        rightRoom: M.ControlMetrics.questionRoom
+        rightRoom: M.AppMetrics.questionRoom
         maxHeight: Math.floor(root.height / 3)
         placeholderText: root.backend && root.backend.preparationText ? root.backend.preparationText : root.texts.questionPlaceholder
         onActiveFocusChanged: { if (activeFocus && root.backend) root.backend.prepareLocal() }

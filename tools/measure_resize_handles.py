@@ -64,7 +64,7 @@ def measure(app, host):
             if obj.metaObject().indexOfProperty('viewName') >= 0:
                 connect(obj.widthChanged, 'table_width')
                 connect(obj.modelChanged, 'table_model')
-            if obj.objectName() == 'reportPreview':
+            if obj.objectName() == 'exportPreview':
                 connect(obj.pageWidthChanged, 'paper_width')
                 connect(obj.drawnWidthChanged, 'paper_raster_width')
         report = host.parts.controllers['report']

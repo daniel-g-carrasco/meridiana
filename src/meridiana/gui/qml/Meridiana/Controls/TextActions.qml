@@ -68,13 +68,17 @@ QtObject {
         frozenPartial = selected && Math.abs(editor.selectionEnd - editor.selectionStart) < editor.length
         frozenIdentity = identity; frozenMarkdown = markdown; frozenDescription = description; menuActive = true
     }
+    // The menu's end, and what it leaves to do a turn later, when the focus has gone where the click sent it
+    // (finishEnd). The turn later is the menu's own (TextMenu, the table's menu of values), made at its first use: a
+    // timer here weighed on every button and every field. endValid: the target was still valid at one of the ends.
     function end() {
-        const valid = !invalidTarget && available
+        endValid = endValid || (!invalidTarget && available)
         menuActive = false; closingMenu = true
-        Qt.callLater(() => {
-            if (valid && identity === frozenIdentity && pendingExit && editor && !editor.activeFocus && available && focusExit) focusExit()
-            pendingExit = false; closingMenu = false
-        })
+    }
+    property bool endValid: false
+    function finishEnd() {
+        if (endValid && identity === frozenIdentity && pendingExit && editor && !editor.activeFocus && available && focusExit) focusExit()
+        endValid = false; pendingExit = false; closingMenu = false
     }
     function allowed(command) {
         if (!available) return false

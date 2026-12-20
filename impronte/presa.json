@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "group": "presa",
+  "upstream_version": "6d43d0456a2fd92ffb26b85c6ed8455f718ec57d",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/preview_drag.py",
+      "src/meridiana/gui/backend/preview_drag.py"
+    ]
+  ],
+  "replacements": [],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/preview_drag.py",
+      "target": "src/meridiana/gui/backend/preview_drag.py",
+      "sha256": "a220ccd6b979f33f16720e46cd507812f0e81a777cf759bd5a89e011356e6ac3",
+      "baseline_version": "6d43d0456a2fd92ffb26b85c6ed8455f718ec57d"
+    }
+  ]
+}

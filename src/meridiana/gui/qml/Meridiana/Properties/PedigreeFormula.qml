@@ -9,6 +9,8 @@ Item {
     activeFocusOnTab: true
     M.TextActions { id: formulaCopy; target: root; readOnly: true; wholeText: root.formula; copyLabel: textEditing.labels.formula; description: root.result.error || "" }
     C.ContextMenu.menu: M.TextMenu { actions: formulaCopy }
+    function openTextMenu(x, y) { const menu = C.ContextMenu.menu; if (!menu.visible) menu.popup(root, x, y) }
+    M.ContextTap { onRequested: position => root.openTextMenu(position.x, position.y) }
     Keys.onShortcutOverride: event => { event.accepted = event.matches(StandardKey.Copy) }
     Keys.onPressed: event => {
         if (event.matches(StandardKey.Copy)) { formulaCopy.execute("copy"); event.accepted = true }

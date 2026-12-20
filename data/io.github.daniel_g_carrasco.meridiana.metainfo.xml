@@ -57,6 +57,13 @@
   </requires>
 
   <releases>
+    <release version="0.2.4" date="2026-12-20" type="development">
+      <description>
+        <p>Edit roof ridges and module dimensions, sort checks and control assistant access from the window.
+        Large plants calculate shading and reflected light faster. Sun maps use less memory.</p>
+        <p>Linux users can download the signed Flatpak and its signed inventory from the release page.</p>
+      </description>
+    </release>
     <release version="0.2.3" date="2026-12-07" type="development">
       <description>
         <p>Six more interface languages are available. Long report headings wrap in the contents panel.

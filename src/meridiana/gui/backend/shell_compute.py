@@ -39,10 +39,12 @@ def frame_of(path):
 def progress_line(job, line):
     """Both the one-shot and the session process use the same progress protocol."""
     kind, _, payload = line.partition(b' ')
-    if kind in (b'step', b'part'):
+    if kind == b'step':
         done, total, what = payload.decode('utf-8').strip().split(' ', 2)
-        signal = job.step if kind == b'step' else job.part
-        signal.emit(job.generation, float(done), int(total), what)
+        job.step.emit(job.generation, float(done), int(total), what)
+    elif kind == b'part':           # a count inside the hourly step, and the share of the whole year done
+        done, total, year, what = payload.decode('utf-8').strip().split(' ', 3)
+        job.part.emit(job.generation, float(done), int(total), float(year), what)
 
 
 class Worker(QObject):
@@ -50,7 +52,7 @@ class Worker(QObject):
     session's (session.photo()): pickled as it is, made a project in the process (worker)."""
     layout = Signal(int, object, object, object)
     step = Signal(int, float, int, str)
-    part = Signal(int, float, int, str)
+    part = Signal(int, float, int, float, str)
     finished = Signal(int, object, object, object)
 
     def __init__(self, generation, photo, known, cache, parent, spare=None, fingerprint='', year=True, options=None):
@@ -147,6 +149,9 @@ class Calculator(QObject):
 
     _release_idle = Signal(object)
     _mode_changed = Signal(str, object)
+    # Spawn needs time for POSIX semaphore finalizers. Keep the short Windows close deadline.
+    CANCEL_MS = 300
+    SHUTDOWN_MS = CANCEL_MS if os.name == 'nt' else 1500
     GRACE_MS = 30000           # a year waiting for its pool to start (Windows, a loaded machine) checks for a stop late
     RESTARTS = 3                # within a minute: then the years are told the error instead of starting it again
 
@@ -185,7 +190,7 @@ class Calculator(QObject):
         process.finished.connect(process.deleteLater)
         process.write(b'quit\n')
         process.closeWriteChannel()
-        QTimer.singleShot(1000, process, lambda: process.kill() if process.state() != QProcess.ProcessState.NotRunning else None)
+        QTimer.singleShot(self.SHUTDOWN_MS, process, lambda: process.kill() if process.state() != QProcess.ProcessState.NotRunning else None)
 
     def memory_mode_changed(self, mode, share):
         if not self.closing:
@@ -231,7 +236,8 @@ class Calculator(QObject):
         if self.closing or not self.ready or self.current is not None or not self.waiting:
             return
         self.current = self.waiting.pop(0)
-        self.process.write(f'job {self.current.folder}\n'.encode('utf-8'))
+        command = 'job-low' if self.current.options.get('low') else 'job'
+        self.process.write(f'{command} {self.current.folder}\n'.encode('utf-8'))
 
     def _read(self, process):
         if process is not self.process:
@@ -311,6 +317,9 @@ class Calculator(QObject):
         if self.closing:
             return
         self.closing = True
+        # A cancelled computation may still be inside a native call. Only
+        # an idle pool gets the longer POSIX semaphore finalization period.
+        timeout = self.CANCEL_MS if self.current is not None else self.SHUTDOWN_MS
         self.grace.stop()
         for job in [self.current, *self.waiting]:
             if job is not None:
@@ -319,10 +328,17 @@ class Calculator(QObject):
         self.current, self.waiting = None, []
         process = self.process
         if process is not None and process.state() != QProcess.ProcessState.NotRunning:
+            if not self.ready:
+                # still importing, its «ready» not read: no year was sent to it (_next), so no pool and nothing to
+                # finalize; it goes at once. Waited for, closing the window during the first year waited for its
+                # imports and the solar library (1,1 s on Linux) and then its leaving, past SHUTDOWN_MS (killed at 1,5 s)
+                process.kill()
+                process.waitForFinished(500)
+                return
             process.write(b'quit\n')
             process.waitForBytesWritten(100)
             process.closeWriteChannel()
-            if not process.waitForFinished(300):
+            if not process.waitForFinished(timeout):
                 process.kill()
                 process.waitForFinished(500)
 
@@ -334,7 +350,7 @@ class LiveWorker(QObject):
     were read and unpickled here, 0,8-1,6 s of the window on Rho. The layouts first, then the year."""
     layout = Signal(int, object, object, object)
     step = Signal(int, float, int, str)
-    part = Signal(int, float, int, str)
+    part = Signal(int, float, int, float, str)
     finished = Signal(int, object, object, object)
 
     def __init__(self, generation, photo, known, cache, calculator, fingerprint='', options=None, center=None):
@@ -702,17 +718,18 @@ class ShellBridge(Bridge):
         self._piece('bridge.state', self.stateChanged.emit)
 
     def _step(self, generation, done, total, what):
-        """A step of the year awaited: the bar moves (ui/window.py _energy_step)."""
+        """A step of the year awaited: its words (ui/window.py _energy_step). The bar's fraction is the share of the
+        whole year the hourly step tells (_part): a step leaves it where it is."""
         if generation == self.session.generation:
-            self._progress = {'fraction': None if done == HOURLY_PHASE - 1 else done / max(1, total),
+            self._progress = {'fraction': self._progress.get('fraction'),
                               'text': _('Production: {what} ({n} of {total})').format(what=what, n=int(done) + 1, total=total)}
             self.progressChanged.emit()
 
-    def _part(self, generation, done, total, what):
+    def _part(self, generation, done, total, year, what):
         if generation != self.session.generation or not self._busy:
             return
         label = f'{what} ({int(done)}/{total})' if total else what
-        self._progress = {'fraction': done / total if total else None,
+        self._progress = {'fraction': year,
                           'text': _('Production: {what} ({n} of {total})').format(what=label, n=HOURLY_PHASE, total=PHASE_COUNT),
                           'phase': HOURLY_PHASE, 'completed': int(done), 'total': total}
         self.progressChanged.emit()
@@ -832,16 +849,23 @@ def worker(folder, live=False):
                 raise pipeline.Interrupted()
             phases.setdefault(f'{int(done)} {what}', round((time.perf_counter() - start) * 1000))
             print(f'step {done} {total} {what}', flush=True)
-        last_label, last_sent = None, 0.0
+        last_label, last_sent, share = None, 0.0, 0.0
+
+        def overall(fraction):
+            nonlocal share
+            share = fraction
 
         def part(done, total, what):
             nonlocal last_label, last_sent
             now = time.monotonic()
             if what != last_label or (total and done == total) or now - last_sent >= 0.2:
-                print(f'part {done} {total} {what}', flush=True)
+                # a line of the protocol between the two processes, read back with float(): never a number for a reader
+                year = round(share, 4)
+                print(f'part {done} {total} {year} {what}', flush=True)
                 last_label, last_sent = what, now
 
-        energy = pipeline.compute(project, good, cache, fetch=False, progress=progress, detail=part).as_dict()
+        energy = pipeline.compute(project, good, cache, fetch=False, progress=progress, detail=part,
+                                  overall=overall).as_dict()
         metrics = {'worker_ms': (time.perf_counter()-start)*1000, 'layout_ms': (laid - start) * 1000,
                    'live': live, 'pid': os.getpid(),
                    'network_parts_kept': electrical_network._STATS['kept'] - before[0]['kept'],
@@ -871,11 +895,12 @@ def worker(folder, live=False):
 def serve():
     """The process of the computation kept for the session (R478): it imports once, keeps in memory what the years
     made (shading, the inverters' parts of the network, the weather, the pool's processes) within the memory budget,
-    and computes one folder after the other. Lines on stdin: `job <folder>`, `cancel` (the year in hand stops at its
+    and computes one folder after the other. Lines on stdin: `job <folder>` or `job-low <folder>`, `cancel` (the year in hand stops at its
     next step), the end of the file (the window has gone: so does this process, with its pool). On stdout: `ready
     <pid>` once, then for each job its `layout`, `step` lines and `done`."""
     # first of all, before any thread or process: the window's commands for this process alone (R478, Windows)
     channel = _own_stdin()
+    import queue
     import threading
     from meridiana import i18n  # noqa: F401
     from meridiana.app import jobs  # noqa: F401
@@ -903,31 +928,38 @@ def serve():
     i18n.setup_as_window()
     lock = threading.Lock()
     waiting = []
-    running = []
+    running = False
+    # Linux ties a spawned child's parent-death signal to its creating
+    # thread. Keep that thread alive across years. A background job lowers
+    # its thread's priority irreversibly, so it has a separate owner.
+    inboxes = {'job': queue.SimpleQueue(), 'job-low': queue.SimpleQueue()}
 
     def idle():
         if '--memory-records' in sys.argv and os.environ.get(resources.variable('MEMORY_IDLE_WORKERS')) != '0':
             print('idle', procmem.private(tree=True) or 0, flush=True)
 
-    def run(folder):
-        try:
-            worker(Path(folder), live=True)
-        finally:
-            idle()
-            print('done', flush=True)
-            with lock:
-                running.clear()
-                if waiting:
-                    start(waiting.pop(0))
+    def run(inbox):
+        nonlocal running
+        while (folder := inbox.get()) is not None:
+            try:
+                worker(Path(folder), live=True)
+            finally:
+                idle()
+                print('done', flush=True)
+                with lock:
+                    running = False
+                    if waiting:
+                        start(*waiting.pop(0))
 
-    def start(folder):
-        # cleared here, before the year's thread starts: a cancel read just after the job is this job's (cleared in
-        # the thread, it was lost, and the year went on to its end)
+    def start(command, folder):
+        nonlocal running
+        # Clear before dispatch so a cancellation immediately after a job is kept.
         resources.STOP.clear()
-        # each year on a thread of its own: a year in the background lowers its thread, not the process (R461)
-        thread = threading.Thread(target=run, args=(folder,), name='meridiana-year', daemon=True)
-        running.append(thread)
-        thread.start()
+        running = True
+        inboxes[command].put(folder)
+
+    for name, inbox in inboxes.items():
+        threading.Thread(target=run, args=(inbox,), name='meridiana-' + name, daemon=True).start()
 
     idle()
     print('ready', os.getpid(), flush=True)
@@ -935,12 +967,12 @@ def serve():
         word, _sep, rest = line.strip().partition(' ')
         if word == 'quit':
             break
-        if word == 'job' and rest:
+        if word in inboxes and rest:
             with lock:
                 if running:
-                    waiting.append(rest)
+                    waiting.append((word, rest))
                 else:
-                    start(rest)
+                    start(word, rest)
         elif word == 'mode':
             mode, _, fraction = rest.partition(' ')
             resources.apply_parent_mode(mode, float(fraction) if fraction else None)
@@ -955,9 +987,13 @@ def serve():
             print('warm', *sorted(found), flush=True)
     # the window has gone, said so or closed this pipe: nothing more to compute; the pool goes with this process
     resources.STOP.set()
-    resources.shutdown()
-    sys.stdout.flush()
-    os._exit(0)
+    with lock:
+        waiting.clear()
+    # Return through Python's normal shutdown so spawn can release its semaphores.
+    # The window still bounds this wait if a computation cannot stop.
+    resources.shutdown(wait=True)
+    for inbox in inboxes.values():
+        inbox.put(None)
 
 
 def _own_stdin() -> int:

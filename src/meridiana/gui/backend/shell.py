@@ -5,7 +5,6 @@ from PySide6.QtGui import QFont, QPainterPath
 
 from meridiana.app.interface import arrangement, help as help_catalog, layout_commands, phases, shortcuts
 from meridiana import i18n
-from meridiana.core.rules import checks
 from meridiana.core.model import model
 from meridiana.core.geometry import props
 from meridiana.i18n import _, ngettext, number
@@ -36,19 +35,19 @@ def labels():
         all='All', fail='To fix', warn='To check', ok='Passed', info='To know', calculating='Computing…',
         ready='Select, inspect, change', modules='modules', year='Production', daily='Energy, kWh',
         empty='Nothing selected', meridio='Meridio',
+        enableMeridio='Enable Meridio', disableMeridio='Disable Meridio',
         plan='Plan', view3d='3D', both='Plan and 3D side by side', close='Close', closeCard='Close the panel; View > Panels brings it back',
         altTabs='Alt: as tabs',
         zoomIn='Zoom in', zoomOut='Zoom out', help='Help', panels='Panels',
         plant='Plant', deliverables='Deliverables', data='Data',
         site='Site', buildings='Buildings', subfields='Sub-fields', exclusions='Exclusions',
         latitude='Latitude', longitude='Longitude', address='Address',
-        byLevel='By level', byObject='By object', byArea='By area', thisPhase='This phase',
-        thisObject='This object', base='Base', newVariant='New variant', settings='Settings',
+        base='Base', newVariant='New variant', settings='Settings',
         appearance='Appearance', theme='Theme', light='Light', dark='Dark', accent='Accent colour',
         font='Font', textSize='Size of the text', small='Small (12 px)', medium='Medium (13 px)', large='Large (14 px)',
         reducedMotion='Less motion', restore='Restore the default layout',
         dock='Dock', float='Float', group='Group', ungroup='Ungroup', cancel='Cancel',
-        noSelection='Nothing selected', noResults='Nothing computed yet.',
+        noSelection='Nothing selected',
         placeholder='not available', guide='Help',
         system='System', backgrounds='Backgrounds',
         selectHint='Click: select · Wheel: zoom · Middle button: pan',
@@ -63,10 +62,6 @@ def labels():
 class ShellController(QObject):
     closeRequested = Signal()
     changed = Signal()
-    # the counts of the checks on a signal of their own: an answer of the checks' job asks QML for those alone, not for
-    # every binding of the shell (R598: 17-20 ms on screen for each answer, 14/11/2026). Since R623 the status bar shows
-    # no counts; they feed the filters of Shell/ChecksPanel.qml, the panel of a window without the Properties part.
-    checksCounted = Signal()
     commandEnabledChanged = Signal()
     catalogChanged = Signal()
     commandRequested = Signal(str)
@@ -93,6 +88,10 @@ class ShellController(QObject):
     projectDirtyChanged = Signal()
     planStatusChanged = Signal()
     noticeChanged = Signal()
+    # the assistant connected with Help > Connect an assistant (backend/mcp_link.py): the kit's ShellController part
+    assistantChanged = Signal()
+    messageChanged = Signal()
+    closed = Signal()               # the window is going: the link ends (QuickWindow.close)
 
     def __init__(self, bridge, parent=None):
         super().__init__(parent)
@@ -109,7 +108,6 @@ class ShellController(QObject):
         self._notice_fading = False
         self._notice_generation = 0
         self._notice_of = ''            # the sentence the kind belongs to
-        self.checks_provider = None
         from .shell_tips import tips
         self.tips = tips()
         bridge.stateChanged.connect(self.changed)
@@ -118,9 +116,10 @@ class ShellController(QObject):
         if hasattr(bridge, 'noticed'):
             bridge.noticed.connect(lambda text: self._tell(text, 20000))
         bridge.objectsChanged.connect(self.changed)
-        bridge.checksChanged.connect(self.checksCounted)
         bridge.selectionChanged.connect(self.changed)
         self._command_enabled = None
+        self._assistant = self._assistant_review = None
+        self._message = {}
         self.changed.connect(self._enabled_changed)
 
     def _enabled_state(self):
@@ -316,21 +315,6 @@ class ShellController(QObject):
     def backgrounds(self):
         return [dict(id=key, text=text) for key, text in background_names().items()]
 
-    @Slot(str, 'QVariantList', str, bool, bool, result='QVariantList')
-    def checkGroups(self, by, levels, phase, phase_only, object_only):
-        rows = [checks.Item(**r) for r in self.bridge._checks]
-        names = {(row['kind'], row['oid']): row['name'] for row in self.bridge._objects}
-        names['site', ''] = self.bridge.session.project.name
-        selected = self.bridge.session.selection
-        if phase_only:
-            rows = [row for row in rows if checks.shown_in_phase(row, phase)]
-        if object_only:
-            rows = [row for row in rows if tuple(row.target[:2]) == selected]
-        if levels:
-            rows = [row for row in rows if row.level in levels]
-        return [dict(key=':'.join(g.key), text=g.name, level=g.level, closed=g.closed,
-                     rows=[vars(rows[n]) for n in g.items]) for g in checks.grouped(rows, by, names, profile_id=self.bridge.session.project.regulatory_profile)]
-
     @Slot(str, str, bool, bool, result=str)
     def panelTip(self, command, title, seen, covered):
         """What a click on a card's button does, said as it is: hidden or shown, never closed."""
@@ -349,13 +333,6 @@ class ShellController(QObject):
         what = (_('{side}: {cards}') if cards.get('shown') else _('{side}, hidden: {cards}')).format(side=side, cards=names)
         keys = self._bindings.get('side_left', ()) if edge == 'left' else ()
         return f'{what} ({keys[0]})' if keys else what
-
-    @Property('QVariantList', notify=checksCounted)
-    def checkCounts(self):
-        words = checks.level_names()
-        counts = self.checks_provider.counts if self.checks_provider else {
-            level: sum(r['level'] == level for r in self.bridge._checks) for level in checks.LEVELS}
-        return [dict(id=level, text=words[level], count=counts.get(level, 0)) for level in checks.LEVELS]
 
     @Property('QStringList', notify=changed)
     def stalePhases(self):
@@ -436,8 +413,55 @@ class ShellController(QObject):
         return self._notice_kind if self._notice and self._notice == self._notice_of else ''
 
     noticeKind = Property(str, _kind, notify=noticeChanged)
+    # the words the kit's shell parts read from the shell (Shell/StatusBar.qml: saveAs, close, undo): the window's own
+    words = Property('QVariantMap', lambda self: labels(), constant=True)
     noticeAction = Property(str, lambda self: getattr(self, '_notice_action', '') if self._kind() else '', notify=noticeChanged)
     noticeFading = Property(bool, lambda self: self._notice_fading and bool(self._kind()), notify=noticeChanged)
+
+    # --- the assistant's link: its request in the DialogLayer, its trust in the status bar, its messages (the kit's
+    # gui/casa/shell.py, ee6873b; Meridiana's messages with actions are its own dialog, DialogLayer's assistantMessage)
+    assistantReview = Property(QObject, lambda self: self._assistant_review, notify=assistantChanged)
+    # the sign of a trusted session in the status bar (review B3 of 11/12/2026): a padlock, a click ends the trust
+    assistantLinked = Property(bool, lambda self: bool(self._assistant and self._assistant.linked),
+                               notify=assistantChanged)
+    assistantTrusted = Property(bool, lambda self: bool(self._assistant and self._assistant.trusted),
+                                notify=assistantChanged)
+    assistantTip = Property(str, lambda self: self._assistant.command.tip if self._assistant else '',
+                            notify=assistantChanged)
+    message = Property('QVariantMap', lambda self: {'title': self._message.get('title', ''),
+                                                    'message': self._message.get('message', ''),
+                                                    'actions': [{'text': a['text']} for a in self._message.get(
+                                                        'actions', ())]}, notify=messageChanged)
+
+    def use_assistant(self, link):
+        """The window's assistant link (backend/mcp_link.py)."""
+        self._assistant, self._assistant_review = link, link.review
+        link.changed.connect(self.assistantChanged)
+        self.assistantChanged.emit()
+
+    @Slot()
+    def endAssistantTrust(self):
+        if self._assistant is not None:
+            self._assistant.end_trust()
+
+    def tell(self, title, text, actions=()):
+        """A sentence in a window of its own with the actions it offers besides Close: [{'text', 'run'}]; one closes the
+        window and runs (the kit's tell, Quotario's of 27/11/2026)."""
+        self._message = {'title': title, 'message': text, 'actions': list(actions)}
+        self.messageChanged.emit()
+
+    @Slot(int)
+    def messageAction(self, index):
+        actions = self._message.get('actions', ())
+        self.closeMessage()
+        if 0 <= index < len(actions):
+            actions[index]['run']()
+
+    @Slot()
+    def closeMessage(self):
+        if self._message:
+            self._message = {}
+            self.messageChanged.emit()
 
     @Slot(str, result=bool)
     def available(self, command):

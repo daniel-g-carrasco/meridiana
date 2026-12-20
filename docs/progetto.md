@@ -188,6 +188,12 @@ componenti e le pagine; `paper/` la relazione su carta; `style/` scale, tema, ic
 
 ## 4. Rilascio e pacchetti
 
+### 0.2.4 (20/12/2026)
+
+Il tag avvia il workflow di rilascio. Lo stesso flusso costruisce i pacchetti Windows e richiama
+la build Flatpak. Firma installer, archivio portabile, bundle Linux e inventario del bundle.
+Il commento firmato include il tag. Le distinte per piattaforma permettono di verificare le versioni distribuite.
+
 ### Come si fa oggi (release 0.2.0, 09/11/2026)
 
 La prima release pubblicata è la 0.2.0 (https://github.com/daniel-g-carrasco/meridiana/releases/tag/v0.2.0), con la finestra Qt Quick. Si fa da questo PC, non dal CI; i paragrafi dopo questa sezione sono la storia del 25/10 (finestra Widgets, zip portabile, release dal CI) e valgono solo dove questa non dice altro.

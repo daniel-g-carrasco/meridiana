@@ -15,6 +15,8 @@ def prepare(provider, system, specs):
     this process; the second worker rechecks the server after the first finishes.
     """
     with _LOCK:
+        if provider.stop.is_set():
+            return "cancelled"
         http = local._session(getattr(provider, "session", None))
         base = provider.base_url.rstrip("/")
         if isinstance(provider, providers.Ollama):
@@ -35,20 +37,32 @@ def prepare(provider, system, specs):
                 return "loaded"
             size = model.gb if model else 0
         memory = system_memory()
+        if provider.stop.is_set():
+            return "cancelled"
         if not size or memory is None or local.need_gb(size) > memory[1] / local.GB:
             return "memory"
         if isinstance(provider, providers.Ollama):
             body = provider.request(system, [], specs, provider._think(http), predict=1)
+            if provider.stop.is_set():
+                return "cancelled"
             response = http.post(base + "/api/chat", json=body, stream=True,
                                  timeout=(providers.LOCAL_CONNECT_S, providers.LOCAL_READ_S))
+            provider._response = response
             try:
+                if provider.stop.is_set():
+                    return "cancelled"
                 if response.status_code != 200:
                     raise providers._http_error(response.status_code, providers._body_text(response))
                 # Consume the stream to finish evaluating the fixed prefix; no answer reaches the view.
                 list(provider._read_lines(response))
             finally:
+                provider._response = None
                 response.close()
         else:
-            from dataclasses import replace
-            list(replace(provider, max_tokens=1).stream(system, [], specs))
+            limit = provider.max_tokens
+            provider.max_tokens = 1
+            try:
+                list(provider.stream(system, [], specs))
+            finally:
+                provider.max_tokens = limit
         return "prepared"

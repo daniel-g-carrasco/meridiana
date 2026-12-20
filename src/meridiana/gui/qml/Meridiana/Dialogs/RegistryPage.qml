@@ -1,13 +1,67 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Dialogs as D
+import Meridiana.Dialogs as D
 import Meridiana.Theme
 import Meridiana.Controls as M
 
 Item {
     id: root
     property var backend
+    property var editingClient: null
+    property var editingJob: null
+    Component.onCompleted: if (backend) backend.refreshRegistry("")
     property string selectedClient: ""
+    property string moving: ""
+    property string issue: ""
+    function newJob() {
+        selectedClient = editingClient ? editingClient.id : ""
+        editingJob = null
+        jobName.clear()
+        jobCode.clear()
+        reserved.checked = false
+        backend.selectJob("")
+    }
+    function newClient() {
+        editingClient = null
+        clientName.clear()
+        if (!editingJob) selectedClient = ""
+    }
+    function refresh() {
+        newJob()
+        newClient()
+        backend.reload()
+    }
+    Timer {
+        interval: root.backend ? root.backend.warningInterval : 0
+        repeat: true
+        running: root.visible && !!root.backend
+        onTriggered: root.issue = root.backend.warnings()
+    }
+    M.Dialog {
+        id: confirm
+        property string kind
+        property var row
+        function ask(type, item) {
+            kind = type
+            row = item
+            open()
+        }
+        rejectText: root.backend ? root.backend.labels.cancel : ""
+        acceptText: root.backend ? root.backend.labels.deleteRecord : ""
+        acceptOnReturn: false
+        onAccepted: {
+            if (root.backend.remove(kind, row.id, row.updated || "")) {
+                if (kind === "client") root.newClient()
+                if (kind === "job") root.newJob()
+            }
+        }
+        M.ReadableText {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: root.backend && confirm.row ? root.backend.labels.confirm + "\n" +
+                (confirm.row.name || confirm.row.path) : ""
+        }
+    }
     property bool exportConsent: false
     ColumnLayout {
         anchors.fill: parent
@@ -15,7 +69,7 @@ Item {
         RowLayout {
             M.Button {
                 text: root.backend ? root.backend.labels.import : ""
-                onClicked: importFile.open()
+                onClicked: files.ask({kind: "open", purpose: "import", filters: files.jsonFilters})
             }
             M.Button {
                 text: root.backend ? root.backend.labels.export : ""
@@ -24,14 +78,24 @@ Item {
                     if (root.backend.hasReservedJobs())
                         warning.open();
                     else
-                        exportFile.open();
+                        files.saveRegistry();
                 }
             }
             M.Button {
-                visible: root.backend && root.backend.state.canApplyImport
+                visible: !!root.backend && !!root.backend.state.canApplyImport
                 text: root.backend ? root.backend.labels.apply : ""
                 onClicked: root.backend.applyImport()
             }
+            M.Button {
+                text: root.backend ? root.backend.labels.reload : ""
+                onClicked: root.refresh()
+            }
+        }
+        M.ReadableText {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            visible: text.length > 0
+            text: root.backend ? [root.backend.status, root.issue, ...(root.backend.state.summary || [])].filter(v => !!v).join("\n") : ""
         }
         M.TextField {
             Layout.fillWidth: true
@@ -57,9 +121,13 @@ Item {
                             required property var modelData
                             width: parent.width
                             text: modelData.name
-                            active: root.selectedClient === modelData.id
+                            active: !!root.editingClient && root.editingClient.id === modelData.id
                             flat: true
-                            onClicked: root.selectedClient = modelData.id
+                            onClicked: {
+                                root.editingClient = modelData
+                                clientName.text = modelData.name
+                                if (!root.editingJob) root.selectedClient = modelData.id
+                            }
                         }
                     }
                     M.CopyLabel {
@@ -71,11 +139,24 @@ Item {
                         objectName: "registry_client_name"
                     }
                     M.Button {
+                        objectName: "registry_save_client"
                         text: root.backend ? root.backend.labels.saveClient : ""
                         onClicked: {
-                            if (root.backend.saveClient(clientName.text))
-                                clientName.clear();
+                            const row = root.editingClient
+                            if (root.backend.saveClient(row ? row.id : "", row ? row.updated : "", clientName.text)) {
+                                root.newClient()
+                                if (row && !root.editingJob) root.selectedClient = row.id
+                            }
                         }
+                    }
+                    M.Button {
+                        text: root.backend ? root.backend.labels.client : ""
+                        onClicked: root.newClient()
+                    }
+                    M.Button {
+                        visible: !!root.editingClient
+                        text: root.backend ? root.backend.labels.deleteRecord : ""
+                        onClicked: confirm.ask("client", root.editingClient)
                     }
                 }
             }
@@ -99,7 +180,14 @@ Item {
                             text: modelData.code + "  " + modelData.name
                             flat: true
                             active: root.backend.state.selectedJob === modelData.id
-                            onClicked: root.backend.selectJob(modelData.id)
+                            onClicked: {
+                                root.editingJob = modelData
+                                root.selectedClient = modelData.client_id
+                                jobCode.text = modelData.code
+                                jobName.text = modelData.name
+                                reserved.checked = modelData.reserved
+                                root.backend.selectJob(modelData.id)
+                            }
                         }
                     }
                     M.CopyLabel {
@@ -107,6 +195,7 @@ Item {
                     }
                     M.TextField {
                         id: jobCode
+                        objectName: "registry_job_code"
                         width: parent.width
                         maximumLength: 5
                     }
@@ -115,6 +204,7 @@ Item {
                     }
                     M.TextField {
                         id: jobName
+                        objectName: "registry_job_name"
                         width: parent.width
                     }
                     M.CopyLabel {
@@ -122,7 +212,7 @@ Item {
                     }
                     M.ComboBox {
                         width: parent.width
-                        options: root.backend ? root.backend.state.clients.map(c => ({
+                        options: root.backend ? root.backend.state.allClients.map(c => ({
                                     value: c.id,
                                     label: c.name
                                 })) : []
@@ -134,13 +224,23 @@ Item {
                         text: root.backend ? root.backend.labels.reserved : ""
                     }
                     M.Button {
+                        objectName: "registry_save_job"
                         text: root.backend ? root.backend.labels.saveJob : ""
                         onClicked: {
-                            if (root.backend.saveJob(jobCode.text, jobName.text, root.selectedClient, reserved.checked)) {
-                                jobName.clear();
-                                jobCode.clear();
-                            }
+                            const row = root.editingJob
+                            if (root.backend.saveJob(row ? row.id : "", row ? row.updated : "",
+                                                     jobCode.text, jobName.text, root.selectedClient, reserved.checked))
+                                root.newJob()
                         }
+                    }
+                    M.Button {
+                        text: root.backend ? root.backend.labels.job : ""
+                        onClicked: root.newJob()
+                    }
+                    M.Button {
+                        visible: !!root.editingJob
+                        text: root.backend ? root.backend.labels.deleteRecord : ""
+                        onClicked: confirm.ask("job", root.editingJob)
                     }
                 }
             }
@@ -160,46 +260,77 @@ Item {
                     }
                     Repeater {
                         model: root.backend ? root.backend.state.folders : []
-                        delegate: M.CheckBox {
+                        delegate: Column {
                             required property var modelData
                             width: parent.width
-                            text: modelData.path
-                            checked: modelData.manifest_consent
-                            enabled: root.backend.state.jobDetail && !root.backend.state.jobDetail.reserved
-                            onToggled: root.backend.manifestConsent(modelData.id, checked)
+                            M.ReadableText { width: parent.width; wrapMode: Text.Wrap; text: modelData.path }
+                            M.CheckBox {
+                                width: parent.width
+                                text: root.backend.labels.manifest
+                                checked: modelData.manifest_consent
+                                enabled: !root.backend.state.jobDetail.reserved
+                                onToggled: root.backend.manifestConsent(modelData.id, checked)
+                            }
+                            M.Button {
+                                text: root.backend.labels.move
+                                onClicked: { root.moving = modelData.id; files.ask({kind: "folder", purpose: "folder"}) }
+                            }
+                            M.Button {
+                                text: root.backend.labels.unlink
+                                onClicked: confirm.ask("folder", modelData)
+                            }
                         }
                     }
                     M.Button {
                         text: root.backend ? root.backend.labels.folder : ""
-                        enabled: root.backend && !!root.backend.state.selectedJob
-                        onClicked: folder.open()
+                        enabled: !!root.backend && !!root.backend.state.selectedJob
+                        onClicked: { root.moving = ""; files.ask({kind: "folder", purpose: "folder"}) }
+                    }
+                    M.CopyLabel { text: root.backend ? root.backend.labels.series : "" }
+                    Repeater {
+                        model: root.backend ? root.backend.state.projects : []
+                        delegate: Column {
+                            required property var modelData
+                            width: parent.width
+                            M.ReadableText { width: parent.width; wrapMode: Text.Wrap; text: modelData.title + "\n" + modelData.path }
+                            M.Button {
+                                text: root.backend.labels.unlink
+                                onClicked: confirm.ask("project", modelData)
+                            }
+                        }
+                    }
+                    M.Button {
+                        text: root.backend ? root.backend.labels.project : ""
+                        enabled: !!root.backend && !!root.backend.state.selectedJob
+                        onClicked: files.ask({kind: "open", purpose: "project"})
                     }
                 }
             }
         }
     }
-    D.FileDialog {
-        id: importFile
-        nameFilters: ["JSON (*.json)"]
-        onAccepted: root.backend.importRegistry(selectedFile.toString())
-    }
-    D.FileDialog {
-        id: exportFile
-        fileMode: D.FileDialog.SaveFile
-        nameFilters: ["JSON (*.json)"]
-        defaultSuffix: "json"
-        onAccepted: root.backend.exportRegistry(selectedFile.toString(), root.exportConsent)
-    }
-    D.FolderDialog {
-        id: folder
-        onAccepted: root.backend.linkFolder(selectedFolder.toString())
+    D.SystemFileDialog {
+        id: files
+        readonly property var jsonFilters: ["JSON (*.json)"]
+        function saveRegistry() {
+            ask({kind: "save", purpose: "export", filters: jsonFilters, suffix: "json"})
+        }
+        onAccepted: (purpose, chosen) => {
+            const url = chosen.toString()
+            if (purpose === "import") root.backend.importRegistry(url)
+            else if (purpose === "export") root.backend.exportRegistry(url, root.exportConsent)
+            else if (purpose === "project") root.backend.linkProject(url)
+            else if (purpose === "folder") {
+                if (root.moving) root.backend.moveLink(root.moving, url)
+                else root.backend.linkFolder(url)
+            }
+        }
     }
     // R21-F2: the warning before an export with reserved texts is a window (M.Dialog), its two buttons in its bar
     M.Dialog {
         id: warning
         rejectText: root.backend ? root.backend.labels.cancel : ""
-        acceptText: root.backend ? root.backend.labels.export : ""
-        onAccepted: { root.exportConsent = true; exportFile.open() }
+        acceptText: root.backend ? root.backend.labels.confirmExport : ""
+        onAccepted: { root.exportConsent = true; files.saveRegistry() }
         M.ReadableText {
             text: root.backend ? root.backend.labels.reservedExport : ""
             wrapMode: Text.WordWrap

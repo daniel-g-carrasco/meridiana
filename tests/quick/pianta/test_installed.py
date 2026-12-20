@@ -6,6 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtTest import QTest
 
+import _setup
 from meridiana.core.model import model
 from meridiana.gui.application import QuickWindow, create_app
 from quick.gestures import item, pump, wait_for
@@ -24,8 +25,9 @@ class Installed(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         cls.host = QuickWindow(model.Project(), Path(cls.temp.name), real_views=True)
         cls.root, cls.c = cls.host.window, cls.host.plan
-        cls.root.resize(1600, 960)
-        cls.root.show()
+        # the window at the size the tests mean, also where the screen is smaller (offscreen: 800 x 800, where the
+        # plan beside the 3D view was 92 px wide and a sweep of 60 px left it)
+        _setup.show_fixture(cls.root, (1600, 960))
         wait_for(cls.root.isExposed)
         cls.plan = item(cls.root, 'plan')
         pump(100)

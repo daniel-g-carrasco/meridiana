@@ -10,6 +10,7 @@ charts of the report, and what the system says for the look.
 from __future__ import annotations
 
 import sys
+from functools import cache
 
 from PySide6.QtCore import QObject, QProcess, Signal, Slot
 from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QPalette
@@ -257,3 +258,16 @@ def _register_for_charts(path, family: str, weight: int) -> None:
             cached.cache_clear()
     except (ImportError, AttributeError, TypeError) as error:
         log.complain("fonts for the charts", error)
+
+
+@cache
+def mono_font_family() -> str:
+    """IBM Plex Mono, the font of the examples in a field's help (the kit, 10/12/2026); "" when it is not read."""
+    folder = paths.shipped("fonts", FONTS["plex"]["dir"])
+    f = folder / "IBMPlexMono-Regular.ttf" if folder is not None else None
+    fid = QFontDatabase.addApplicationFont(str(f)) if f is not None and f.exists() else -1
+    families = QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
+    if not families:
+        log.complain("fonts", OSError(f"{f} could not be loaded"))
+        return ""
+    return families[0]

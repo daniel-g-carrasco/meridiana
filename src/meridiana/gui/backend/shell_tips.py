@@ -1,6 +1,6 @@
 """Command explanations copied from ui/window.py; the source stays untouched."""
 from meridiana.i18n import _
-from meridiana.app.interface import arrangement
+from meridiana.app.interface import arrangement, navigation
 
 
 def tips():
@@ -12,8 +12,8 @@ def tips():
         'tool_exclusion': _('Draw a skylight, vent, plant or walkway'),
         'tool_row': _('Draw a row of modules in a sub-field: two clicks, with its module and gaps'),
         'row_new_area': _('Draw a separate row beside an area using the module and mounting chosen for new areas'),
-        'tool_move': _('Move the selection by two points or a value typed; R inside Move turns it, Ctrl held at the click makes a copy'),
-        'tool_rotate': _('Turn the selection about its middle, in steps of 15°, or by an angle typed'),
+        'tool_move': _('Move the selection by two points or a value typed; R inside Move turns it, Alt held at the click makes a copy') + '\n' + navigation.move_hint(),
+        'tool_rotate': navigation.rotate_hint(),
         'tool_measure': _('Measure distances and heights: the measures stay on the plan until removed; with Select a click on one chooses it, Delete removes it, Ctrl+C copies it'),
         'measure_clear': _('Every measure made is removed; they are never saved with the project'),
         'measure_distance': _('Measure along a path: every click adds a segment, Enter or a double click ends'),

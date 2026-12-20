@@ -1,6 +1,7 @@
 import QtQuick
 import Meridiana.Measure
-import "CameraMath.js" as Cam
+import Meridiana.Theme
+import "../../Scene3D/CameraMath.js" as Cam
 
 Item {
     id: overlay
@@ -101,6 +102,18 @@ Item {
             ortho:cam.ortho,halfHeight:Cam.halfHeight(cam),tangent:Math.tan(cam.fov*Math.PI/360),
             aspect:width/viewport.sceneHeight,far:Cam.CLIP,ground:viewport.sceneBackend.contextModels.length===0},
                                           segments:segments,points:points})
+    }
+    DrawingMenuGuard {
+        parent: overlay.viewport
+        drawing: viewport.measuring || viewport.placing
+        onRightPress: (at, modifiers) => {
+            if (viewport.measuring) {
+                viewport.measureSeen = -1
+                viewport.measurePointer = at
+                viewport.measureMods = modifiers
+                viewport.measureAt("move", at.x, at.y, MeasureKeys.bits(modifiers))
+            } else viewport.placeAt("move", at.x, at.y, viewport.mods(modifiers))
+        }
     }
     Component.onCompleted: Qt.callLater(requestVisibility)
     MeasureLayer {

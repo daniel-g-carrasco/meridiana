@@ -219,13 +219,18 @@ def inverter_entries(energy: dict | None) -> list[dict]:
     return out
 
 
+def wanted_ratio(energy: dict | None) -> float:
+    """The DC/AC ratio the designer asks of the inverters (the Plant's «DC/AC ratio wanted»), the program's when none."""
+    return float((energy or {}).get("dc_ac_ratio") or EnergySettings.dc_ac_ratio)
+
+
 def inverters_of(project, p_stc_w: float) -> list[InverterSpec]:
     """One InverterSpec for each inverter chosen, with its count, in the order of the list; without one that has
     a nominal power, one sized at the DC/AC ratio of the project (said to be such)."""
     e = project.energy or {}
     out = [inv for item in inverter_entries(e)
            if (inv := InverterSpec.from_record(item["record"], count=item["count"])).pac > 0]
-    return out or [InverterSpec.sized_for(p_stc_w, float(e.get("dc_ac_ratio") or EnergySettings.dc_ac_ratio))]
+    return out or [InverterSpec.sized_for(p_stc_w, wanted_ratio(e))]
 
 
 def combined(inverters: list[InverterSpec]) -> InverterSpec:
@@ -253,7 +258,7 @@ def describe(energy: dict | None) -> str:
     entries = inverter_entries(energy)
     if not entries:
         return _("Not chosen: sized by itself at the DC/AC ratio {r}.").format(
-            r=number(float((energy or {}).get("dc_ac_ratio") or EnergySettings.dc_ac_ratio), 2))
+            r=number(wanted_ratio(energy), 2))
     parts, total = [], 0.0
     for e in entries:
         rec = e["record"]

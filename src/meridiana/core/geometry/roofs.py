@@ -88,6 +88,11 @@ class SlopeArrow:
     head: tuple[tuple[float, float], tuple[float, float], tuple[float, float]]    # one side's end, the tip, the other's
     length: float
 
+    @property
+    def lines(self):
+        """The two open paths for all renderers, including the outline check."""
+        return [[self.tail, self.tip], list(self.head)]
+
 
 def slope_arrow(ring, azimuth: float, longest: float, shortest: float = 0.0) -> SlopeArrow | None:
     """The arrow down a pitch facing `azimuth`, all of it inside the outline `ring` (R778): on the longest chord down
@@ -123,8 +128,8 @@ def _slope_arrow(ring, azimuth, longest, shortest):
             break
         middle = np.asarray(chord.interpolate(0.5, normalized=True).coords[0])
         while length >= floor:
-            arrow = _arrow(middle, f, length)
-            lines = MultiLineString([[arrow.tail, arrow.tip], list(arrow.head)])
+            arrow = centred_arrow(middle, f, length)
+            lines = MultiLineString(arrow.lines)
             if poly.contains(lines) and boundary.distance(lines) >= ARROW_MARGIN * length:
                 best = arrow
                 break
@@ -132,7 +137,9 @@ def _slope_arrow(ring, azimuth, longest, shortest):
     return best
 
 
-def _arrow(middle, f, length: float) -> SlopeArrow:
+def centred_arrow(middle, direction, length: float) -> SlopeArrow:
+    """The R778 slope symbol at a known centre, with a downhill unit vector in the caller's coordinates."""
+    middle, f = np.asarray(middle), np.asarray(direction)
     tail, tip = middle - f * length / 2, middle + f * length / 2
     sides = []
     for turn in (math.radians(ARROW_HEAD_ANGLE), -math.radians(ARROW_HEAD_ANGLE)):
@@ -485,9 +492,7 @@ def free_spec(ring, swapped: bool, eave: float, tilt: float, ridge: float | None
 
 
 # The roof from its ridge (R275, study 22, 3.5): the designer draws the ridge, the sides its points touch become
-# gable ends, the others eaves, and the straight skeleton makes the roof. The ridge stands on the building's axis
-# (Daniel, 31/10/2026, decision 4): a ridge drawn off it is said, not followed (pitches of different slope would
-# need a weighted skeleton, study 22 L6b).
+# gable ends, the others eaves. from_ridge proposes the equal-slope skeleton. Only drawn_ridge decides if it fits the drawing.
 
 CROSSING = 30.0            # degrees: a side within this of the ridge's direction runs along it, beyond it crosses it
 
@@ -566,11 +571,76 @@ def from_ridge(footprint, points, eave: float, tilt: float, ridge: float | None 
     return RidgeRoof("gable" if used else "hip", edges, found, off, sorted(dropped))
 
 
+def check_cover(footprint, rings):
+    """Refuse gaps, overlapping faces and collapsed or inverted corners before changing a roof."""
+    outline = Polygon(footprint)
+    faces = [Polygon(ring) for ring in rings]
+    if all(f.is_valid and f.area > 1e-6 and f.minimum_clearance > 1e-6 for f in faces):
+        union = shapely.union_all(faces)
+        if sum(f.area for f in faces) - union.area < 1e-6 and outline.symmetric_difference(union).area < 1e-6:
+            return
+    raise ValueError(_("Invalid result: {identifier}.").format(identifier=_("Roof")))
+
+
+def _ridge_face(faces, corners, levels, eave, tilt):
+    faces.append({"id": f"p{len(faces) + 1}", "ring": [[float(x), float(y)] for x, y in corners],
+                  "eave_side": 0, "eave": float(eave), "tilt": float(tilt),
+                  "z": [round(float(z), 3) for z in levels]})
+
+
+def _elbow(ring, points, eave, top, tilt):
+    """Two spans on an L. Each end lies on a gable, flanked by two eaves parallel to its span.
+    Each such eave and span define one plane. The four planes must partition the footprint."""
+    if len(ring) != 6 or len(points) != 3:
+        return None
+    if not Polygon(ring).exterior.is_ccw:
+        ring = ring[::-1]
+    elbow = points[1]
+    faces = []
+    used = set()
+    for end in (points[0], points[-1]):
+        hits = [i for i in range(6) if _segment_distance(end, ring[i], ring[(i+1) % 6]) < 1e-6]
+        if len(hits) != 1:
+            return None
+        i = hits[0]
+        for j, high in (((i-1) % 6, [end, elbow]), ((i+1) % 6, [elbow, end])):
+            a, b = ring[j], ring[(j+1) % 6]
+            if j in used or _angle((b[0]-a[0], b[1]-a[1]), (end[0]-elbow[0], end[1]-elbow[1])) > 1e-5:
+                return None
+            used.add(j)
+            _ridge_face(faces, [a, b, *high], [eave, eave, top, top], eave, tilt)
+    return faces
+
+
+def drawn_ridge(footprint, points, eave, tilt, height):
+    """A skeleton only if its entire ridge agrees both ways. Otherwise use explicit planes or refuse."""
+    line = shapely.LineString(points)
+    ring = [tuple(p) for p in footprint]
+    if line.length > 1e-6 and Polygon(ring).buffer(1e-6).covers(line):
+        found = from_ridge(ring, points, eave, tilt, height)
+        actual = MultiLineString(ridges(found.pitches, eave))
+        if not found.dropped and actual.buffer(1e-6).covers(line) and line.buffer(1e-6).covers(actual):
+            check_cover(ring, [p.ring for p in found.pitches])
+            return found, None
+        top = height if height is not None else eave + ridge_run(ring) * math.tan(math.radians(tilt))
+        if top > eave and line.is_simple and not line.is_closed:
+            faces = (_elbow(ring, points, eave, top, tilt)
+                     or off_axis_pitches(ring, points, eave, top, tilt))
+            if faces:
+                check_cover(ring, [f["ring"] for f in faces])
+                # A non-planar quad would introduce a diagonal never specified by the drawing.
+                from . import roof_join
+                if all(len(roof_join.fold(f["ring"], f["z"])) == 1 for f in faces):
+                    return found, faces
+    reason = _("Invalid result: {identifier}.").format(identifier=_("Ridge") + " → " + _("Roof"))
+    raise ValueError(reason + " " + _("Draw a free roof pitch"))
+
+
 def off_axis_pitches(footprint, points, eave: float, ridge: float | None, tilt: float) -> list[dict] | None:
     """A ridge drawn off the axis of a four-sided outline, where it is drawn (R410, Daniel 05/11/2026): the two pitches
     along it from their eaves to the ridge, each with its own slope, and a hip's triangle where it ends inside the
     outline. As free pitches written by the heights of their corners. None when the ridge is not one segment across
-    such an outline: there the roof stays on the axis, and it is said."""
+    such an outline. The caller must not substitute a different ridge."""
     ring = [tuple(map(float, p)) for p in footprint]
     pts = [tuple(map(float, p)) for p in points]
     if len(ring) != 4 or len(pts) != 2 or math.dist(*pts) < 1e-6:
@@ -606,9 +676,7 @@ def off_axis_pitches(footprint, points, eave: float, ridge: float | None, tilt: 
     faces = []
 
     def face(corners, heights):
-        i = len(faces)
-        faces.append({"id": f"p{i + 1}", "ring": [[float(x), float(y)] for x, y in corners], "eave_side": 0,
-                      "eave": float(eave), "tilt": float(tilt), "z": [round(float(z), 3) for z in heights]})
+        _ridge_face(faces, corners, heights, eave, tilt)
     after_start, after_end = (start + 1) % 4, (end + 1) % 4
     # The two long sides run from the side the ridge starts at to the one where it ends, and back.
     face([ring[after_start], ring[(after_start + 1) % 4], q, p], [eave, eave, ridge, ridge])

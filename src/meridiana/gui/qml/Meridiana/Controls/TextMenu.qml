@@ -9,7 +9,8 @@ Menu {
     readonly property bool targetAvailable: !actions.target || (actions.target.visible && actions.target.enabled)
     onTargetAvailableChanged: if (!targetAvailable) close()
     onAboutToShow: { actions.popup = root; actions.begin(); textEditing.activateMenu(actions, root) }
-    onClosed: { textEditing.deactivateMenu(root); actions.end(); actions.popup = null }
+    onClosed: { textEditing.deactivateMenu(root); actions.end(); actions.popup = null; endLater.ask() }
+    property Later endLater: Later { onTriggered: root.actions.finishEnd() }
     MenuItem { text: textEditing.labels.undo; shortcutText: textEditing.shortcut("undo"); shown: !root.actions.readOnly; enabled: root.actions.allowed("undo"); onTriggered: root.actions.execute("undo") }
     MenuItem { text: textEditing.labels.redo; shortcutText: textEditing.shortcut("redo"); shown: !root.actions.readOnly; enabled: root.actions.allowed("redo"); onTriggered: root.actions.execute("redo") }
     MenuItem { rule: true; shown: !root.actions.readOnly }

@@ -54,6 +54,129 @@ def groups(counts: list[int]) -> list:
 
 
 class Combinations(unittest.TestCase):
+    def test_unwired_estimate_requires_a_catalogue_inverter(self):
+        p = project([])
+        out = plant.proposal(p, groups=groups([18]), t_cell_max_year=59)
+        self.assertEqual(len(out.left), 18)
+        self.assertIn("MPPT", out.search_reason)
+        self.assertFalse(out.strings)
+
+    def test_sizing_and_rewiring_the_eighteen_modules_use_both_four_kw_units(self):
+        # SUN2000-4KTL-M1 High Current, English datasheet 2024-11-05 p. 2
+        rec = inverter("4KTL-M1", 4, phases=3, dc_power_max_w=6000, mppt_count=2, strings_per_mppt=[1, 1],
+                       mppt_voltage_min_v=140, mppt_voltage_max_v=980,
+                       dc_current_max_per_mppt_a=[13.5]*2, dc_isc_max_per_mppt_a=[19.5]*2)
+        p, gs = project(), groups([18])
+        choice = sizing.choose(p, gs, [rec], 1.1)
+        self.assertTrue(choice.ok, choice.reason)
+        self.assertEqual(choice.units, 2)
+        p.energy.update(inverters=choice.entries, strings={"runs": choice.runs})
+        for out in (choice.plant, plant.proposal(p, groups=gs, t_cell_max_year=59)):
+            self.assertEqual(plant.unit_ratios(out), {1: 1.0125, 2: 1.0125})
+            self.assertEqual([len(s.modules) for s in out.strings], [9, 9])
+            self.assertEqual(len({key for s in out.strings for key in s.keys}), 18)
+            self.assertFalse(out.left)
+            self.assertTrue(all(plant.acceptable(s) for s in out.strings))
+
+    def test_no_choice_or_alternative_includes_an_unused_inverter(self):
+        # The field explicitly targets unit 1. A second idle unit would hide the real ratio.
+        gs = groups([18])
+        gs[0].target = (1, 0)
+        result = sizing.choose(project(), gs, [inverter("4K", 4)], 1.1)
+        self.assertTrue(result.ok, result.reason)
+        for choice in [result, *result.alternatives]:
+            self.assertTrue(all(choice.unit_ratios), choice.why)
+
+    def test_automatic_proposal_limits_each_dc_input_and_the_inverter(self):
+        rec = inverter("8K", 8, dc_power_max_w=8200, dc_power_max_per_mppt_w=[3600, 5000],
+                       mppt_count=2, strings_per_mppt=[1, 1])
+        p = project([dict(record=rec, count=1)])
+        out = plant.proposal(p, groups=groups([18]))
+        self.assertFalse(out.left)
+        self.assertEqual([slot.power_w for slot in out.inputs.values()], [3600, 4500])
+        too_much = plant.proposal(p, groups=groups([19]))
+        self.assertTrue(too_much.left or any(c.level == "fail" for c in too_much.checks[1]))
+        self.assertIn("W", too_much.search_reason)
+
+    def test_uneven_counts_balance_inverters_and_trackers(self):
+        rec = inverter("11K", 11, mppt_count=2, strings_per_mppt=[2, 2], mppt_voltage_max_v=530)
+        for count, units in ((14, 1), (21, 1), (25, 1), (28, 2), (51, 2), (54, 2), (77, 3), (96, 3)):
+            with self.subTest(count=count):
+                p = project([dict(record=rec, count=units)])
+                out = plant.proposal(p, groups=groups([count]), t_cell_max_year=67)
+                self.assertEqual(len({key for s in out.strings for key in s.keys}), count)
+                self.assertFalse(out.left)
+                self.assertTrue(all(plant.acceptable(s) for s in out.strings))
+                ratios = list(plant.unit_ratios(out).values())
+                self.assertLessEqual(max(ratios)-min(ratios), 450/11000+1e-8)
+                for u in out.units:
+                    a, b = [out.inputs[u.number, k].power_w for k in (1, 2)]
+                    self.assertLessEqual(abs(a-b), 450)
+
+    def test_parallel_pairs_can_require_departing_from_the_ideal_share(self):
+        # 7..14 in series. Above 42 the only way to load two trackers is two parallel
+        # pairs, hence only even totals. The nearest split of 87 is 41 and 46.
+        rec = inverter("19K", 19, mppt_count=2, strings_per_mppt=[2, 2], mppt_voltage_max_v=530)
+        p = project([dict(record=rec, count=2)])
+        out = plant.proposal(p, groups=groups([87]), t_cell_max_year=67)
+        self.assertFalse(out.search_reason)
+        self.assertEqual(len({k for s in out.strings for k in s.keys}), 87)
+        self.assertEqual(sorted(sum(len(s.keys) for s in out.strings if s.inverter == i)
+                                for i in (1, 2)), [41, 46])
+
+    def test_cold_voltage_and_per_tracker_current_limit_the_usable_inputs(self):
+        gs = groups([18])
+        rec = inverter("8K", 8, dc_voltage_max_v=420, mppt_count=3, strings_per_mppt=[1]*3,
+                       dc_current_max_per_mppt_a=[12, 16, 16], dc_isc_max_per_mppt_a=[30]*3)
+        p = project([dict(record=rec, count=1)])
+        p.energy["t_min"] = -30
+        out = plant.proposal(p, groups=gs, t_cell_max_year=59)
+        self.assertEqual([(s.mppt, len(s.modules)) for s in out.strings], [(2, 9), (3, 9)])
+        self.assertTrue(all(plant.acceptable(s) and s.plan.uoc_max <= 420 for s in out.strings))
+        rec["dc_voltage_max_v"] = 400
+        self.assertTrue(plant.proposal(p, groups=gs, t_cell_max_year=59).search_reason)
+        rec["dc_current_max_per_mppt_a"] = [12]*3
+        self.assertIn("current", plant.proposal(p, groups=gs, t_cell_max_year=59).search_reason)
+
+    def test_complete_respects_existing_load_and_does_not_duplicate_a_module(self):
+        gs = groups([27])
+        p = project([dict(record=inverter("6K", 6, mppt_count=2, strings_per_mppt=[1, 1]), count=2)])
+        mine = [{"inverter": 1, "mppt": 1, "modules": [f"s1/{x.key}" for x in gs[0].placed[:13]]}]
+        out = plant.proposal(p, groups=gs, keep=mine)
+        self.assertEqual(plant.runs_of(out)[0], mine[0])
+        self.assertFalse(out.left)
+        self.assertEqual([sum(len(s.modules) for s in out.strings if s.inverter == i) for i in (1, 2)], [13, 14])
+        self.assertEqual(len({k for s in out.strings for k in s.keys}), 27)
+        self.assertFalse(plant.proposal_error(out))
+
+    def test_two_small_faces_leave_the_flexible_roof_enough_inputs(self):
+        from meridiana.core.energy import stringing
+        small, big = [inverter(str(kw), kw, mppt_count=2, strings_per_mppt=[1, 1]) for kw in (10, 20)]
+        p = project([dict(record=small, count=2), dict(record=big, count=1)])
+        for limit in (3, 20000):
+            with self.subTest(limit=limit):
+                out = plant.proposal(p, groups=groups([88, 6, 6]), search=stringing.SearchBudget(limit))
+                self.assertTrue(out.search_complete, out.search_reason)
+                self.assertFalse(out.search_reason)
+                self.assertFalse(out.left)
+                self.assertEqual(len({k for s in out.strings for k in s.keys}), 100)
+                self.assertTrue(all(plant.unit_ratios(out).values()))
+                if limit == 20000:
+                    self.assertEqual(list(plant.unit_ratios(out).values()), [1.125]*3)
+
+    def test_limit_at_the_years_hottest_cell_can_exclude_a_model(self):
+        rec = inverter("4K", 4, mppt_voltage_min_v=260, mppt_count=1, strings_per_mppt=[1])
+        p, gs = project(), groups([9])
+        self.assertTrue(sizing.choose(p, gs, [rec], 1.1).ok)
+        result = sizing.choose(p, gs, [rec], 1.1, t_cell_max_year=85)
+        self.assertFalse(result.ok)
+        self.assertIn("85", result.reason)
+        self.assertTrue(sizing.choose_free(p, gs, [rec], 1.1).ok)
+        self.assertFalse(sizing.choose_free(p, gs, [rec], 1.1, t_cell_max_year=85).ok)
+        out = plant.proposal(project([dict(record=rec, count=1)]), groups=gs, t_cell_max_year=85)
+        self.assertIn("MPPT", out.search_reason)
+
+
     def test_tracker_count_can_require_more_inverters_than_the_power_ratio(self):
         rec = inverter("30K", 30, mppt_count=1, strings_per_mppt=[1])
         result = sizing.choose(project(), groups([20, 20]), [rec], 1.0)

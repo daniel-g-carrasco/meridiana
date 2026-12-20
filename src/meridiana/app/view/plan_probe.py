@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from meridiana.app.view.heights import Surfaces
 from meridiana.app.view.measure_tool import Probe
-from meridiana.core.geometry.snapping import Snapper
+from meridiana.core.geometry.snapping import Snapper, TOLERANCE_PX
 
 PLAN_SNAPS = frozenset({"vertex", "midpoint", "edge", "intersection"})
 # what the Snapper found, as the tool's kinds: the first point to close a ring is a vertex, a point on a guide is free
@@ -33,7 +33,7 @@ def reference_segments(project) -> list:
 
 
 class PlanProbe:
-    def __init__(self, project=None, tolerance_px: float = 10.0):
+    def __init__(self, project=None, tolerance_px: float = TOLERANCE_PX):
         self.snapper = Snapper(tolerance_px)
         self.surfaces = Surfaces()
         self.set_project(project)

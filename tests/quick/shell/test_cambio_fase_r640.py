@@ -152,7 +152,7 @@ class PhaseChanges(unittest.TestCase):
             self.assertEqual(self.win.property('leavingPhase'), '')
             self.assertFalse(item(self.win, 'fileTransition').property('running'))
             inspectors = [n for n in items(self.win.contentItem()) if n.objectName() == 'propertiesPartLoader']
-            self.assertEqual([n.property('phaseId') for n in inspectors if n.isEnabled()], [phase])
+            self.assertEqual([n.property('phaseId') for n in inspectors if n.isVisible() and n.isEnabled()], [phase])
             for n in inspectors:
                 self.assertEqual(n.opacity(), 1 if n.property('phaseId') == phase else 0)
 

@@ -1,7 +1,7 @@
 """The six phases of the work, described once (design document, 2.1 and 3.3; study 17, B4; Daniel, 23/10/2026:
 «bella la suddivisione in fasi»): 1 Modelling, 2 Plant, 3 Production, 4 Consumption, 5 Balance and economics,
 6 Report. Each phase has its number and title, the groups of its bar with the commands in order, the inspector
-the right panel shows and the areas of the checks it produces. No Qt here:
+the right panel shows. No Qt here:
 the window builds the row of the phases and the bar of each from this, and never reasons with «index == 0».
 
 The Modelling holds the model alone, the site, the buildings, the roofs, the canopies as structures, the
@@ -67,7 +67,6 @@ class Phase:
     groups: tuple
     inspector: str                  # "properties", "plant" (panels, inverters, storage: R277), "results" or
                                     # "deliverables"
-    areas: tuple                    # of checks.area_names()
 
     @property
     def label(self) -> str:
@@ -115,7 +114,7 @@ def phases() -> list[Phase]:
                                                         T("measure_clear", _("Remove all measurements"), icon="empty"))),
                 T("square", pgettext("bar", "Square")),
                 T("rectangle", _("Rectangle"))))),
-            "properties", ("shade", "import")),
+            "properties"),
         # the work in the order Daniel asked for (R277): the modules, then the inverters, then the storage; the
         # strings close, they need both
         # Select, Move and Rotate as in the Modelling (R295): here they work on what moves in the Plant, the sub-fields,
@@ -153,7 +152,7 @@ def phases() -> list[Phase]:
                     T("tool_erase_inverter_strings", _("Inv. + strings"), icon="erase_inverter_strings"),
                     T("tool_erase_inverter", _("Delete inv."), icon="erase_inverter"),
                     T("strings_clear", _("Clear all"), danger=True)))))),
-            "plant", ("layout", "strings", "connection")),
+            "plant"),
         Phase("production", 3, _("Production"), (
             Group("compute", _("Computation"), (
                 T("compute", _("Compute"), primary=True),
@@ -162,19 +161,19 @@ def phases() -> list[Phase]:
                 T("new_variant", _("New variant")),
                 T("pvgis_side", _("PVGIS beside"), planned="17c"),
                 T("compare_variants", _("Variants"))))),
-            "results", ("production", "shade")),
+            "results"),
         Phase("consumption", 4, _("Consumption"), (
             Group("data", _("Data"), (
                 T("consumption_base", _("Base")),
                 T("import_curve", _("Curve")))),),
-            "results", ("consumption",)),
+            "results"),
         Phase("economics", 5, _("Balance and economics"), (
             Group("compute", _("Computation"), (
                 T("compute", _("Compute"), primary=True),)),
             Group("compare", _("Comparison"), (
                 T("new_variant", _("New variant")),
                 T("compare_variants", _("Variants")),))),
-            "results", ("economics",)),
+            "results"),
         Phase("report", 6, _("Report"), (
             Group("compare", _("Comparison"), (
                 T("new_variant", _("New variant")),
@@ -189,7 +188,7 @@ def phases() -> list[Phase]:
                 T("export_csv", _("CSV")),
                 T("save_revision", _("Revision")),
                 T("copy_notes", _("Copy the notes"))))),
-            "deliverables", ("rules",)),
+            "deliverables"),
     ]
 
 

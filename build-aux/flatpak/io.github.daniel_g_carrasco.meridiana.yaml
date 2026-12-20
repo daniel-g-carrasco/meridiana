@@ -14,6 +14,7 @@ sdk: org.kde.Sdk
 command: meridiana
 
 finish-args:
+  - --filesystem=xdg-data/DanielGrasso:create
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
@@ -79,6 +80,8 @@ modules:
   # The optional window bridge validates changes locally. attrs is already installed by python3-kokoro.
   # The stdio worker and its MCP SDK run on the host.
   - python3-jsonschema.json
+  # the official MCP SDK for --mcp inside the Flatpak (added for the Lucciola build of 13/12/2026)
+  - python3-mcp.json
 
   - name: meridiana
     buildsystem: simple
@@ -113,7 +116,7 @@ modules:
       - appstreamcli validate --no-net /app/share/metainfo/io.github.daniel_g_carrasco.meridiana.metainfo.xml
       - /app/bin/meridiana --version
       - env -u QT_PLUGIN_PATH python3 -c "from PySide6 import QtCore, QtQuick3D, QtPdf; print('Qt', QtCore.qVersion())"
-      - env PYTHONPATH=/app/share/meridiana/src python3 -c "from meridiana.gui.backend.mcp_session import SessionBridge"
+      - env -u QT_PLUGIN_PATH PYTHONPATH=/app/share/meridiana/src python3 -c "from meridiana.gui.backend.mcp_link import AssistantLink; from meridiana.app.mcp_launch import sdk_problem; assert sdk_problem() is None, sdk_problem()"
     sources:
       - type: dir
         path: ../..

@@ -85,13 +85,15 @@ class Navigation(unittest.TestCase):
         self.assertEqual(wrapped.property("lineCount"), 2)
         self.assertGreater(subheading.height(), chapter.height())
         self.assertGreater(wrapped.mapToScene(QPointF()).x(), heading.mapToScene(QPointF()).x())
+        # Reused delegates need a layout pass after the subheading grows.
+        view.forceLayout()
         point = wrapped.mapToScene(QPointF(5, wrapped.height() * 0.75)).toPoint()
         QTest.mouseClick(self.view, Qt.LeftButton, Qt.NoModifier, point)
-        self.assertTrue(_setup.wait_for(lambda: self.item("reportPreview").property("currentPage") == 3, 2000))
+        self.assertTrue(_setup.wait_for(lambda: self.item("exportPreview").property("currentPage") == 3, 2000))
 
     def test_preview_shadows_follow_both_limits_inside_the_frame(self):
         self.theme.configure({"reducedMotion": True})
-        preview = self.item("reportPreview")
+        preview = self.item("exportPreview")
         flick = preview.property("contentItem")
         top = preview.findChild(QObject, "topUndershoot")
         bottom = preview.findChild(QObject, "bottomUndershoot")
@@ -142,7 +144,7 @@ class Navigation(unittest.TestCase):
 
     def test_preview_shadows_fade_even_when_one_scroll_step_crosses_the_band(self):
         self.theme.configure({"reducedMotion": False})
-        preview = self.item("reportPreview")
+        preview = self.item("exportPreview")
         flick = preview.property("contentItem")
         first = flick.property("originY")
         last = first + flick.property("contentHeight") - flick.height()
@@ -170,7 +172,7 @@ class Navigation(unittest.TestCase):
         job = self.backend.center.adopt("Production", cancel=lambda: cancelled.append(True), slot="year")
         job.progress(0.5, 1, "Calculating")
         self.addCleanup(job.end)
-        preview = self.item("reportPreview")
+        preview = self.item("exportPreview")
         empty = self.item("reportEmpty")
         progress = empty.findChild(QObject, "emptyStateJob")
         self.assertTrue(_setup.wait_for(progress.isVisible, 2000), "The production job did not reach the preview")
@@ -185,7 +187,8 @@ class Navigation(unittest.TestCase):
                 self.assertTrue(self.item("reportOutlinePanel").isVisible())
                 self.assertTrue(progress.isVisible(), (empty.isVisible(), empty.property("job"), self.backend.ready))
                 self.assertTrue(progress.findChild(QObject, "workCancel").isVisible())
-                self.assertFalse(self.item("reportWork").isVisible())
+                # the report's own job is in the head of the page (M.CardLayout.job): the year's is not shown there
+                self.assertFalse(self.root.property("showJob"))
                 self.assertAlmostEqual(centre(empty).x(), centre(preview).x(), delta=1)
                 self.assertAlmostEqual(centre(empty).y(), centre(preview).y(), delta=1)
         self.click(progress.findChild(QObject, "workCancel"))
@@ -198,7 +201,7 @@ class Navigation(unittest.TestCase):
         tree.forceActiveFocus()
         QTest.keyClick(self.view, Qt.Key_Home)
         QTest.keyClick(self.view, Qt.Key_Down)
-        preview = self.item("reportPreview")
+        preview = self.item("exportPreview")
         self.assertTrue(_setup.wait_for(lambda: preview.property("currentPage") == 3, 2000))
         animation = next(o for o in self.root.findChildren(QObject) if o.property("property") == "contentY")
         self.assertTrue(_setup.wait_for(lambda: not animation.property("running"), 2000))
@@ -230,7 +233,7 @@ class Navigation(unittest.TestCase):
         same turn of the window."""
         import time
         tree = self.item("reportOutline")
-        preview = self.item("reportPreview")
+        preview = self.item("exportPreview")
         lit, pages = [], []
         tree.currentIndexChanged.connect(lambda: lit.append(tree.property("currentIndex")))
         preview.currentPageChanged.connect(lambda: pages.append(preview.property("currentPage")))
@@ -258,14 +261,15 @@ class Navigation(unittest.TestCase):
         self.assertEqual(tree.property("currentIndex"), 1)
 
     def test_page_field_and_preview_keys(self):
-        field = self.item("reportGoToPage")
-        preview = self.item("reportPreview")
+        field = self.item("exportGoToPage")
+        preview = self.item("exportPreview")
         field.forceActiveFocus()
         field.selectAll()
         QTest.keyClick(self.view, Qt.Key_5)
         QTest.keyClick(self.view, Qt.Key_Return)
         self.assertTrue(_setup.wait_for(lambda: preview.property("currentPage") == 5, 2000))
-        self.assertIn("5", self.item("reportPageNumber").property("text"))
+        self.assertEqual(field.property("text"), "5")
+        self.assertIn("5", self.item("exportPageNumber").property("copyText"))
         field.forceActiveFocus()
         QTest.keyClick(self.view, Qt.Key_Home)
         self.assertEqual(preview.property("currentPage"), 5)
@@ -293,7 +297,7 @@ class Navigation(unittest.TestCase):
         tree.forceActiveFocus()
         QTest.keyClick(self.view, Qt.Key_Home)
         QTest.keyClick(self.view, Qt.Key_Down)
-        preview = self.item("reportPreview")
+        preview = self.item("exportPreview")
         self.assertTrue(_setup.wait_for(lambda: preview.property("currentPage") == 3, 2000))
         old_outline = list(self.backend.outline)
         self.backend._incoming_outline = [dict(title="Preface", level=1, page=2),
@@ -337,7 +341,7 @@ class Navigation(unittest.TestCase):
         tree.forceActiveFocus()
         QTest.keyClick(self.view, Qt.Key_Home)
         QTest.keyClick(self.view, Qt.Key_Down)
-        self.assertTrue(_setup.wait_for(lambda: self.item("reportPreview").property("currentPage") == 3, 2000))
+        self.assertTrue(_setup.wait_for(lambda: self.item("exportPreview").property("currentPage") == 3, 2000))
         tree.toggle(0)
         self.assertEqual(tree.property("currentIndex"), 0)
 
@@ -378,7 +382,7 @@ class Navigation(unittest.TestCase):
         tree.forceActiveFocus()
         QTest.keyClick(self.view, Qt.Key_Home)
         QTest.keyClick(self.view, Qt.Key_Down)
-        self.assertTrue(_setup.wait_for(lambda: self.item("reportPreview").property("currentPage") == 3, 2000))
+        self.assertTrue(_setup.wait_for(lambda: self.item("exportPreview").property("currentPage") == 3, 2000))
         self.assertTrue(_setup.wait_for(lambda: bool(report_pages.drawn), 5000))
         folder = _setup.ROOT / "build/r36-relazione-indice"
         folder.mkdir(parents=True, exist_ok=True)

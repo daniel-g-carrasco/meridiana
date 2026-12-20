@@ -169,6 +169,10 @@ def _python_messages(tree: ast.AST, plurals: dict | None = None) -> set[tuple[st
         if not isinstance(node, ast.Call):
             continue
         name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+        if name == "tr" and isinstance(node.func, ast.Attribute):
+            # the kit's translator kept as self.tr (gui/backend/mcp_link.py, from the model's gui/casa; the model's
+            # compile_po has the keyword "tr"): a message as _() is; a function tr() of a module is not (gallery.py)
+            name = "_"
         if name not in ("_", "N_", "gettext", "pgettext", "ngettext", "npgettext") or not node.args:
             continue
         contextual = name in ("pgettext", "npgettext") and len(node.args) > 1

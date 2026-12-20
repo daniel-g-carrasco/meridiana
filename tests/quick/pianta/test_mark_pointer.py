@@ -102,13 +102,11 @@ class MarkPointer(unittest.TestCase):
         self.assertIn('Roof detail', tip[0].property('text'))
         self.session.select('', '')
         checks = self.host.parts.controllers['checks']
-        checks.showSubset([])
         pump(60)
         click(self.app, self.win, middle)
         pump(300)
         self.assertEqual(self.session.selection[:2], ('building', building), 'the click selects what it marks')
-        self.assertFalse(checks.objectOnly, 'a mark opens a message without filtering the list')
-        row = next(r for r in checks.rows if not r['header'] and r['itemIndex'] == checks.currentIndex)
+        row = next(r for r in checks.rows if r['itemIndex'] == checks.currentIndex)
         self.assertEqual(row['target'], ('building', building))
         # away from the mark the view's own pointer comes back
         mouse(self.app, self.win, QEvent.Type.MouseMove, middle + QPointF(60, 60), Qt.MouseButton.NoButton,

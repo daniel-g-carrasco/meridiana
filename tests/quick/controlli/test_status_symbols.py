@@ -17,7 +17,6 @@ from PySide6.QtCore import QRectF, Qt, QUrl
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQuick import QQuickView
-from meridiana.gui.backend.checks import ChecksBackend
 from meridiana.gui.backend.controls import install_controls
 from meridiana.gui.style import symbols
 
@@ -25,11 +24,10 @@ app = QApplication(sys.argv)
 scale = float(os.environ['QT_SCALE_FACTOR'])
 view = QQuickView()
 install_controls(view.engine(), dict(theme='light', reducedMotion=True))
-view.engine().rootContext().setContextProperty('marks', ChecksBackend.symbols.fget(None))
 offsets = (0.0, 0.5, 1 / 3)
 body = ['import QtQuick', 'import Meridiana.Controls', 'Rectangle { width: 300; height: 120; color: "white"']
 for i, off in enumerate(offsets):
-    body.append(f'CheckMark {{ symbols: marks; level: "warn"; x: {20 + 40 * i + off}; y: {20 + off}; width: 16; height: 16 }}')
+    body.append(f'CheckMark {{ level: "warn"; x: {20 + 40 * i + off}; y: {20 + off}; width: 16; height: 16 }}')
 body.append('}')
 f = tempfile.NamedTemporaryFile('w', suffix='.qml', delete=False, encoding='utf-8')
 f.write('\n'.join(body))

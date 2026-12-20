@@ -8,7 +8,6 @@ Item {
     objectName: "check-scene-marks"
     required property var view
     required property var backend
-    required property var symbols
     width: view.width
     height: view.sceneHeight
     clip: true
@@ -23,7 +22,6 @@ Item {
             x: point ? point[0] - width / 2 : 0
             y: point ? point[1] - height / 2 - 18 * 0.7 : 0
             width: M.ControlMetrics.viewMark; height: width     // as on the plan (PlanSymbol, views)
-            symbols: root.symbols
             level: modelData.level
             count: modelData.count
             views: true

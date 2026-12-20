@@ -173,6 +173,8 @@ def commands() -> list[Command]:
         c("shortcuts", _("&Keyboard shortcuts"), ("Ctrl+?",), "help"),
         c("check_updates", _("Check for &updates…"), (), "help"),
         c("guided_tour", _("Guided tour…"), (), "help"),
+        # an MCP client on the project open in the window (Daniel 10/12/2026, decision 1; gui/backend/mcp_link.py)
+        c("connect_assistant", _("Connect an &assistant…"), (), "help"),
         c("report_bug", _("Report a problem…"), (), "help"),
         c("about", _("&About Meridiana"), (), "help"),
     ]

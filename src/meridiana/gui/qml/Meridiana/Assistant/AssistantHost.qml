@@ -51,17 +51,23 @@ Item {
         for (let i = 0; i < panels.length; i++) if (panels[i].panelId === id) return panels[i]
         return null
     }
-    // R639 (Daniel 15/11/2026: «mi è sparito meridio e non so come rifarlo comparire. Tasto in basso a destra non
-    // serve»): the status bar's «Meridio», Ctrl+L and the shell's command always end with him in view: his conversation
-    // closed when it is open and seen, else opened, inside the window and over everything, turned on again if the
-    // Settings had turned him off (the button is the way back). Guard: tests/quick/meridio/test_ritorno_r639.py.
+    readonly property alias assistantEnabled: assistantUI.assistantEnabled
+    function setEnabled(on) { assistantHostBackend.setEnabled(on) }
     function toggle() {
-        const seen = assistantUI.opened && assistantUI.characterVisible
-            && (!assistantUI.dockedNow || assistantUI.dockVisible)
-        if (seen) { assistantUI.dismiss(); return }
-        if (!assistantUI.assistantEnabled) assistantHostBackend.showAgain()
+        if (!assistantEnabled) {
+            assistantUI.dismiss()
+            assistantUI.page = "conversation"
+            setEnabled(true)
+        } else if (assistantUI.opened && (!assistantUI.dockedNow || assistantUI.dockVisible)) {
+            assistantUI.dismiss()
+            return
+        }
         assistantUI.bringIn()
-        assistantUI.open(); assistantUI.panelRequested()
+        assistantUI.open()
+    }
+    onAssistantEnabledChanged: {
+        if (assistantEnabled && workbench) settleHome()
+        else homeSettled = false
     }
     Connections {
         target: assistantHostBackend
@@ -105,7 +111,7 @@ Item {
     Binding { target: assistantHostBackend; property: "fileOpen"; value: !!host.workbench && host.workbench.fileOpen }
     Binding { target: assistantHostBackend; property: "opened"; value: assistantUI.opened }
     function updateHome() {
-        if (!workbench || !workbench.visible) return
+        if (!workbench || !workbench.visible || (!assistantEnabled && !assistantUI.temporary)) return
         const central = workbench.centralItem
         if (central)
             assistantHostBackend.viewRect = central.mapToItem(null, 0, 0, central.width, central.height)
@@ -140,17 +146,23 @@ Item {
         function onHeightChanged() { homeLayout.restart() }
         // The overlay's transform settles after exposure, without changing the
         // central item's own geometry (notably for a frameless window).
-        function onFrameSwapped() { if (!host.homeSettled && host.workbench.visible) host.settleHome(); else host.updateHome() }
+        function onFrameSwapped() {
+            if (!host.assistantEnabled && !assistantUI.temporary) return
+            if (!host.homeSettled && host.workbench.visible) host.settleHome()
+            else host.updateHome()
+        }
         function onPhaseChanged() { Qt.callLater(host.chooseHome) }
         function onViewModeChanged() { Qt.callLater(host.chooseHome) }
         function onViewsArrangementChanged() { Qt.callLater(host.chooseHome) }
         function onSceneItemChanged() { Qt.callLater(host.chooseHome) }
-        // the status bar's «Aiuto» and Meridio's own button flip `helpOpen`: the conversation (the «?» of the things
+        // The status bar's «Aiuto» flips `helpOpen`: the conversation (the «?» of the things
         // open their bubble, Controls/Help.qml, R597)
         function onHelpOpenChanged() {
             if (!host.workbench.helpOpen) return
             host.workbench.helpOpen = false
-            host.toggle()
+            if (host.assistantEnabled) host.toggle()
+            else if (assistantUI.opened) assistantUI.dismiss()
+            else assistantHelp.request(host.workbench ? "phase." + host.workbench.phase : "phase.model")
         }
     }
     // Daniel 15/11/2026 («tienilo sul fianco libero»): the free side of File's page, right of its column, in his
@@ -241,7 +253,7 @@ Item {
             // tab. Here and not in `opened`, which the saved arrangement and the Panels menu set (Workbench put()): an
             // arrangement saved with him open, put back once he was closed, would bring the empty tab back.
             // Guard: tests/quick/shell/test_meridio_scheda_r632.py.
-            phaseAllowed: assistantUI.docked && assistantUI.opened
+            phaseAllowed: host.assistantEnabled && assistantUI.docked && assistantUI.opened
             onClosed: { assistantUI.dismiss(); assistantUI.docked = false
                 assistantUI.placementSaved(assistantUI.avatarX, assistantUI.avatarY, assistantUI.bubbleWidth, assistantUI.bubbleHeight, false) }
             Item { id: dockSpace; anchors.fill: parent }

@@ -11,19 +11,23 @@ Item {
     z: Theme.stack.DIALOG          // R616: over the views (design.Stack); its windows stand in Qt's overlay (R628)
     property var dialogsBackend: filesDialogsBackend
     F.ProjectFilePicker { backend: filesBackend }
+    // the assistant's request (Help > Connect an assistant, backend/mcp_link.py): the kit's dialog, No, Yes and the
+    // box of its own for «Allow for this session»
+    McpReview { review: shell.assistantReview }
+    // the assistant's question and messages (ShellController.tell): the sentence, its actions and Close
     M.Dialog {
-        objectName: "mcpReview"
-        title: shellTasks.mcpReview.title || ""
+        objectName: "assistantMessage"
+        title: shell.message.title
         visible: title !== ""
-        implicitWidth: M.ControlMetrics.dialogSize.dxf.width
-        acceptText: shellTasks.mcpReview.accept || ""
-        rejectText: root.dialogsBackend.labels.cancel
-        acceptOnReturn: false
-        onAccepted: shellTasks.confirmMcp(true)
-        onRejected: shellTasks.confirmMcp(false)
+        implicitWidth: M.ControlMetrics.dialogSize.message.width
+        rejectText: shellTasks.labels.close
+        actions: shell.message.actions
+        onActionTriggered: (index) => shell.messageAction(index)
+        onRejected: shell.closeMessage()
         M.ReadableText {
+            objectName: "assistantMessageText"
             width: parent.width
-            text: shellTasks.mcpReview.text || ""
+            text: shell.message.message
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
@@ -40,7 +44,7 @@ Item {
     }
     M.Dialog {
         objectName: "fileCatalogDialog"
-        implicitWidth: M.ControlMetrics.dialogWidth.page; implicitHeight: M.ControlMetrics.dialogSize.fileCatalog.height
+        implicitWidth: M.ControlMetrics.dialogWidth.page; implicitHeight: M.AppMetrics.dialogSize.fileCatalog.height
         bodyScrolls: false
         title: fileCatalogBackend.texts.title || ""
         visible: filePart.catalogVisible
@@ -92,7 +96,7 @@ Item {
     M.Dialog {
         id: exportPvConfirmation
         objectName: "pvExportConfirmation"
-        implicitWidth: M.ControlMetrics.dialogSize.dxf.width
+        implicitWidth: M.AppMetrics.dialogSize.dxf.width
         title: filesActions.labels.pvTitle
         acceptText: filesActions.labels.pvChoose
         rejectText: filesActions.labels.cancel
@@ -124,7 +128,7 @@ Item {
         id: importPvPreview
         objectName: "pvImportPreview"
         z: Theme.stack.ASSISTANT_WINDOW  // Keep the review actions above the floating assistant.
-        implicitWidth: M.ControlMetrics.dialogSize.dxf.width
+        implicitWidth: M.AppMetrics.dialogSize.dxf.width
         title: filesActions.labels.pvImportReview
         acceptText: filesActions.pvImportCanSave ? filesActions.labels.pvImportSave : ""
         rejectText: filesActions.labels.cancel

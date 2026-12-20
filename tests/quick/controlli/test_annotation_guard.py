@@ -9,8 +9,7 @@ ROOT = Path(__file__).resolve().parents[3] / 'src/meridiana/gui/qml/Meridiana'
 class AnnotationGuard(unittest.TestCase):
     def test_geometric_paths_only_use_the_shared_components(self):
         # Filled masks have no geometric stroke; the view cube is a separate control.
-        exceptions = {'Plan/SunMapLayer.qml', 'Plan/ViewCorners.qml',
-                      'View3D/SceneCorners.qml', 'View3D/ViewCube.qml'}
+        exceptions = {'Plan/SunMapLayer.qml', 'View3D/ViewCube.qml'}
         names = [str(path.relative_to(ROOT)).replace('\\', '/')
                  for folder in ('Plan', 'Measure', 'View3D')
                  for path in (ROOT / folder).rglob('*.qml')]

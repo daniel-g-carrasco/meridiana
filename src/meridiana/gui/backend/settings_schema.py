@@ -6,15 +6,12 @@ from meridiana.i18n import LANGUAGES, _
 from meridiana.gui.style.theme import background_names, colour_names, theme_names
 
 
-# the settings kept in Config.extra, on or off, off by default: the motion reduced, the change of phase animated
-# (Daniel 21/11/2026, «phase_animations», the same key as the template's kit)
-EXTRA_FLAGS = ('reduced_motion', 'phase_animations')
-
+# Keep this table literal: Meridio's knowledge check reads it without importing Qt.
 SECTIONS = {
     'appearance': ('theme', 'accent', 'backgrounds', 'text_size', 'font', 'density', 'icon_stroke', 'icon_ink', 'icon_duo',
                    'toolbar', 'toolbar_place',
-                   'menu_bar', 'language', 'reduced_motion', 'phase_animations', 'strings_view', 'checks_view', 'help_open'),
-    'navigation': ('navigation', 'orbit', 'pivot', 'pivot_hint'),
+                   'menu_bar', 'language', 'reduced_motion', 'phase_animations', 'strings_view', 'help_open'),
+    'navigation': ('navigation', 'orbit', 'pivot', 'pivot_hint', 'ground_map'),
     'keyboard': ('shortcuts',),
     'assistant': ('assistant', 'assistant_prepare_on_start', 'assistant_docked', 'assistant_animated',
                   'assistant_width', 'assistant_height', 'assistant_provider', 'assistant_local_url',
@@ -31,11 +28,16 @@ SECTIONS = {
     'performance': ('edges_3d', 'memory_mode', 'background_year', 'background_year_wait_s', 'background_year_workers',
                     'background_year_battery_factor'),
 }
+# Optional switches in Config.extra default to off. Only appearance switches configure the theme.
+EXTRA_FLAGS = ('reduced_motion', 'phase_animations', 'ground_map')
+THEME_FLAGS = tuple(key for key in EXTRA_FLAGS if key in SECTIONS['appearance'])
+
 # Application bookkeeping is preserved, never presented as a user preference.
 INTERNAL_FIELDS = ('assistant_style', 'extra', 'notices', 'pending_update', 'tour_status', 'tour_step', 'last_update_check',
                    'last_folder', 'last_project', 'recent', 'recent_products', 'inverter_brand_favourites', 'assistant_introduced',
                    'layout_defaults',       # R523: kept from the Plant's Panels card («Keep in the profile»)
                    'memory_share',          # R548: the share of versions 27-31, kept for them (memory_mode now)
+                   'checks_view',           # R793: the Checks' view of versions 12-42, kept (one table now)
                    'tree_folds',            # R575: the groups of the Project tree kept open, per project (v33)
                    # R588: the sun map's choices, set from its panel in the plan (v34)
                    'sun_map_quantity', 'sun_map_colour', 'sun_map_step', 'sun_map_day', 'sun_map_scale',
@@ -96,9 +98,10 @@ def labels():
                 font=_('Font'), toolbar=_('Bar of the phase'), toolbar_place=_('Where'), menu_bar=_('&Menu bar').replace('&', ''),
                 language=_('Language'), reduced_motion=_('Reduce motion'),
                 phase_animations=_('Animations when changing phase'), strings_view=_('Strings'),
-                checks_view=_('Checks'), help_open=_('Help'), navigation=_('Mouse style'), orbit=_('Orbit'),
+                help_open=_('Help'), navigation=_('Mouse style'), orbit=_('Orbit'),
                 pivot=_('Centre of the orbit'), pivot_hint=_('Show the pivot on passing over'),
-                assistant=_('Show {name}, the assistant, and its item in the status bar').format(name='Meridio'),
+                ground_map=_('Map on the ground'),
+                assistant=_('Enable Meridio'),
                 assistant_docked=_('Dock the conversation in the panels, as Project and Properties'),
                 assistant_prepare_on_start=_('Prepare Meridio when the program starts'),
                 assistant_animated=_('{name} animated: he follows the pointer with his eyes, blinks, moves with inertia, a face now and then').format(name='Meridio'),
@@ -129,7 +132,6 @@ def choices(cfg):
                 text_size=text_size_names(), density=density_names(), **icon_names(), font=font_names(), toolbar=toolbar_names(), toolbar_place=place_names(),
                 language={'': _('Desktop language'), **{code: entry.name for code, entry in LANGUAGES.items()}},
                 strings_view={'cards': _('Inputs as cards'), 'diagram': _('Single-line diagram in miniature')},
-                checks_view={'level': _('By level'), 'object': _('By object'), 'area': _('By area'), 'delivery': _('Ready for delivery')},
                 navigation=navigation.style_names(), orbit=orbit_names(), pivot=pivot_names(),
                 edges_3d={'full': _('Highest'), 'moving': _('Reduced while the view moves'), 'low': _('Always reduced')},
                 memory_mode={'save': _('Save memory'), 'auto': _('Automatic'), 'all': _('Use all of it')},
@@ -153,8 +155,9 @@ def descriptions():
         'icon_stroke': _('The line of the icons: Normal, Thin, or thin only on the larger icons (from 24 px).'),
         'icon_ink': _("Soft draws the icons in a tone a little lighter than the text; Full in the text's own colour."),
         'icon_duo': _('The colour of the soft second layer of every icon: Neutral, a slate grey, or Warm, an ochre.'),
+        'ground_map': _('Show the plan background on the 3D ground using the same cached images.'),
         'phase_animations': _('Off, the new phase shows at once. On, the tab slides and the pages fade in and out; never with Reduce motion.'),
-        'assistant': _('Off, nothing of the assistant is left in the window: not the character, not the item in the status bar, not its key (Ctrl+L).'),
+        'assistant': _('Turn Meridio on or off. The button in the status bar uses the same setting. Ctrl+L turns him on and opens the conversation.'),
         'assistant_prepare_on_start': _('Off by default. Prepare the local model three seconds after the window opens, only when free memory is sufficient. You can already type while it prepares.'),
         'assistant_docked': _('Off, it floats over the views and the conversation opens as its speech bubble. The conversation is the same either way; the button at its head does the same.'),
         'assistant_animated': _('Off, or when the desktop asks for less motion, the character only changes expression with its state, and the speech bubble opens and closes at once.'),

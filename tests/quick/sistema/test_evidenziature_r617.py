@@ -47,9 +47,10 @@ class Sources(unittest.TestCase):
         layer = code_of((QML / "Assistant" / "AssistantLayer.qml").read_text(encoding="utf-8"))
         self.assertRegex(layer, r'M\.Highlight\s*\{\s*objectName:\s*"assistantSpotlight"')
         checks = code_of((QML / "Checks" / "ChecksPage.qml").read_text(encoding="utf-8"))
-        # R663 (Daniel 16/11/2026): the check opened is selected as a row of the lists, its ground select_bg, no line
+        # R663 (Daniel 16/11/2026): the check opened is selected as a row of the lists, its ground select_bg, no line;
+        # since R793 it is the row chosen in the one table (M.Table, ControlMetrics.rowFill)
         self.assertNotRegex(checks, r'M\.Highlight\s*\{')
-        self.assertRegex(checks, r'"checkOpened"[^}]*Theme\.colors\.select_bg')
+        self.assertRegex(checks, r'M\.Table\s*\{')
         for rel in ("Plan/SidePills.qml", "Properties/SideHighlight.qml"):
             text = code_of((QML / rel).read_text(encoding="utf-8"))
             self.assertNotIn("ShapePath", text, f"{rel}: the lit side is M.LitSide, not a Shape of its own")

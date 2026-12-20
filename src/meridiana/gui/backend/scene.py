@@ -15,7 +15,7 @@ from shapely.geometry import Point, Polygon
 
 from meridiana.app import scene_job
 from meridiana.app.exchange import ifc_ground
-from meridiana.app.view import camera, hit3d, string_routes, viewaids
+from meridiana.app.view import camera, gizmo, hit3d, string_routes, viewaids
 from meridiana.app.platform import log
 from meridiana.app.interface import layout_commands, navigation, view_colours
 from meridiana.core.geometry import mesh, props, roof_vertices, sun
@@ -29,14 +29,8 @@ from .scene_lawn import Lawn
 from .scene_geometry import DotGeometry, RibbonGeometry, SceneGeometry, instance_file
 from .scene_slots import ContextSlots, DecorationSlots
 
+from meridiana_ifc.navigation import navigation_styles
 from . import models3d
-
-
-def navigation_styles():
-    return {key: {**{k: [[sorted(b), sorted(m)] for b, m in getattr(style, k)]
-                     for k in ('pan', 'orbit', 'zoom', 'select')},
-                  **{k: getattr(style, k) for k in ('middle_click', 'middle_double', 'right_click')}}
-            for key, style in navigation.STYLES.items()}
 
 
 class SceneBackend(QObject):
@@ -253,12 +247,11 @@ class SceneBackend(QObject):
     @Property('QVariantMap', constant=True)
     def handleGeometry(self):
         if self._handle_geometry is None:
-            from meridiana.app.view import gizmo
             halo, (radius, width, thick) = mesh.GIZMO_HALO, mesh.GIZMO_RING
             shapes = dict(pivot=mesh.rings(.18, mesh.rgb(view_colours.D3['pivot'])),
                           pivotHalo=mesh.ring_bands(.8, mesh.rgb(view_colours.D3['pivot_halo'])),
                           x=mesh.arrow(gizmo.EAST), y=mesh.arrow(gizmo.NORTH), z=mesh.arrow(gizmo.UP),
-                          xy=mesh.square(*mesh.GIZMO_PLANE), rz=mesh.annulus(radius,width,thick),
+                          rz=mesh.annulus(radius,width,thick),
                           xHalo=mesh.arrow(gizmo.EAST,halo), yHalo=mesh.arrow(gizmo.NORTH,halo),
                           rzHalo=mesh.annulus(radius,width+halo,thick+halo/2))
             self._handle_geometry = {}
@@ -444,6 +437,18 @@ class SceneBackend(QObject):
         return dict(height=_('Height above the ground'), heights=_('Height above the ground of {n} corners'),
                     shift=_('Raise or lower by'))
 
+    @Slot(bool, bool, bool, bool, result=float)
+    def dragStep(self, angle, ctrl, shift, snaps):
+        mods = {name for name, active in (("ctrl", ctrl), ("shift", shift)) if active}
+        return gizmo.step("angle" if angle else "move", mods, snaps)
+
+    @Property('QVariantMap', constant=True)
+    def handleHelp(self):
+        return dict(move=navigation.move_hint(), height=_('Ctrl for free movement'), copy=_('Copy'),
+                    x=_('Move east or west'), y=_('Move north or south'),
+                    xy=_('Move on the horizontal plane'), rz=navigation.rotate_hint(),
+                    z=_('Vertical axis. Drag a roof corner to change its height.'))
+
     @Property(str, constant=True)
     def vertexHelp(self):
         return _('Corner: drag it up or down, click to write its height. Ctrl: more than one. Right button: what else it can do.')
@@ -576,7 +581,9 @@ class SceneBackend(QObject):
     def selectionName(self):
         kind, oid = self.session.selection
         if kind == 'building':
-            return self.session.project.building(oid).name
+            # Undo can drop the selected copy before the selection notification arrives.
+            building = self.session.project.building(oid)
+            return building.name if building else ""
         if kind == 'subfield':
             from meridiana.core.model import imported
             project = self.session.project
@@ -667,6 +674,11 @@ class SceneBackend(QObject):
                 self._say()
         except (ValueError, KeyError, StopIteration) as error:
             self._say(error)
+
+    @Slot()
+    def clearNotice(self):
+        if self._error:
+            self._say()
 
     def _say(self, error=''):
         self._error = str(error)
@@ -839,9 +851,12 @@ class SceneBackend(QObject):
             east, north, degrees = self._transform_motion
             angle = np.radians(degrees)
             co, si = np.cos(angle), np.sin(angle)
-            rotation = np.array([[co, 0, si], [0, 1, 0], [-si, 0, co]])
-            pivot = np.asarray(mesh.to_qt(*centre, 0))
             original = self.session.project
+            surface = move.rotation_surface(original, kind, oid)
+            normal = np.asarray(mesh.to_qt(*surface.normal()))
+            # Rodrigues in Qt coordinates, including the stand-off of each module.
+            rotation = co*np.eye(3) + si*np.cross(normal, np.eye(3)).T + (1-co)*np.outer(normal, normal)
+            pivot = np.asarray(mesh.to_qt(*centre, surface.z(*centre)))
             affected = {sf.id for sf in original.subfields
                         if (kind == 'building' and sf.building == oid) or (kind == 'subfield' and sf.id == oid)}
             row_sf, _, row_id = oid.partition('/') if kind == 'row' else ('', '', '')
@@ -921,7 +936,10 @@ class SceneBackend(QObject):
             self._section_bounds = []
             return
         if self.inspector.layers:
-            self._section_bounds = [*(low - 0.1).tolist(), *(high + 0.1).tolist()]
+            from meridiana_ifc.scene import bounds
+            centre, radius, self._section_bounds = bounds(low, high)
+            if not len(self.triangles[0]) and not self._decorations and not len(self.module_table):
+                self._bounds.update(centre=centre.tolist(), radius=radius)
             return
         half = b['groundHalf']
         x, _, z = b['centre']
@@ -1040,7 +1058,8 @@ class SceneBackend(QObject):
         self.outline_geometry.set_segments(segments)
         self._selection_colour = view_colours.kind_colour('module' if sfid else kind)
         centre = move.centre(p, kind, oid) if kind in move.KINDS else None
-        self._gizmo = {'on': centre is not None,
+        surface = move.rotation_surface(p, kind, oid)
+        self._gizmo = {'on': centre is not None, 'normal': list(mesh.to_qt(*surface.normal().tolist())),
                        'centre': list(mesh.to_qt(*centre, move.height(p, kind, oid, centre))) if centre else [0., 0., 0.]}
         self.selectionChanged.emit()
 
@@ -1313,6 +1332,7 @@ class SceneBackend(QObject):
 
     @Slot()
     def cancelEdit(self):
+        self.clearNotice()
         self._edit = self._trial = self._transform = self._weld_from = None
         self.rebuild()
 
@@ -1351,8 +1371,14 @@ class SceneBackend(QObject):
                 self._say(error)
             self.layoutRequested.emit()
 
+    @Slot(result=str)
+    def movingRings(self):
+        """Freeze the same outlines as the plan, once at the start of the drag."""
+        return json.dumps(move.moving(self.session.project, *self.session.selection))
+
     @Slot()
     def beginTransform(self):
+        self.clearNotice()
         if self._gizmo['on']:
             self._transform = (self.session.snapshot(), self.session.selection,
                                move.centre(self.session.project, *self.session.selection))

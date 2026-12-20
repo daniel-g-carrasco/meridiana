@@ -1,6 +1,7 @@
 import QtQuick
 import Meridiana.Theme
 import Meridiana.View3D
+import Meridiana.Plan as Plan
 
 // The real 3D view in the window's slot; the Loader around it gives it its size.
 // R23 F6 (docs/studio/39-contratto-backend-qml.md): the scene controls (backend/scene_part.SceneControls) are bound
@@ -10,11 +11,21 @@ Viewport {
     sceneBackend: sceneBackendObject
     moduleTipSource: typeof planBackend !== "undefined" ? planBackend : null
     readonly property QtObject controls: typeof sceneControls !== "undefined" ? sceneControls : null
+    readonly property var groundMaps: {
+        const maps = sunMapActive && controls && controls.groundMap && moduleTipSource ? moduleTipSource.maps : null
+        return maps && !maps.equalEarth && maps.sourceKey !== "none" ? maps : null
+    }
+    Plan.MapCredit {
+        parent: view.markLayer
+        objectName: "groundCredit"
+        maps: view.groundMaps
+    }
     property bool applyingControls: false
     commandsLinked: controls !== null
-    // the views' card (Workbench, `views`) leaves Theme.layout.PAD under the 3D, inside its hair border, in the
-    // panel's ground that the sun bar has too: the bar keeps as much above its controls
-    roomBelow: Theme.layout.PAD - Theme.line.HAIR
+    // the 3D meets the bottom of the views' card (Daniel 14/12/2026, «bordo a bordo»): the card's hair line lies on
+    // the bar's last row, so the bar keeps that much less above its controls and they stand as far from the 3D
+    // drawing as from the line
+    roomBelow: -Theme.line.HAIR
     navigationStyle: controls ? controls.navigationStyle : "autocad"
     orbitMode: controls ? controls.orbitMode : "turntable"
     pivotMode: controls ? controls.pivotMode : "cursor"
@@ -23,6 +34,9 @@ Viewport {
     showViewSelector: controls ? controls.viewSelector : false
     placing: controls ? controls.placing : false        // R554: the plan's tool «3D object», fed from the 3D view too
     measuring: controls ? controls.measuring : false    // study 46: the plan's tool Measure, in the 3D view too
+    // R355: picking a roof corner must not switch the plan to Move.
+    selectRoof: typeof planBackend !== "undefined" && !!planBackend && planBackend.phase === "modelling"
+                && planBackend.tool === "select" && ["building", "pitch"].includes(planBackend.selectionState.kind)
     sceneMeasure: controls ? controls.measure : null
     // the plan's tool and snaps, applied at a change (the user writes them too: a binding would be broken)
     function applyControls() {
@@ -68,6 +82,6 @@ Viewport {
         parent: view.markLayer; z: Theme.stack.MARK
         visible: !view.sectionBox.active
         Component.onCompleted: if (typeof inspectors !== "undefined" && inspectors)
-            setSource("../Checks/SceneMarks.qml", {view: view, backend: inspectors, symbols: checksBackend.symbols})
+            setSource("../Checks/SceneMarks.qml", {view: view, backend: inspectors})
     }
 }

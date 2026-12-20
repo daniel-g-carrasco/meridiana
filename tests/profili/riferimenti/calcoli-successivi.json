@@ -555,6 +555,43 @@
   "pipeline-en": [
     {
       "paths": [
+        "/False_False/result/plant/units/0/spec/dc_max_per_mppt_w",
+        "/False_False/result/plant/units/0/spec/dc_max_w",
+        "/False_False/result/sim/parts/inverter/dc_max_per_mppt_w",
+        "/False_False/result/sim/parts/inverter/dc_max_w",
+        "/False_True/result/plant/units/0/spec/dc_max_per_mppt_w",
+        "/False_True/result/plant/units/0/spec/dc_max_w",
+        "/False_True/result/sim/parts/inverter/dc_max_per_mppt_w",
+        "/False_True/result/sim/parts/inverter/dc_max_w",
+        "/True_False/result/plant/units/0/spec/dc_max_per_mppt_w",
+        "/True_False/result/plant/units/0/spec/dc_max_w",
+        "/True_False/result/sim/parts/inverter/dc_max_per_mppt_w",
+        "/True_False/result/sim/parts/inverter/dc_max_w",
+        "/True_True/result/plant/units/0/spec/dc_max_per_mppt_w",
+        "/True_True/result/plant/units/0/spec/dc_max_w",
+        "/True_True/result/sim/parts/inverter/dc_max_per_mppt_w",
+        "/True_True/result/sim/parts/inverter/dc_max_w"
+      ],
+      "expected": null
+    },
+    {
+      "paths": [
+        "/True_False/result/plant/search_nodes",
+        "/True_True/result/plant/search_nodes"
+      ],
+      "expected": 3,
+      "historical": 2
+    },
+    {
+      "paths": [
+        "/True_False/result/plant/search_reason",
+        "/True_True/result/plant/search_reason"
+      ],
+      "expected": "string 1.1.1: input 1: operating-current limit is unknown",
+      "historical": ""
+    },
+    {
+      "paths": [
         "/False_False/result/econ/record/steps/1/worked",
         "/False_False/report/complete/document/body/91/worked",
         "/False_True/result/econ/record/steps/1/worked",
@@ -708,6 +745,43 @@
     }
   ],
   "pipeline-it": [
+    {
+      "paths": [
+        "/False_False/result/plant/units/0/spec/dc_max_per_mppt_w",
+        "/False_False/result/plant/units/0/spec/dc_max_w",
+        "/False_False/result/sim/parts/inverter/dc_max_per_mppt_w",
+        "/False_False/result/sim/parts/inverter/dc_max_w",
+        "/False_True/result/plant/units/0/spec/dc_max_per_mppt_w",
+        "/False_True/result/plant/units/0/spec/dc_max_w",
+        "/False_True/result/sim/parts/inverter/dc_max_per_mppt_w",
+        "/False_True/result/sim/parts/inverter/dc_max_w",
+        "/True_False/result/plant/units/0/spec/dc_max_per_mppt_w",
+        "/True_False/result/plant/units/0/spec/dc_max_w",
+        "/True_False/result/sim/parts/inverter/dc_max_per_mppt_w",
+        "/True_False/result/sim/parts/inverter/dc_max_w",
+        "/True_True/result/plant/units/0/spec/dc_max_per_mppt_w",
+        "/True_True/result/plant/units/0/spec/dc_max_w",
+        "/True_True/result/sim/parts/inverter/dc_max_per_mppt_w",
+        "/True_True/result/sim/parts/inverter/dc_max_w"
+      ],
+      "expected": null
+    },
+    {
+      "paths": [
+        "/True_False/result/plant/search_nodes",
+        "/True_True/result/plant/search_nodes"
+      ],
+      "expected": 3,
+      "historical": 2
+    },
+    {
+      "paths": [
+        "/True_False/result/plant/search_reason",
+        "/True_True/result/plant/search_reason"
+      ],
+      "expected": "stringa 1.1.1: ingresso 1: limite di corrente operativa non noto",
+      "historical": ""
+    },
     {
       "paths": [
         "/False_False/result/load/record/steps/0/inputs/0/source/label"

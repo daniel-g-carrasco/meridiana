@@ -114,7 +114,6 @@ DEBITI: dict[str, tuple[str, ...]] = {
         'assistant_width',
         'background_year_wait_s',
         'backgrounds',
-        'checks_view',
         'help_open',
         'map_sources',
         'memory_mode',

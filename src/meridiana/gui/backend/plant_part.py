@@ -1,28 +1,136 @@
 """Plant commands and dialogs installed on the real workbench's session."""
+from dataclasses import replace
 from pathlib import Path
+
+from shapely.geometry import Polygon
 
 from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QTimer
 
 from meridiana.app.interface import shortcuts
 from meridiana.core.energy import plant as core, system
+from meridiana.core.layout import layout
 from meridiana.core.model import imported
+from meridiana.app.view import typical_layout
 from .parts import Part, QML
 from .plant import PlantBackend
 from .plant_summary import PlantSummary, module_words
 from .products import ProductsBackend
 from .catalog import CatalogBackend
 from .properties import PropertiesBackend
+from .properties_schema import defaults_values
 from meridiana.i18n import _
 
 
 class PlantPanels(PropertiesBackend):
     headingChanged = Signal()
+    revisionChanged = Signal()
 
     def __init__(self, plant, parent):
+        self._revision, self._typical_width, self._typical = 0, None, {}
         super().__init__(plant.session, parent, defaults=True)
         self.plant = plant
         self.changed.connect(self.headingChanged)
+        self.changed.connect(self._follow_typical)
         plant.selectionChanged.connect(self.headingChanged)
+
+    def _follow_typical(self):
+        # a write tells `changed` several times (the value, the layout, the checks): the drawing is made again in
+        # Python (0,4 ms) and the QML told only when it differs, so its pills and lines are laid out once
+        if self._typical_width is None:
+            return
+        drawing = self._typical_drawing(self._typical_width)
+        if drawing != self._typical:
+            self._typical = drawing
+            self._revision += 1
+            self.revisionChanged.emit()
+
+    # its own signal: a Property told by the base class's `changed` brings PySide 6.12 down (access violation)
+    @Property(int, notify=revisionChanged)
+    def revision(self):
+        """A number that moves when the typical drawing changes (Plant/TypicalPreview follows it)."""
+        return self._revision
+
+    @Slot(float, result='QVariantMap')
+    def typical(self, width):
+        """The typical drawing of the layout on show (app/view/typical_layout), `width` px wide: of the sub-field
+        selected or of the defaults; {} when there is no single geometry to show, or no room."""
+        if width != self._typical_width:
+            self._typical_width = width
+            self._typical = self._typical_drawing(width)
+        return self._typical
+
+    def _preview_host(self, project):
+        """Use a selected pitch or an unambiguous host for the next sub-field."""
+        kind, oid = self.session.selection
+        if kind in ('pitch', 'building'):
+            bid, _, index = oid.partition(':')
+            building = project.building(bid)
+            pitches = building.pitches() if building else []
+            if kind == 'pitch' and index.isdigit() and int(index) < len(pitches):
+                return bid, building.pitch_ref(int(index))
+            if len(pitches) == 1:
+                return bid, building.pitch_ref(0)
+            return None
+        hosts = {(sf.building, sf.pitch) for sf in project.subfields if not sf.fixed_rack}
+        if len(hosts) == 1:
+            return hosts.pop()
+        if not hosts:
+            if not project.buildings:
+                return None, None
+            if len(project.buildings) == 1:
+                building = project.buildings[0]
+                if len(building.pitches()) == 1:
+                    return building.id, building.pitch_ref(0)
+        return None
+
+    def _typical_drawing(self, width):
+        if width < 120 or self._many or self._kind not in ('subfield', 'defaults'):
+            return {}
+        p = self.session.project
+        surface = layout.Surface()
+        result = ring = None
+        single = False
+        if self._kind == 'subfield':
+            sf = self.session.subfield(self._oid)
+            if sf is None or sf.fixed_rack:
+                return {}
+            surface = p.surface_of(sf)
+            ring = sf.ring
+            result = self.session.results.get(sf.id)
+            if not isinstance(result, layout.Result):
+                result = None
+            single = len(getattr(result, 'rows', ())) == 1
+            params, module = p.fill_params(sf), p.module_of(sf)
+        else:
+            raw, params = defaults_values(p)
+            module = p.module_by_id(p.default_module())
+            host = self._preview_host(p)
+            if host is not None:
+                bid, pitch = host
+                building = p.building(bid)
+                if building is not None:
+                    ring = building.pitches()[building.pitch_index(pitch) or 0].ring
+                if building is not None or not raw.get('mounting'):
+                    sample = p.new_subfield('sample', '', ring or [], bid, pitch)
+                    surface, params = p.surface_of(sample), p.fill_params(sample)
+            elif not raw.get('mounting'):
+                return {}  # no surface from which the automatic mounting can be resolved
+        fields = {key: dict(value=field.data.get('value'), enabled=field.data.get('enabled', True))
+                  for key in typical_layout.FIELDS if (field := self.field(key)) is not None}
+        if result is not None:
+            azimuth = result.azimuth
+        elif ring:
+            azimuth = layout.row_azimuth(Polygon(ring), surface, params)
+        else:
+            azimuth = params.azimuth or 0.
+        if (field := fields.get('params.azimuth')) is not None and field['value'] != azimuth:
+            fields['params.azimuth'] = dict(value=azimuth, enabled=False)
+        if surface.tilt > 0 and params.mounting == 'canopy':
+            fields.pop('params.tilt', None)
+        if result is not None and result.manual and result.rows:
+            params = replace(params, portrait=params.portrait != result.rows[0].turned)
+        return typical_layout.drawing(params, module, fields, p.site.lat, p.site.lon, width, surface,
+                                      azimuth=azimuth, single=single)
 
     @Property(str, notify=headingChanged)
     def heading(self):
@@ -40,7 +148,8 @@ class PlantPanels(PropertiesBackend):
             return _('{n} sub-fields selected').format(n=len(targets))
         if targets and (sf := self.session.subfield(targets[0])) is not None:
             return _('Sub-field «{name}»').format(name=imported.subfield_name(self.session.project, sf))
-        return _('Next sub-fields')
+        # Daniel 10/12/2026: «"Prossimi sottocampi" non lascia intuire di cosa si tratta»: what the panel holds
+        return _('Default layout')
 
 
 class PlantActions(QObject):

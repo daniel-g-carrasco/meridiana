@@ -27,6 +27,71 @@ from .quick_lifetime import configure_warp_render_loop, delete_qt_owner
 from .sample import ROOT, recorded_weather
 
 
+def install_assistant(window):
+    """«Help > Connect an assistant» on the project open in the window (app/mcp/window.py, Daniel 10/12/2026,
+    decision 1): the link, its command in the key catalogue, its question, confirmations and padlock in the shell
+    (ShellController.use_assistant). Another project in the window ends the link (a document of its own)."""
+    from meridiana import APP_ID
+    from meridiana.gui.backend.mcp_link import AssistantLink, default_choices
+
+    held = {}
+
+    def document():
+        host = getattr(window.parts.controllers.get('assistant'), 'host', None)
+        if host is None:
+            return None
+        adapter = held.get('document')
+        if adapter is None or adapter.host is not host or adapter.path != host.session.path:
+            from meridiana.app.mcp.window import ProjectDocument
+            adapter = held['document'] = ProjectDocument(host)
+        return adapter
+
+    def catalogue(adapter):
+        from meridiana.app.mcp.window import catalogue as operations
+        return operations(adapter)
+
+    def name():
+        adapter = document()
+        return adapter.name() if adapter is not None else ''
+
+    def blocked(adapter):
+        return adapter.reserved() and adapter.policy() == 'block'
+
+    def note(adapter):
+        """Settings > Privacy for a reserved project: «Block always» offers nothing, «Ask» is asked here."""
+        if not adapter.reserved() or adapter.policy() == 'allow':
+            return ''
+        if blocked(adapter):
+            return _('The project is reserved and Settings > Privacy blocks MCP access to reserved projects.')
+        return _('The project is reserved: the assistant may send its data to external services, cloud ones too.')
+
+    def choices(operations, adapter, translate):
+        return [] if blocked(adapter) else default_choices(operations, adapter, translate)
+
+    def audit():
+        from meridiana.app.mcp_session import FileAudit
+        window.paths.state.mkdir(parents=True, exist_ok=True)
+        return FileAudit(window.paths.state / 'mcp-audit.log')
+
+    def clients():
+        from meridiana.app.mcp.launch import client_lines
+        return client_lines(window.paths)
+
+    link = AssistantLink(app_id=APP_ID, document=document, catalogue=catalogue, name=name, translate=_,
+                         choices=choices, clients=clients, audit=audit, note=note, parent=window.engine)
+    link.bind(window.shell)
+    window.shell.register_command('connect_assistant', link.toggle)
+    session, seen = window.bridge.session, [window.bridge.session.revision]
+
+    def follow(_told):
+        """Every change of the project, by hand or not: a new revision for the session (its proposals go)."""
+        if session.revision != seen[0]:
+            seen[0] = session.revision
+            link.document_changed()
+    session.subscribe(follow)
+    return link
+
+
 def tokens(large=False):
     """Compatibility snapshot for the prototype's measurement tools."""
     return ThemeTokens({'textSize': 'large' if large else 'medium'}).tokens
@@ -156,7 +221,7 @@ def watch_placement(window):
 
 
 class QuickWindow:
-    def __init__(self, project, cache, *, large=False, theme=None, real_views=False, path=None, photo=None):
+    def __init__(self, project, cache, *, large=False, theme=None, real_views=False, path=None, photo=None, shared_registry=False):
         self.bridge = ShellBridge(project, cache)
         if photo is not None:               # session.photo_of(project), made where it was read (main)
             self.bridge.session.keep_photo(photo)
@@ -186,6 +251,7 @@ class QuickWindow:
             self.cfg.extra['phase_animations'] = options['phaseAnimations']
         self.shell = ShellController(self.bridge)
         from meridiana.gui.backend.parts import Parts
+        self.shared_registry = shared_registry
         self.parts = Parts(self.engine, self.bridge.session, cache, self)
         from meridiana.gui.backend import work           # R598: the heavy jobs and their one bar, in every workbench
         self.work = self.parts.install(work.install).controllers['work']
@@ -231,6 +297,7 @@ class QuickWindow:
         from meridiana.gui.backend.shell_tasks import ShellTasks
         self.tasks = ShellTasks(self)
         context.setContextProperty('shellTasks', self.tasks)
+        self.assistant = install_assistant(self)
         from meridiana.gui.backend.shell_motion import FileMotion
         self.file_motion = FileMotion(self)
         context.setContextProperty('motion', self.file_motion)          # R483: the phases' transition
@@ -254,13 +321,9 @@ class QuickWindow:
         if self.window.metaObject().indexOfSignal('phaseChanged()') >= 0:
             from meridiana.gui.backend import activity          # r27: a change of phase is the designer at work (activity.py)
             self.window.phaseChanged.connect(activity.touch)
-        # R545: two fingers on a touchpad under Wayland at the pace of the other programs (backend/touchpad.py)
-        from meridiana.gui.backend.touchpad import TouchpadPace
-        self.touchpad_pace = TouchpadPace(self.window)
-        if self.touchpad_pace.active:
-            self.touchpad_pace.follow(QGuiApplication.instance())
-        # R556: two fingers on a touchpad under Windows taken as on Linux, not for a mouse wheel (backend/touchpad.py)
-        from meridiana.gui.backend.touchpad import WindowsTouchpad
+        # Casa handles Linux pixels in Scrolling.qml. Applying the standalone
+        # IFC viewer's Wayland filter here as well would scale every gesture twice.
+        from meridiana_ifc_qt.touchpad import WindowsTouchpad
         self.windows_touchpad = WindowsTouchpad(self.window)
         if self.windows_touchpad.active:
             self.windows_touchpad.follow(QGuiApplication.instance())
@@ -471,6 +534,7 @@ class QuickWindow:
         closing = self.parts.controllers.get('closing')
         if closing is not None:
             closing.forced = True       # taken apart by the program (its end, a test): nothing left to ask
+        self.shell.closed.emit()        # an assistant connected: disconnected, a confirmation open is No
         self.window.close()
         self._shutdown()
         # Take the QML apart now, while the objects its bindings read are still alive. After exec() no loop runs
@@ -548,9 +612,10 @@ def arguments_parser():
     parser.add_argument('--plan-renderer', choices=('canvas', 'shapes'), default='shapes')
     parser.add_argument('--profile', type=Path, default=ROOT / 'build/quick-runtime',
                         help='Separate Quick cache and preferences directory')
-    parser.add_argument('--mcp-session', metavar='TOKEN', help='Enable local MCP for this window')
-    parser.add_argument('--mcp-allowlist', type=Path, help='Private list of documents authorized for this session')
-    parser.add_argument('--mcp-edit', action='store_true', help='Enable locally confirmed MCP edits')
+    # for the automated tests only: an assistant is connected with Help > Connect an assistant (Daniel 10/12/2026,
+    # decision 1); here the link opens at the start with the session code a test gives (backend/mcp_link.py)
+    parser.add_argument('--mcp-session', metavar='CODE', help='Tests: connect an assistant with this session code')
+    parser.add_argument('--mcp-edit', action='store_true', help='Tests: the assistant may change the project')
     return parser
 
 
@@ -560,8 +625,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     parser = arguments_parser()
     args, _qt = parser.parse_known_args(argv)
-    if bool(args.mcp_session) != bool(args.mcp_allowlist) or (args.mcp_edit and not args.mcp_session):
-        parser.error('--mcp-session and --mcp-allowlist must be passed together; --mcp-edit requires both')
+    if args.mcp_edit and not args.mcp_session:
+        parser.error('--mcp-edit requires --mcp-session')
     cache = args.profile.resolve()
     # the language of Settings ('' the desktop's), read before the application: the QML is loaded in it
     preferences = Paths(*(cache / 'quick-profile' / name for name in ('config', 'state', 'data', 'cache')))
@@ -616,7 +681,7 @@ def main(argv=None):
     # the project as data for the heavy jobs, made here at the start and not on the window's thread when the first
     # one is asked (R598: 16-39 ms on model A turning on the sun map)
     from meridiana.app.session import photo_of
-    host = QuickWindow(project, cache, large=args.large_text, real_views=True, path=explicit, photo=photo_of(project))
+    host = QuickWindow(project, cache, large=args.large_text, real_views=True, shared_registry=True, path=explicit, photo=photo_of(project))
     log.tell_with(host.tell_error)
     copies = host.parts.controllers['recovery']
     copies.claim()                      # the recovery copies of this start are its own while it runs
@@ -627,16 +692,22 @@ def main(argv=None):
         host.parts.controllers['filePart'].show_file('open')
     host.window.show()
     host.parts.controllers['assistant'].windowReady()
-    mcp_bridge = None
     if args.mcp_session:
-        from meridiana.app.mcp_contracts import AccessError
         try:
-            from meridiana.gui.backend.mcp_session import SessionBridge
-            mcp_bridge = SessionBridge(host, cache, args.mcp_allowlist, args.mcp_session, editing=args.mcp_edit)
-            host.tasks.bind_mcp(mcp_bridge)
-        except (AccessError, ImportError, OSError, ValueError) as error:
-            log.complain('start the MCP window bridge', error)
+            from meridiana.app.mcp_contracts import Level
+            started = host.assistant.start({Level.READ, Level.EDIT} if args.mcp_edit else {Level.READ},
+                                           code=args.mcp_session)
+        except (ImportError, OSError, ValueError) as error:
+            log.complain('connect the MCP session of the tests', error)
+            started = False
+        if not started:
             host.shell.show_notice(_('Could not enable the MCP session.'), 0, 'error-mcp')
+    try:
+        # the launcher the clients start, with how to start this Meridiana as it is now (app/mcp/launch.py)
+        from meridiana.app.mcp.launch import launcher
+        launcher(host.paths)
+    except OSError as error:
+        log.complain('MCP launcher', error)
     if failed:
         host.shell.show_notice(failed, 0, 'error-open')
     # a copy left by a start that stopped without saving, offered back: with a project asked for by name only its
@@ -665,8 +736,6 @@ def main(argv=None):
         QTimer.singleShot(int(float(os.environ.get(f'{ENV_PREFIX}_SCREENSHOT_DELAY', '3')) * 1000), take)
     code = app.exec()
     log.tell_with(None)
-    if mcp_bridge is not None:
-        mcp_bridge.close()
     host.close()
     copies.release()
     if receiver is not None:

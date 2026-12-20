@@ -28,7 +28,7 @@ class GizmoParityTest(unittest.TestCase):
 
     def setUp(self):
         self.js = QJSEngine()
-        source = (QML / "CameraMath.js").read_text(encoding="utf-8").replace(".pragma library", "")
+        source = (QML.parents[1] / "Scene3D" / "CameraMath.js").read_text(encoding="utf-8").replace(".pragma library", "")
         names = ("ray", "project", "pixelSize", "add", "sub", "scale", "dot", "norm")
         self.evaluate("var Cam = (function(){" + source + "\nreturn {" +
                       ",".join(f"{n}:{n}" for n in names) + "};})()")
@@ -73,7 +73,6 @@ class GizmoParityTest(unittest.TestCase):
             for mods in ([], ["shift"], ["ctrl", "shift"]):
                 for snaps in (False, True):
                     size = gizmo.step(kind, mods, snaps)
-                    self.assertEqual(self.call("step", kind, mods, snaps), size)
                     for value in (-2.5 * size, -1.5 * size, -0.5 * size, 0, 0.5 * size,
                                   1.5 * size, 2.5 * size, 1.234567, -179.949):
                         self.assertEqual(self.call("stepped", value, size), gizmo.stepped(value, size))
@@ -126,14 +125,14 @@ class GizmoParityTest(unittest.TestCase):
                                          (932, 612, [], False), (800, 500, ["ctrl"], False)):
                     expected = drag.update(cam, x, y, W, H, mods, snaps)
                     actual = self.evaluate("update(drag," + ",".join(json.dumps(a) for a in
-                                           (state(cam), x, y, W, H, mods, snaps)) + ")")
+                                           (state(cam), x, y, W, H, gizmo.step("angle" if handle == "rz" else "move", mods, snaps))) + ")")
                     self.assertEqual(actual, list(expected))
                     self.optional(self.evaluate("offset(drag)"), drag.offset())
                 # A new camera can make the drag degenerate; the last value survives.
                 blocked = camera.Camera(ortho=True)
                 blocked.view("east" if handle == "x" else "south", centre, 20, W / H)
                 expected = drag.update(blocked, 800, 500, W, H)
-                actual = self.evaluate("update(drag," + json.dumps(state(blocked)) + ",800,500,1600,1000,[],true)")
+                actual = self.evaluate("update(drag," + json.dumps(state(blocked)) + ",800,500,1600,1000," + str(gizmo.step("angle" if handle == "rz" else "move", set(), True)) + ")")
                 self.assertEqual(actual, list(expected))
 
     def test_height_drag_and_top_view_degeneracy(self):
@@ -147,7 +146,7 @@ class GizmoParityTest(unittest.TestCase):
             self.evaluate("var drag = " + json.dumps(actual))
             for x, y, mods, snaps in ((900, 400, [], True), (400, 300, ["shift"], True), (1100, 120, [], False)):
                 actual = self.evaluate("updateHeight(drag," + ",".join(json.dumps(a) for a in
-                                       (state(cam), x, y, W, H, mods, snaps)) + ")")
+                                       (state(cam), x, y, W, H, gizmo.step("move", mods, snaps))) + ")")
                 self.assertEqual(actual, drag.update(cam, x, y, W, H, mods, snaps))
         for angle in (-180, -76.3, 0, 90, 360):
             self.optional(self.call("rotation", angle), gizmo.rotation(angle))

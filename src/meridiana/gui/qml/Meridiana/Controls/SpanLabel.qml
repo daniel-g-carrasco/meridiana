@@ -12,8 +12,8 @@ LengthPill {
     property point b: Qt.point(0, 0)
     property color halo: Theme.colors.view
     property rect room: Qt.rect(0, 0, 0, 0)
-    property real gap: ControlMetrics.measureTextGap
-    property real pointGap: ControlMetrics.measureMark/2 + gap
+    property real gap: AppMetrics.measureTextGap
+    property real pointGap: AppMetrics.measureMark/2 + gap
     property bool along: true
     property var place: null
     readonly property var spot: along && place ? place

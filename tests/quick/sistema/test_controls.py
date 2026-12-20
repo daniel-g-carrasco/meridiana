@@ -190,15 +190,16 @@ class ControlsTest(unittest.TestCase):
             M.Button { width: 120; text: "First"; tip: "First help" }
             M.Button { x: 140; width: 120; text: "Second"; tip: "Second help" }
         }''')
-        tips = root.findChildren(QObject, 'controlTip')
-        self.assertEqual(len(tips), 2)
         QTest.mouseMove(window, QPoint(50, 14))
         QTest.qWait(400)
-        self.assertFalse(tips[0].property('visible'), 'R468: the first tooltip waits 700 ms, as QToolTip')
+        first = root.findChild(QObject, 'controlTip')
+        self.assertFalse(first.property('visible'), 'R468: the first tooltip waits 700 ms, as QToolTip')
         QTest.qWait(500)
-        self.assertTrue(tips[0].property('visible'))
+        self.assertTrue(first.property('visible'))
         QTest.mouseMove(window, QPoint(180, 14))
         start = time.monotonic()
+        tips = root.findChildren(QObject, 'controlTip')
+        self.assertEqual(len(tips), 2)
         self.assertTrue(_setup.wait_for(lambda: tips[1].property('visible'), 3000))
         self.assertGreater(time.monotonic() - start, .65, 'R550: the next one waits too')
         QTest.qWait(110)
@@ -315,7 +316,11 @@ class ControlsTest(unittest.TestCase):
         self.assertEqual(session.undo.count(), before + 2)
 
     def test_split_hover_marks_both_parts_and_pointer_part_more(self):
-        root, window = self.scene('M.SplitButton { width: 150; height: 55; text: "Building"; iconName: "building" }')
+        # a split button keeps its arrow only with an entry to choose (the kit, 09/12/2026)
+        root, window = self.scene('M.SplitButton { objectName: "split"; width: 150; height: 55; text: "Building"; iconName: "building" }')
+        self.assertFalse(root.findChild(QQuickItem, "splitArrow").property("enabled"))
+        root, window = self.scene('M.SplitButton { objectName: "split"; width: 150; height: 55; text: "Building"; iconName: "building"; model: [{text: "Gable"}] }')
+        self.assertTrue(root.findChild(QQuickItem, "splitArrow").property("enabled"))
         def lightness(x):
             image = grab(window)
             ratio = image.devicePixelRatio()

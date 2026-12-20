@@ -21,6 +21,22 @@ files = _setup.shared("data.files")
 REFUSALS = (errno.EPERM, errno.EXDEV, errno.ENOTSUP, errno.EOPNOTSUPP)   # what os.link answers without hard links
 
 
+class PublishTest(unittest.TestCase):
+    def test_failure_retry_and_competing_writer(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        dest = root / "table.csv"
+        with self.assertRaises(OSError), files.publish_new(dest) as out:
+            out.write("partial")
+            raise OSError
+        self.assertFalse(list(root.iterdir()))
+        with (self.assertRaises(FileExistsError), files.publish_new(dest, b"late"),
+              files.publish_new(dest, b"first")):
+            pass
+        published, = root.iterdir()
+        self.assertTrue(published.samefile(dest))
+        self.assertEqual(dest.read_bytes(), b"first")
+
+
 class FreeNameTest(unittest.TestCase):
     def test_the_name_itself_then_revisions(self):
         with tempfile.TemporaryDirectory() as tmp:

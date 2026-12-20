@@ -143,12 +143,6 @@ the signatory. Legal references and identifiers stay unchanged.
 | Da sapere | To know |
 | Superate | Passed |
 | Fonte | Source |
-| Per livello | By level |
-| Per oggetto | By object |
-| Per area | By area |
-| Pronto per la consegna | Ready for delivery |
-| Questa fase | This phase |
-| Questo oggetto | This object |
 | Copia le note per la relazione | Copy the notes for the report |
 | Proponi le stringhe | Propose the strings |
 | Completa le stringhe | Complete the strings |

@@ -13,7 +13,7 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 from meridiana.core.energy import optimizers, plant as core
 from meridiana.core.model import imported, model
-from meridiana.i18n import _, number, pgettext, unit_label
+from meridiana.i18n import _, ngettext, number, pgettext, unit_label
 
 
 
@@ -33,6 +33,23 @@ def column_tip(title, rows):
 
 def column(key, rows, title=''):
     return dict(key=key, title=title, rows=rows, tip=column_tip(title, rows))
+
+
+def figure(key, value, unit, caption, rows, alarm='', title=''):
+    """R794 (Daniel 10/12/2026, the plan of the touches, point 5, variant A): a column as a figure to read at once
+    (M.InfoGroup draws it large with its unit), what it is under it, and a line more only for what is wrong; its rows
+    say all of it in the tooltip."""
+    return dict(column(key, rows, title), figure=value, unit=unit, caption=caption, alarm=alarm)
+
+
+def unit_of(pattern, **blank):
+    """The unit as a translated pattern writes it, without its number («{kwp} kWp» -> «kWp»), so that the figure and
+    its unit say what the rows say."""
+    return pattern.format(**blank).strip()
+
+
+def not_connected(modules, watts):
+    return f"{pgettext('bar', 'Not connected')} {amount(modules, watts)}"
 
 
 def watts_by_subfield(project):
@@ -87,8 +104,8 @@ def optimizers_in(state):
 
 
 def totals(project, results, state, connected):
-    """The two columns of the totals: the modules; the inverters. The labels are the bar's (context «bar»): the summary
-    stands at its end, or above the plan, in a third of its width."""
+    """The three figures of the totals (R794): the power laid, the inverters' power, the ratio of the two; each with its
+    rows for the tooltip. The labels are the bar's (context «bar»): the summary stands at its end, or above the plan."""
     laid, watts = laid_now(project, results)
     left = max(0, laid - connected.modules)
     left_watts = max(0.0, watts - connected.watts)
@@ -99,6 +116,7 @@ def totals(project, results, state, connected):
     units = [u for u in state.units if u.entry >= 0 and u.spec.pac > 0] if state is not None else []
     used = sum(1 for slot in state.inputs.values() if slot.strings) if state is not None else 0
     inputs = sum(u.inputs for u in units)
+    free = _('{used} used, {free} free').format(used=number(used, 0), free=number(max(0, inputs - used), 0))
     if units:
         names = list(dict.fromkeys(f'{u.spec.manufacturer} {u.spec.model}'.strip() for u in units))
         which = f'{len(units)} × {names[0]}' if len(names) == 1 else \
@@ -108,17 +126,33 @@ def totals(project, results, state, connected):
         if ac > 0 and watts > 0:
             power += ' · ' + _('DC/AC {r}').format(r=number(watts / ac, 2))
         inverter = [row(_('Inverters'), which, strong=True), row(_('Power'), power),
-                    row(_('Inputs'), _('{used} used, {free} free').format(used=number(used, 0), free=number(max(0, inputs - used), 0)))]
+                    row(_('Inputs'), free)]
     else:
         inverter = [row(_('Inverters'), _('none chosen'), tone='muted', strong=True)]
     fitted = optimizers_in(state) if state is not None else None
+    loss = None
     if fitted:
         inverter.append(row(_('Optimizers'), fitted))
     elif state is not None and units:
         loss = core.dcac(state)[1]
         if loss is not None:
             inverter.append(row(_('Energy cut'), _('{pct} %').format(pct=number(loss, 1))))
-    return [column('modules', modules), column('inverters', inverter)]
+    strings = len(state.strings) if state is not None else 0
+    shown = [figure('modules', number(watts / 1000, 1), unit_of(_('{kwp} kWp'), kwp=''),
+                    ngettext('{n} module', '{n} modules', laid).format(n=number(laid, 0)) + ' · '
+                    + ngettext('{n} string', '{n} strings', strings).format(n=number(strings, 0)),
+                    modules, not_connected(left, left_watts) if left else '')]
+    # the alarm only for a cut the figure shows: «0,0 %» is nothing wrong
+    cut = f"{_('Energy cut')} {_('{pct} %').format(pct=number(loss, 1))}" if loss is not None and round(loss, 1) > 0 else ''
+    if units:
+        shown.append(figure('inverters', number(ac / 1000, 1), unit_of(_('{kw} kW AC'), kw=''), which, inverter, cut))
+        ratio = number(watts / ac, 2) if ac > 0 and watts > 0 else '0'
+        shown.append(figure('ratio', ratio, unit_of(_('DC/AC {r}'), r=''), _('{used} of {total} inputs').format(
+            used=number(used, 0), total=number(inputs, 0)), [row(_('Power'), power), row(_('Inputs'), free)]))
+    else:
+        shown.append(figure('inverters', number(0, 1), unit_of(_('{kw} kW AC'), kw=''), _('none chosen'), inverter))
+        shown.append(figure('ratio', '', '', '', []))
+    return shown
 
 
 def of_modules(title, keys, connected):
@@ -127,11 +161,14 @@ def of_modules(title, keys, connected):
     watts = sum(n * connected.powers.get(sf, 0.0) for sf, n in by.items())
     inside = [k for k in keys if (k[0], k[1]) in connected.keys]
     in_watts = sum(connected.powers.get(k[0], 0.0) for k in inside)
-    return column('selection', [row(_('Modules'), amount(len(keys), watts), strong=True),
-                                row(_('Connected'), amount(len(inside), in_watts)),
-                                row(pgettext('bar', 'Not connected'), amount(len(keys) - len(inside), watts - in_watts),
-                                    tone='text' if len(inside) < len(keys) else 'muted',
-                                    mark='warn' if len(inside) < len(keys) else '')], title)
+    rows = [row(_('Modules'), amount(len(keys), watts), strong=True),
+            row(_('Connected'), amount(len(inside), in_watts)),
+            row(pgettext('bar', 'Not connected'), amount(len(keys) - len(inside), watts - in_watts),
+                tone='text' if len(inside) < len(keys) else 'muted', mark='warn' if len(inside) < len(keys) else '')]
+    many = ngettext('{n} module', '{n} modules', len(keys)).format(n=number(len(keys), 0))
+    return figure('selection', number(watts / 1000, 1), unit_of(_('{kwp} kWp'), kwp=''),
+                  f'{title} · {many}' if title else many, rows,
+                  not_connected(len(keys) - len(inside), watts - in_watts) if len(inside) < len(keys) else '', title)
 
 
 def selection(plant, plan, session, results, connected):
@@ -150,22 +187,28 @@ def selection(plant, plan, session, results, connected):
         watts = connected.by_string[plant.selected] if plant.selected < len(connected.by_string) else 0.0
         rows = [row(_('Modules'), amount(s['modules'], watts), strong=True), row('', s['where'])]
         rows.append(row('', ' · '.join(f"{b['label']} {b['text']}" for b in s['bars'][:2]) or s['stateText']))
-        return column('selection', rows, _('String {name}').format(name=s['label']))
+        title = _('String {name}').format(name=s['label'])
+        many = ngettext('{n} module', '{n} modules', s['modules']).format(n=number(s['modules'], 0))
+        return figure('selection', number(watts / 1000, 1), unit_of(_('{kwp} kWp'), kwp=''), f'{title} · {many}', rows,
+                      s['stateText'] if s.get('state') not in (None, '', 'ok') else '', title)
     place = plant.chosenInput
     if place:
         found = next((i for i in plant.inputs if [i['unit'], i['mppt']] == list(place)), None)
         if found:
-            rows = [row(_('Strings'), f"{number(len(found['strings']), 0)} / {number(found['allowed'], 0)}", strong=True),
+            strings = f"{number(len(found['strings']), 0)} / {number(found['allowed'], 0)}"
+            rows = [row(_('Strings'), strings, strong=True),
                     row(_('Power'), _('{kwp} kWp').format(kwp=found['power'])),
                     row(pgettext('modules in series', 'Series'), f"{found['series'][0]}-{found['series'][1]}")]
-            return column('selection', rows, found['place'])
+            return figure('selection', found['power'], unit_of(_('{kwp} kWp'), kwp=''),
+                          f"{found['place']} · {_('Strings')} {strings}", rows, '', found['place'])
     if plant.unitChosen:
         unit = next((u for u in plant.units if u['number'] == plant.working), None)
         if unit:
             rows = [row(_('Modules'), f"{number(unit['modules'], 0)} · {_('{kwp} kWp').format(kwp=unit['dc'])}", strong=True),
                     row(_('Power'), _('{kw} kW AC').format(kw=unit['power']) + (' · ' + _('DC/AC {r}').format(r=unit['ratio']) if unit['ratio'] else '')),
                     row(_('Strings'), number(unit['strings'], 0))]
-            return column('selection', rows, unit['label'])
+            caption = unit['label'] + (' · ' + _('DC/AC {r}').format(r=unit['ratio']) if unit['ratio'] else '')
+            return figure('selection', unit['power'], unit_of(_('{kw} kW AC'), kw=''), caption, rows, '', unit['label'])
     kind, oid = session.selection
     sfid = oid.partition('/')[0] if kind == 'row' else oid if kind == 'subfield' else ''
     module = session.selected_module

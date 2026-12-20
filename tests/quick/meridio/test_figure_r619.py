@@ -9,7 +9,7 @@
 """
 import unittest
 
-from PySide6.QtCore import Q_ARG, QMetaObject, QPointF, QSize, QUrl
+from PySide6.QtCore import Q_ARG, QMetaObject, QPointF, QUrl
 from PySide6.QtGui import QColor
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
@@ -20,7 +20,7 @@ from shiboken6 import delete
 
 import _setup
 from meridiana.app.assistant import figure as f
-from meridiana.gui.backend.assistant import FigureImages, QML, install_assistant
+from meridiana.gui.backend.assistant import QML, install_assistant
 
 SCENE = """
 import QtQuick
@@ -76,13 +76,6 @@ class FigureTest(unittest.TestCase):
 
     def settle(self, item, ms=3000):
         return _setup.wait_for(lambda: not item.property('live'), ms)
-
-    def test_legacy_icon_names_always_draw_the_sticker(self):
-        provider = FigureImages()
-        sticker = provider.requestImage('sticker', QSize(), QSize(50, 50))
-        self.assertFalse(sticker.isNull())
-        for name in ('solid', 'smooth', 'pixel', ''):
-            self.assertEqual(provider.requestImage(name, QSize(), QSize(50, 50)), sticker)
 
     def test_the_qml_matrices_are_the_cores(self):
         _, window, items = self.scene(reduced=True)

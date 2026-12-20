@@ -1535,10 +1535,6 @@ msgstr ""
 msgid "To check"
 msgstr "À vérifier"
 
-#: src/meridiana/core/rules/checks.py:574
-msgid "Estimates in use"
-msgstr "Estimations utilisées"
-
 #: src/meridiana/core/rules/checks.py:605 src/meridiana/app/interface/help.py:82
 #: src/meridiana/ui/properties.py:399 src/meridiana/ui/report.py:78
 msgid "Site"
@@ -9156,18 +9152,6 @@ msgstr "Étape"
 msgid "Frame it"
 msgstr "Cadrer"
 
-#: src/meridiana/ui/checks_page.py:51
-msgid "By level"
-msgstr "Par niveau"
-
-#: src/meridiana/ui/checks_page.py:51
-msgid "By object"
-msgstr "Par objet"
-
-#: src/meridiana/ui/checks_page.py:51
-msgid "By area"
-msgstr "Par domaine"
-
 #: src/meridiana/ui/checks_page.py:52
 msgid "Ready for delivery"
 msgstr "Prêt à livrer"
@@ -9177,29 +9161,13 @@ msgstr "Prêt à livrer"
 msgid "Site: {name}"
 msgstr "Site : {name}"
 
-#: src/meridiana/ui/checks_page.py:437
-msgid ""
-"How the checks are grouped: by level, by object, by area, or what to look at "
-"before delivering"
-msgstr ""
-"Comment les contrôles sont groupés : par niveau, par objet, par domaine, ou ce qu’il faut regarder "
-"avant de livrer"
-
 #: src/meridiana/ui/checks_page.py:474
 msgid "This phase"
 msgstr "Cette phase"
 
-#: src/meridiana/ui/checks_page.py:475
-msgid "Only the checks acted on in the phase shown, and those of every phase"
-msgstr "Seulement les contrôles traités dans la phase affichée, et ceux de toutes les phases"
-
 #: src/meridiana/ui/checks_page.py:482
 msgid "This object"
 msgstr "Cet objet"
-
-#: src/meridiana/ui/checks_page.py:483 src/meridiana/ui/checks_page.py:825
-msgid "Only the checks of the object selected in the views or in the tree"
-msgstr "Seulement les contrôles de l’objet sélectionné dans les vues ou dans l’arborescence"
 
 #: src/meridiana/ui/checks_page.py:502 src/meridiana/ui/checks_page.py:1011
 msgid "Keep"
@@ -9241,19 +9209,6 @@ msgstr "Montrer le site dans les vues"
 #: src/meridiana/ui/checks_page.py:697 src/meridiana/ui/checks_page.py:994
 msgid "Fix…"
 msgstr "Corriger…"
-
-#: src/meridiana/ui/checks_page.py:789
-msgid "Select an object in the views or in the tree first."
-msgstr "Sélectionnez d’abord un objet dans les vues ou dans l’arborescence."
-
-#: src/meridiana/ui/checks_page.py:850
-msgid "Only this phase."
-msgstr "Seulement cette phase."
-
-#: src/meridiana/ui/checks_page.py:852
-#, python-brace-format
-msgid "Only the checks of {name}: {n}."
-msgstr "Seulement les contrôles de {name} : {n}."
 
 #: src/meridiana/ui/checks_page.py:957
 msgid "This check has no fix: its detail says what to do."
@@ -11353,19 +11308,6 @@ msgstr "Rétablir les valeurs"
 msgid "Keep the current values"
 msgstr "Conserver les valeurs actuelles"
 
-#: src/meridiana/ui/preferences.py:575
-#, python-brace-format
-msgid "Show {name}, the assistant, and its item in the status bar"
-msgstr "Afficher {name}, l’assistant, et son élément dans la barre d’état"
-
-#: src/meridiana/ui/preferences.py:579
-msgid ""
-"Off, nothing of the assistant is left in the window: not the character, not "
-"the item in the status bar, not its key (Ctrl+L)."
-msgstr ""
-"Désactivé, il ne reste rien de l’assistant dans la fenêtre : ni le personnage, ni l’élément de la "
-"barre d’état, ni sa touche (Ctrl+L)."
-
 #: src/meridiana/ui/preferences.py:583
 msgid "Dock the conversation in the panels, as Project and Properties"
 msgstr "Ancrer la conversation dans les volets, comme Projet et Propriétés"
@@ -12951,15 +12893,10 @@ msgstr "Dessiner une rangée de modules dans un sous-champ : deux clics, avec s
 #: src/meridiana/ui/window.py:799
 msgid ""
 "Move the selection by two points or a value typed; R inside Move turns it, "
-"Ctrl held at the click makes a copy"
+"Alt held at the click makes a copy"
 msgstr ""
 "Déplacer la sélection par deux points ou une valeur saisie ; R pendant Déplacer la fait pivoter, "
-"Ctrl maintenu au clic fait une copie"
-
-#: src/meridiana/ui/window.py:801
-msgid ""
-"Turn the selection about its middle, in steps of 15°, or by an angle typed"
-msgstr "Faire pivoter la sélection autour de son milieu, par pas de 15°, ou d’un angle saisi"
+"Alt maintenu au clic fait une copie"
 
 #: src/meridiana/gui/backend/shell_tips.py:16
 msgid "Measure distances and heights: the measures stay on the plan until removed; with Select a click on one chooses it, Delete removes it, Ctrl+C copies it"
@@ -15922,10 +15859,6 @@ msgstr ""
 msgid "Drag me where you like; I keep off what you are drawing."
 msgstr "Faites-moi glisser où vous voulez ; je reste à l’écart de ce que vous dessinez."
 
-#: src/meridiana/app/interface/tour.py:123
-msgid "Ctrl+L opens or closes my bubble"
-msgstr "Ctrl+L ouvre ou ferme ma bulle"
-
 #: src/meridiana/app/interface/tour.py:125
 msgid "Appearance, navigation, keyboard, maps, privacy and my own settings live here. The theme follows one colour you choose, light or dark; the navigation style can mimic the CAD you know; the privacy page says what may go online, and nothing does without your leave."
 msgstr ""
@@ -17456,17 +17389,10 @@ msgid "Choose all the corners"
 msgstr "Choisir tous les coins"
 
 #: src/meridiana/ui/plan.py:460
-msgid "Move: drag it where it goes, or click it and then click the place. Ctrl held at the end makes a copy; Enter or Space pass to Rotate."
+msgid "Move: drag it where it goes, or click it and then click the place. Alt held at the end makes a copy; Enter or Space pass to Rotate."
 msgstr ""
-"Déplacer : faites-le glisser là où il va, ou cliquez dessus puis sur la place. Ctrl maintenu à la "
+"Déplacer : faites-le glisser là où il va, ou cliquez dessus puis sur la place. Alt maintenu à la "
 "fin fait une copie ; Entrée ou Espace passent à Pivoter."
-
-#: src/meridiana/ui/plan.py:462
-msgid "Rotate about the middle: drag it, or click it and then click the direction. Steps of 15°, 5° with Ctrl, 90° with Shift; Ctrl held at the end makes a copy; Enter or Space pass to Move."
-msgstr ""
-"Pivoter autour du milieu : faites glisser, ou cliquez puis cliquez la direction. Pas de 15°, 5° "
-"avec Ctrl, 90° avec Maj ; Ctrl maintenu à la fin fait une copie ; Entrée ou Espace passent à "
-"Déplacer."
 
 #: src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
 msgid "Go to Home"
@@ -19357,12 +19283,8 @@ msgid "Click: apply · Enter/Space: move or rotate · C: copy · Esc: cancel"
 msgstr "Clic : appliquer · Entrée/Espace : déplacer ou pivoter · C : copie · Échap : annuler"
 
 #: src/meridiana/gui
-msgid "Click: angle · Enter: apply · Ctrl: 5° · Shift: 90° · C: copy · Esc: cancel"
-msgstr "Clic : angle · Entrée : appliquer · Ctrl : 5° · Maj : 90° · C : copie · Échap : annuler"
-
-#: src/meridiana/gui
-msgid "Click: destination · Enter: apply · Tab: direction · Ctrl: copy · Esc: cancel"
-msgstr "Clic : destination · Entrée : appliquer · Tab : direction · Ctrl : copie · Échap : annuler"
+msgid "Click: destination · Enter: apply · Tab: direction · Alt: copy · Esc: cancel"
+msgstr "Clic : destination · Entrée : appliquer · Tab : direction · Alt : copie · Échap : annuler"
 
 #: src/meridiana/gui
 msgid "Click: base point · R: rotate · arrows: move · Esc: leave"
@@ -20346,9 +20268,6 @@ msgstr "Hauteur au-dessus du sol de {n} coins"
 msgid "Raise or lower by"
 msgstr "Relever ou abaisser de"
 
-#: src/meridiana/gui/backend/properties_schema.py
-msgid "Defaults for the next sub-fields"
-msgstr "Valeurs par défaut des prochains sous-champs"
 
 #: src/meridiana/gui/backend/properties_schema.py
 msgid "No sub-field is selected: these settings hold for the sub-fields you draw from now on, for «Fill an area» and for «A sub-field on each pitch». The sub-fields already drawn do not change; select one to change it."
@@ -21571,6 +21490,14 @@ msgstr "Recherche arrêtée : la meilleure proposition trouvée jusque-là est 
 #: src/meridiana/gui/qml/Meridiana/Plant/PlantInverters.qml
 msgid "Searching… {s} of {limit} s"
 msgstr "Recherche… {s} sur {limit} s"
+
+#: src/meridiana/gui/qml/Meridiana/Plant/PlantInverters.qml
+msgid "Resize the inverters"
+msgstr "Redimensionner les onduleurs"
+
+#: src/meridiana/gui/qml/Meridiana/Plant/PlantInverters.qml
+msgid "The DC/AC ratio of the inverters is out of the band of the one wanted: Meridiana chooses them again for it. They replace the inverters in the list (one undo step)"
+msgstr "Le ratio CC/CA des onduleurs est hors de la plage de celui voulu : Meridiana les choisit de nouveau pour lui. Ils remplacent les onduleurs de la liste (une seule étape à annuler)"
 
 #: src/meridiana/gui/qml/Meridiana/Plant/PlantInverters.qml
 msgid "Stop the search"
@@ -24033,8 +23960,8 @@ msgid "Rotate section box by dragging in the view"
 msgstr "Faites pivoter la boîte de coupe en glissant dans la vue"
 
 #: src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
-msgid "Align section box to an IFC face"
-msgstr "Aligner la boîte de coupe sur une face IFC"
+msgid "Align to edge or face"
+msgstr "Aligner sur une arête ou une face"
 
 msgid "Include the sun map"
 msgstr "Inclure la carte d’ensoleillement"
@@ -24617,26 +24544,8 @@ msgid "Could not enable the MCP session."
 msgstr "Impossible d’activer la session MCP."
 
 #: src/meridiana/gui/backend/mcp_session.py
-msgid "Allow MCP access to the reserved project?"
-msgstr "Autoriser l’accès MCP au projet réservé ?"
-
-#: src/meridiana/gui/backend/mcp_session.py
-msgid "An MCP client may send reserved project data to external services, including cloud services."
-msgstr ""
-"Un client MCP peut envoyer des données de projet réservé à des services externes, y compris en "
-"nuage."
-
-#: src/meridiana/gui/backend/mcp_session.py
 msgid "Allow"
 msgstr "Autoriser"
-
-#: src/meridiana/gui/backend/mcp_session.py
-msgid "No value"
-msgstr "Aucune valeur"
-
-#: src/meridiana/gui/backend/mcp_session.py
-msgid "Confirm MCP change"
-msgstr "Confirmer la modification MCP"
 
 #: src/meridiana/app/report/chapters.py
 msgid "Generic modules use typical electrical data. Select the actual modules for the final design."
@@ -24938,9 +24847,11 @@ msgstr ""
 msgid "Start the new area on free roof space beside the existing area."
 msgstr "Commencez la nouvelle zone sur un espace de toiture libre à côté de la zone existante."
 
+#: src/meridiana/app/interface/help.py
 #: src/meridiana/gui/backend/plant_part.py
-msgid "Next sub-fields"
-msgstr "Prochains sous-champs"
+#: src/meridiana/gui/backend/properties_schema.py
+msgid "Default layout"
+msgstr "Calepinage par défaut"
 
 msgid "Shading from installed modules"
 msgstr "Ombrage des modules installés"
@@ -24972,11 +24883,11 @@ msgstr ""
 msgid "Plane {n} of {total}"
 msgstr "Plan {n} sur {total}"
 
-msgid "Clipping shadows to modules (batches)"
-msgstr "Découpage des ombres sur les modules (lots)"
+msgid "Projecting shadows on the module planes"
+msgstr "Projection des ombres sur les plans des modules"
 
-msgid "Measuring cell shadows (bypass blocks)"
-msgstr "Mesure des ombres de cellules (blocs de dérivation)"
+msgid "Measuring shadows on the modules"
+msgstr "Mesure des ombres sur les modules"
 
 msgid "Projecting shadows of solids"
 msgstr "Projection des ombres des solides"
@@ -25037,9 +24948,6 @@ msgstr "Ombres des panneaux voisins sur les modules"
 
 msgid "Tracing reflected light paths"
 msgstr "Tracé des trajets de la lumière réfléchie"
-
-msgid "Reflected light, modules {first}–{last} of {total}"
-msgstr "Lumière réfléchie, modules {first} à {last} sur {total}"
 
 #, python-brace-format
 msgid "{name} answers with the server {url}, not on this PC, with your consent"
@@ -25187,3 +25095,273 @@ msgstr "kWc"
 msgctxt "unit"
 msgid "Wp"
 msgstr "Wc"
+
+msgid "Object"
+msgstr "Objet"
+
+msgid "{used} of {total} inputs"
+msgstr "{used} entrées sur {total}"
+
+msgid "Connect an &assistant…"
+msgstr "Co&nnecter un assistant…"
+
+msgid "Connect an assistant"
+msgstr "Connecter un assistant"
+
+msgid "Stop trusting"
+msgstr "Retirer la confiance"
+
+msgid "Disconnect"
+msgstr "Déconnecter"
+
+msgid "Assistant connected"
+msgstr "Assistant connecté"
+
+msgid "Install the optional MCP dependencies first."
+msgstr "Installez d’abord les dépendances MCP facultatives."
+
+msgid "Open a document first."
+msgstr "Ouvrez d’abord un document."
+
+#, python-brace-format
+msgid "What may the assistant do with {name}?"
+msgstr "Que peut faire l’assistant avec {name} ?"
+
+msgid "Choose a folder for new files"
+msgstr "Choisir un dossier pour les nouveaux fichiers"
+
+msgid "The local connection could not be opened."
+msgstr "La connexion locale n’a pas pu être ouverte."
+
+msgid "Disconnect assistant"
+msgstr "Déconnecter l’assistant"
+
+msgid "Copy the code only for the assistant you want to connect. Restart its server after copying."
+msgstr "Copiez le code uniquement pour l’assistant que vous souhaitez connecter. Après la copie, redémarrez son serveur."
+
+msgid "Copy the code"
+msgstr "Copier le code"
+
+msgid "Copy for Claude Code"
+msgstr "Copier pour Claude Code"
+
+msgid "Copy for Codex"
+msgstr "Copier pour Codex"
+
+msgid "This session is trusted: changes and new files ask no more."
+msgstr "Session de confiance : les modifications et les nouveaux fichiers ne demandent plus de confirmation."
+
+msgid "Read only"
+msgstr "Lecture seule"
+
+msgid "Read and navigate"
+msgstr "Lecture et navigation"
+
+msgid "Read, navigate and change"
+msgstr "Lecture, navigation et modifications"
+
+msgid "Change and export…"
+msgstr "Modifications et export…"
+
+msgid "Change, export and download…"
+msgstr "Modifications, export et téléchargement…"
+
+msgid "Change and download"
+msgstr "Modifications et téléchargement"
+
+msgid "Before"
+msgstr "Avant"
+
+msgid "After"
+msgstr "Après"
+
+msgid "Totals"
+msgstr "Totaux"
+
+msgid "Destination"
+msgstr "Destination"
+
+#, python-brace-format
+msgid "{n} more rows"
+msgstr "{n} lignes de plus"
+
+msgid "Apply these changes?"
+msgstr "Appliquer ces modifications ?"
+
+msgid "Undo the last change?"
+msgstr "Annuler la dernière modification ?"
+
+msgid "Redo the change?"
+msgstr "Rétablir la modification ?"
+
+msgid "Create this new file?"
+msgstr "Créer ce nouveau fichier ?"
+
+msgid "Download from the source?"
+msgstr "Télécharger depuis la source ?"
+
+msgid "Allow the assistant to read this document?"
+msgstr "Autoriser l’assistant à lire ce document ?"
+
+msgid "Allow for this session"
+msgstr "Autoriser pour cette session"
+
+#, python-brace-format
+msgid "No answer within {n} seconds is No."
+msgstr "Sans réponse dans les {n} secondes, c’est Non."
+
+msgid "Trial in memory"
+msgstr "Essai en mémoire"
+
+#, python-brace-format
+msgid "Assistant: {n} changes"
+msgstr "Assistant : {n} modifications"
+
+msgid "The project is reserved and Settings > Privacy blocks MCP access to reserved projects."
+msgstr "Le projet est confidentiel et Paramètres > Confidentialité bloque l’accès MCP aux projets confidentiels."
+
+msgid "The project is reserved: the assistant may send its data to external services, cloud ones too."
+msgstr "Le projet est confidentiel : l’assistant peut envoyer ses données à des services externes, y compris dans le cloud."
+
+msgid "Face"
+msgstr "Face"
+
+msgid "Side"
+msgstr "Côté"
+
+msgid "Axis"
+msgstr "Axe"
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "Invert"
+msgstr "Inverser"
+
+msgid "Orient only"
+msgstr "Orienter seulement"
+
+msgid "Place at point"
+msgstr "Placer au point"
+
+msgctxt "IFC section"
+msgid "Edge"
+msgstr "Arête"
+
+msgid "Point"
+msgstr "Point"
+
+msgid "Elevation"
+msgstr "Altitude"
+
+msgid "Angle"
+msgstr "Angle"
+
+msgid "Invalid polygon"
+msgstr "Polygone non valide"
+
+msgctxt "measure"
+msgid "Area"
+msgstr "Aire"
+
+msgid "Move east or west"
+msgstr "Déplacer vers l’est ou l’ouest"
+
+msgid "Move north or south"
+msgstr "Déplacer vers le nord ou le sud"
+
+msgid "Move on the horizontal plane"
+msgstr "Déplacer dans le plan horizontal"
+
+msgid "Vertical axis. Drag a roof corner to change its height."
+msgstr "Axe vertical. Faites glisser un sommet du toit pour changer sa hauteur."
+
+msgid "Ctrl for free movement"
+msgstr "Ctrl pour déplacer librement"
+
+msgid "Rotation would take the sub-field off its pitch"
+msgstr "La rotation ferait sortir le sous-champ du pan de toiture"
+
+msgid "Move 1 m · Ctrl free · Alt copy"
+msgstr "Pas 1 m · Ctrl libre · Alt copie"
+
+msgid "Rotate 5° · Ctrl free · Alt copy"
+msgstr "Rotation 5° · Ctrl libre · Alt copie"
+
+#: src/meridiana/gui/backend/shell.py
+msgid "Enable Meridio"
+msgstr "Activer Meridio"
+
+#: src/meridiana/gui/backend/shell.py
+msgid "Disable Meridio"
+msgstr "Désactiver Meridio"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Turn Meridio on or off. The button in the status bar uses the same setting. Ctrl+L turns him on and opens the conversation."
+msgstr "Active ou désactive Meridio. Le bouton de la barre d’état utilise le même réglage. Ctrl+L l’active et ouvre la conversation."
+
+#: src/meridiana/app/interface/tour.py
+msgid "Use my icon in the status bar to turn me on or off."
+msgstr "Utilise mon icône dans la barre d’état pour m’activer ou me désactiver."
+
+#: src/meridiana/app/interface/tour.py
+msgid "Click me or press Ctrl+L to open the conversation. Ctrl+L also turns me on."
+msgstr "Clique sur moi ou appuie sur Ctrl+L pour ouvrir la conversation. Ctrl+L m’active aussi."
+
+msgid "Map on the ground"
+msgstr "Carte au sol"
+
+msgid "Show the plan background on the 3D ground using the same cached images."
+msgstr "Affiche le fond du plan sur le terrain en 3D avec les mêmes images en cache."
+
+msgid "Reload"
+msgstr "Recharger"
+
+msgid "Delete this record?"
+msgstr "Supprimer cette fiche ?"
+
+msgid "Link project…"
+msgstr "Lier un projet…"
+
+msgid "Unlink"
+msgstr "Dissocier"
+
+msgid "Move link…"
+msgstr "Déplacer le lien…"
+
+msgid "Write manifest"
+msgstr "Écrire le manifeste"
+
+msgid "Manifest pending"
+msgstr "Manifeste en attente"
+
+msgid "Choose client"
+msgstr "Choisir un client"
+
+msgid "Choose job"
+msgstr "Choisir une affaire"
+
+msgid "Use folder job"
+msgstr "Utiliser l’affaire du dossier"
+
+msgid "Project series"
+msgstr "Séries de projets"
+
+msgid "Job code already in use."
+msgstr "Code affaire déjà utilisé."
+
+msgid "Check the client and links."
+msgstr "Vérifiez le client et les liens."
+
+msgid "Import incomplete. The original is intact. Resolve the conflict and restart."
+msgstr "Import incomplet. L’original est intact. Résolvez le conflit et redémarrez."
+
+msgid "Look at section"
+msgstr "Voir la coupe"
+
+msgid "Return to previous view"
+msgstr "Revenir à la vue précédente"
+
+#: src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
+msgid "Orientation cube"
+msgstr "Cube d'orientation"

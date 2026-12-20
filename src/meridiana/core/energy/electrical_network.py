@@ -1,7 +1,6 @@
 """Hourly electrical network of the actual connected modules, evaluated in bounded time chunks."""
 from __future__ import annotations
 
-import os
 from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -648,47 +647,14 @@ _PARTS = resources.cache("network", _part_bytes)
 
 def _parts_in_order(job: _Job, takes: list, todo: list, workers: int):
     """For each (chunk, inverters) of `todo`, in order: ({number: part}, seconds). Here, or from `workers` processes
-    (`resources.pool`, kept for the next computation) that each read the job once from a file (R435: a file read by
-    every worker costs less than a pickle sent to each through its pipe). A stop asked by the caller (an exception
-    out of `progress`) closes the iterator: the chunks not started are cancelled, the workers end the ones in hand."""
-    if not todo:
-        return
-    if workers <= 1 or len(todo) <= 1:
-        for t, numbers in todo:
-            yield _timed_parts(job, takes[t], numbers)
-        return
-    import pickle
-    import tempfile
-    import time
-    started = time.perf_counter()
-    with tempfile.NamedTemporaryFile(prefix='meridiana-rete-', suffix='.pkl', delete=False) as f:
-        data = pickle.dumps(job, protocol=5)
-        f.write(data)
-        path = f.name
-    _STATS['job_s'] += time.perf_counter() - started
-    _STATS['job_mb'] += len(data) / 1e6
-    del data
-    try:
-        pool = resources.pool(min(workers, len(todo)))
-        yield from pool.map(_parts_of_file, [(path, takes[t], numbers) for t, numbers in todo])
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
+    (`resources.map_shared`). A stop asked by the caller (an exception out of `progress`) closes the iterator: the
+    chunks not started are cancelled, the workers end the ones in hand."""
+    yield from resources.map_shared(_chunk_parts, job, [(takes[t], numbers) for t, numbers in todo], workers,
+                                    stats=_STATS)
 
 
-_JOBS: dict = {}
-
-
-def _parts_of_file(args):
-    path, take, numbers = args
-    job = _JOBS.get(path)
-    if job is None:
-        import pickle
-        _JOBS.clear()
-        with open(path, 'rb') as f:
-            job = _JOBS[path] = pickle.load(f)  # noqa: S301 - file created by this job for its pool
+def _chunk_parts(job, item):
+    take, numbers = item
     return _timed_parts(job, take, numbers)
 
 

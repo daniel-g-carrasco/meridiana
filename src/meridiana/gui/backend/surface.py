@@ -1,12 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Alpha-preserving raster compositor for the Qt Quick Software backend (Controls/Surface.qml, R658).
-
-The kit's compositor (app-template, qt/template/src/sample_app/gui/casa/surface.py at 91531f5), with only what
-RasterSurface uses; the tests named in the comments are the kit's (tests/casa/). install() registers the type.
-"""
+"""Alpha-preserving raster compositor for the Qt Quick Software backend."""
 from functools import partial
 
-from PySide6.QtCore import Property, QRectF, QTimer, Signal
+from PySide6.QtCore import Property, QObject, QRectF, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtQuick import QQuickItem, QQuickPaintedItem
 from shiboken6 import invalidate, isValid
@@ -50,33 +46,58 @@ def read_meta_object(obj, read):
         release_meta_object(meta)
 
 
-_NOTIFY_NAMES = {}
-
-
-def _notify_signals(meta):
-    """The names of the signals that tell a change of one of meta's properties, each once. Read once per class (its
-    name and counts): a page or a table brings hundreds of elements of a few classes, and reading every property's
-    signal again for each was a third of what the compositor spent watching them (Quotario, 04/12/2026)."""
-    key = (meta.className(), meta.propertyCount(), meta.methodCount())
-    names = _NOTIFY_NAMES.get(key)
-    if names is None:
-        found = []
-        for index in range(meta.propertyCount()):
-            prop = meta.property(index)
-            if prop.hasNotifySignal():
-                name = bytes(prop.notifySignal().name()).decode()
-                if name not in found:
-                    found.append(name)
-        if len(_NOTIFY_NAMES) > 4096:
-            _NOTIFY_NAMES.clear()
-        names = _NOTIFY_NAMES[key] = tuple(found)
+def class_names(obj):
+    """obj's class names, its own first, then those it inherits from, read as read_meta_object() reads."""
+    names = []
+    meta = obj.metaObject()
+    while meta is not None:
+        names.append(meta.className())
+        inherited = meta.superClass()
+        release_meta_object(meta)
+        meta = inherited
     return names
+
+
+def class_name(obj):
+    """obj's own class name, read as read_meta_object() reads."""
+    return read_meta_object(obj, lambda meta: meta.className())
+
+
+_NOTIFY_INDICES = {}
+
+
+def _notify_indices(meta):
+    """Keep only integer indices. A QML class and its QMetaMethods may die with the component."""
+    key = (meta.className(), meta.propertyCount(), meta.methodCount())
+    indices = _NOTIFY_INDICES.get(key)
+    if indices is None:
+        indices = tuple(dict.fromkeys(i for p in range(meta.propertyCount())
+                                      if (i := meta.property(p).notifySignalIndex()) >= 0))
+        if len(_NOTIFY_INDICES) > 4096:
+            _NOTIFY_INDICES.clear()
+        _NOTIFY_INDICES[key] = indices
+    return indices
 
 
 def parent_item(item):
     """item's parent item, without item.parentItem(): the parent would become a child of item for PySide, and be
     declared dead with it (see window_of). Read as the property QML reads."""
     return item.property('parent')
+
+
+def window_of(item):
+    """The window that shows item, or None, without item.window(): PySide takes what a function returns as a pointer
+    for a child of the object asked, so the window would become a child of the item, and when QML destroys the item
+    every Python reference to the window's own children, the root item first, is declared dead while they live
+    (tests/casa/test_surface_window.py). The windows are asked to the application instead."""
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtQuick import QQuickWindow
+    for window in QGuiApplication.topLevelWindows():
+        if isinstance(window, QQuickWindow):
+            root = window.contentItem()
+            if root is not None and (root == item or root.isAncestorOf(item)):
+                return window
+    return None
 
 
 class RasterSurface(QQuickPaintedItem):
@@ -109,7 +130,6 @@ class RasterSurface(QQuickPaintedItem):
 
     def _window_changed(self, window):
         if self._window_connection:
-            from PySide6.QtCore import QObject
             QObject.disconnect(self._window_connection)
         # The window is kept as it comes with the signal, never asked with self.window(): PySide takes what a
         # function returns as a pointer for a child of the object asked, so the window would become a child of this
@@ -137,6 +157,7 @@ class RasterSurface(QQuickPaintedItem):
     def settled(self):
         return self._revision > 0 and not self._dirty and self._grab is None
 
+    @Slot()
     def invalidate(self, *args):
         if not isValid(self):
             return
@@ -151,18 +172,28 @@ class RasterSurface(QQuickPaintedItem):
             # the meta-object's Python object is let go once read («'QMetaObject' object has no attribute
             # 'objectName'», one run in three of the workbench's tests on Linux: one was kept for every element
             # watched). tests/casa/test_surface_window.py
-            for name in read_meta_object(item, _notify_signals):
-                signal = getattr(item, name, None)
-                if signal is not None:
-                    signal.connect(lambda: self.invalidate())
+            # Let Qt connect the notify signals straight to the zero-argument slot. No Python
+            # callback per property, and Qt disconnects them when either endpoint goes away.
+            def connect_changes(meta):
+                for index in _notify_indices(meta):
+                    QObject.connect(item, meta.method(index), self, _INVALIDATE)
+            read_meta_object(item, connect_changes)
             watched = self._watched     # not through self: after its destruction the surface holds nothing
             item.destroyed.connect(lambda: watched.discard(item))
+        # A flush virtual table shares this raster. Its revision signal already
+        # covers delegate changes, just as when the table owned the raster.
+        if item.property('edgeToEdge') and (revision := item.property('revisionSource')) is not None:
+            if revision not in self._watched:
+                self._watched.add(revision)
+                revision.changed.connect(self.invalidate)
+            return
         children = item.childItems()
         # A nested compositor publishes its new image through revisionChanged.
         # Watch it and its surroundings, but leave its source to that compositor.
         composited = {child.source for child in children if isinstance(child, RasterSurface)}
         for child in children:
-            if child not in composited:
+            # PySide may return a stale QMetaObject wrapper at a reused item address.
+            if isinstance(child, QQuickItem) and child not in composited:
                 self._watch(child)
 
     def _capture(self):
@@ -247,13 +278,4 @@ class RasterSurface(QQuickPaintedItem):
         painter.drawImage(rect, image)
 
 
-_registered = False
-
-
-def install():
-    """Idempotently register RasterSurface as Meridiana.Raster (Surface.qml imports it) before QML is loaded."""
-    global _registered
-    if not _registered:
-        from PySide6.QtQml import qmlRegisterType
-        qmlRegisterType(RasterSurface, 'Meridiana.Raster', 1, 0, 'RasterSurface')
-        _registered = True
+_INVALIDATE = RasterSurface.staticMetaObject.method(RasterSurface.staticMetaObject.indexOfSlot('invalidate()'))

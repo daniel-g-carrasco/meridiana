@@ -17,7 +17,7 @@ Column {
     property string limitsIntro: ""
     property Flickable viewport: null
     property bool renderingEnabled: true
-    spacing: Theme.space.XL
+    spacing: M.ControlMetrics.cardMargin
     ChartServices { id: services }
 
     function intersects(item) {
@@ -39,6 +39,7 @@ Column {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         font.family: Theme.fontFamily
+        font.features: M.AppMetrics.tabularFigures
         font.pixelSize: Theme.type.BODY
         color: Theme.colors.text
     }
@@ -46,6 +47,7 @@ Column {
     // up), the source; the result's row in evidence
     component QuantityTable: Column {
         id: table
+        objectName: "quantityTable"
         required property var quantities
         required property var result
         width: parent.width; spacing: 0
@@ -119,11 +121,10 @@ Column {
             required property int index
             objectName: "pedigree-record-" + index
             width: root.width
-            spacing: Theme.space.L
+            spacing: M.ControlMetrics.cardMargin
             Prose {
                 text: record.modelData.title || ""
-                font.pixelSize: Theme.type.HEADING
-                font.weight: Font.DemiBold
+                textStyle: "title"
             }
             Prose {
                 visible: !!record.modelData.explanation
@@ -141,7 +142,7 @@ Column {
                     required property int index
                     objectName: "pedigree-step-" + record.index + "-" + index
                     width: record.width
-                    spacing: Theme.space.S
+                    spacing: M.ControlMetrics.titleGap
                     Prose { text: step.modelData.title || ""; font.weight: Font.DemiBold }
                     Prose { text: step.modelData.explanation || ""; visible: text.length > 0 }
                     // the equation on a line of its own, in the middle, its number on the right
@@ -169,8 +170,8 @@ Column {
                     }
                     Prose {
                         visible: (step.modelData.inputs || []).length > 0 || !!step.modelData.result
-                        text: services.labels.where; color: Theme.colors.text2
-                        font.pixelSize: Theme.type.SMALL; font.weight: Font.DemiBold
+                        objectName: "quantityTitle"
+                        text: services.labels.where; textStyle: "title"
                     }
                     QuantityTable {
                         visible: (step.modelData.inputs || []).length > 0 || !!step.modelData.result
@@ -197,7 +198,7 @@ Column {
                             id: lines
                             x: Theme.space.M; y: Theme.space.S
                             width: parent.width - Theme.space.M - Theme.space.S
-                            spacing: Theme.space.S
+                            spacing: M.ControlMetrics.titleGap
                             Repeater {
                                 model: step.modelData.worked || []
                                 delegate: Formula {
@@ -223,9 +224,9 @@ Column {
     }
     Column {
         width: root.width
-        spacing: Theme.space.L
+        spacing: M.ControlMetrics.cardMargin
         visible: root.limits.length > 0
-        Prose { text: root.limitsTitle; font.pixelSize: Theme.type.HEADING; font.weight: Font.DemiBold }
+        Prose { text: root.limitsTitle; textStyle: "title" }
         Prose { text: root.limitsIntro }
         Repeater {
             model: root.limits

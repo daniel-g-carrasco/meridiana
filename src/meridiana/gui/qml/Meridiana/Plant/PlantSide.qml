@@ -89,6 +89,8 @@ Item {
             // made again at every selection anywhere in the program, 0.2-0.5 s each time).
             ListModel { id: plantForms }
             Connections { target: plantPanels; function onFormAdded(key) { plantForms.append({key: key}) } }
+            // the typical layout with its measures to write, over the form (piano dei ritocchi 10/12/2026, point 6)
+            TypicalPreview { width: parent.width; backend: plantPanels }
             Item {
                 id: keptForms
                 width: parent.width

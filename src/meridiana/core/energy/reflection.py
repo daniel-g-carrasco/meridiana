@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import time
+from typing import NamedTuple
 
 import numpy as np
 from scipy.spatial import ConvexHull
@@ -19,7 +20,7 @@ from . import nearshade
 from .year_progress import QUIET
 
 UP = np.array([0.0, 0.0, 1.0])
-EPS = 1e-7
+EPS = nearshade.EPS
 RAYS = 2048
 
 
@@ -99,6 +100,23 @@ def cached_scene(solids):
     return scene
 
 
+def _cross(rows, vector):
+    """np.cross of rows (n, 3) with one vector (3,): the same products and differences, so the same bits,
+    without np.cross's handling of the axes, which was about half of the tracing on its small groups of rays."""
+    x, y, z = rows[:, 0], rows[:, 1], rows[:, 2]
+    bx, by, bz = vector
+    out = np.empty(rows.shape)
+    out[:, 0] = y * bz - z * by
+    out[:, 1] = z * bx - x * bz
+    out[:, 2] = x * by - y * bx
+    return out
+
+
+def _slabs(lo, hi, origins, inv, limit=np.inf):
+    a, b = (lo - origins) * inv, (hi - origins) * inv
+    return np.maximum(np.minimum(a, b).max(axis=1), EPS) <= np.minimum(np.maximum(a, b).min(axis=1), limit)
+
+
 def _trace(scene, origins, dirs, ground=True):
     """Closest positive triangle intersection. AABB slabs discard rays outside each candidate."""
     if ground:
@@ -117,26 +135,23 @@ def _trace(scene, origins, dirs, ground=True):
     while stack:
         resources.checkpoint()
         (lo, hi, leaf, children), ids = stack.pop()
-        lower, upper = (lo - origins[ids]) * inv[ids], (hi - origins[ids]) * inv[ids]
-        keep = ids[
-            np.maximum(np.minimum(lower, upper).max(axis=1), EPS)
-            <= np.minimum(np.maximum(lower, upper).min(axis=1), dist[ids])
-        ]
+        keep = ids[_slabs(lo, hi, origins[ids], inv[ids], dist[ids])]
         if not len(keep):
             continue
         if children is not None:
             stack.extend((child, keep) for child in children)
             continue
+        rays, starts = dirs[keep], origins[keep]
         for i in leaf:
             tri = scene.triangles[i]
             a, b = tri[1] - tri[0], tri[2] - tri[0]
-            cross = np.cross(dirs[keep], b)
+            cross = _cross(rays, b)
             det = cross @ a
             invdet = np.divide(1, det, out=np.zeros_like(det), where=np.abs(det) > 1e-12)
-            offset = origins[keep] - tri[0]
+            offset = starts - tri[0]
             v = (offset * cross).sum(axis=1) * invdet
-            q = np.cross(offset, a)
-            w = (dirs[keep] * q).sum(axis=1) * invdet
+            q = _cross(offset, a)
+            w = (rays * q).sum(axis=1) * invdet
             t = (q @ b) * invdet
             met = (v >= -1e-10) & (w >= -1e-10) & (v + w <= 1 + 1e-10) & (t > EPS) & (t < dist[keep])
             indices = keep[met]
@@ -149,6 +164,69 @@ def _axes(normal):
     tilt = float(np.degrees(np.arccos(np.clip(normal[2], -1, 1))))
     az = float(np.degrees(np.arctan2(-normal[0], -normal[1]))) if tilt > 1e-9 else 0.0
     return tilt, az, nearshade.plane_axes(tilt, az)
+
+
+def _row_shadows(group, sampled, d, suns, mask, boundary):
+    """Inverse projection on a horizontal emitter. At a given sun every face in a row
+    projects to the same strip. Look up only the strips spanning a sample, then the
+    preceding left endpoint along the strip. Return to GEOS for numeric boundaries."""
+    _, axes, z, side, rows, starts, width, stride, left, right = group
+    x, y = (sampled[:, :2] @ axes.T).T
+    dx, dy = ((suns[:, :2] @ axes.T) / suns[:, 2:]).T
+    run, rise = side[:2] @ axes.T
+    run, rise = run - side[2] * dx, rise - side[2] * dy
+    pad = 4 * EPS
+    # Keep temporary arrays bounded even for a large set of reflected samples.
+    step = max(1, (1 << 17) // len(x))
+    for start in range(0, len(suns), step):
+        resources.checkpoint()
+        block = slice(start, start + step)
+        v = y + (z - d) * dy[block, None]
+        end = v - rise[block, None]
+        lo = np.searchsorted(rows, np.minimum(v, end) - pad)
+        hi = np.searchsorted(rows, np.maximum(v, end) + pad)
+        c, p = np.nonzero(lo < hi)
+        r = lo[c, p]
+        while len(r):
+            sun = c + start
+            height = rise[sun]
+            t = (v[c, p] - rows[r]) / np.where(height == 0, 1., height)
+            u = x[p] + (z - d) * dx[sun] - t * run[sun]
+            key = u + stride * r
+            k = np.searchsorted(starts, key, side="right") - 1
+            gap = key - starts[k]
+            hit = (k >= 0) & (gap <= width)
+            # The search must stay in this row even when a grazing projection is far outside it.
+            hit &= (u >= left) & (u <= right)
+            mask[sun[hit], p[hit]] = True
+            margin = pad * (1 + abs(run[sun]) / np.maximum(abs(height), pad))
+            close = ((abs(height) < pad) | (abs(gap - width) < margin) | (abs(gap) < margin)
+                     | (abs(starts[np.minimum(k + 1, len(starts) - 1)] - key) < margin)
+                     | (np.minimum(t, 1 - t) * abs(height) < pad))
+            boundary[sun[close]] = True
+            more = r + 1 < hi[c, p]
+            c, p, r = c[more], p[more], r[more] + 1
+
+
+def _covered(hulls, at, xy):
+    """Test convex hulls against all their supporting half-planes
+    in parallel. On a line or an ambiguous edge defer to the union as before."""
+    import shapely
+
+    sizes = shapely.get_num_coordinates(hulls)
+    offset = np.cumsum(sizes) - sizes
+    points = shapely.get_coordinates(hulls)
+    x, y = xy.T
+    distance = np.full(len(at), np.inf)
+    sign = np.where(shapely.is_ccw(shapely.get_exterior_ring(hulls)), -1., 1.)
+    for k in range(sizes.max() - 1):
+        ids = np.flatnonzero(sizes[at] > k + 1)
+        i = offset[at[ids]] + k
+        a = points[i]
+        dx, dy = (points[i + 1] - a).T
+        cross = (x[ids] - a[:, 0]) * dy - (y[ids] - a[:, 1]) * dx
+        distance[ids] = np.minimum(distance[ids], sign[at[ids]] * cross / np.maximum(np.hypot(dx, dy), 1e-30))
+    return distance > 0, (abs(distance) <= EPS) | (sizes[at] < 4)
 
 
 def _point_shadows(scene, plane, sampled, needed, solids, detail):
@@ -165,6 +243,13 @@ def _point_shadows(scene, plane, sampled, needed, solids, detail):
     points = shapely.points(xy)
     tree = shapely.STRtree(points)
     mask = np.zeros((len(suns), len(points)), dtype=bool)
+    if len(solids) >= nearshade.MIN_ROW_PANELS and np.array_equal(n, UP):
+        handled = set()
+        for group in nearshade.panel_rows(solids):
+            if min(group.z, group.z + group.side[2]) > d + 2 * EPS:
+                _row_shadows(group, sampled, d, suns, mask, boundary)
+                handled.update(group.indices)
+        solids = [s for i, s in enumerate(solids) if i not in handled]
     # Cap the worst-case STRtree result (two index arrays) at 4 MiB on a 64-bit machine.
     step = max(1, (1 << 18) // len(points))
     for solid in detail.counted(_("Projecting shadows of solids"), solids):
@@ -181,11 +266,14 @@ def _point_shadows(scene, plane, sampled, needed, solids, detail):
             if len(cell):
                 used, inverse = np.unique(cell, return_inverse=True)
                 hulls = nearshade._projection_hulls(part[used])
-                samples = points[point]
-                edges = np.where(shapely.get_dimensions(hulls) == 2, shapely.boundary(hulls), hulls)
-                close = shapely.dwithin(edges[inverse], samples, EPS)
+                if len(point) > 1024 and shapely.get_num_coordinates(hulls).max() <= 16:
+                    covered, close = _covered(hulls, inverse, xy[point])
+                else:
+                    samples = points[point]
+                    edges = np.where(shapely.get_dimensions(hulls) == 2, shapely.boundary(hulls), hulls)
+                    close = shapely.dwithin(edges[inverse], samples, EPS)
+                    covered = shapely.covers(hulls[inverse], samples)
                 boundary[start + cell[close]] = True
-                covered = shapely.covers(hulls[inverse], samples)
                 mask[start + cell[covered], point[covered]] = True
     if boundary.any():
         # Noding overlapping edges in a GEOS union can move its boundary by a few ulps.
@@ -229,7 +317,7 @@ def _solar_table(scene, normal, points, weights, needed, owner, count, detail=QU
     # their emitting patch depends only on solids reachable by its sampled solar directions.
     solids = nearshade.shadow_candidates(scene.solids, points, normal, float((points @ normal).min()))
     key = resources.fingerprint(normal, points, weights, needed, owner, count,
-                                [(s.panel, s.corners) for s in solids])
+                                [(s.panel, s.corners.dtype.str, s.corners.shape, s.corners.tobytes()) for s in solids])
     found = _SOLAR_TABLES.get(key)
     if found is not None:
         return found
@@ -297,6 +385,22 @@ def _paths(scene, corners, tilt, azimuth, horizon, module, b0, rays):
     cosine = ray @ n
     weight = 4 * np.pi * np.abs(z) * np.cos(el) * np.maximum(0, cosine) / rays
     front = weight > 0
+    if len(scene.triangles) > 128 and scene.emits.sum() < 256:
+        # An upward ray missing every emitting solid can hit only an absorbing face or sky.
+        # Apply the same slab test before visiting the much larger tree of opaque panels.
+        possible = ray[:, 2] < 0
+        for solid in scene.solids:
+            if solid.panel:
+                continue
+            lo, hi = solid.corners.min(0) - EPS, solid.corners.max(0) + EPS
+            if hi[2] < pos[:, 2].min():
+                continue
+            idx = np.flatnonzero(front & ~possible)
+            if not len(idx):
+                break
+            inv = np.divide(1, ray[idx], out=np.full((len(idx), 3), 1e15), where=np.abs(ray[idx]) > 1e-15)
+            possible[idx] |= _slabs(lo, hi, pos[idx], inv)
+        front &= possible
     hit, t = _trace(scene, pos[front], ray[front])
     normals = np.vstack([scene.normals, UP])
     emit = np.r_[scene.emits, True]
@@ -369,10 +473,8 @@ _CACHED = resources.cache(
 )
 
 
-def irradiance(scene, corners, tilt, azimuth, meteo, sun, losses, horizon=None, module=None, *, rays=RAYS, detail=QUIET):
-    """Hourly incident and glass-transmitted irradiance in W/m², using the project albedo once."""
-    needed = nearshade.needed_cells(sun.azimuth, sun.elevation)
-    key = resources.fingerprint(
+def _terms_key(scene, corners, tilt, azimuth, needed, horizon, losses, module, rays):
+    return resources.fingerprint(
         scene.mark,
         rays,
         corners,
@@ -383,28 +485,41 @@ def irradiance(scene, corners, tilt, azimuth, meteo, sun, losses, horizon=None, 
         losses.iam_b0,
         module.iam_profile if module is not None else None,
     )
+
+
+def irradiance(scene, corners, tilt, azimuth, meteo, sun, losses, horizon=None, module=None, *, rays=RAYS, detail=QUIET):
+    """Hourly incident and glass-transmitted irradiance in W/m², using the project albedo once."""
+    needed = nearshade.needed_cells(sun.azimuth, sun.elevation)
+    key = _terms_key(scene, corners, tilt, azimuth, needed, horizon, losses, module, rays)
     terms = _CACHED.get(key)
     if terms is None:
         start = time.perf_counter()
         terms = transport(scene, corners, tilt, azimuth, needed, horizon, module, losses.iam_b0, rays, detail=detail)
         _CACHED.put(key, terms, cost=time.perf_counter() - start)
+    return _hourly(terms, len(corners), meteo, sun, losses)
+
+
+def _hourly(terms, count, meteo, sun, losses):
+    """The hours of `count` receivers from their transfer terms."""
     vec = nearshade.sun_vectors(sun.azimuth, sun.elevation)
     d = meteo.data
     ghi, dhi, dni = (d[name].to_numpy() for name in ("ghi", "dhi", "dni"))
     up = sun.elevation > 0
-    result = np.zeros((2, len(corners), len(d)))
+    result = np.zeros((2, count, len(d)))
+    weights = nearshade._weights(nearshade._corners(sun.azimuth, sun.elevation))
+    diffuse = np.where(up, dhi, 0)
     for n, sky, beam in terms:
         direct = _direct_flux(n, vec, ghi, dhi, dni, sun)
-        for i in range(len(corners)):
-            for k in range(2):
-                result[k, i] += sky[i, k] * np.where(up, dhi, 0) + direct * nearshade.at(
-                    beam[i, k], sun.azimuth, sun.elevation
-                )
+        incident = nearshade._read(beam.reshape(count * 2, -1), slice(None), weights)
+        result += sky.T[:, :, None] * diffuse + direct * incident.reshape(count, 2, -1).swapaxes(0, 1)
     result *= losses.albedo
     return result
 
 
-def groups(corners, *, size=8):
+COHORT = 8              # receivers that share their projection and sky rays (groups)
+
+
+def groups(corners, *, size=COHORT):
     """Spatial cohorts share projection and sky rays. Each receiver keeps its own first-hit measurements."""
     centres = corners.mean(axis=1)
     order = np.lexsort((centres[:, 0], centres[:, 1], centres[:, 2]))
@@ -414,9 +529,14 @@ def groups(corners, *, size=8):
 
 
 def _receiver_batch(count, hours, retain, reserved):
-    # The only array proportional to receivers * hours is the electrical correction, when requested.
-    # Per-worker room already accounts for the shared caches; the preceding arrays of this year are live too.
-    matrix = count * hours * np.dtype(np.float32).itemsize if retain else 0
+    # The only array proportional to receivers * hours is the electrical correction, when requested: it must fit, and
+    # the cohorts take what is left. Per-worker room already accounts for the shared caches; the preceding arrays of
+    # this year are live too. Without it (the sun map's modules) a whole cohort holds about 6 MiB, whatever the room:
+    # on a PC with less than memory.RESERVE free the room is nothing, and the map's modules, refused for want of
+    # 0.8 MiB, stopped the map as over its job's quota (19/12/2026: 311 MB held against 2 GiB).
+    if not retain:
+        return COHORT
+    matrix = count * hours * np.dtype(np.float32).itemsize
     fixed = count * 8 + hours * 16
     per_receiver = hours * 24 + RAYS * 256
     room = max(0, resources.room() - reserved)
@@ -428,11 +548,42 @@ def _receiver_batch(count, hours, retain, reserved):
                 "{need} MiB and {room} MiB are available."
             ).format(need=number((matrix + fixed + per_receiver) / 2**20, 1), room=number(room / 2**20, 1))
         )
-    return min(8, slots)
+    return min(COHORT, slots)
 
 
-def modules(scene, placed, tilt, azimuth, meteo, sun, losses, horizon, module, *, electrical, reserved=0, detail=QUIET):
-    """Stream optical means and individual annual totals; keep only the electrical hourly deviations when needed."""
+class _Cohorts(NamedTuple):
+    """What every cohort of one array shares: read once by each process of the pool (resources.map_shared)."""
+    scene: Scene
+    tilt: float
+    azimuth: float
+    meteo: object
+    sun: object
+    losses: object
+    horizon: object
+    module: object
+    needed: object
+
+
+def _cohort(job, item):
+    """One cohort's hours as float32 (incident, through the glass), with its transfer terms when made here (None when
+    they came with the item) and the seconds they took: in a process of the pool or here, the same operations."""
+    corners, terms = item
+    made, seconds = None, 0.0
+    if terms is None:
+        start = time.perf_counter()
+        terms = made = transport(job.scene, corners, job.tilt, job.azimuth, job.needed, job.horizon, job.module,
+                                 job.losses.iam_b0)
+        seconds = time.perf_counter() - start
+    raw, glass = _hourly(terms, len(corners), job.meteo, job.sun, job.losses)
+    return made, raw.astype(np.float32), glass.astype(np.float32), seconds
+
+
+def modules(scene, placed, tilt, azimuth, meteo, sun, losses, horizon, module, *, electrical, reserved=0, workers=None,
+            detail=QUIET):
+    """Stream optical means and individual annual totals; keep only the electrical hourly deviations when needed.
+    The cohorts are independent: on `workers` processes at once (`resources.workers_for` when None), each with the
+    same operations on the same numbers as one after the other, and summed here in their order. The progress counts
+    the modules done, the only count of this step (a count inside it sent the bar back at every cohort)."""
     count, hours = len(placed), len(meteo.data)
     keep = electrical and count > 1
     batch = _receiver_batch(count, hours, keep, reserved)
@@ -440,22 +591,30 @@ def modules(scene, placed, tilt, azimuth, meteo, sun, losses, horizon, module, *
     annual = np.empty(count)
     differences = np.empty((count, hours), dtype=np.float32) if keep else None
     corners = nearshade.modules_corners(placed)
+    cohorts = list(groups(corners, size=batch))
+    needed = nearshade.needed_cells(sun.azimuth, sun.elevation) if cohorts else None
+    keys = [_terms_key(scene, part, tilt, azimuth, needed, horizon, losses, module, RAYS) for _idx, part in cohorts]
+    items = [(part, _CACHED.get(key)) for (_idx, part), key in zip(cohorts, keys, strict=True)]
+    if workers is None:
+        workers = resources.workers_for(len(items), weight=count * RAYS)
+    job = _Cohorts(scene, tilt, azimuth, meteo, sun, losses, horizon, module, needed)
     completed = 0
     label = _("Reflected light on modules")
     detail.report(label, completed, count)
-    for idx, part in groups(corners, size=batch):
-        batch_detail = detail.within(_("Reflected light, modules {first}–{last} of {total}").format(
-            first=completed + 1, last=completed + len(idx), total=count))
-        raw, glass = irradiance(scene, part, tilt, azimuth, meteo, sun, losses, horizon, module, detail=batch_detail)
-        incident = raw.astype(np.float32)
-        effective = glass.astype(np.float32)
-        means[0] += incident.sum(axis=0, dtype=np.float64)
-        means[1] += effective.sum(axis=0, dtype=np.float64)
-        annual[idx] = incident.sum(axis=1, dtype=np.float64) / 1000
-        if keep:
-            differences[idx] = effective
-        completed += len(idx)
-        detail.report(label, completed, count)
+    results = resources.map_shared(_cohort, job, items, workers)
+    try:
+        for (idx, _part), key, (made, incident, effective, seconds) in zip(cohorts, keys, results, strict=False):
+            if made is not None:
+                _CACHED.put(key, made, cost=seconds)
+            means[0] += incident.sum(axis=0, dtype=np.float64)
+            means[1] += effective.sum(axis=0, dtype=np.float64)
+            annual[idx] = incident.sum(axis=1, dtype=np.float64) / 1000
+            if keep:
+                differences[idx] = effective
+            completed += len(idx)
+            detail.report(label, completed, count)
+    finally:
+        results.close()
     means /= count
     if keep:
         # In-place ufunc: the hourly row is broadcast without a second receiver-by-hour allocation.

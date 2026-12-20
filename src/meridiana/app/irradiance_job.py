@@ -31,7 +31,7 @@ from meridiana.app.work import store
 from meridiana.app.work.job import GIB, Kind, Refused, mine
 from meridiana.core.compute import resources
 from meridiana.core.energy import irradiance_map as im
-from meridiana.core.energy import meteo, system
+from meridiana.core.energy import meteo, nearshade, system
 from meridiana.core.rules import registry
 from meridiana.i18n import N_, language
 
@@ -47,7 +47,7 @@ FIGURES = N_("modules")
 FINEST = N_("finest tiles")
 # R777: the shadows of a surface are kept for its fine pass while the process holds less than KEEP of its memory quota
 # (Context.memory, the resources' ceiling of the job shared among its processes); past it the surface is read at its
-# finest step at once and its shadows let go. Over GUARD before a cast, the shadows kept are read at once and let go;
+# finest step at once and its shadows let go. At GUARD before/after a cast or after a preview we drain older casts;
 # a surface that still does not fit is left out, and the result lists it (LEFT_OUT): the owner says so.
 KEEP, GUARD = 0.6, 0.85
 LEFT_OUT = "memory"
@@ -202,7 +202,6 @@ def _of_day(parts: list[Part], base: im.Light, light: im.Light) -> list[Part]:
 
 
 def _axes(s: im.MapSurface):
-    from meridiana.core.energy import nearshade
     n, e1, e2 = nearshade.plane_axes(s.tilt, s.azimuth)
     return n, e1, e2
 
@@ -357,67 +356,79 @@ def run(request: dict, ctx):
     free = {}
     for p in waiting:
         ctx.checkpoint()
-        reader = _reader(light, p.surface, readers,p.cast_key)
+        reader = _reader(light, p.surface, readers, p.cast_key)
         free[p.surface.id] = (reader.free, reader.day_free)
     if free:
         ctx.partial(f"{FREE}:{index}", free)
     # R777: the shadows are kept for the fine pass while there is room in the process's quota
-    quota, done, previewed, left = ctx.memory, set(), [], []
+    quota, previewed, left = ctx.memory, [], []
 
     def room(share: float) -> bool:
         return not quota or _held() < share * quota
 
-    def finish(p: Part) -> None:
-        """A surface read at its finest step now, and its shadows let go."""
-        _fine(light, _reader(light, p.surface, readers,p.cast_key), casts.pop(p.cast_key, None), p, folder_store, progress,
-              counts, ctx)
-        done.add(p.key)
+    def finish(p: Part, *, release=False) -> None:
+        """Read at the finest step. Only small casts stay warm for another day."""
+        # Two coincident surfaces can share a cast key. Recreate it if the first one released it.
+        _fine(light, _reader(light, p.surface, readers, p.cast_key), _cast(base, p, casts, progress, counts), p,
+              folder_store, progress, counts, ctx)
+        if release or (quota and isinstance(casts.get(p.cast_key), nearshade.GridCast)) or not room(KEEP):
+            casts.pop(p.cast_key, None)
 
-    def make_room() -> bool:
+    def make_room(current=None) -> bool:
+        """Check again after projection and preview. Preserve the active cast while draining older ones."""
         if room(GUARD):
             return True
         while previewed:
-            finish(previewed.pop(0))
-        casts.clear()                   # what an earlier request left in this warm process
+            finish(previewed.pop(0), release=True)
+        for key in list(casts):
+            if key != current:
+                del casts[key]
         import gc
         gc.collect()
-        return room(GUARD)
+        if room(GUARD):
+            return True
+        casts.pop(current, None)
+        return False
+
     if not room(KEEP):
         casts.clear()
-    # 1. the coarse pass: cast once, read at 2 m, sent (a surface whose finest step the cap raised to 2 m or more is
-    # read at that step here, once)
+    # 1. No local reference to a cast across a checkpoint, eviction or the next surface.
     for p in waiting:
         ctx.checkpoint()
         if not make_room():
             left.append(p.surface.id)
             continue
-        shadows = _cast(base, p, casts, progress, counts)
-        reader = _reader(light, p.surface, readers,p.cast_key)
-        if p.coarse is None:
-            _fine(light, reader, shadows, p, folder_store, progress, counts, ctx)
-            done.add(p.key)
-            if not room(KEEP):
-                casts.pop(p.cast_key, None)
+        _cast(base, p, casts, progress, counts)
+        if not make_room(p.cast_key):
+            left.append(p.surface.id)
             continue
-        level = _read(light, reader, shadows, p.coarse, progress)
+        if p.coarse is None:
+            finish(p)
+            continue
+        reader = _reader(light, p.surface, readers, p.cast_key)
+        level = _read(light, reader, casts.get(p.cast_key), p.coarse, progress)
+        if not make_room(p.cast_key):
+            left.append(p.surface.id)
+            continue
         ctx.partial(p.surface.id, _level(p, p.coarse, level, fine=False, stored=False))
         if room(KEEP):
             previewed.append(p)
         else:
-            finish(p)
+            finish(p, release=True)
     # 2. the modules laid, by one process
     if arrays:
         ctx.checkpoint()
         make_room()
         progress.phase = FIGURES
-        counts["modules"] = _modules(project, arrays, figures, light, request, folder_store, progress, ctx)
+        try:
+            counts["modules"] = _modules(project, arrays, figures, light, request, folder_store, progress, ctx)
+        finally:
+            resources.shutdown(wait=True)
     # 3. the fine pass: read, sent, kept in the store
     progress.phase = FINEST
     for p in previewed:
-        if p.key not in done:
-            ctx.checkpoint()
-            _fine(light, _reader(light, p.surface, readers,p.cast_key), casts.get(p.cast_key), p, folder_store, progress, counts,
-                  ctx)
+        ctx.checkpoint()
+        finish(p)
     progress.tell()
     if left:
         counts[LEFT_OUT] = left
@@ -453,7 +464,7 @@ def _cast(base: im.Light, p: Part, casts: dict, progress: _Progress, counts: dic
     if not len(p.fine.rects):
         return None
     if p.cast_key not in casts:
-        casts[p.cast_key] = im.cast_surface(base, p.surface, p.cast_grid)
+        casts[p.cast_key] = im.cast_surface(base, p.surface, p.cast_grid, compact=True)
         counts["cast"] += 1
         progress.add(CAST_UNITS * p.reach)
     return casts[p.cast_key]

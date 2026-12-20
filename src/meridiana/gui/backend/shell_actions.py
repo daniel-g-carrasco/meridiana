@@ -65,8 +65,6 @@ class ShellActions(QObject):
         self.shell.register_command('whats_this', self.root.pickHelp)
         checks = controllers.get('checks')
         if checks is not None:
-            self.shell.checks_provider = checks
-            checks.changed.connect(self.shell.checksCounted)
             self.shell.register_command('copy_notes', checks.copyNotes)
             self.shell.register_command('fix_check', lambda: checks.requestFix(checks.currentIndex))
             self.shell.register_command('focus_checks', self.focus_checks)

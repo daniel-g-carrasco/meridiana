@@ -64,7 +64,7 @@ class Fidelity(unittest.TestCase):
         pump(400)  # The initial arrangement can change where the Checks panel is docked.
         host.shell.panelRequested.emit('checks')
         button = item(window, 'checks-notes')
-        view = item(window, 'checks-list')
+        view = item(window, 'checks-view')
         status = item(window, 'statusHint')
         checks = host.parts.controllers['checks']
         wait_for(button.isVisible, seconds=5)
@@ -76,7 +76,7 @@ class Fidelity(unittest.TestCase):
         # The list keeps the previous model's current row (index -1) until the new rows are made: focus the new one.
         wait_for(lambda: item(window, 'checks-row-0', required=False) is not None, seconds=5)
         pump()
-        item(window, 'checks-row-0').forceActiveFocus()
+        item(window, 'checks-list').forceActiveFocus()          # R793: the table holds the focus, not a row
         focus = window.activeFocusItem()
         self.assertIsNotNone(focus)
         before = (point(view, 0, 0), view.size(), view.property('contentY'))
@@ -235,12 +235,14 @@ Window { visible: true; width: 380; height: 300
                 self.assertEqual(mark['point'], list(mesh.to_qt(x, y, z + .6)))
                 tree = host.parts.controllers['project_tree']
                 self.assertFalse([r for r in tree.rows if any(k.startswith('mark') for k in r)])
+                # R793: the Report phase adds what the delivery view held (r21-f6c: the phase changes once the frame
+                # is photographed, a frame after the gesture)
                 host.window.showPhase('report')
-                _setup.wait_until(self.app, lambda: checks.view == 'delivery', seconds=5)     # r21-f6c: the phase changes once the frame is photographed (a frame after the gesture)
-                self.assertEqual(checks.view, 'delivery')
+                _setup.wait_until(self.app, lambda: checks._phase == 'report', seconds=5)
+                self.assertEqual(checks._source(), checks.items + checks.extras)
                 host.window.showPhase('model')
-                _setup.wait_until(self.app, lambda: checks.view == 'level', seconds=5)
-                self.assertEqual(checks.view, 'level')
+                _setup.wait_until(self.app, lambda: checks._phase == 'model', seconds=5)
+                self.assertEqual(checks._source(), checks.items)
                 # R597: the help of the selection is the card's «?», in its bubble (no more Meridio)
                 book = host.parts.controllers['help']
                 host.bridge.session.select('site', '')

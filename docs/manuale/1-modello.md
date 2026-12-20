@@ -56,6 +56,8 @@ Il gruppo Tetto delle Proprietà dell'edificio. I tetti a due falde e a padiglio
 
 La copertura propone la pendenza: tegole marsigliesi 35 %, coppi 30 % (pendenza minima, manuale ANDIL *Coperture in laterizio* 2025, p. 7), lamiera o pannelli 7 % (schede dei produttori, studio 16 A.8). La pendenza resta modificabile in gradi e in percento. La «Quota del colmo», se scritta, decide la pendenza: il punto più alto del tetto sta a quella quota, e la pendenza si ricalcola e si mostra; scrivere di nuovo la pendenza la fa tornare a decidere.
 
+Con **Colmo**, aggancia il triangolo a metà lato e segui la perpendicolare tratteggiata. Su una L, fai clic anche alla piega e termina con Invio. Se i tratti non determinano le falde, correggi l’ultimo punto con Backspace oppure disegna le falde singolarmente. In **Seleziona**, scegli l’edificio e trascina un punto del colmo in pianta. In 3D fai clic sul punto e scrivi la quota. La prima modifica trasforma le falde automatiche in falde manuali unite.
+
 Passando con il mouse sull'edificio, in pianta si accendono i colmi. I file salvati prima del formato 9 con un tetto a falde su un'impronta non rettangolare si aprono con un avviso: il tetto ora segue l'impronta, i sottocampi sono messi sulla falda che sta sotto il loro centro, e vanno controllati.
 
 ### Edificio da modello
@@ -78,9 +80,9 @@ Ogni lato del contorno con la sua lunghezza, per edifici, sottocampi ed esclusio
 
 ### Spostare e ruotare
 
-Sposta (M) prende l'oggetto selezionato, o quello che clicchi: un punto base e poi il punto dove va, con gli agganci (F3); oppure scrivi lo spostamento e Invio: «3» sono 3 m verso il puntatore, «3;2» 3 m a Est e 2 a Nord, Tab passa alla direzione dal Nord. Dentro Sposta, R ruota attorno al centro (o al punto base già cliccato) a passi di 15°, 5° con Ctrl, 90° con Maiusc, o dell'angolo scritto; fuori da Sposta R resta il rettangolo. Ctrl tenuto al clic, o C, fa una copia. Le frecce spostano di 10 cm, 1 m con Maiusc, 1 cm con Ctrl, nella direzione dello schermo anche con la pianta ruotata. Al centro dell'oggetto c'è una maniglia che sposta trascinando, sul lato più a nord una che ruota; Esc esce.
+Sposta (M) prende l'oggetto selezionato, o quello che clicchi: un punto base e poi il punto dove va, con gli agganci (F3); oppure scrivi lo spostamento e Invio: «3» sono 3 m verso il puntatore, «3;2» 3 m a Est e 2 a Nord, Tab passa alla direzione dal Nord. Dentro Sposta, R ruota attorno al centro (o al punto base già cliccato) a passi di 5°, liberamente con Ctrl, di 90° con Maiusc o dell'angolo scritto. Un sottocampo su una falda ruota nel piano della falda anche in pianta. Fuori da Sposta R resta il rettangolo. Sposta procede a passi di 1 m. Tieni Ctrl per muovere liberamente, senza agganci. Per copiare tieni Alt al clic o al rilascio, anche nel 3D. In pianta puoi anche premere C. Le frecce spostano di 10 cm, 1 m con Maiusc, 1 cm con Ctrl, nella direzione dello schermo anche con la pianta ruotata. Al centro dell'oggetto c'è una maniglia che sposta trascinando, sul lato più a nord una che ruota; Esc esce.
 
-Un edificio porta con sé i suoi sottocampi, le esclusioni e le falde libere; un sottocampo resta sulla sua falda e, ruotato, ruota l'orientamento delle file se è scritto. Nella vista 3D, con Sposta attivo, l'oggetto ha le frecce Est e Nord, il quadratino del piano e l'anello per ruotare; una cifra scritta apre il campo dei valori accanto.
+Un edificio porta con sé i suoi sottocampi, le esclusioni e le falde libere; un sottocampo resta sulla sua falda e, ruotato, ruota l'orientamento delle file se è scritto. Nella vista 3D, con Sposta attivo, l'oggetto ha le frecce Est e Nord, la maniglia XY del piano orizzontale e l'anello per ruotare; una cifra scritta apre il campo dei valori accanto. In Modellazione basta Seleziona per vedere i vertici del tetto. Clicca un vertice per scrivere la quota o trascinalo in verticale. La pillola indica lo spostamento e la pianta ne mostra l’anteprima tratteggiata.
 
 ### Prevenzione incendi
 

@@ -289,13 +289,13 @@ class OffScreen(unittest.TestCase):
         import _setup
         cls.app = _setup.qt_or_skip()
 
-    def scene(self, qml, theme='dark'):
+    def scene(self, qml, theme='dark', *, reduced=True):
         from PySide6.QtCore import QUrl
         from PySide6.QtQuick import QQuickView
         from meridiana.gui.backend.controls import install_controls
         from quick.gestures import pump
         view = QQuickView()
-        install_controls(view.engine(), dict(theme=theme, reducedMotion=True))
+        install_controls(view.engine(), dict(theme=theme, reducedMotion=reduced))
         warnings = []
         view.engine().warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
         with tempfile.NamedTemporaryFile('wb', suffix='.qml', delete=False) as file:
@@ -385,7 +385,7 @@ class OffScreen(unittest.TestCase):
         # sottoschede si sballino completamente»): past the top and the end (a drag, a flick) and while the rebound of
         # the wheel moves the content (its own shift, Scrolling.qml), the frames stand on their sections, on whole pixels
         from PySide6.QtCore import QObject
-        _view, root, _page, flick, _held = self.scene(panel())
+        _view, root, _page, flick, _held = self.scene(panel(), reduced=False)
         end = flick.property('contentHeight') - flick.height()
 
         def on_their_sections():

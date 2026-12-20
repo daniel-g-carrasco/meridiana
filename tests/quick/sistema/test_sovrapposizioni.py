@@ -38,7 +38,7 @@ VIEW_FILES = [*sorted((QML / 'Plan').glob('*.qml')), *sorted((QML / 'View3D').gl
               QML / 'Properties/SideHighlight.qml']
 # the `z:` written by hand that stay, each inside its own item and none between the drawing and a bar
 LOCAL_Z = {
-    ('MapLayer.qml', 'zoom'): 'the map tiles of each zoom over the coarser ones, inside the map layer',
+    ('MapTiles.qml', 'zoom'): 'the map tiles of each zoom over the coarser ones, inside the map layer',
     ('StringLabels.qml', '3'): 'the name under the pointer over the other names, inside the strings\' layer',
 }
 # a share of the element seen inside the bar: 0 under an opaque bar, the bar's transparency under a glass one

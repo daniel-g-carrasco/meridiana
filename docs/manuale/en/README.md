@@ -228,34 +228,21 @@ The server records each project read in `mcp-audit.log` before returning data. T
 
 ### Meridiana's open window
 
-Generate a fresh token with `python -c "import secrets; print(secrets.token_hex(16))"`. Keep it private along with the access list. Start the window from the source checkout with your profile and list. Open an authorized project.
+Open the project in Meridiana and choose **Help > Connect an assistant…**. Choose what the assistant may do: **Read only**, or **Read, navigate and change**. Meridiana copies a line with the session code to the clipboard. The first time, use **Copy for Claude Code** or **Copy for Codex**, paste the line in a terminal and restart the client. At later connections **Copy the code** and a restart of the server in the client are enough. The code serves one client and stops working when the window disconnects. Meridiana never writes in the client's files.
 
-`python bin/meridiana --profile $profile --mcp-allowlist $allowlist --mcp-session $token --mcp-edit $project`
+From a source checkout, install the optional dependencies with `python -m pip install ".[mcp]"`. The client starts the launcher Meridiana keeps in its data folder: it runs `python -m meridiana --mcp --window clipboard` with the same installation as the window. With the **Flatpak** the launcher runs `flatpak run --command=meridiana io.github.daniel_g_carrasco.meridiana` and the channel is under `$XDG_RUNTIME_DIR/app/io.github.daniel_g_carrasco.meridiana`.
 
-Start the client with the same absolute paths and token. Omit `--mcp-edit` in the window and `--edit` in the client for read-only access.
-
-`python -B -m meridiana.app.mcp --profile $profile --allowlist $allowlist --live-session $token --edit`
-
-With the **Flatpak**, open the window from the same Linux user session as the client. Use absolute paths both can access, for example under `$HOME/Meridiana-MCP`, with separate directories for the profile and the project.
-
-`flatpak run io.github.daniel_g_carrasco.meridiana --profile "$profile" --mcp-allowlist "$allowlist" --mcp-session "$token" --mcp-edit "$project"`
-
-Configure the client to launch the worker from the same Meridiana revision, using the Python environment on the host where you installed `.[mcp]`. Add `--flatpak` to use the window socket under `$XDG_RUNTIME_DIR/app/io.github.daniel_g_carrasco.meridiana`.
-
-`python -B -m meridiana.app.mcp --profile "$profile" --allowlist "$allowlist" --live-session "$token" --flatpak --edit`
-
-The client reads the session, including unsaved changes. The bridge uses a named pipe on Windows or a local socket on Linux. **Ask** shows reserved-project read consent in the window. **Always allow** grants read access automatically. **Always block** denies access. Every change requires confirmation of the exact before and after values in the window. The audit records requests and approvals without project titles, paths or values.
+The client reads the project in the window, including unsaved changes. Every change, Undo or Redo asks for confirmation in the window, with the operations and their values before and after: **No** (the button with the focus; Return, Esc and no answer within 60 seconds also mean No) or **Yes**. To stop being asked, tick **Allow for this session** before Yes: an open padlock appears in the status bar for as long as the trust lasts, and a click on the padlock ends it. The client's own form can only answer Yes or No: trust for the session is given only in the window. Even in trust, Undo and Redo of a step made by hand always ask, and past 30 requests a minute or 500 in the session the question comes back. A reserved project follows **Settings > Privacy**: with **Always block** the window offers nothing, with **Ask** it shows the warning before the choice. The same command offers **Stop trusting** and **Disconnect**. Opening another project disconnects the assistant.
 
 | Tool | Open-window operation |
 | --- | --- |
-| `get_active_project` | Connect to the open file by handle. Returns the revision and save status. If reserved-project consent is pending, repeat the call after making your choice in the window. |
-| `project_summary`, `read_selection`, `read_checks` | Read the open project, selection and checks. |
-| `read_results`, `read_pedigree` | Read the results and their provenance in memory. |
-| `search_manual`, `read_more` | Search the manual and retrieve answer pages. |
-| `propose_edit` | Preview permitted edits to buildings, sub-fields, exclusions, energy, consumption and economic settings. |
-| `propose_fix` | Preview a direct fix from the checks. |
-| `propose_undo` | Preview the next Undo or Redo when it belongs to an MCP change and the session still matches its base. |
-| `apply_change` | Request confirmation of this client's proposal in the window. Returns `pending` while waiting. |
-| `change_status` | Get the outcome with the original handle, revision and proposal ID. An applied change returns the current revision if the client still has access. |
+| `open_document` | The handle, revision and summary of the open project. |
+| `project_summary`, `read_selection`, `read_checks`, `read_results`, `read_pedigree` | Read the project, selection, checks, results and their provenance in memory. |
+| `search_manual`, `read_more` | Search the manual and retrieve the pages of a long answer. |
+| `edit`, `fix` | Preview a permitted edit (buildings, sub-fields, exclusions, energy, consumption, economics) or a check's direct fix. |
+| `propose_group` | Preview an ordered group of `edit` and `fix`. |
+| `apply_change` | Ask the window to confirm the proposal, then apply it as one undo step. The answer comes when the operator decides. |
+| `change_status` | Read the outcome of a proposal. |
+| `undo`, `redo` | Ask the window to confirm, then undo or redo one step. |
 
-If the project or policy changes and you get `stale_context`, call `get_active_project` again and prepare a fresh preview. Consent expires after at most two minutes. MCP changes enter the window's history. Use **Save** or **Save As** to write them to disk. With the window closed, only saved-project reads are available. The bridge handles one open authorized file, requests up to 32 KiB and responses up to 16 KiB. Fixes involving commands, calculations or network requests remain window operations.
+If the project changes between the preview and the confirmation, the answer is `stale_context`: read again and prepare a fresh preview. MCP changes enter the window's history. Use **Save**, **Save As** or **Save as a new revision** (Ctrl+Shift+R), which writes a new file beside it with the suffix `_R01`, `_R02`… and leaves the previous one as it was. The technical log `mcp-audit.log`, in the profile's state folder, records changes and answers without project titles, paths or values. Requests up to 32 KiB, responses up to 16 KiB. Fixes involving commands, calculations or network requests remain window operations.

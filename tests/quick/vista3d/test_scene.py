@@ -127,6 +127,20 @@ class SceneTests(unittest.TestCase):
         np.testing.assert_allclose(corners.max(0)-corners.min(0),[4.10,1.48,1.78],atol=1e-6)
         np.testing.assert_allclose((corners.max(0)+corners.min(0))/2,[12,0.74,-8],atol=1e-6)
 
+    def test_copy_name_is_safe_while_undo_replaces_the_project(self):
+        self.session.select("building", "b1")
+        self.scene.beginTransform()
+        self.scene.commitTransform(45, 0, 0, True)
+        copy = self.session.project.buildings[-1]
+        self.assertNotEqual(copy.id, "b1")
+        self.session.select("building", copy.id)
+        self.assertEqual(self.scene.selectionName, copy.name)
+        self.session.undo.undo()
+        self.assertIsNone(self.session.project.building(copy.id))
+        # During the notification the view may still hold the previous selection.
+        self.session.selection = ("building", copy.id)
+        self.assertEqual(self.scene.selectionName, "")
+
     def test_move_rotate_preview_and_atomic_commit(self):
         self.session.select('building','b1')
         before=self.session.snapshot()

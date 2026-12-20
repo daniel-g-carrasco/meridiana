@@ -4,7 +4,7 @@
 
 Checks collect what needs attention from every part of the project: layout notes, obstacle shading, string checks, connection requirements, production notes, estimates still used instead of data, and applicable rules. The panel is at the bottom in every phase (Ctrl+J). Ctrl+Shift+M gives it keyboard focus; arrow keys move through items and the views follow.
 
-Each item is a short sentence with its symbol and source. The arrow opens the detail (why, and what to do). A click shows the object in the views with everything else dimmed; a double click goes to the object or page. By level is the default view. Use the header menu to group By object, By area or Ready for delivery. The This phase and This object filters keep only items for the open phase or selected object.
+Items are in a table: the symbol, the check, the object it is about, the reference. A click on a heading sorts by that column and a second click reverses the order; otherwise the items of the selected object come first, then those to fix, to check and to know. The header has the four counts, a symbol and a number: a click hides or shows that level. A click on a row selects it and opens the detail (why, and what to do); a double click goes to the object or page; Fix… and the eye appear on the row under the pointer or selected. In the Report phase the table adds the values still at their default, to look at before delivery.
 
 <a id="i-segni"></a>
 
@@ -34,7 +34,7 @@ A fact the report will cite: a threshold exceeded (for example, above 11.08 kW t
 
 ## Passed
 
-Passed checks, each with its source: what Meridiana checked and found correct. The section is collapsed by default to put what needs attention first.
+Passed checks, each with its source: what Meridiana checked and found correct. They are hidden by default to put what needs attention first: their count, in the header, shows them.
 
 <a id="fonte"></a>
 

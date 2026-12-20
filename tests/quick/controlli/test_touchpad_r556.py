@@ -1,4 +1,4 @@
-"""R556: two fingers on a precision touchpad under Windows taken as on Linux (backend/touchpad.py, WindowsTouchpad).
+"""R556: two fingers on a precision touchpad under Windows taken as on Linux (meridiana_ifc_qt/touchpad.py, WindowsTouchpad).
 
 Daniel (08/11/2026, Windows): «la navigazione con il touchpad non è il massimo [...] troppo sensibile, e lo scrolling
 verticale con due dita fa zoom al posto di spostare». Windows gives Qt the touchpad as wheel angles without pixels or
@@ -13,7 +13,7 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtQuick import QQuickView
 
-from meridiana.gui.backend.touchpad import (WINDOWS_PIXELS_PER_UNIT, WINDOWS_STREAM_MS, WheelKind,
+from meridiana_ifc_qt.touchpad import (WINDOWS_PIXELS_PER_UNIT, WINDOWS_STREAM_MS, WheelKind,
                                               WindowsTouchpad)
 from quick.gestures import pump, wait_for
 
@@ -148,7 +148,7 @@ class Navigation(unittest.TestCase):
         from PySide6.QtQml import QJSEngine
         _setup.qt_or_skip()
         qml = Path(__file__).resolve().parents[3] / 'src/meridiana/gui/qml/Meridiana'
-        for name in ('Plan/Navigation.js', 'View3D/Navigation.js'):
+        for name in ('Plan/Navigation.js', '../Scene3D/Navigation.js'):
             engine = QJSEngine()
             source = (qml / name).read_text(encoding='utf-8').replace('.pragma library', '')
             engine.evaluate(source)

@@ -156,9 +156,12 @@ class WhatTheWindowAsks(unittest.TestCase):
         for name in ("View3D/SceneToolbar.qml", "View3D/SunBar.qml"):
             text = (SRC / "gui" / "qml" / "Meridiana" / name).read_text(encoding="utf-8")
             bars[name] = {n: n for e in re.findall(r"\biconName\s*:\s*([^;\n]+)", text) for n in QUOTED.findall(e)}
-        workbench = (SRC / "gui" / "qml" / "Meridiana" / "Shell" / "Workbench.qml").read_text(encoding="utf-8")
-        bars["the status bar"] = {n: n for n in re.findall(r'StatusButton \{[^\n]*?iconName: "([a-z0-9_-]+)"', workbench)}
-        self.assertEqual(len(bars["the status bar"]), 4)
+        # the kit's bar (the three panels' buttons) and the window's own in it (help, Meridio, the padlock of an assistant
+        # trusted for the session, backend/mcp_link.py)
+        shell = SRC / "gui" / "qml" / "Meridiana" / "Shell"
+        status = (shell.parents[1] / "Casa/Shell/StatusBar.qml").read_text(encoding="utf-8") + (shell / "Workbench.qml").read_text(encoding="utf-8")
+        bars["the status bar"] = {n: n for n in re.findall(r'(?:StatusButton|PanelButton) \{[^}]*?iconName: "([a-z0-9_-]+)"', status)}
+        self.assertEqual(len(bars["the status bar"]), 6)
         for bar, commands in bars.items():
             seen = {}
             for command, name in commands.items():

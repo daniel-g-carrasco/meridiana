@@ -14,6 +14,7 @@ from PySide6.QtGui import QKeyEvent
 from _fixtures import capannone
 from meridiana.app import jobs
 from meridiana.gui.application import QuickWindow, create_app
+from meridiana.gui.style.design import Space
 from quick.gestures import click, drag, item, mouse, point, pump, wait_for
 from quick.aiuti.finestra_libera import settled
 
@@ -303,10 +304,11 @@ class DockingTest(unittest.TestCase):
         self.assertEqual(bar.property('currentIndex'), 0)
         body = project.property('contentItem')
         # R632 (Daniel 15/11/2026: «dare a queste linguette delle dimensioni più piccole [...] e spostarle [...] nella
-        # riga sopra? praticamente di fianco a "?" e alla "X"»): in the head's row, at the left where the title is, as
-        # wide as their words, the cross at their middle; the row of their own is gone
+        # riga sopra? praticamente di fianco a "?" e alla "X"»): in the head's row, at the left where the title is, the
+        # cross at their middle; the row of their own is gone. Then Daniel 19/12/2026 (margini_R02, «ci sta!»: «il titolo, o le linguette di un gruppo, prendono lo spazio che resta»):
+        # they take the head's row up to the «?» or the cross, as the title they replace
         top, (x, y, w, h), cross = self.head(project)
-        self.assertEqual(w, bar.property('implicitWidth'))              # their words' width, not stretched
+        self.assertEqual(w, project.property('headRow').width())       # the row the title had
         self.assertLess(w, body.width())
         self.assertEqual(x, project.findChild(QObject, 'cardClose').parentItem().x())   # where the title starts
         self.assertAlmostEqual(y + h/2, cross, delta=0.5)               # one row with the cross
@@ -324,7 +326,8 @@ class DockingTest(unittest.TestCase):
 
     def test_the_tabs_keep_their_words_width_on_every_side(self):
         # R632: «quando si impilano scheda in basso, con Verifiche, diventano larghissime»: at the bottom and on the
-        # right too, the tabs are as wide as their words, in the head's row
+        # right too, the tabs stand in the head's row. Daniel 19/12/2026 (margini_R02, «ci sta!»: «il titolo, o le linguette di un gruppo, prendono lo spazio che resta»): they take
+        # that row up to the «?» or the cross, wherever the card stands
         pump(600)                       # the window's own arrangement after its resize (Workbench.arrange), done
         for zone, moved, front in (('bottom', 'rightPanel', 'checksPanel'), ('right', 'checksPanel', 'rightPanel')):
             with self.subTest(zone):
@@ -337,8 +340,9 @@ class DockingTest(unittest.TestCase):
                 bar = item(self.win, panel.property('panelId') + 'GroupTabs')
                 self.assertTrue(bar.isVisible())
                 top, (x, y, w, h), cross = self.head(panel)
-                self.assertEqual(w, bar.property('implicitWidth'))
-                self.assertLess(w, panel.width() / 2)
+                self.assertEqual(w, panel.property('headRow').width())
+                close = panel.findChild(QObject, 'cardClose').mapToItem(panel, QPointF(0, 0)).x()
+                self.assertLessEqual(x + w, close - Space.M + .5)          # ControlMetrics.headGap before the cross
                 self.assertAlmostEqual(y + h/2, cross, delta=0.5)
                 self.assertGreaterEqual(top, y + h)
                 item(self.win, moved).setProperty('zone', 'right' if moved == 'rightPanel' else 'bottom')

@@ -24,7 +24,9 @@ FV = frozenset({"falda", "colmo", "pensilina", "sottocampo", "fila", "posa-est-o
                 # the approved R07 sketches whose command exists (Daniel 23/11/2026)
                 "curva-di-carico",
                 # R08 (Daniel 23/11/2026): the four sheets of the Export bar drawn alike
-                "file-doc", "file-dxf", "file-ifc", "file-csv"})
+                "file-doc", "file-dxf", "file-ifc", "file-csv",
+                # Meridio's sign, variant B of the plan of 10/12/2026 (Daniel): the status bar's button
+                "meridio"})
 
 NAMES = {
     # edit (the same three in the Modelling and the Plant)
@@ -41,6 +43,7 @@ NAMES = {
     "snaps": "magnet", "ortho": "compass-tool",
     # the views
     "view_align": "perspective", "view_north": "compass", "compass": "compass", "sun": "sun-horizon",
+    "view_cube": "compass",  # the 3D's orientation cube put away in «…» (Controls/ViewTools.qml)
     "background": "stack", "plan": "map-trifold", "3d": "cube", "parallel": "cube-focus", "both": "columns",
     "section_toggle": "cube-transparent", "section_reset": "arrow-counter-clockwise",
     "section_rotate": "arrows-clockwise", "section_align": "magnet",
@@ -69,7 +72,8 @@ NAMES = {
     "panel-left": "sidebar-simple", "panel-right": "sidebar-simple", "dock": "sidebar-simple",
     "panel-bottom": "square-half-bottom", "chevron-left": "caret-left", "chevron-right": "caret-right",
     "arrow-left": "arrow-left", "arrow-up": "arrow-up", "arrow-down": "arrow-down", "stop": "stop", "book-open": "book-open",
-    "message-circle": "chat-circle-dots", "circle-question-mark": "question", "lock": "lock",
+    "message-circle": "chat-circle-dots", "circle-question-mark": "question", "lock": "lock", "lock-open": "lock-open",
+    "connect_assistant": "plugs", "meridio": "meridio",
     "info": "info",
     "library": "books", "settings": "gear", "log-out": "sign-out", "download": "download-simple",
     "upload": "upload-simple", "wand": "magic-wand", "zap": "lightning", "map": "map-trifold",

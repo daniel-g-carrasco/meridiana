@@ -211,6 +211,25 @@ class PipelineSteps(unittest.TestCase):
             pipeline.compute_or_say(p, results, cache, False, cancel)
         self.assertLess(asked[-1], 3)                   # stopped inside the network, before PVGIS's estimate
 
+    def test_the_share_of_the_whole_year_only_rises(self):
+        """11/12/2026: the time left was that of the step in hand: «about 10 s» with 67 s of year to go."""
+        from meridiana.data import catalog
+        cache = Path(tempfile.mkdtemp())
+        write_cache(clear_sky_meteo(45.5226, 9.03), cache)
+        p = project(with_chimney=True)
+        p.energy["inverters"] = [{"record": next(r for r in catalog.search("inverters", "SCA100K-T-US-480")),
+                                  "count": 1, "name": ""}]
+        p.energy["strings"] = {"auto": True}
+        results, _keys, _laid = jobs.layout_of(p)
+        said = []
+        pipeline.compute(p, results, cache, False, detail=lambda done, total, what: said.append(what),
+                         overall=lambda share: said.append(share))
+        shares = [x for x in said if isinstance(x, float)]
+        self.assertGreater(len(shares), 5)
+        self.assertEqual(shares, sorted(set(shares)))
+        self.assertGreater(shares[-1], 0.5)                     # the network and the rest are reached
+        self.assertLess(shares[-1], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

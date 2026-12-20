@@ -2,7 +2,7 @@
 
 Measured on the real screen (Direct3D 11, ratio 2.5, Windows set to 4 lines a notch): a notch moves the report, a
 page, the properties and a list by the same 96 px (Qt's Flickable: the system's lines times 24 px), with the same
-300 ms of glide; two fingers on the touchpad (30 steps of 8 to 16, 295 px as backend/touchpad.py turns them into
+300 ms of glide; two fingers on the touchpad (30 steps of 8 to 16, 295 px as meridiana_ifc_qt/touchpad.py turns them into
 pixels) moved them 21 to 52 px, a sixth: Qt 6.12's Flickable takes the pixels of an event «not synthesized», the
 source Windows gives every WM_MOUSEWHEEL, for a mouse wheel's. Here the real report page and a common page
 (M.ScrollPage) get the same Qt wheel events, as Windows gives them, through WindowsTouchpad: the same notch moves
@@ -13,6 +13,7 @@ them alike, and the same two fingers move both by the pixels they carry.
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import _setup
 from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QUrl
@@ -20,7 +21,7 @@ from PySide6.QtGui import QPointingDevice, QWheelEvent
 from PySide6.QtQuick import QQuickView
 
 from meridiana.gui.backend.controls import install_controls
-from meridiana.gui.backend.touchpad import WINDOWS_PIXELS_PER_UNIT, WINDOWS_STREAM_MS, WindowsTouchpad
+from meridiana_ifc_qt.touchpad import WINDOWS_PIXELS_PER_UNIT, WINDOWS_STREAM_MS, WindowsTouchpad
 from quick.gestures import pump, wait_for
 
 if os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
@@ -47,6 +48,8 @@ class SameScroll(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = _setup.qt_or_skip()
+        # The synthetic input and the receiving controls must both use Windows units.
+        cls.enterClassContext(patch('meridiana.gui.backend.wheel_clock.LINUX', False))
         from _fixtures import capannone
         from meridiana.app.platform.config import Config
         from meridiana.app.session import ProjectSession
@@ -87,7 +90,7 @@ class SameScroll(unittest.TestCase):
         cls.temp.cleanup()
 
     def areas(self):
-        preview = self.report.rootObject().findChild(QObject, 'reportPreview')
+        preview = self.report.rootObject().findChild(QObject, 'exportPreview')
         page = self.page.rootObject().findChild(QObject, 'page')
         return [(self.report, preview.property('contentItem')), (self.page, page.property('contentItem'))]
 

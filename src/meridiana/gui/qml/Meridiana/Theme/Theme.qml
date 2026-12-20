@@ -24,6 +24,7 @@ QtObject {
     readonly property var tokens: themeTokens.tokens
     readonly property string fontFamily: themeTokens.fontFamily
     readonly property string barFontFamily: themeTokens.barFontFamily
+    readonly property string monoFontFamily: themeTokens.monoFontFamily
     readonly property bool dark: themeTokens.dark
     readonly property bool reducedMotion: themeTokens.reducedMotion
     // the change of phase animated: the setting «phase_animations» (off by default), never with reducedMotion
@@ -34,6 +35,8 @@ QtObject {
     readonly property real rowAir: themeTokens.rowAir
     readonly property int revision: themeTokens.revision
 
+    // Casa controls use the same Qt catalogue as the rest of the window.
+    function tr(message) { return qsTr(message) }
     function configure(options) {
         themeTokens.configure(options)
     }
@@ -65,10 +68,6 @@ QtObject {
     }
 
     // R596: where a sign's ink stands in the font (ThemeTokens.glyphAxis): the middle of its lowest piece, its top, its bottom
-    function glyphAxis(text, size, weight) {
-        const currentRevision = root.revision
-        return themeTokens.glyphAxis(text, size, weight)
-    }
     function textBlockInk(text, width, style, condensed) {
         const revision = root.revision
         return themeTokens.textBlockInk(text, width, style || "body", condensed || false)

@@ -91,25 +91,26 @@ Rectangle {
             required property var modelData
             x: (modelData.x / Math.pow(2, modelData.z) - root.cx) * root.scale + root.width / 2
             y: (modelData.y / Math.pow(2, modelData.z) - root.cy) * root.scale + root.height / 2
-            width: M.ControlMetrics.mapTile
-            height: M.ControlMetrics.mapTile
+            width: M.AppMetrics.mapTile
+            height: M.AppMetrics.mapTile
             source: modelData.url
             asynchronous: true
         }
     }
     Rectangle {
         visible: root.map && root.map.marker.length === 2
-        x: root.map && root.map.marker.length ? (root.map.marker[0] - root.cx) * root.scale + root.width / 2 - M.ControlMetrics.siteMarker / 2 : 0
-        y: root.map && root.map.marker.length ? (root.map.marker[1] - root.cy) * root.scale + root.height / 2 - M.ControlMetrics.siteMarker / 2 : 0
-        width: M.ControlMetrics.siteMarker
-        height: M.ControlMetrics.siteMarker
-        radius: M.ControlMetrics.siteMarker / 2
+        x: root.map && root.map.marker.length ? (root.map.marker[0] - root.cx) * root.scale + root.width / 2 - M.AppMetrics.siteMarker / 2 : 0
+        y: root.map && root.map.marker.length ? (root.map.marker[1] - root.cy) * root.scale + root.height / 2 - M.AppMetrics.siteMarker / 2 : 0
+        width: M.AppMetrics.siteMarker
+        height: M.AppMetrics.siteMarker
+        radius: M.AppMetrics.siteMarker / 2
         color: Theme.colors.accent
         border.color: Theme.colors.card
         border.width: Theme.line.FOCUS
     }
     MouseArea {
         id: drag
+        cursorShape: Qt.OpenHandCursor
         anchors.fill: parent
         property real px
         property real py
@@ -121,6 +122,7 @@ Rectangle {
             oldx = root.cx;
             oldy = root.cy;
         }
+        onPressedChanged: dragGrip.track(this, pressed, Qt.ClosedHandCursor)
         onPositionChanged: event => {
             if (pressed) {
                 root.cx = oldx - (event.x - px) / root.scale;

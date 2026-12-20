@@ -41,7 +41,7 @@ def survey():
     os.environ['MERIDIANA_WORKERS'] = '1'
     import numpy as np
     from shiboken6 import isValid
-    from _fixtures import mixed
+    from _fixtures import inverter_record, mixed
     from meridiana.app import jobs, pipeline
     from meridiana.gui.application import QuickWindow, create_app
     from meridiana.gui.sample import recorded_weather
@@ -60,6 +60,9 @@ def survey():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp, \
             patch('requests.sessions.Session.request', side_effect=AssertionError('network forbidden')):
         project = mixed()
+        # The small south field has six modules. Use an inverter whose MPPT starts below their hot voltage
+        # so a wiring error does not replace the status text in every picture.
+        project.energy['inverters'] = [{'record': inverter_record(mppt_voltage_min_v=120), 'count': 1, 'name': ''}]
         # A small, genuinely populated plant: this is a GUI survey, not a throughput benchmark.
         for sf in project.subfields:
             x, y = sf.ring[0]
@@ -67,11 +70,6 @@ def survey():
             sf.params['stack'] = 1
         cache = Path(temp)
         assert recorded_weather(project, cache), 'recorded weather available'
-        results, keys, _ = jobs.layout_of(project)
-        assert sum(len(r.modules) for r in results.values() if not isinstance(r, Exception)) > 0
-        energy = pipeline.compute(project, results, cache, fetch=False).as_dict()
-        assert energy.get('sim') is not None and energy['sim'].energy_kwh > 0
-        assert len(energy['sim'].hourly) == 8760, 'a calculated year, not placeholder results'
         host = QuickWindow(project, cache, real_views=True, theme={'theme': 'light', 'reducedMotion': True})
         try:
             host.bridge.configure_background(enabled=False)
@@ -80,12 +78,24 @@ def survey():
             host.keep_on_screen = lambda: None
             host._placement.timeout.disconnect()
             session = host.bridge.session
-            host.bridge.accept_layout(session.generation, results, keys)
-            session.take_year(results, keys, energy)
             win = host.window
             win.show()
             win.resize(1500, 1000)
             win.setProperty('viewMode', 'plan')
+            # Let the plant adopt its automatic strings before calculating the year used by every page.
+            project = session.project
+            results, keys, _ = jobs.layout_of(project)
+            host.bridge.accept_layout(session.generation, results, keys)
+            wait_for(lambda: (project.energy.get('strings') or {}).get('runs')
+                     and not session.telling() and not host.parts.controllers['plant'].busy)
+            assert sum(len(r.modules) for r in results.values() if not isinstance(r, Exception)) > 0
+            energy = pipeline.compute(project, results, cache, fetch=False).as_dict()
+            assert energy['strings'].get('strings', 0) > 0, energy['strings']
+            assert energy.get('sim') is not None and energy['sim'].energy_kwh > 0
+            assert len(energy['sim'].hourly) == 8760, 'a calculated year, not placeholder results'
+            session.take_year(results, keys, energy)
+            wait_for(lambda: not session.telling() and not host.parts.controllers['results'].busy)
+            assert not session.year_outdated()
             pump(150)
 
             def find(name):
@@ -230,9 +240,14 @@ def survey():
                     controls = [n for n in items(editor) if n.objectName().startswith('editor:') and owned(n)]
                     if labels and controls:
                         label, field = labels[0], controls[0]
-                        a = ink(mask, rect(label), dpr)
-                        if a is not None:
-                            record('property-label', label, field, a-rect(field).center().y())
+                        # the kit's form row (M.FormRow, 11/12/2026): the label's first line stands on the line of the
+                        # field's words, a label of more lines grows down (until then the whole label was centred)
+                        # A descender shifts the ink centre even at identical baselines.
+                        # Require visible ink, then compare the two laid-out text baselines.
+                        if ink(mask, rect(label), dpr, first=True) is not None:
+                            def baseline(item):
+                                return rect(item).top() + item.baselineOffset()
+                            record('property-label', label, field, baseline(label) - baseline(field))
                 for words in texts:
                     # TextInputs deliberately scroll a long value; text that elides is inventoried separately.
                     if words.property('cursorPosition') is not None and not words.property('readOnly'):
@@ -261,7 +276,7 @@ def survey():
                            and n.metaObject().indexOfProperty('flickable') < 0
                            and n.property('contentY') is not None and n.property('contentHeight') is not None
                            and n.property('contentHeight') > n.height() + 2
-                           and 'reportPreview' not in description(n)]
+                           and 'exportPreview' not in description(n)]
                 for index, scroll in enumerate(scrolls):
                     original = scroll.property('contentY')
                     end = scroll.property('contentHeight') - scroll.height()

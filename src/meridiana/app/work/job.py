@@ -12,6 +12,7 @@ from meridiana.core.compute.procmem import GIB
 
 WHERE = ("process", "thread")
 ON_CHANGE = ("restart", "discard", "finish")
+ENDS = ("done", "failed", "cancelled", "unspecified")      # how a job ends (Handle.state once it is over)
 PROGRESS_EVERY = 0.05           # seconds: a job that tells its progress more often is told on at this pace
 
 
@@ -149,9 +150,9 @@ def mine(parts: list, share: tuple[int, int], weight=lambda part: 1.0) -> list:
 
 @dataclass(eq=False)
 class Handle:
-    """A job in hand. `state`: "waiting", "running", "settling", "done", "failed", "cancelled". The progress of an
-    adopted job (one that runs elsewhere and only shows in the bar, the year today) is told with `progress` and
-    `end`; Cancel calls the function given to Center.adopt."""
+    """A job in hand. `state`: "waiting", "running", "settling", or how it ended (ENDS). The progress of an adopted job
+    (one that runs elsewhere and only shows in the bar, the year today) is told with `progress` and `end`; Cancel calls
+    the function given to Center.adopt."""
     id: int
     kind: Kind | None
     title: str
@@ -170,9 +171,10 @@ class Handle:
         """Adopted jobs only."""
         self.center._adopted_progress(self, done, total, phase)
 
-    def end(self) -> None:
-        """Adopted jobs only: the job is over, its row goes."""
-        self.center._adopted_end(self)
+    def end(self, state: str = "unspecified") -> None:
+        """Adopted jobs only: the job is over, its row goes. `state`, one of ENDS, is how it ended: only explicit
+        "done" means success. Omit the state if the outcome is unknown (Center.subscribe_ends)."""
+        self.center._adopted_end(self, state)
 
     def cancel(self) -> None:
         self.center.cancel(self)

@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "group": "casa-backend",
+  "upstream_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/wheel_clock.py",
+      "src/meridiana/gui/backend/wheel_clock.py"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/mcp_link.py",
+      "src/meridiana/gui/backend/mcp_link.py"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/commands.py",
+      "src/meridiana/gui/backend/commands.py"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/surface.py",
+      "src/meridiana/gui/backend/surface.py"
+    ]
+  ],
+  "replacements": [
+    [
+      "from ...app",
+      "from meridiana.app"
+    ]
+  ],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/commands.py",
+      "target": "src/meridiana/gui/backend/commands.py",
+      "sha256": "e19fb4598a4a0d07cb2bece5b4de16e6f3b32916d7c44591ad2ec3fb11a0496f",
+      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/mcp_link.py",
+      "target": "src/meridiana/gui/backend/mcp_link.py",
+      "sha256": "492fa445ba6871f184a3d21085f1e53bd4e893574b7d2d988203df74930fe433",
+      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/surface.py",
+      "target": "src/meridiana/gui/backend/surface.py",
+      "sha256": "c00de328a8733f21ba2c08c67a247f74531b5751607847236b36ad132019c8c8",
+      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/wheel_clock.py",
+      "target": "src/meridiana/gui/backend/wheel_clock.py",
+      "sha256": "4f2d0dd5abce3f40af905afe539886c61ce46214d01a6ba78b71753a4da7d521",
+      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+    }
+  ]
+}

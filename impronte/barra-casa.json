@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "group": "barra-casa",
+  "upstream_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/StatusBar.qml",
+      "src/meridiana/gui/qml/Casa/Shell/StatusBar.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/StatusButton.qml",
+      "src/meridiana/gui/qml/Casa/Shell/StatusButton.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/WorkBar.qml",
+      "src/meridiana/gui/qml/Casa/Shell/WorkBar.qml"
+    ]
+  ],
+  "replacements": [],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/StatusBar.qml",
+      "target": "src/meridiana/gui/qml/Casa/Shell/StatusBar.qml",
+      "sha256": "2e471d1359c9a99c704a70155444d1d47976f76bdc4e47b63158120ed937975d",
+      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/StatusButton.qml",
+      "target": "src/meridiana/gui/qml/Casa/Shell/StatusButton.qml",
+      "sha256": "68737fcc0208f0979467544d0ccc651a9382f72eff0b4f140d8f064ccf27ee18",
+      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/WorkBar.qml",
+      "target": "src/meridiana/gui/qml/Casa/Shell/WorkBar.qml",
+      "sha256": "a8acb1d553d127b7424b801d7addf0ca0de3148fd02182b3c8d3af320f40aea3",
+      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+    }
+  ]
+}

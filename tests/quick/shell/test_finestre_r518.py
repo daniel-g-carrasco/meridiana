@@ -226,12 +226,14 @@ try:
         open_it()
         pump(700)
         away()
-        grab()
         found = frames()
         if not found:
             out['dialogs'][name] = 'not shown'
         else:
             frame = max(found, key=lambda f: f.width() * f.height())
+            # The software surface can still be replacing the frame at high scale.
+            wait_for(lambda: frame.property("rasterReady"), seconds=5)
+            grab()
             try:
                 ink_margins(frame, name)
             except StopIteration:

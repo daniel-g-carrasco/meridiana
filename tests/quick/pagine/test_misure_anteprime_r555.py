@@ -102,6 +102,8 @@ class TheMeasuresAreThePlansPills(unittest.TestCase):
                 self.assertEqual(field.property('badge'), key if key.isdigit() else '')
                 before = dict(self.backend.state)
                 self.write(typed)
+                self.assertAlmostEqual(field.x() + field.width() / 2, box.center().x())
+                self.assertAlmostEqual(field.y() + field.height() / 2, box.center().y())
                 QTest.keyClick(self.view, Qt.Key.Key_Return)
                 wait_for(lambda field=field: not field.isVisible())
                 self.assertNotEqual(before, dict(self.backend.state), 'the measure written is applied')

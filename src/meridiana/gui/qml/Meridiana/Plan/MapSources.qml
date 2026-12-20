@@ -14,8 +14,8 @@ Rectangle {
     readonly property var words: backend.texts
     readonly property var source: backend.currentSource
     readonly property bool editing: backend.currentIndex >= 0
-    implicitWidth: MC.ControlMetrics.pageSize.mapSources.width
-    implicitHeight: MC.ControlMetrics.pageSize.mapSources.height
+    implicitWidth: MC.AppMetrics.pageSize.mapSources.width
+    implicitHeight: MC.AppMetrics.pageSize.mapSources.height
     color: embedded ? "transparent" : Theme.colors.card
 
     // R518, R525: the program's combo (its entries are the menus' ones, its arrow drawn)
@@ -223,7 +223,7 @@ Rectangle {
         id: keyDialog
         objectName: "mapKeyDialog"
         title: page.words.keyTitle
-        implicitWidth: MC.ControlMetrics.dialogSize.mapKey.width
+        implicitWidth: MC.AppMetrics.dialogSize.mapKey.width
         acceptText: "OK"; rejectText: page.words.cancel || "Annulla"
         ColumnLayout {
             width: parent.width

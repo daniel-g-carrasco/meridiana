@@ -49,7 +49,7 @@ EDIT_MAPPING = {
     "widget.test_plan.Sides.test_a_corner_of_the_selection_is_dragged": evidence(
         BASE + "test_vertex_drag; " + BASE + "test_vertex_grips_follow_camera", "04-vertice@1x.png"),
     "widget.test_plan.Moving.test_two_clicks_give_the_move_from_the_base_point_to_the_second": evidence(
-        BASE + "test_mouse_ctrl_copy_and_rotation_steps", "02-copia-ruotata@1x.png"),
+        BASE + "test_mouse_alt_copy_and_rotation_steps", "02-copia-ruotata@1x.png"),
     "widget.test_plan.Moving.test_the_points_snap_to_the_corners": evidence(
         BASE + "test_move_snaps_base_and_destination", "09-sposta-agganciato@1x.png"),
     "widget.test_plan.Moving.test_a_value_typed_moves_by_it_east_and_north": evidence(
@@ -58,7 +58,7 @@ EDIT_MAPPING = {
     "widget.test_plan.Moving.test_a_distance_typed_goes_along_the_pointer_and_tab_gives_the_direction": evidence(
         BASE + "test_move_tab_direction_and_r_uses_clicked_pivot", "13-ruota-punto-base@1x.png"),
     "widget.test_plan.Moving.test_ctrl_held_at_the_click_makes_a_copy": evidence(
-        BASE + "test_mouse_ctrl_copy_and_rotation_steps", "02-copia-ruotata@1x.png"),
+        BASE + "test_mouse_alt_copy_and_rotation_steps", "02-copia-ruotata@1x.png"),
     "widget.test_plan.Moving.test_c_makes_a_copy_too_and_esc_leaves_without_a_move": evidence(
         BASE + "test_move_nudge_copy_rotate_typed", "02-copia-ruotata@1x.png",
         "Copia C provata; annulla durante copia prima del commit non ancora provato nella finestra reale."),
@@ -67,7 +67,7 @@ EDIT_MAPPING = {
     "widget.test_plan.Moving.test_the_arrows_nudge_the_selection": evidence(
         BASE + "test_move_nudge_copy_rotate_typed", "02-copia-ruotata@1x.png"),
     "widget.test_plan.Turning.test_ctrl_gives_steps_of_5_degrees_and_shift_of_90": evidence(
-        BASE + "test_mouse_ctrl_copy_and_rotation_steps", "15-presa-ruota@1x.png"),
+        BASE + "test_mouse_alt_copy_and_rotation_steps", "15-presa-ruota@1x.png"),
     "widget.test_plan.Turning.test_an_angle_typed_and_enter": evidence(
         PARITY + "test_typed_move_and_rotation_commands; " + BASE + "test_move_nudge_copy_rotate_typed",
         "02-copia-ruotata@1x.png"),
@@ -79,23 +79,23 @@ EDIT_MAPPING = {
     "widget.test_plan.Turning.test_c_copies_a_turn": evidence(
         PURE + "test_hot_grip_cycles_and_typed_commit", missing="Copia rotazione provata nel backend; manca commit copia ruotata dalla presa QML."),
     "widget.test_plan.Grips.test_the_grips_are_in_the_middle_and_on_the_northern_side_only_with_move": evidence(
-        BASE + "test_transform_grip_drag_ctrl_release_then_hot_cycle; " + BASE + "test_rotation_grip_drag_about_middle",
+        BASE + "test_transform_grip_drag_alt_release_then_hot_cycle; " + BASE + "test_rotation_grip_drag_about_middle",
         "14-presa-attiva@1x.png"),
     "widget.test_plan.Grips.test_passing_over_a_grip_says_what_it_does_with_the_cursor_and_the_status_bar": evidence(
         "", missing="Manca prova hover di entrambe le prese, cursore e suggerimento."),
     "widget.test_plan.Grips.test_the_grips_are_round_with_their_icon_and_take_the_whole_disc": evidence(
-        BASE + "test_transform_grip_drag_ctrl_release_then_hot_cycle", "14-presa-attiva@1x.png",
+        BASE + "test_transform_grip_drag_alt_release_then_hot_cycle", "14-presa-attiva@1x.png",
         "Forma e icona viste; hit test sui bordi del disco non ancora provato."),
     "widget.test_plan.Grips.test_during_a_gesture_the_grips_keep_quiet": evidence(
         "", missing="Manca tentativo di prendere una seconda presa durante gesto attivo."),
     "widget.test_plan.Grips.test_dragging_the_middle_grip_is_a_move": evidence(
-        BASE + "test_transform_grip_drag_ctrl_release_then_hot_cycle", "14-presa-attiva@1x.png"),
+        BASE + "test_transform_grip_drag_alt_release_then_hot_cycle", "14-presa-attiva@1x.png"),
     "widget.test_plan.Grips.test_ctrl_held_at_the_release_of_a_grip_copies": evidence(
-        BASE + "test_transform_grip_drag_ctrl_release_then_hot_cycle", "14-presa-attiva@1x.png"),
+        BASE + "test_transform_grip_drag_alt_release_then_hot_cycle", "14-presa-attiva@1x.png"),
     "widget.test_plan.Grips.test_dragging_the_grip_on_the_outline_turns_about_the_middle": evidence(
         BASE + "test_rotation_grip_drag_about_middle", "15-presa-ruota@1x.png"),
     "widget.test_plan.Grips.test_a_grip_clicked_is_hot_and_enter_or_space_go_round_the_modes": evidence(
-        PARITY + "test_hot_grips_cycle_like_widgets; " + BASE + "test_transform_grip_drag_ctrl_release_then_hot_cycle",
+        PARITY + "test_hot_grips_cycle_like_widgets; " + BASE + "test_transform_grip_drag_alt_release_then_hot_cycle",
         "14-presa-attiva@1x.png"),
     "widget.test_plan.PlanNavigation.test_two_taps_select_the_row_and_escape_goes_to_the_container": evidence(
         BASE + "test_selection_row_escape_delete", "01b-fila@1x.png"),

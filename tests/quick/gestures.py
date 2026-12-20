@@ -1,8 +1,15 @@
 """Synthetic Qt events only: these helpers never move the system pointer."""
+import sys
 import time
 
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
+
+
+from meridiana_ifc_qt.touchpad import GTK_SCROLL_FACTOR
+
+# Expected logical travel per pixel of native touchpad input in Casa controls.
+TOUCHPAD_PACE = GTK_SCROLL_FACTOR if sys.platform.startswith("linux") else 1
 
 
 def pump(milliseconds=16):

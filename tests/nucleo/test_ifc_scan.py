@@ -21,6 +21,7 @@ import numpy as np
 from meridiana.app.exchange import ifc_import, ifc_read, ifc_scan, ifc_worker
 from meridiana.core.model import model
 from meridiana.core.compute import procmem
+from meridiana_ifc import ifc_scan as engine
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "ifc"
 LONG_IFC = Path(os.environ.get("MERIDIANA_LONG_IFC_FILE", "-"))
@@ -124,6 +125,19 @@ class Sample(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
+
+    def test_reject_sparse_step_numbers_and_excess_products_before_geometry(self):
+        with patch.object(engine, "MAX_INDEX_BYTES", 32), self.assertRaisesRegex(ValueError, "index exceeds"):
+            ifc_scan.scan(self.path, workers=1)
+        with patch.object(engine, "MAX_PRODUCTS", 1), self.assertRaisesRegex(ValueError, "Too many IFC"):
+            ifc_scan.scan(self.path, workers=1)
+
+    def test_index_stops_before_publishing_a_partial_directory(self):
+        def stop():
+            raise InterruptedError("stop during indexing")
+
+        with self.assertRaises(InterruptedError):
+            engine.scan(self.path, workers=1, checkpoint=stop, on_structure=lambda _: self.fail("partial"))
 
     def test_missing_point_table_keeps_empty_scan(self):
         path = Path(self.tmp.name) / "absent-points.ifc"

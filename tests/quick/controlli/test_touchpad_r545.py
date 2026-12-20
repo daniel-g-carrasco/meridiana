@@ -2,10 +2,8 @@
 
 Daniel (08/11/2026, Linux): «lo scrolling in verticale è troppo troppo lento e lo scrolling laterale non funziona».
 Measured on the Framework under Niri with a virtual touchpad (docs/quick/stato/r24-finestra.md): Qt Quick moves by the
-pixels Wayland gives, one to one, 2.5 times less than every GTK 4 window for the same fingers. backend/touchpad.py
-multiplies them by GTK 4's 2.5 before Qt Quick delivers them; the angles of Windows and of a mouse wheel go as they are.
-Here every component with the events of both systems: Wayland's (pixels in scroll phases) vertical and sideways, with
-and without the pace, and Windows' (angles without phases) vertical and sideways."""
+pixels Wayland gives, one to one, 2.5 times less than every GTK 4 window for the same fingers. Casa now scales
+the pixels in Scrolling.qml. The standalone IFC filter is tested separately below."""
 import os
 import tempfile
 import unittest
@@ -16,8 +14,8 @@ from PySide6.QtGui import QGuiApplication, QInputDevice, QPointingDevice, QWheel
 from PySide6.QtQuick import QQuickView
 
 from meridiana.gui.backend.controls import install_controls
-from meridiana.gui.backend.touchpad import GTK_SCROLL_FACTOR, TouchpadPace
-from quick.gestures import pump, wait_for
+from meridiana_ifc_qt.touchpad import TouchpadPace
+from quick.gestures import TOUCHPAD_PACE, pump, wait_for
 
 if os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
     os.environ.setdefault('QSG_RENDER_LOOP', 'basic')
@@ -66,7 +64,6 @@ class ScrollingAreas(unittest.TestCase):
         assert cls.view.rootObject() is not None, cls.view.errors()
         cls.view.show()
         pump(300)
-        cls.pace = TouchpadPace(active=True)
         cls.time = 1000
 
     @classmethod
@@ -88,30 +85,32 @@ class ScrollingAreas(unittest.TestCase):
                 continue
         raise AssertionError('no Flickable in ' + name)
 
-    def send(self, at, pixel, angle, phase, device, paced):
+    def send(self, at, pixel, angle, phase, device):
         self.__class__.time += 8
         event = QWheelEvent(at, at, QPoint(*pixel), QPoint(*angle), Qt.NoButton, Qt.NoModifier, phase, False,
                             Qt.MouseEventSynthesizedBySystem if phase != Qt.NoScrollPhase else Qt.MouseEventNotSynthesized,
                             device)
         event.setTimestamp(self.time)
-        if paced and self.pace.eventFilter(self.view, event):
-            return
         QGuiApplication.sendEvent(self.view, event)
 
-    def wayland(self, name, step, count=30, paced=True):
+    def wayland(self, name, step, count=30):
         """Two fingers as Wayland gives them: Begin, `count` updates of `step` pixels (angle twelve times), End."""
         holder, flick = self.flick(name)
         flick.setProperty('contentX', 0)
         flick.setProperty('contentY', 0)
         pump(30)
         at = holder.mapToScene(QPointF(holder.width() / 2, holder.height() / 2))
-        self.send(at, (0, 0), (0, 0), Qt.ScrollBegin, pad(), paced)
-        for _ in range(count):
-            self.send(at, step, (step[0] * 12, step[1] * 12), Qt.ScrollUpdate, pad(), paced)
+        self.send(at, (0, 0), (0, 0), Qt.ScrollBegin, pad())
+        # A horizontal gesture on a native Flickable needs its first two
+        # updates to establish velocity. Measure the same interval on all hosts.
+        for index in range(count):
+            if index == 2:
+                start_x = flick.property('contentX')
+            self.send(at, step, (step[0] * 12, step[1] * 12), Qt.ScrollUpdate, pad())
             pump(1)
-        self.send(at, (0, 0), (0, 0), Qt.ScrollEnd, pad(), paced)
+        self.send(at, (0, 0), (0, 0), Qt.ScrollEnd, pad())
         pump(60)
-        return flick.property('contentX'), flick.property('contentY')
+        return flick.property('contentX') - start_x, flick.property('contentY')
 
     def windows(self, name, angle, notches=3):
         """A precision touchpad or a wheel on Windows: angles, no phase, no pixels."""
@@ -121,7 +120,7 @@ class ScrollingAreas(unittest.TestCase):
         pump(30)
         at = holder.mapToScene(QPointF(holder.width() / 2, holder.height() / 2))
         for _ in range(notches):
-            self.send(at, (0, 0), angle, Qt.NoScrollPhase, QPointingDevice.primaryPointingDevice(), True)
+            self.send(at, (0, 0), angle, Qt.NoScrollPhase, QPointingDevice.primaryPointingDevice())
             pump(20)
         wait_for(lambda: not flick.property('moving'), 5)
         return flick.property('contentX'), flick.property('contentY')
@@ -129,18 +128,12 @@ class ScrollingAreas(unittest.TestCase):
     def test_vertical_pixels_move_at_the_pace_of_gtk(self):
         for name in ('page', 'list', 'table'):
             with self.subTest(name=name):
-                _x, raw = self.wayland(name, (0, -2), paced=False)
-                _x, paced = self.wayland(name, (0, -2))
-                # one to one: 30 events of 2 px, less the first two (Flickable starts its clock on them)
-                self.assertGreaterEqual(raw, 54)
-                self.assertLessEqual(raw, 60)
-                self.assertAlmostEqual(paced, raw * GTK_SCROLL_FACTOR, delta=3)
+                _x, moved = self.wayland(name, (0, -2))
+                self.assertAlmostEqual(moved, 60 * TOUCHPAD_PACE, delta=3)
 
     def test_sideways_pixels_scroll_the_wide_table(self):
-        raw, _y = self.wayland('table', (-2, 0), paced=False)
         x, y = self.wayland('table', (-2, 0))
-        self.assertGreaterEqual(raw, 54)
-        self.assertAlmostEqual(x, raw * GTK_SCROLL_FACTOR, delta=3)
+        self.assertAlmostEqual(x, (30 - 2) * 2 * TOUCHPAD_PACE, delta=3)
         self.assertEqual(y, 0)
 
     def test_windows_angles_scroll_vertically_and_sideways(self):
@@ -153,7 +146,7 @@ class ScrollingAreas(unittest.TestCase):
 
 
 class Pace(unittest.TestCase):
-    """backend/touchpad.TouchpadPace on its own: what it changes and what it leaves."""
+    """meridiana_ifc_qt/touchpad.TouchpadPace on its own: what it changes and what it leaves."""
 
     @classmethod
     def setUpClass(cls):

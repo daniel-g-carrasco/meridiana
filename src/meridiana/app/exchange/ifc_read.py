@@ -34,16 +34,15 @@ from __future__ import annotations
 import itertools
 import math
 import re
-import shutil
 import tempfile
 import time
 import traceback
-import zipfile
 from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 
+from meridiana_ifc import archive
 from . import ifc_grating, ifc_terrain
 
 # the classes of the roof surfaces, and those that may be parts of an IfcRoof
@@ -122,43 +121,16 @@ def available() -> str:
 
 # the file
 
-ARCHIVE_MAX_BYTES = 4 << 30           # above the 1.6 GB IFC benchmark, within a bounded scratch allocation
-ARCHIVE_RESERVE_BYTES = 64 << 20      # leave room for other small writes on the scratch volume
-ARCHIVE_CHUNK_BYTES = 1 << 20
+ARCHIVE_MAX_BYTES = archive.ARCHIVE_MAX_BYTES
+ARCHIVE_CHUNK_BYTES = archive.ARCHIVE_CHUNK_BYTES
 _OPEN_ARCHIVES: list[tempfile.TemporaryDirectory] = []  # standalone open_model callers keep the lazy model
 
 
 def _unzipped(path, folder, checkpoint) -> Path:
-    """Copy the first IFC member to a fixed name in a directory owned by the reading job."""
-    target = Path(folder) / "model.ifc"
     try:
-        with zipfile.ZipFile(path) as zf:
-            name = next((m.filename for m in zf.infolist()
-                         if not m.is_dir() and Path(m.filename).suffix.lower() == ".ifc"), None)
-            if name is None:
-                raise IfcError("no .ifc file inside the .ifczip")
-            member = zf.getinfo(name)  # keep ZipFile's by-name lookup when a name occurs more than once
-            too_large = "the IFC member exceeds the extraction size limit"
-            if member.file_size > ARCHIVE_MAX_BYTES:
-                raise IfcError(too_large)
-            free = max(0, shutil.disk_usage(folder).free - ARCHIVE_RESERVE_BYTES)
-            remaining = min(ARCHIVE_MAX_BYTES, free)
-            reason = too_large if ARCHIVE_MAX_BYTES <= free else "not enough free space on the IFC scratch volume"
-            if member.file_size > remaining:
-                raise IfcError(reason)
-            with zf.open(member) as source, target.open("xb") as output:
-                while True:
-                    checkpoint()
-                    data = source.read(min(ARCHIVE_CHUNK_BYTES, remaining + 1))
-                    if not data:
-                        break
-                    if len(data) > remaining:
-                        raise IfcError(reason)
-                    output.write(data)
-                    remaining -= len(data)
-    except (zipfile.BadZipFile, OSError) as error:
-        raise IfcError(f"not a readable .ifczip: {error}") from None
-    return target
+        return archive.unpack(path, folder, checkpoint, limit=ARCHIVE_MAX_BYTES, chunk=ARCHIVE_CHUNK_BYTES)
+    except ValueError as error:
+        raise IfcError(str(error)) from None
 
 
 def open_model(path, lazy: bool = True):

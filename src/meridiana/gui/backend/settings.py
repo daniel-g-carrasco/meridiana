@@ -346,7 +346,7 @@ class SettingsBackend(QObject):
             self.theme.configure({key: getattr(self.cfg, key) for key in
                                   ('theme', 'accent', 'backgrounds', 'font', 'text_size', 'density', 'icon_stroke',
                                    'icon_ink', 'icon_duo')} |
-                                 {key: bool(self.cfg.extra.get(key, False)) for key in EXTRA_FLAGS})
+                                 {key: bool(self.cfg.extra.get(key, False)) for key in schema.THEME_FLAGS})
 
     def _validate(self, key, value):
         if key not in {k for values in SECTIONS.values() for k in values}:

@@ -234,14 +234,23 @@ class Workbench(unittest.TestCase):
         self.assertGreater(count, 3)
 
     def check_help_marks(self, marks):
+        from meridiana.gui.style.design import Size
         for name, mark in marks:
             self.assertEqual((mark.implicitWidth(), mark.implicitHeight()), (20, 20), name)
+            # in a card's title bar the «?» is a thing of the bar, a control's zone round the same disc
+            # (Daniel 19/12/2026 (margini_R02, «ci sta!»: the title bars 44 high, every thing in them 8 from the sides and 8 from the next))
+            zone = Size.CONTROL if mark.property('helpPlace') == 'card' else 20
             if mark.isVisible():
-                self.assertEqual((mark.width(), mark.height()), (20, 20), name)
-            if mark.isVisible():
-                at = mark.mapToScene(mark.boundingRect().topLeft())
-                self.assertEqual((at.x(), at.y()), (round(at.x()), round(at.y())), f'{name}: {mark.objectName()} on a half pixel')
+                self.assertEqual((mark.width(), mark.height()), (zone, zone), name)
             disc = next(c for c in descendants(mark) if c.objectName() == 'helpDisc')
+            if mark.isVisible():
+                # The hit area follows the row. HelpMark snaps its painted disc to
+                # the device pixel, including the 1/64 rasterization bias.
+                at = disc.mapToScene(disc.boundingRect().topLeft())
+                for coordinate in (at.x(), at.y()):
+                    px = coordinate * self.win.devicePixelRatio()
+                    self.assertAlmostEqual(px, round(px), delta=1 / 64 + 1e-6,
+                                           msg=f'{name}: {mark.objectName()} disc off pixel at {px}')
             self.assertEqual((disc.width(), disc.height()), (16, 16), name)
 
 

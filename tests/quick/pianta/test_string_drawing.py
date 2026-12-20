@@ -85,6 +85,12 @@ def covers(rect, centre, radius=4.0):
     return (qx-centre.x())**2 + (qy-centre.y())**2 < radius**2
 
 
+def mark_of(pill):
+    """The state's sign of a string's pill: beside the pill (upright), not inside it (turned with it)."""
+    return next((o for o in pill.parentItem().childItems() if o.metaObject().className().startswith('PlanSymbol')
+                 and o.isVisible()), None)
+
+
 class LabelsWindow(unittest.TestCase):
     setUp = edit.EditWindowTest.setUp
     tearDown = edit.EditWindowTest.tearDown
@@ -132,18 +138,20 @@ class LabelsWindow(unittest.TestCase):
                             and o.width() == o.height() and o.width() < pill.height()), None)
                 self.assertEqual(dot is None, kind == 'far', 'a string has its colour in a disc, an inverter has none')
                 text = next(o for o in parts if o.metaObject().className() == 'QQuickText')
-                mark = next(o for o in parts if o.metaObject().className().startswith('PlanSymbol') and o.isVisible())
+                mark = mark_of(pill)
+                corner = pill.mapFromItem(mark, QPointF(0, 0))         # beside the pill, upright: where it stands on it
+                mark_x, mark_y = corner.x(), corner.y()
                 h = pill.height()
-                gap = pill.width() - mark.x() - mark.width()
-                self.assertAlmostEqual(mark.y(), (h - mark.height()) / 2, delta=.01, msg=kind)       # in the middle
-                self.assertAlmostEqual(gap, mark.y(), delta=.01, msg=kind)                          # round the end
+                gap = pill.width() - mark_x - mark.width()
+                self.assertAlmostEqual(mark_y, (h - mark.height()) / 2, delta=.01, msg=kind)        # in the middle
+                self.assertAlmostEqual(gap, mark_y, delta=.01, msg=kind)                            # round the end
                 # R577: both ends alike means each mark in the centre of its round end (the dot is smaller than the
                 # disc: as far from the edge as the disc, it stood 3 px off the centre)
                 if dot is not None:
                     self.assertAlmostEqual(dot.x() + dot.width() / 2, h / 2, delta=.01, msg=kind)
-                self.assertAlmostEqual(mark.x() + mark.width() / 2, pill.width() - h / 2, delta=.01, msg=kind)
+                self.assertAlmostEqual(mark_x + mark.width() / 2, pill.width() - h / 2, delta=.01, msg=kind)
                 end = text.x() + text.property('contentWidth')
-                self.assertLessEqual(end, mark.x() + .01, (kind, text.property('text'), end, mark.x()))   # never under
+                self.assertLessEqual(end, mark_x + .01, (kind, text.property('text'), end, mark_x))   # never under
 
     def test_r580_the_strings_lines_lie_over_the_outlines_of_what_is_chosen(self):
         # the outline of a chosen sub-field cut the lines of its strings: the outlines of the selection and of the
@@ -204,6 +212,90 @@ class LabelsWindow(unittest.TestCase):
                     self.assertEqual(hit, [], (label.objectName(), angle, zoom, rect))
         self.assertFalse(self.warnings, self.warnings)
 
+    def settled(self, angle, zoom, names=3):
+        """The plan turned by `angle` at `zoom`, settled, its names laid out."""
+        self.plan.setProperty('bearing', angle)
+        self.plan.setProperty('zoom', zoom)
+        self.plan.setProperty('panX', 300)
+        self.plan.setProperty('panY', 500)
+        self.assertTrue(_setup.wait_until(edit.APP, lambda: abs(self.plan.property('settledZoom') - zoom) < 1e-6, 5.0))
+        self.assertTrue(_setup.wait_until(edit.APP, lambda: len(self.labels('name')) == names, 5.0),
+                        (angle, zoom, len(self.labels('name'))))
+        _setup.wait_until(edit.APP, lambda: False, .1)
+
+    def leader_of(self, pill):
+        """The leader drawn for a pill (`stringLeader` beside it), or None; its ends on the scene."""
+        anchor = pill.parentItem()
+        leader = next((o for o in self.descendants(anchor) if o.objectName() == 'stringLeader' and o.isVisible()), None)
+        if leader is None:
+            return None
+        return anchor.mapToScene(leader.property('start')), anchor.mapToScene(leader.property('end'))
+
+    def test_the_leader_joins_the_name_to_its_strings_first_dot_at_every_bearing(self):
+        # Piano dei ritocchi del 10/12/2026, punto 3 (Daniel: «le linee tra pillole e stringhe fanno schifo»; variant A
+        # «spillo» chosen): the leader's start was computed on the screen and drawn inside the turned pill, so with a
+        # turned plan it ended beside the pill or across its head. Now every name is pinned to its string's first dot:
+        # the leader leaves the edge of the name's coloured disc and ends on the dot, at every bearing.
+        self.strings()
+        self.controller.chooseString(1)
+        line, unpinned = None, []
+        for angle in (0, 30, 115, 200):
+            self.settled(angle, 40)
+            layer = next(o for o in self.descendants(self.plan) if o.objectName() == 'stringLabels')
+            line, disc = layer.property('line'), layer.property('disc')
+            for pill in self.labels('name'):
+                record = pill.property('modelData')
+                record = record.toVariant() if hasattr(record, 'toVariant') else record
+                dot = self.plan.screen(record['item']['x'], record['item']['y'])
+                ends = self.leader_of(pill)
+                if ends is None:
+                    unpinned.append((angle, pill.objectName()))
+                    continue
+                start, end = ends
+                self.assertLess(math.hypot(end.x() - dot.x(), end.y() - dot.y()), 1.0, (angle, pill.objectName(), end, dot))
+                centre = pill.mapToScene(QPointF(line / 2, line / 2))      # the coloured disc at the start of the pill
+                self.assertAlmostEqual(math.hypot(start.x() - centre.x(), start.y() - centre.y()), disc / 2, delta=1.0,
+                                       msg=(angle, pill.objectName(), start, centre))
+                # out of the disc towards the dot, never back across the pill
+                out = (start.x() - centre.x()) * (dot.x() - start.x()) + (start.y() - centre.y()) * (dot.y() - start.y())
+                self.assertGreater(out, 0, (angle, pill.objectName()))
+            for pill in self.labels('number'):
+                ends = self.leader_of(pill)
+                if ends is None:
+                    continue
+                record = pill.property('modelData')
+                record = record.toVariant() if hasattr(record, 'toVariant') else record
+                dot = self.plan.screen(record['item']['x'], record['item']['y'])
+                start, end = ends
+                # a number's leader stops short of its module's dot
+                self.assertLess(math.hypot(end.x() - dot.x(), end.y() - dot.y()), 7, (angle, pill.objectName(), end, dot))
+                self.assertGreater(math.hypot(start.x() - dot.x(), start.y() - dot.y()),
+                                   math.hypot(end.x() - dot.x(), end.y() - dot.y()), (angle, pill.objectName()))
+        self.assertIsNotNone(line)
+        self.assertEqual(unpinned, [], 'every name has its pin')
+        self.assertFalse(self.warnings, self.warnings)
+
+    def test_the_state_sign_stands_upright_at_every_bearing(self):
+        # Piano dei ritocchi del 10/12/2026, punto 2 (16.png: the green tick of a turned name was a 13 px image turned
+        # with the pill and sampled without smoothing, its edge in steps): the sign never turns with its pill, and
+        # stands in the middle of the pill's round end.
+        self.strings()
+        for angle in (30, 115):
+            self.settled(angle, 40)
+            pills = self.labels('name')
+            self.assertTrue(any(abs(p.rotation()) > 1 for p in pills), (angle, 'the names are turned'))
+            for pill in pills:
+                mark = mark_of(pill)
+                turned, node = 0.0, mark
+                while node is not None:
+                    turned += node.rotation()
+                    node = node.parentItem()
+                self.assertAlmostEqual(turned % 360, 0, delta=1e-6, msg=(angle, pill.objectName()))
+                h = pill.height()
+                end = pill.mapToScene(QPointF(pill.width() - h / 2, h / 2))
+                middle = mark.mapToScene(QPointF(mark.width() / 2, mark.height() / 2))
+                self.assertLess(math.hypot(end.x() - middle.x(), end.y() - middle.y()), .6, (angle, pill.objectName()))
+
     def test_numbers_stay_next_to_their_module(self):
         rows = self.strings(count=6)
         self.controller.chooseString(0)
@@ -254,8 +346,7 @@ class LabelsWindow(unittest.TestCase):
                     meta = meta.superClass()
                 self.assertTrue(any(k.startswith('LengthPill') for k in kinds), ('the sides\' pill', kinds))
                 self.assertAlmostEqual(pill.height(), line, delta=.01, msg=level)
-                marks = [o for o in pill.childItems() if o.metaObject().className().startswith('PlanSymbol')
-                         and o.isVisible()]
+                marks = [o for o in [mark_of(pill)] if o is not None]
                 widths.setdefault(level, set()).add(round(pill.width(), 2))
                 self.assertEqual(len(marks), 1, f'{level}: the state at the end of the name')
         self.assertGreater(min(widths['mid']), max(widths['far']), 'from far the inverter says its name alone')

@@ -21,6 +21,10 @@ TextArea {
     // the surfaces that float over the plan (`dragSelects`: the help's bubble, Meridio's words): elsewhere a click on
     // a control under the text's box (the catalogue's «Choose») went to it no more.
     property bool dragSelects: false
+    PointHandler {
+        acceptedButtons: Qt.LeftButton
+        onActiveChanged: dragGrip.track(root, active, Qt.IBeamCursor)
+    }
     DragHandler {
         enabled: root.dragSelects
         target: null

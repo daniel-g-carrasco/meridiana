@@ -68,6 +68,7 @@ class GeometryWindowsTest(unittest.TestCase):
                             QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, choose.mapToScene(
                                 QPointF(choose.width() / 2, choose.height() / 2)).toPoint())
                             wait_for(lambda: part.catalogVisible, seconds=3)
+                            self.assertFalse(view.isVisible())
                             # Drive the catalogue's normal choice signal with a known product.
                             record = dict(model.GENERIC_MODULES["generic-450"], id="test-panel",
                                           manufacturer="Test", model="Compact", length=1.8, width=1.0,
@@ -75,6 +76,8 @@ class GeometryWindowsTest(unittest.TestCase):
                             before = list(backend.state["ring"])
                             part.catalog.chosen.emit("modules", record)
                             self.assertFalse(part.catalogVisible)
+                            self.assertTrue(part.dialogVisible)
+                            wait_for(view.isVisible, seconds=3)
                             self.assertEqual(backend.state["module"], "test-panel")
                             self.assertNotEqual(before, backend.state["ring"])
                             self.assertTrue(backend.accept())

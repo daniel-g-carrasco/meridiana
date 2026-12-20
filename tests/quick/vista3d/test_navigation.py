@@ -10,6 +10,7 @@ from PySide6.QtQml import QJSEngine
 
 from meridiana.app.view import camera
 from meridiana.app.interface import navigation
+from meridiana_ifc.navigation import style_map
 
 
 QML = Path(__file__).resolve().parents[3] / "src/meridiana/gui/qml/Meridiana/View3D"
@@ -22,13 +23,6 @@ def state(cam):
             "target": cam.target.tolist(), "fov": cam.fov, "ortho": cam.ortho}
 
 
-def style_map(style):
-    result = dataclasses.asdict(style)
-    for kind in ("pan", "orbit", "zoom", "select"):
-        result[kind] = [[sorted(buttons), sorted(mods)] for buttons, mods in getattr(style, kind)]
-    return result
-
-
 class JavaScriptTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -37,7 +31,7 @@ class JavaScriptTest(unittest.TestCase):
 
     def engine(self, file):
         engine = QJSEngine()
-        code = (QML / file).read_text(encoding="utf-8").replace(".pragma library", "")
+        code = (QML.parents[1] / "Scene3D" / file).read_text(encoding="utf-8").replace(".pragma library", "")
         result = engine.evaluate(code, file)
         self.assertFalse(result.isError(), result.toString())
         return engine

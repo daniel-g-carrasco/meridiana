@@ -70,9 +70,14 @@ def rect_of(obj):
 
 def shown(obj):
     while obj is not None:
-        if not obj.isVisible() or obj.opacity() <= 0:
+        if not obj.isVisible():
             return False
-        obj = obj.parentItem()
+        up = obj.parentItem()
+        # Software paints the transparent source through the deck's raster.
+        if obj.opacity() <= 0 and not (up and safe_name(up) == 'surfaceDeck'
+                                      and up.property('deckOwner').property('clippingItem') == obj):
+            return False
+        obj = up
     return True
 
 

@@ -551,7 +551,6 @@ def in_shade(project, sf, result, shade) -> int:
     return n
 
 
-ESTIMATE_AREAS = ("consumption", "economics", "import")     # the guesses and approximations standing in for data
 # the phase (phases.py) where each calculation's values are edited
 RECORD_PHASES = (("sim", "production"), ("plan", "plant"), ("load", "consumption"), ("econ", "economics"))
 
@@ -582,110 +581,6 @@ def defaults_in_use(energy: dict | None) -> list[Item]:
                                 detail=_("Meridiana chose this value because none was given: check it before the "
                                          "final design, or enter the one of the project.")))
     return out
-
-
-@dataclass
-class Group:
-    """A section of the Checks panel: its items as indices into the list, the worst level inside."""
-    key: tuple                  # ("level", lv), ("object", kind, id), ("area", area), ("delivery", what)
-    name: str
-    kind: str = ""              # the kind of the object (building, subfield, exclusion, site), for its icon
-    items: list = field(default_factory=list)
-    level: str = "ok"
-    closed: bool = False        # shown closed by default (what passed)
-
-
-BY = ("level", "object", "area", "delivery")
-
-
-def delivery_names() -> dict:
-    return {"fail": _("To fix"), "warn": _("To check"), "defaults": _("Values still at their default"),
-            "estimates": _("Estimates in use")}
-
-
-def grouped(items: list[Item], by: str, names: dict | None = None, *, profile_id="it") -> list[Group]:
-    """The items in sections. By level, in the order of LEVELS (F2, the default; what passed closed); by object,
-    from `target` (the name from `names`, {(kind, id): name}; the site for what has no object), the groups
-    ordered by their worst level; by area, as the list comes (worst first); «delivery»: what is to fix and to
-    check, the values still at their default (area «defaults», from defaults_in_use) and the estimates in use
-    (ESTIMATE_AREAS), for the Report phase."""
-    if by not in BY:
-        raise ValueError(f"grouped by {by!r}")
-    names = names or {}
-    groups: dict = {}
-
-    def put(key, name, n, kind=""):
-        g = groups.get(key)
-        if g is None:
-            g = groups[key] = Group(key, name, kind, level=items[n].level)
-        else:
-            g.level = worst((g.level, items[n].level))
-        g.items.append(n)
-
-    level_words = level_names()
-    for n, it in enumerate(items):
-        if by == "level":
-            put(("level", it.level), level_words[it.level].capitalize(), n)
-        elif by == "object":
-            t = it.target
-            if len(t) >= 2 and t[0] in OBJECTS:
-                put(("object", t[0], t[1]), names.get((t[0], t[1]), t[1]), n, t[0])
-            else:
-                put(("object", "site", ""), names.get(("site", ""), _("Site")), n, "site")
-        elif by == "area":
-            put(("area", it.area), area_names(profile_id=profile_id).get(it.area, it.area), n)
-        else:
-            words = delivery_names()
-            if it.level in ("fail", "warn"):
-                put(("delivery", it.level), words[it.level], n)
-            elif it.area == "defaults":
-                put(("delivery", "defaults"), words["defaults"], n)
-            elif it.area in ESTIMATE_AREAS and it.level != "ok":
-                put(("delivery", "estimates"), words["estimates"], n)
-    out = list(groups.values())
-    if by == "level":
-        out.sort(key=lambda g: LEVELS.index(g.key[1]))
-        for g in out:
-            g.closed = g.key[1] == "ok"
-    elif by == "object":
-        out.sort(key=lambda g: LEVELS.index(g.level))        # stable: the list's order within a level
-    elif by == "delivery":
-        order = ("fail", "warn", "defaults", "estimates")
-        out.sort(key=lambda g: order.index(g.key[1]))
-    return out
-
-
-# where an item without a target is acted on, by its area: a phase of phases.py, None for every phase
-PHASE_OF_AREA = {"layout": "model", "shade": "model", "strings": "production", "connection": "production",
-                 "production": "production", "consumption": "consumption", "economics": "economics",
-                 "rules": "model", "defaults": None, "import": None}
-
-
-def phase_of(it: Item) -> str | None:
-    """The phase (phases.py) where the item is acted on: the one its target names, the model for an object or the
-    site, else by area; None for what belongs to every phase (what PVsyst's import left)."""
-    t = it.target
-    if len(t) >= 2 and t[0] == "phase":
-        return t[1]
-    if t and (t[0] in OBJECTS or t[0] == "site"):
-        return "model"
-    return PHASE_OF_AREA.get(it.area)
-
-
-def shown_in_phase(it: Item, phase: str) -> bool:
-    """What «Only this phase» keeps: the items acted on in `phase`, those of every phase, and those of the areas
-    the phase declares (phases.Phase.areas: the Plant's strings and connection, the Report's rules)."""
-    from meridiana.app.interface import phases
-    try:
-        areas = phases.by_id(phase).areas
-    except KeyError:
-        areas = ()
-    return phase_of(it) in (None, phase) or it.area in areas
-
-
-def in_phase(items: list[Item], phase: str) -> list[int]:
-    """The items of a phase («Only this phase»), as indices."""
-    return [n for n, it in enumerate(items) if shown_in_phase(it, phase)]
 
 
 _COUNTS: dict = {}              # layout key of the sub-field out of the shadows -> its count (task 18c, step 5)

@@ -37,6 +37,10 @@ class Annotation:
     LABEL_GAP = 17
     WEIGHT = 400
     COUNT_HEIGHT, COUNT_PAD = 16, 4
+    # where the plan's labels stand from their point (Plan/StringLabels.qml): LEADER_GAP from the point to the pill,
+    # RING_STEP more than a pill's height for the second ring of places; a number's leader stops LEADER_SHORT from its
+    # module's centre, a name's goes on to its string's first dot (its pin)
+    LEADER_GAP, RING_STEP, LEADER_SHORT = 7.0, 4.0, 5.0
     # the strings in the 3D (R730, look B): a path in pixels at each point's depth, never under its real size in
     # metres; the + and - of the ends a little bolder; how far towards the camera, in pixels, so no face bites them
     STRING_PATH, STRING_PATH_M = 1.6, 0.012
@@ -161,7 +165,7 @@ D3 = {"sky_top": "#a9c9e3", "sky_bottom": "#e4edf3", "ground": "#9fae93", "selec
       # shadow keeps within 1-2 cm of the geometric one (test_ombre_est_ovest_r745).
       "shadow_factor": 75, "shadow_bias": 0.1, "shadow_pcf": 0.05}
 # their marks, in pixels: what takes a press is wider (gizmo.VERTEX_TOLERANCE)
-VERTEX_MARK = dict.fromkeys(("idle", "hot", "on"), Annotation.POINT)
+VERTEX_MARK = dict(idle=Annotation.HIT_POINT - 2, hot=Annotation.HIT_POINT, on=Annotation.HIT_POINT)
 
 # the 3D pictures of the report (ui/report_3d.py): the same scene on paper, light and neutral, the modules in a dark
 # warm grey so that they stand out without the blue of before (R460, report_typst/look.py), the edges of the

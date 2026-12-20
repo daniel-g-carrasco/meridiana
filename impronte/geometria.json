@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "group": "geometria",
+  "upstream_version": "fcceed948fbe4a8cf0d5e7f7e2814a6cf426c92e",
+  "mappings": [
+    [
+      "qt/template/tests/casa/_command_geometry.py",
+      "tests/quick/_command_geometry.py"
+    ],
+    [
+      "qt/template/tests/casa/_bar_geometry.py",
+      "tests/quick/_bar_geometry.py"
+    ]
+  ],
+  "replacements": [
+    [
+      "gui.casa.surface",
+      "gui.backend.surface"
+    ]
+  ],
+  "files": [
+    {
+      "source": "qt/template/tests/casa/_bar_geometry.py",
+      "target": "tests/quick/_bar_geometry.py",
+      "sha256": "c113c2645f12e991ac1c6fa7755b3802def4af508c229273decea5cbb3937c62",
+      "baseline_version": "fcceed948fbe4a8cf0d5e7f7e2814a6cf426c92e"
+    },
+    {
+      "source": "qt/template/tests/casa/_command_geometry.py",
+      "target": "tests/quick/_command_geometry.py",
+      "sha256": "0d6df974ba77a563851a50784dacc9562e8d645a1a1d5455fcee3639973f38cb",
+      "baseline_version": "fcceed948fbe4a8cf0d5e7f7e2814a6cf426c92e"
+    }
+  ]
+}

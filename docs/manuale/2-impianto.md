@@ -15,6 +15,10 @@ Nel menu **Fila**, scegli **Fila in una nuova area** per affiancare due tipi di 
 
 ## Il pannello di destra
 
+In **Moduli** le frecce indicano la discesa. Nella posa est-ovest le frecce partono dai due lati del colmo. La fila in basso nella pianta è quella a sinistra nella sezione. Se la posa ha una sola fila, lo schema mostra solo quella.
+
+Passa su una quota per vedere il tratto misurato. Le tacche ne segnano gli estremi anche quando il numero è sul prolungamento della linea. Fai clic su un valore modificabile, scrivi il numero e premi Invio per confermare o Esc per annullare. I risultati del calcolo hanno cifre attenuate.
+
 Tutto l'impianto si gestisce dal pannello di destra della fase; sopra la pianta non c'è niente.
 
 L'inverter scelto nel menu di **Stringhe**, anche scegliendo una sua stringa in pianta, mostra tutti i dettagli;

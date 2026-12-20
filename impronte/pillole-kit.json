@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "group": "pillole-kit",
+  "upstream_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Pill.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Pill.qml"
+    ]
+  ],
+  "replacements": [
+    [
+      "Casa.",
+      "Meridiana."
+    ],
+    [
+      "_casa_tokens",
+      "themeTokens"
+    ],
+    [
+      "    focusPolicy: Qt.TabFocus",
+      "    property alias focusPolicy: button.focusPolicy"
+    ],
+    [
+      "focusPolicy: root.focusPolicy",
+      "focusPolicy: Qt.TabFocus"
+    ]
+  ],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Pill.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Pill.qml",
+      "sha256": "ac6d4009c2b00bd44917660514d5bcee9e8bf8d13ade0e3955639f6387fe3597",
+      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+    }
+  ]
+}

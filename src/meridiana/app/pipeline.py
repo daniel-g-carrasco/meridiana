@@ -14,13 +14,13 @@ from pathlib import Path
 
 from meridiana.core.rules import checks
 from meridiana.core.compute import resources
-from meridiana.core.energy.year_progress import Detail, HOURLY_PHASE, PHASE_COUNT
+from meridiana.core.energy.year_progress import Detail, HOURLY_PHASE, Meter, PHASE_COUNT
 from meridiana.app import year_weather
 from meridiana.app.platform import log
 from meridiana.i18n import _, number
 from meridiana.core.energy import consumption as consumption_model
 from meridiana.core.energy import economics, faces, meteo, plant, pvgis, system
-from meridiana.core.energy.simulate import simulate, with_network
+from meridiana.core.energy.simulate import simulate, with_network, year_plan
 from meridiana.core.rules import registry
 from meridiana.core.energy.calculation_basis import CalculationBasis, basis_of
 
@@ -95,13 +95,16 @@ def horizon_of(project, cache: Path, fetch: bool, refresh: bool = False):
     return meteo.horizon(lat, lon, cache, refresh=True) if fetch else None
 
 
-def compute(project, results: dict, cache: Path, fetch: bool, progress=None, refresh: bool = False, *, detail=None) -> EnergyResult:
+def compute(project, results: dict, cache: Path, fetch: bool, progress=None, refresh: bool = False, *, detail=None,
+            overall=None) -> EnergyResult:
     """The pipeline on `project` (a copy of the window's, or any project) with the layouts of its sub-fields
     (`results`: id -> layout.Result, the good ones). MeteoError when the weather asked for could not be had;
     any other error is the caller's to say. `progress(done, STEPS, what)` is called before each step (the
     window's bar for PVGIS), and may raise Interrupted to stop there; inside the electrical network `done` is a
     fraction between 2 and 3 when no detail listener is supplied. A detail(done, total, what) listener receives
     local units of the hourly step. A total of zero indicates indivisible work. Either listener may interrupt.
+    overall(fraction) is told the share of the whole hourly year done, which only rises (year_progress.Meter), just
+    before the detail that moved it.
     `fetch` allows the network. `refresh` downloads again even when the project or cache already has the data."""
     step = progress or (lambda *_a: None)
     out = EnergyResult()
@@ -149,13 +152,14 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
     inverters = system.inverters_of(project, p_stc)
     inverter = system.combined(inverters)          # the AC side of the year: every inverter together
     step(HOURLY_PHASE - 1, STEPS, _("the year hour by hour"))
-    hourly = Detail(detail)
+    meter = Meter(year_plan(arrays, losses), overall) if overall else None
+    hourly = Detail(detail, meter=meter)
 
-    def simulate_year(scope):
+    def simulate_year(number, scope):
         return simulate(m, arrays, inverter, losses, hor, timezone=registry.effective_timezone(project),
-                        profile_id=project.regulatory_profile, detail=hourly.within(scope))
+                        profile_id=project.regulatory_profile, detail=hourly.within(scope).stage(number))
 
-    sim = simulate_year(_("Laid modules"))
+    sim = simulate_year(1, _("Laid modules"))
     # the strings, from the temperatures of the year; laid on the modules, they give the shade of the
     # obstacles its electrical effect. A partial connection needs a second pass for its contributing panels;
     # a fully connected plant reuses this pass (task 18c, step 3).
@@ -183,7 +187,7 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
         # The potential year has supplied its checking temperatures. Release its per-module hourly
         # data before allocating the restricted year on the right-hand side.
         del sim
-        sim = simulate_year(_("Connected modules"))
+        sim = simulate_year(2, _("Connected modules"))
     if limited:
         out.notes.append(_("Only modules connected to an existing inverter input contribute to production; "
                            "unconnected modules produce zero."))
@@ -198,9 +202,10 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
     def legacy_network_step(share):
         step(HOURLY_PHASE - 1 + share, STEPS, _("the electrical network"))
 
-    sim = with_network(sim, out.plant, optimized, progress=legacy_network_step if detail is None else None, detail=hourly)
+    sim = with_network(sim, out.plant, optimized, progress=legacy_network_step if detail is None else None,
+                       detail=hourly.stage("network"))
     out.sim = sim
-    hourly.report(_("Checking the connected plant"))
+    hourly.stage("rest").report(_("Checking the connected plant"))
     # Overload checks receive the connected DC year, not the preliminary potential year.
     out.plant = plant.build(project, groups=plant.groups_from_arrays(project, arrays), t_cell_max_year=t_cell_max,
                             t_min_year=t_air_min, p_dc_hourly=sim.hourly.p_dc.to_numpy(), p_dc_connected=True,

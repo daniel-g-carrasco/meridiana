@@ -15,7 +15,7 @@ M.Dialog {
     property string url: ""
     property string frame: "local"
     signal chosen(string url, string frame, var parts)
-    implicitWidth: M.ControlMetrics.dialogSize.dxf.width
+    implicitWidth: M.AppMetrics.dialogSize.dxf.width
     title: words.dxfTitle || ""
     acceptText: words.dxfExport || ""
     rejectText: words.cancel || ""

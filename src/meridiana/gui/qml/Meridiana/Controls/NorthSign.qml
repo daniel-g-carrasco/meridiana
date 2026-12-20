@@ -18,12 +18,12 @@ Item {
     property color ground: Theme.colors.overlay.glass
     property color hoverLayer: Theme.colors.overlay.hover
     readonly property var drawing: Theme.signs.north
-    readonly property real side: MC.ControlMetrics.northSign
+    readonly property real side: MC.AppMetrics.northSign
     readonly property bool turned: Math.round((((north % 360) + 360) % 360) * 10) % 3600 !== 0
     readonly property bool hovered: mouse.containsMouse
     signal clicked()
     width: side
-    height: side + (degreesText.length > 0 ? Theme.space.XS + MC.ControlMetrics.northPill : 0)
+    height: side + (degreesText.length > 0 ? Theme.space.XS + MC.AppMetrics.northPill : 0)
 
     readonly property color _floor: hovered && turned ? Qt.tint(ground, hoverLayer) : ground
 
@@ -56,19 +56,19 @@ Item {
         visible: root.degreesText.length > 0
         y: root.side + Theme.space.XS
         x: (root.side - width) / 2
-        width: degrees.implicitWidth + 2 * Theme.space.S
-        height: MC.ControlMetrics.northPill
+        width: degreeMetrics.advanceWidth(root.degreesText) + 2 * Theme.space.S
+        height: MC.AppMetrics.northPill
         radius: Theme.radius.CONTROL
         color: root._floor
-        Text {
+        FontMetrics { id: degreeMetrics; font: degrees.badgeFont }
+        MC.Icon {
             id: degrees
-            anchors.centerIn: parent
-            text: root.degreesText
+            anchors.fill: parent
+            badgeText: root.degreesText
             color: root.ink
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.text.label.size
-            font.weight: Theme.text.label.weight
-            font.features: { "tnum": 1 }
+            badgeFont: Qt.font({family: Theme.fontFamily, pixelSize: Theme.text.label.size,
+                                weight: Theme.text.label.weight})
+            tabularBadge: true
         }
     }
     MouseArea {

@@ -1525,10 +1525,6 @@ msgstr ""
 msgid "To check"
 msgstr "Controleer"
 
-#: src/meridiana/core/rules/checks.py:574
-msgid "Estimates in use"
-msgstr "Huidige schattingen"
-
 #: src/meridiana/core/rules/checks.py:605 src/meridiana/app/interface/help.py:82
 #: src/meridiana/ui/properties.py:399 src/meridiana/ui/report.py:78
 msgid "Site"
@@ -9121,18 +9117,6 @@ msgstr "Stap"
 msgid "Frame it"
 msgstr "Omlijnen"
 
-#: src/meridiana/ui/checks_page.py:51
-msgid "By level"
-msgstr "Per niveau"
-
-#: src/meridiana/ui/checks_page.py:51
-msgid "By object"
-msgstr "Per object"
-
-#: src/meridiana/ui/checks_page.py:51
-msgid "By area"
-msgstr "Per gebied"
-
 #: src/meridiana/ui/checks_page.py:52
 msgid "Ready for delivery"
 msgstr "Klaar voor levering"
@@ -9142,29 +9126,13 @@ msgstr "Klaar voor levering"
 msgid "Site: {name}"
 msgstr "Locatie: {name}"
 
-#: src/meridiana/ui/checks_page.py:437
-msgid ""
-"How the checks are grouped: by level, by object, by area, or what to look at "
-"before delivering"
-msgstr ""
-"Hoe de controles worden gegroepeerd: per niveau, per object, per gebied, of wat te controleren "
-"voordat u levert"
-
 #: src/meridiana/ui/checks_page.py:474
 msgid "This phase"
 msgstr "Deze fase"
 
-#: src/meridiana/ui/checks_page.py:475
-msgid "Only the checks acted on in the phase shown, and those of every phase"
-msgstr "Alleen de controles die in de weergegeven fase zijn uitgevoerd, en die van elke fase"
-
 #: src/meridiana/ui/checks_page.py:482
 msgid "This object"
 msgstr "Dit object"
-
-#: src/meridiana/ui/checks_page.py:483 src/meridiana/ui/checks_page.py:825
-msgid "Only the checks of the object selected in the views or in the tree"
-msgstr "Alleen de controles van het in de weergaven of in de boom geselecteerde object"
 
 #: src/meridiana/ui/checks_page.py:502 src/meridiana/ui/checks_page.py:1011
 msgid "Keep"
@@ -9208,19 +9176,6 @@ msgstr "Toon de locatie in de weergaven"
 #: src/meridiana/ui/checks_page.py:697 src/meridiana/ui/checks_page.py:994
 msgid "Fix…"
 msgstr "Repareren…"
-
-#: src/meridiana/ui/checks_page.py:789
-msgid "Select an object in the views or in the tree first."
-msgstr "Selecteer eerst een object in de weergaven of in de boom."
-
-#: src/meridiana/ui/checks_page.py:850
-msgid "Only this phase."
-msgstr "Alleen deze fase."
-
-#: src/meridiana/ui/checks_page.py:852
-#, python-brace-format
-msgid "Only the checks of {name}: {n}."
-msgstr "Alleen de controles van {name}: {n}."
 
 #: src/meridiana/ui/checks_page.py:957
 msgid "This check has no fix: its detail says what to do."
@@ -11322,19 +11277,6 @@ msgstr "Standaardwaarden herstellen"
 msgid "Keep the current values"
 msgstr "De huidige waarden behouden"
 
-#: src/meridiana/ui/preferences.py:575
-#, python-brace-format
-msgid "Show {name}, the assistant, and its item in the status bar"
-msgstr "{name} weergeven, de assistent en zijn item in de statusbalk"
-
-#: src/meridiana/ui/preferences.py:579
-msgid ""
-"Off, nothing of the assistant is left in the window: not the character, not "
-"the item in the status bar, not its key (Ctrl+L)."
-msgstr ""
-"Uit, er blijft niets van de assistent in het venster over: niet het karakter, niet het item in de "
-"statusbalk, niet de toets (Ctrl+L)."
-
 #: src/meridiana/ui/preferences.py:583
 msgid "Dock the conversation in the panels, as Project and Properties"
 msgstr "Het gesprek in de panelen docken, zoals Project en Eigenschappen"
@@ -12918,15 +12860,10 @@ msgstr "Een rij modules in een deelveld tekenen: twee klikken, met het module en
 #: src/meridiana/ui/window.py:799
 msgid ""
 "Move the selection by two points or a value typed; R inside Move turns it, "
-"Ctrl held at the click makes a copy"
+"Alt held at the click makes a copy"
 msgstr ""
 "De selectie verplaatsen via twee punten of een ingetypt waarde; R binnen Verplaatsen draait deze, "
-"Ctrl ingedrukt bij de klik maakt een kopie"
-
-#: src/meridiana/ui/window.py:801
-msgid ""
-"Turn the selection about its middle, in steps of 15°, or by an angle typed"
-msgstr "De selectie om zijn midden draaien, in stappen van 15°, of via een ingetypt hoek"
+"Alt ingedrukt bij de klik maakt een kopie"
 
 #: src/meridiana/gui/backend/shell_tips.py:16
 msgid "Measure distances and heights: the measures stay on the plan until removed; with Select a click on one chooses it, Delete removes it, Ctrl+C copies it"
@@ -15859,10 +15796,6 @@ msgstr ""
 msgid "Drag me where you like; I keep off what you are drawing."
 msgstr "Sleep me waar je wilt; ik houd me buiten wat je tekent."
 
-#: src/meridiana/app/interface/tour.py:123
-msgid "Ctrl+L opens or closes my bubble"
-msgstr "Ctrl+L opent of sluit mijn belletje"
-
 #: src/meridiana/app/interface/tour.py:125
 msgid "Appearance, navigation, keyboard, maps, privacy and my own settings live here. The theme follows one colour you choose, light or dark; the navigation style can mimic the CAD you know; the privacy page says what may go online, and nothing does without your leave."
 msgstr ""
@@ -17390,17 +17323,10 @@ msgid "Choose all the corners"
 msgstr "Alle hoeken selecteren"
 
 #: src/meridiana/ui/plan.py:460
-msgid "Move: drag it where it goes, or click it and then click the place. Ctrl held at the end makes a copy; Enter or Space pass to Rotate."
+msgid "Move: drag it where it goes, or click it and then click the place. Alt held at the end makes a copy; Enter or Space pass to Rotate."
 msgstr ""
-"Verplaats: sleep het naar de juiste plek, of klik erop en klik daarna op de bestemming. Houd Ctrl "
+"Verplaats: sleep het naar de juiste plek, of klik erop en klik daarna op de bestemming. Houd Alt "
 "ingedrukt aan het einde om een kopie te maken; Enter of Spatie wisselt naar Draaien."
-
-#: src/meridiana/ui/plan.py:462
-msgid "Rotate about the middle: drag it, or click it and then click the direction. Steps of 15°, 5° with Ctrl, 90° with Shift; Ctrl held at the end makes a copy; Enter or Space pass to Move."
-msgstr ""
-"Draai om het midden: sleep het, of klik erop en klik daarna op de richting. Stappen van 15°, 5° met "
-"Ctrl, 90° met Shift; Houd Ctrl ingedrukt aan het einde om een kopie te maken; Enter of Spatie "
-"wisselt naar Verplaatsen."
 
 #: src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
 msgid "Go to Home"
@@ -19290,15 +19216,9 @@ msgstr ""
 "Esc: annuleren"
 
 #: src/meridiana/gui
-msgid "Click: angle · Enter: apply · Ctrl: 5° · Shift: 90° · C: copy · Esc: cancel"
+msgid "Click: destination · Enter: apply · Tab: direction · Alt: copy · Esc: cancel"
 msgstr ""
-"Klik: hoek · Druk op Enter: toepassen · Houd C ingedrukt: 5° · Houd Shift ingedrukt: 90° · Druk op "
-"C: kopiëren · Druk op Esc: annuleren"
-
-#: src/meridiana/gui
-msgid "Click: destination · Enter: apply · Tab: direction · Ctrl: copy · Esc: cancel"
-msgstr ""
-"Klik: bestemming · Druk op Enter: toepassen · Druk op Tab: richting · Houd C ingedrukt: kopiëren · "
+"Klik: bestemming · Druk op Enter: toepassen · Druk op Tab: richting · Houd Alt ingedrukt: kopiëren · "
 "Druk op Esc: annuleren"
 
 #: src/meridiana/gui
@@ -20279,9 +20199,6 @@ msgstr "Hoogte boven de grond van de hoekpunten {n}"
 msgid "Raise or lower by"
 msgstr "Verhoog of verlaag met"
 
-#: src/meridiana/gui/backend/properties_schema.py
-msgid "Defaults for the next sub-fields"
-msgstr "Standaardwaarden voor de volgende deelvelden"
 
 #: src/meridiana/gui/backend/properties_schema.py
 msgid "No sub-field is selected: these settings hold for the sub-fields you draw from now on, for «Fill an area» and for «A sub-field on each pitch». The sub-fields already drawn do not change; select one to change it."
@@ -21498,6 +21415,14 @@ msgstr "Zoekopdracht gestopt: het beste voorstel gevonden tot nu toe wordt gegev
 #: src/meridiana/gui/qml/Meridiana/Plant/PlantInverters.qml
 msgid "Searching… {s} of {limit} s"
 msgstr "Zoeken… {s} van {limit} s"
+
+#: src/meridiana/gui/qml/Meridiana/Plant/PlantInverters.qml
+msgid "Resize the inverters"
+msgstr "Omvormers opnieuw dimensioneren"
+
+#: src/meridiana/gui/qml/Meridiana/Plant/PlantInverters.qml
+msgid "The DC/AC ratio of the inverters is out of the band of the one wanted: Meridiana chooses them again for it. They replace the inverters in the list (one undo step)"
+msgstr "De DC/AC-verhouding van de omvormers ligt buiten de band van de gewenste: Meridiana kiest ze opnieuw daarvoor. Ze vervangen de omvormers in de lijst (één ongedaan maken-stap)"
 
 #: src/meridiana/gui/qml/Meridiana/Plant/PlantInverters.qml
 msgid "Stop the search"
@@ -23957,8 +23882,8 @@ msgid "Rotate section box by dragging in the view"
 msgstr "Sectiekast draaien door te slepen in het weergavevenster"
 
 #: src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
-msgid "Align section box to an IFC face"
-msgstr "Sectiekast uitlijnen met een IFC-gezicht"
+msgid "Align to edge or face"
+msgstr "Uitlijnen op rand of vlak"
 
 msgid "Include the sun map"
 msgstr "Zonkaart opnemen"
@@ -24536,26 +24461,8 @@ msgid "Could not enable the MCP session."
 msgstr "Kon de MCP-sessie niet inschakelen."
 
 #: src/meridiana/gui/backend/mcp_session.py
-msgid "Allow MCP access to the reserved project?"
-msgstr "MCP toegang geven tot het vertrouwelijke project?"
-
-#: src/meridiana/gui/backend/mcp_session.py
-msgid "An MCP client may send reserved project data to external services, including cloud services."
-msgstr ""
-"Een MCP-client kan vertrouwelijke projectgegevens naar externe diensten sturen, waaronder "
-"clouddiensten."
-
-#: src/meridiana/gui/backend/mcp_session.py
 msgid "Allow"
 msgstr "Toestaan"
-
-#: src/meridiana/gui/backend/mcp_session.py
-msgid "No value"
-msgstr "Geen waarde"
-
-#: src/meridiana/gui/backend/mcp_session.py
-msgid "Confirm MCP change"
-msgstr "MCP-wijziging bevestigen"
 
 #: src/meridiana/app/report/chapters.py
 msgid "Generic modules use typical electrical data. Select the actual modules for the final design."
@@ -24853,9 +24760,11 @@ msgstr ""
 msgid "Start the new area on free roof space beside the existing area."
 msgstr "Begin het nieuwe gebied op vrije dakruimte naast het bestaande gebied."
 
+#: src/meridiana/app/interface/help.py
 #: src/meridiana/gui/backend/plant_part.py
-msgid "Next sub-fields"
-msgstr "Volgende deelvelden"
+#: src/meridiana/gui/backend/properties_schema.py
+msgid "Default layout"
+msgstr "Standaardlegplan"
 
 msgid "Shading from installed modules"
 msgstr "Schaduw door geïnstalleerde modules"
@@ -24887,11 +24796,11 @@ msgstr ""
 msgid "Plane {n} of {total}"
 msgstr "Vlak {n} van {total}"
 
-msgid "Clipping shadows to modules (batches)"
-msgstr "Schaduwen afknippen aan modules (batchen)"
+msgid "Projecting shadows on the module planes"
+msgstr "Schaduwen worden op de modulevlakken geprojecteerd"
 
-msgid "Measuring cell shadows (bypass blocks)"
-msgstr "Cellenschaduwen meten (bypassblokken)"
+msgid "Measuring shadows on the modules"
+msgstr "Schaduwen op de modules worden gemeten"
 
 msgid "Projecting shadows of solids"
 msgstr "Schaduwen van vaste lichamen projecteren"
@@ -24952,9 +24861,6 @@ msgstr "Schaduwen van aangrenzende panelen op modules"
 
 msgid "Tracing reflected light paths"
 msgstr "Sporen van gereflecteerd lichtpaden"
-
-msgid "Reflected light, modules {first}–{last} of {total}"
-msgstr "Gereflecteerd licht, modules {first}–{last} van {total}"
 
 #, python-brace-format
 msgid "{name} answers with the server {url}, not on this PC, with your consent"
@@ -25128,3 +25034,273 @@ msgstr "kWp"
 msgctxt "unit"
 msgid "Wp"
 msgstr "Wp"
+
+msgid "Object"
+msgstr "Object"
+
+msgid "{used} of {total} inputs"
+msgstr "{used} van {total} ingangen"
+
+msgid "Connect an &assistant…"
+msgstr "Assistent &koppelen…"
+
+msgid "Connect an assistant"
+msgstr "Assistent koppelen"
+
+msgid "Stop trusting"
+msgstr "Vertrouwen intrekken"
+
+msgid "Disconnect"
+msgstr "Ontkoppelen"
+
+msgid "Assistant connected"
+msgstr "Assistent gekoppeld"
+
+msgid "Install the optional MCP dependencies first."
+msgstr "Installeer eerst de optionele MCP-afhankelijkheden."
+
+msgid "Open a document first."
+msgstr "Open eerst een document."
+
+#, python-brace-format
+msgid "What may the assistant do with {name}?"
+msgstr "Wat mag de assistent met {name} doen?"
+
+msgid "Choose a folder for new files"
+msgstr "Kies een map voor nieuwe bestanden"
+
+msgid "The local connection could not be opened."
+msgstr "De lokale verbinding kon niet worden geopend."
+
+msgid "Disconnect assistant"
+msgstr "Assistent ontkoppelen"
+
+msgid "Copy the code only for the assistant you want to connect. Restart its server after copying."
+msgstr "Kopieer de code alleen voor de assistent die u wilt verbinden. Start daarna de server van de assistent opnieuw."
+
+msgid "Copy the code"
+msgstr "Code kopiëren"
+
+msgid "Copy for Claude Code"
+msgstr "Kopiëren voor Claude Code"
+
+msgid "Copy for Codex"
+msgstr "Kopiëren voor Codex"
+
+msgid "This session is trusted: changes and new files ask no more."
+msgstr "Vertrouwde sessie: wijzigingen en nieuwe bestanden vragen niet meer om bevestiging."
+
+msgid "Read only"
+msgstr "Alleen lezen"
+
+msgid "Read and navigate"
+msgstr "Lezen en navigeren"
+
+msgid "Read, navigate and change"
+msgstr "Lezen, navigeren en wijzigen"
+
+msgid "Change and export…"
+msgstr "Wijzigen en exporteren…"
+
+msgid "Change, export and download…"
+msgstr "Wijzigen, exporteren en downloaden…"
+
+msgid "Change and download"
+msgstr "Wijzigen en downloaden"
+
+msgid "Before"
+msgstr "Voor"
+
+msgid "After"
+msgstr "Na"
+
+msgid "Totals"
+msgstr "Totalen"
+
+msgid "Destination"
+msgstr "Bestemming"
+
+#, python-brace-format
+msgid "{n} more rows"
+msgstr "nog {n} rijen"
+
+msgid "Apply these changes?"
+msgstr "Deze wijzigingen toepassen?"
+
+msgid "Undo the last change?"
+msgstr "Laatste wijziging ongedaan maken?"
+
+msgid "Redo the change?"
+msgstr "Wijziging opnieuw uitvoeren?"
+
+msgid "Create this new file?"
+msgstr "Dit nieuwe bestand maken?"
+
+msgid "Download from the source?"
+msgstr "Downloaden van de bron?"
+
+msgid "Allow the assistant to read this document?"
+msgstr "De assistent toestaan dit document te lezen?"
+
+msgid "Allow for this session"
+msgstr "Toestaan voor deze sessie"
+
+#, python-brace-format
+msgid "No answer within {n} seconds is No."
+msgstr "Zonder antwoord binnen {n} seconden geldt Nee."
+
+msgid "Trial in memory"
+msgstr "Proef in het geheugen"
+
+#, python-brace-format
+msgid "Assistant: {n} changes"
+msgstr "Assistent: {n} wijzigingen"
+
+msgid "The project is reserved and Settings > Privacy blocks MCP access to reserved projects."
+msgstr "Het project is vertrouwelijk en Instellingen > Privacy blokkeert MCP-toegang tot vertrouwelijke projecten."
+
+msgid "The project is reserved: the assistant may send its data to external services, cloud ones too."
+msgstr "Het project is vertrouwelijk: de assistent kan de gegevens naar externe diensten sturen, ook in de cloud."
+
+msgid "Face"
+msgstr "Vlak"
+
+msgid "Side"
+msgstr "Zijde"
+
+msgid "Axis"
+msgstr "As"
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "Invert"
+msgstr "Omkeren"
+
+msgid "Orient only"
+msgstr "Alleen richten"
+
+msgid "Place at point"
+msgstr "Op punt plaatsen"
+
+msgctxt "IFC section"
+msgid "Edge"
+msgstr "Rand"
+
+msgid "Point"
+msgstr "Punt"
+
+msgid "Elevation"
+msgstr "Hoogte"
+
+msgid "Angle"
+msgstr "Hoek"
+
+msgid "Invalid polygon"
+msgstr "Ongeldige veelhoek"
+
+msgctxt "measure"
+msgid "Area"
+msgstr "Oppervlakte"
+
+msgid "Move east or west"
+msgstr "Naar het oosten of westen verplaatsen"
+
+msgid "Move north or south"
+msgstr "Naar het noorden of zuiden verplaatsen"
+
+msgid "Move on the horizontal plane"
+msgstr "In het horizontale vlak verplaatsen"
+
+msgid "Vertical axis. Drag a roof corner to change its height."
+msgstr "Verticale as. Versleep een dakhoek om de hoogte te wijzigen."
+
+msgid "Ctrl for free movement"
+msgstr "Ctrl voor vrij bewegen"
+
+msgid "Rotation would take the sub-field off its pitch"
+msgstr "Door de draaiing komt het deelveld buiten het dakvlak"
+
+msgid "Move 1 m · Ctrl free · Alt copy"
+msgstr "Stap 1 m · Ctrl vrij · Alt kopie"
+
+msgid "Rotate 5° · Ctrl free · Alt copy"
+msgstr "Draai 5° · Ctrl vrij · Alt kopie"
+
+#: src/meridiana/gui/backend/shell.py
+msgid "Enable Meridio"
+msgstr "Meridio inschakelen"
+
+#: src/meridiana/gui/backend/shell.py
+msgid "Disable Meridio"
+msgstr "Meridio uitschakelen"
+
+#: src/meridiana/gui/backend/settings_schema.py
+msgid "Turn Meridio on or off. The button in the status bar uses the same setting. Ctrl+L turns him on and opens the conversation."
+msgstr "Schakelt Meridio in of uit. De knop in de statusbalk gebruikt dezelfde instelling. Ctrl+L schakelt hem in en opent het gesprek."
+
+#: src/meridiana/app/interface/tour.py
+msgid "Use my icon in the status bar to turn me on or off."
+msgstr "Gebruik mijn pictogram in de statusbalk om me in of uit te schakelen."
+
+#: src/meridiana/app/interface/tour.py
+msgid "Click me or press Ctrl+L to open the conversation. Ctrl+L also turns me on."
+msgstr "Klik op mij of druk op Ctrl+L om het gesprek te openen. Ctrl+L schakelt me ook in."
+
+msgid "Map on the ground"
+msgstr "Kaart op de grond"
+
+msgid "Show the plan background on the 3D ground using the same cached images."
+msgstr "Toon de achtergrond van de plattegrond op het 3D-terrein met dezelfde afbeeldingen uit de cache."
+
+msgid "Reload"
+msgstr "Opnieuw laden"
+
+msgid "Delete this record?"
+msgstr "Dit item verwijderen?"
+
+msgid "Link project…"
+msgstr "Project koppelen…"
+
+msgid "Unlink"
+msgstr "Ontkoppelen"
+
+msgid "Move link…"
+msgstr "Koppeling verplaatsen…"
+
+msgid "Write manifest"
+msgstr "Manifest schrijven"
+
+msgid "Manifest pending"
+msgstr "Manifest in afwachting"
+
+msgid "Choose client"
+msgstr "Klant kiezen"
+
+msgid "Choose job"
+msgstr "Opdracht kiezen"
+
+msgid "Use folder job"
+msgstr "Opdracht van de map gebruiken"
+
+msgid "Project series"
+msgstr "Projectreeksen"
+
+msgid "Job code already in use."
+msgstr "Opdrachtcode al in gebruik."
+
+msgid "Check the client and links."
+msgstr "Controleer de klant en de koppelingen."
+
+msgid "Import incomplete. The original is intact. Resolve the conflict and restart."
+msgstr "Import onvolledig. Het origineel is intact. Los het conflict op en start opnieuw."
+
+msgid "Look at section"
+msgstr "Doorsnede bekijken"
+
+msgid "Return to previous view"
+msgstr "Terug naar de vorige weergave"
+
+#: src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
+msgid "Orientation cube"
+msgstr "Oriëntatiekubus"

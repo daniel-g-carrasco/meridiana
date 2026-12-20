@@ -15,16 +15,12 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-Point3 = tuple[float, float, float]
-Edge3 = tuple[Point3, Point3]
+from meridiana_ifc.ruler import (
+    EPS, Edge3 as Edge3, LEVEL as LEVEL, Point3, Span as Span, _sub,
+    plan_area as plan_area, span as span, totals as totals,
+)
 
-EPS = 1e-9
-LEVEL = 0.005           # a span whose ends differ by less than this in height is level (it shows as 0,00)
 AXES: dict[str, Point3] = {"east": (1.0, 0.0, 0.0), "north": (0.0, 1.0, 0.0), "up": (0.0, 0.0, 1.0)}
-
-
-def _sub(a, b) -> Point3:
-    return a[0] - b[0], a[1] - b[1], a[2] - b[2]
 
 
 def _add(a, b) -> Point3:
@@ -56,51 +52,6 @@ def finite(p) -> bool:
 def point3(p, z: float = 0.0) -> Point3:
     """A point of two or three coordinates as (East, North, height), floats."""
     return (float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else float(z))
-
-
-# -- the numbers of a span and of a path -------------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class Span:
-    length: float              # the true length, metres
-    plan: float                # its length in plan
-    rise: float                # height of the end over the start (negative when it goes down)
-    slope: float               # degrees from the horizontal, 0 to 90
-    percent: float | None      # the slope in percent; None for a vertical span
-    bearing: float | None      # degrees from North, clockwise; None when it has no length in plan
-
-    @property
-    def level(self) -> bool:
-        return abs(self.rise) < LEVEL
-
-
-def span(a, b) -> Span:
-    d = _sub(b, a)
-    plan = math.hypot(d[0], d[1])
-    length = math.hypot(plan, d[2])
-    slope = math.degrees(math.atan2(abs(d[2]), plan))
-    percent = abs(d[2]) / plan * 100.0 if plan > EPS else None
-    bearing = None
-    if plan > EPS:
-        bearing = math.degrees(math.atan2(d[0], d[1])) % 360.0
-        bearing = 0.0 if bearing >= 360.0 else bearing          # -1e-17 % 360 is 360.0
-    return Span(length, plan, d[2], 0.0 if length < EPS else slope, percent, bearing)
-
-
-def totals(points, closed: bool = False) -> tuple[float, float]:
-    """(true length, length in plan) of the path through `points`, back to the first one when `closed`."""
-    pts = list(points)
-    pairs = list(zip(pts, pts[1:] + (pts[:1] if closed and len(pts) > 2 else []), strict=False))
-    spans = [span(a, b) for a, b in pairs]
-    return sum(s.length for s in spans), sum(s.plan for s in spans)
-
-
-def plan_area(points) -> float:
-    """The area in plan of the ring through `points` (square metres, 0 below three points)."""
-    pts = list(points)
-    if len(pts) < 3:
-        return 0.0
-    return 0.5 * abs(sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(pts, pts[1:] + pts[:1], strict=True)))
 
 
 def foot(p, a, b) -> Point3:

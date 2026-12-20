@@ -19,7 +19,7 @@ GUI = ROOT / "gui"
 # what the QML may give a font.family: the theme's two families, or a choice between them
 QML_FAMILY = re.compile(r"\b(?:font\.family|fontFamily)\s*:\s*([^;}\n]+)")
 # root.fontFamily: a property of the file, its own declaration held to the same rule
-THEME_FAMILY = re.compile(r"^(?:root[.]fontFamily|Theme\.(?:fontFamily|barFontFamily)|themeTokens\.fontFamily"
+THEME_FAMILY = re.compile(r"^(?:root[.]fontFamily|Theme\.(?:fontFamily|barFontFamily|monoFontFamily)|themeTokens\.fontFamily"
                           r"|\w+ \? Theme\.\w*[fF]ontFamily : Theme\.\w*[fF]ontFamily)$")
 # a QFont made from nothing (the system's family) or from a family written in the file
 PY_FONT = re.compile(r"QFont\(\s*\)|QFont\(\s*['\"]|setFamil(?:y|ies)\(\s*['\"\[]")
@@ -41,7 +41,24 @@ class TheSources(unittest.TestCase):
             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
                 for value in QML_FAMILY.findall(line):
                     value = value.split("//")[0].strip()
-                    if not THEME_FAMILY.match(value):
+                    if value == "root.styleTokens.fontFamily" and f.parent == GUI / "qml/Scene3D":
+                        hosts = GUI / "qml/Meridiana/View3D"
+                        if f.name == "SceneCube.qml":
+                            host, component = "ViewCube.qml", "SceneCube"
+                        elif f.name == "SectionPanel.qml":
+                            controls = (f.parent / "SectionControls.qml").read_text(encoding="utf-8")
+                            self.assertRegex(controls, r"SectionPanel\s*\{[^{}]*\bstyleTokens:\s*root\.styleTokens\b")
+                            host, component = "Viewport.qml", "SectionControls"
+                        else:
+                            self.fail(f"Unverified theme provider in {f.name}")
+                        self.assertRegex((hosts / host).read_text(encoding="utf-8"),
+                                         component + r"\s*\{[^{}]*\bstyleTokens:\s*Theme\b")
+                    elif value == "root.tokens.fontFamily" and f == GUI / "qml/Scene3D/MeasureControls.qml":
+                        self.assertRegex(f.read_text(encoding="utf-8"), r"readonly property var tokens:\s*controls\.styleTokens\b")
+                        host = (GUI / "qml/Meridiana/View3D/Viewport.qml").read_text(encoding="utf-8")
+                        self.assertRegex(host, r"MeasureControls\s*\{[^{}]*\bcontrols:\s*sectionControls\b")
+                        self.assertRegex(host, r"SectionControls\s*\{[^{}]*\bid:\s*sectionControls\b[^{}]*\bstyleTokens:\s*Theme\b")
+                    elif not THEME_FAMILY.match(value):
                         found.append(f"{f.relative_to(GUI).as_posix()}:{n}: {value}")
         found = [x for x in found if x.split(":")[0] not in EXCEPTIONS]
         self.assertEqual(found, [], "a font.family not taken from the theme")

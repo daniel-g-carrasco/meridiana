@@ -112,7 +112,7 @@ def build(tool, view: str, with_done: bool = True) -> dict:
     made = done(tool, view) if with_done else []
     at = target.point if target is not None else (last.point if last else None)
     guides = []
-    if view == "plan" and tool.probe is not None and last is not None:
+    if tool.probe is not None and last is not None:
         guides = [g for g in (_guide(x, at[2]) for x in tool.probe.guides) if g]
     kind = "held" if tool.held is not None else tool.constraint
     label = words.constraint_label(kind, tool.pitch) if last is not None else ""

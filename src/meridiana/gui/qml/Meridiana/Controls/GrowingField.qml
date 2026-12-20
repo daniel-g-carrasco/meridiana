@@ -85,6 +85,7 @@ FocusScope {
             C.ContextMenu.menu: TextMenu { actions: textCommands }
             function openTextMenu(x, y) { const menu = C.ContextMenu.menu; if (!menu.visible) menu.popup(area, x, y) }
             onPressAndHold: event => area.openTextMenu(event.x, event.y)
+            ContextTap { onRequested: position => area.openTextMenu(position.x, position.y) }
 
             width: view.width
             implicitHeight: contentHeight + topPadding + bottomPadding

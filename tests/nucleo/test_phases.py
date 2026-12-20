@@ -1,5 +1,5 @@
 """The six phases described once in the core (task 17b, step 1; design document 2.1 and 3.3): numbered 1-6 in
-order, each with its groups of commands, its inspector, its areas of the checks and its three questions; the
+order, each with its groups of commands, its inspector and its three questions; the
 commands exist in shortcuts.py unless a later task brings them; the deliverables of the Report phase with their
 state. No Qt."""
 
@@ -93,14 +93,10 @@ class ThePhases(unittest.TestCase):
         self.assertEqual([t.command for t in phases.by_id("plant").tools() if t.primary], [])     # R564: «Fill» left
         self.assertEqual([t.command for t in phases.by_id("production").tools() if t.primary], ["compute"])
 
-    def test_every_phase_has_an_inspector_an_area_of_checks_and_three_questions(self):
-        areas = checks.area_names()
+    def test_every_phase_has_an_inspector_and_three_questions(self):
         for p in phases.phases():
             with self.subTest(p.id):
                 self.assertIn(p.inspector, phases.INSPECTORS)
-                self.assertTrue(p.areas)
-                for a in p.areas:
-                    self.assertIn(a, areas)
         self.assertEqual([p.inspector for p in phases.phases()],
                          ["properties", "plant", "results", "results", "results", "deliverables"])   # C10
         self.assertEqual(assistant.TABS, tuple(phases.ids()))

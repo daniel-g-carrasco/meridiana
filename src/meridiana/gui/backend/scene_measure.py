@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
-from meridiana.app.view.measure_tool import IGNORED
-from meridiana.app.view.scene_probe import SceneProbe
+from meridiana.app.view.measure_tool import IGNORED, Probe
+from meridiana.app.view.scene_probe import SceneProbe, from_qt
 
 VIEW = "3d"
 
@@ -25,6 +25,7 @@ class SceneMeasure(QObject):
         super().__init__(parent)
         self.scene, self._bridge = scene, bridge
         self._probe_made = None
+        self._ifc = None
         self._aim = None                # (origin, direction, (fixed, spread)) of the last click or pointer at rest
         self.asked = 0                  # the probes made: the light-work tests count them
         self._annotation = dict(segments={}, points={})
@@ -39,6 +40,7 @@ class SceneMeasure(QObject):
 
     def _forget(self):
         self._probe_made = None
+        self._ifc = None
         self._scene_serial += 1
         self._annotation_snapshot = None
         self._annotation_camera = None
@@ -126,11 +128,27 @@ class SceneMeasure(QObject):
             return None
         self.asked += 1
         origin, direction, pixel, section = self._aim
+        if self._ifc:
+            hit = self._ifc
+            snapped = hit["kind"] in wanted.snaps
+            point = hit["point"] if snapped else hit.get("facePoint", hit["point"])
+            edge = tuple(tuple(from_qt(p)) for p in hit["edge"]) if "edge" in hit else None
+            return Probe(tuple(from_qt(point)), hit["kind"] if snapped else "face", edge,
+                         tuple(from_qt(hit["normal"])), snapped,
+                         (tuple(from_qt(origin)), tuple(from_qt(direction))))
         return self.geometry().probe(origin, direction, pixel, wanted,
                                      ground=not self.scene.context_slots.shown(), section=section)
 
     def _aimed(self, origin, direction, fixed, spread, section=None):
+        self._ifc = None
         self._aim = (tuple(origin), tuple(direction), (float(fixed), float(spread)), section)
+
+    @Slot(bool, 'QVariantList', 'QVariantList', int, 'QVariantMap')
+    def ifcAim(self, click, origin, direction, bits, hit):
+        self._aimed(origin, direction, 0, 0)
+        self._ifc = hit
+        gesture = self._bridge.click if click else self._bridge.move
+        gesture(VIEW, 0.0, 0.0, bits, 1.0)
 
     @Slot(bool, 'QVariantList', 'QVariantList', float, float, int, 'QVariantList')
     def sectionAim(self, click, origin, direction, fixed, spread, bits, bounds):

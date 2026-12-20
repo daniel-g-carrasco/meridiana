@@ -24,6 +24,7 @@ import shutil
 import tempfile
 import time
 from collections.abc import Callable
+from meridiana_ifc.navigation import DEFAULTS as NAV_DEFAULTS
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
@@ -344,14 +345,14 @@ class Config:
     #                                      window), or "icons" alone (study 17, B4; design C1)
     toolbar_place: str = "top"           # "top" under the row of the phases, or "left" on the side, icons alone
     strings_view: str = "cards"          # the Strings of the Plant (R298): "cards" (the inputs as cards) or "diagram"
-    navigation: str = "autocad"          # the mouse's style (navigation.STYLES): AutoCAD's hands until Daniel says
-    orbit: str = "turntable"             # "turntable" (the vertical stays) or "arcball"
-    pivot: str = "cursor"                # the orbit's centre: "cursor", "selection", "centre" (of the view)
-    pivot_hint: bool = True              # the pivot's cross-hair on passing over, with the orbit's key held (16g)
+    navigation: str = NAV_DEFAULTS["navigation"]          # the mouse's style (navigation.STYLES): AutoCAD's hands until Daniel says
+    orbit: str = NAV_DEFAULTS["orbit"]             # "turntable" (the vertical stays) or "arcball"
+    pivot: str = NAV_DEFAULTS["pivot"]                # the orbit's centre: "cursor", "selection", "centre" (of the view)
+    pivot_hint: bool = NAV_DEFAULTS["pivot_hint"]              # the pivot's cross-hair on passing over, with the orbit's key held (16g)
     # the 3D's edges (study 41, slice E): "full" multisampled at the highest always, "moving" lighter while the view
     # turns, pans or zooms and full as soon as it stops, "low" lighter always (View3D/Viewport.qml)
     edges_3d: str = "full"
-    assistant: bool = True               # the assistant and its item in the status bar; off hides everything
+    assistant: bool = True               # enabled state shared by Settings and the status-bar switch
     assistant_docked: bool = False       # the conversation in a panel of the window, not floating over the views
     assistant_animated: bool = True      # Meridio's small movements; off, he only changes state
     assistant_style: str = "sticker"     # fixed sticker appearance, retained for settings compatibility (R699)
@@ -400,7 +401,7 @@ class Config:
     # the map sources the designer added (Preferences > Maps; tiles.to_dict each): no key in them, the keyring has it
     map_sources: list = field(default_factory=list)
     veil: float = 0.4                    # how much the imagery is darkened under the drawing, 0 to 1
-    checks_view: str = "level"           # the Checks panel grouped by "level", "object", "area" or for "delivery"
+    checks_view: str = "level"           # read by nothing since R793 (the Checks are one table): kept in the format
     help_open: bool = True               # the help box at the foot of the right panel open, or folded to its title
     menu_bar: bool = False               # the menu bar always shown; off, Alt shows it (ui/menubar.py)
     recent_products: dict = field(default_factory=dict)  # last catalogue selections by kind

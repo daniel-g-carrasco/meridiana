@@ -100,24 +100,61 @@ def ortho(chain: list[Point], cursor: Point) -> Point:
     return (last[0] + a * u[0], last[1] + a * u[1]) if abs(a) >= abs(b) else (last[0] + b * v[0], last[1] + b * v[1])
 
 
+TOLERANCE_PX = 10.0
+
+
+def _middle(s):
+    a, b = s
+    return ((a[0]+b[0])/2, (a[1]+b[1])/2)
+
+
+def median(segment, centre):
+    """The perpendicular bisector in plan, independent of edge order. Vertical edges have no plan direction."""
+    a, b = segment
+    dx, dy = (b[0]-a[0])/2, (b[1]-a[1])/2
+    if math.hypot(dx, dy) < 1e-9:
+        return []
+    x, y = centre[:2]
+    return [Guide((x-dy, y+dx), (x+dy, y-dx), "tracking", "⊥")]
+
+
 class Snapper:
-    def __init__(self, tolerance_px: float = 10.0, polar_step: float = 15.0):
+    REACH = 6  # local sides within this many snap tolerances
+
+    def __init__(self, tolerance_px: float = TOLERANCE_PX, polar_step: float = 15.0):
         self.tolerance_px = tolerance_px
         self.polar_step = polar_step
         self.segments: list[Segment] = []
         self.points: list[Point] = []
         self.acquired: list[Segment] = []     # edges the cursor passed over: their directions stay offered
+        self._centres: list[tuple[Point, Guide, Guide]] = []
         self._boxes: tuple = (None, [])       # (the segments they are of, their boxes)
 
     def set_references(self, segments: list[Segment], points: list[Point] | None = None) -> None:
         """The geometry already in the drawing: outlines of buildings, pitches, sub-fields."""
-        self.segments = [s for s in segments if math.dist(*s) > 1e-9]
+        self.segments = [(tuple(a), tuple(b)) for a, b in segments if math.dist(a, b) > 1e-9]
         self.points = list(points) if points is not None else [p for s in self.segments for p in s]
-        self.acquired = []
+        self.reset()
 
     def reset(self) -> None:
         """A new outline starts: forget the edges acquired for the previous one."""
         self.acquired = []
+        self._centres = []
+
+    def track_medians(self, ring, start):
+        """At a gable midpoint, prepare the intersections with the other sides' bisectors once.
+        The far end of the next span can be many screen widths away when the bend is placed."""
+        self._centres = []
+        edges = list(zip(ring, ring[1:] + ring[:1], strict=True))
+        origin = next((s for s in edges if math.dist(_middle(s), start) < 1e-6 and math.dist(*s) > 1e-9), None)
+        if origin is None:
+            return
+        first, = median(origin, start)
+        for edge in edges:
+            for other in median(edge, _middle(edge)):
+                p = _line_intersection(start, _sub(first.b, first.a), other.a, _sub(other.b, other.a))
+                if p is not None and math.dist(start, p) > 1e-6:
+                    self._centres.append((p, first, other))
 
     def snap(self, cursor: Point, chain: list[Point], scale: float, free: bool = False,
              kinds: frozenset | None = None, directions: bool = True) -> Snap:
@@ -145,7 +182,7 @@ class Snapper:
         tol = self.tolerance_px * scale
         return self._nearest_segment_of(self._near(cursor, tol, 1)[0], cursor, tol)
 
-    def _near(self, c: Point, tol: float, reach: float = 6) -> tuple[list[Segment], list[Point]]:
+    def _near(self, c: Point, tol: float, reach: float = REACH) -> tuple[list[Segment], list[Point]]:
         """The segments whose box comes within `reach` tolerances of the cursor, the points within one."""
         if self._boxes[0] is not self.segments:
             self._boxes = (self.segments, [(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
@@ -175,19 +212,27 @@ class Snapper:
         if wanted("vertex"):
             objects += [(p, "vertex") for p in self.points]
         if wanted("midpoint"):
-            objects += [(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), "midpoint") for a, b in self.segments]
+            objects += [(_middle(s), "midpoint") for s in self.segments]
         if wanted("vertex"):
             objects += [(p, "vertex") for p in chain[1:-1]]
         best = min(objects, key=lambda o: math.dist(o[0], c), default=None)
         if best and math.dist(best[0], c) <= tol:
-            return Snap(best[0], best[1])
+            if directions and best[1] == "midpoint":
+                edge = next(s for s in self.segments if _middle(s) == best[0])
+                return Snap(*best, median(edge, best[0]))
+            return Snap(*best)
 
         if not chain or not directions:
             edge = self._nearest_edge_point(c, tol) if wanted("edge") else None
             return Snap(edge, "edge") if edge else Snap(c, "free")
 
+        if len(chain) == 1 and self._centres and wanted("intersection"):
+            p, first, other = min(self._centres, key=lambda x: math.dist(x[0], c))
+            if math.dist(p, c) <= tol:
+                return Snap(p, "intersection", [first, other])
         last = chain[-1]
         directions = self._directions(c, chain, tol)
+        extension = self._extension(c, tol)
 
         # 2. a guide meeting a tracking line through the first point, or an edge
         tracking = self._tracking(chain) if wanted("intersection") else []
@@ -202,6 +247,16 @@ class Snapper:
                         math.dist(_closest_on_segment(x, s), x) < 1e-6:
                     return Snap(x, "intersection", [Guide(last, x, guide.kind, guide.label)])
 
+        # A reference side can continue past a corner even when the last click is off its line.
+        if extension:
+            if directions and wanted("intersection"):
+                d, guide = directions[0]
+                g = extension.guides[0]
+                x = _line_intersection(last, d, g.a, _sub(g.b, g.a))
+                if x and math.dist(c, x) <= tol:
+                    return Snap(x, "intersection", [Guide(last, x, guide.kind, guide.label), g])
+            return extension
+
         # 3. a direction
         if directions:
             d, guide = directions[0]
@@ -212,6 +267,23 @@ class Snapper:
         # 4. an edge
         edge = self._nearest_edge_point(c, tol) if wanted("edge") else None
         return Snap(edge, "edge") if edge else Snap(c, "free")
+
+    def _extension(self, c, tol):
+        best, distance = None, tol
+        for a, b in self.segments + self.acquired:
+            d = _unit(_sub(b, a))
+            v = _sub(c, a)
+            t = _dot(d, v)
+            off = abs(_cross(v, d))
+            if off > distance or 0 <= t <= math.dist(a, b):
+                continue
+            start = a if t < 0 else b
+            if math.dist(c, start) > self.REACH * tol and (a, b) not in self.acquired:
+                continue
+            point = (a[0]+t*d[0], a[1]+t*d[1])
+            best = Snap(point, "direction", [Guide(start, point, "extension")])
+            distance = off
+        return best
 
     def _directions(self, c: Point, chain: list[Point], tol: float) -> list[tuple[Point, Guide]]:
         """Directions from the last point the cursor is close to, best first."""
@@ -234,8 +306,9 @@ class Snapper:
             if prev:
                 add(prev, "extension", "", 0.0)
                 add((-prev[1], prev[0]), "perpendicular", "90°", 0.0)
-        near = self._nearest_segment(c, 6 * tol)
-        for s in ([near] if near else []) + [a for a in self.acquired if a != near]:
+        # Both incident sides of a corner matter. Keep the two previously acquired directions when far away.
+        nearby = [s for s in self.segments if math.dist(_closest_on_segment(c, s), c) <= self.REACH * tol]
+        for s in dict.fromkeys(nearby + self.acquired):
             e = _unit(_sub(s[1], s[0]))
             add(e, "parallel", "∥", 0.5)
             add((-e[1], e[0]), "perpendicular", "⊥", 0.5)
@@ -254,9 +327,9 @@ class Snapper:
         for priority, d, kind, label in cands:
             off = abs(_cross(v, d))              # distance of the cursor from the guide
             if off <= tol:
-                scored.append((off / tol + priority, d, Guide(last, last, kind, label)))
-        scored.sort(key=lambda t: t[0])
-        return [(d, g) for _s, d, g in scored]
+                scored.append((priority == 1.0, off / tol + priority, d, Guide(last, last, kind, label)))
+        scored.sort(key=lambda t: t[:2])
+        return [(d, g) for _, _s, d, g in scored]
 
     def _tracking(self, chain: list[Point]) -> list[tuple[Point, Point, str]]:
         """Lines through the first point, parallel and perpendicular to the first side: where the

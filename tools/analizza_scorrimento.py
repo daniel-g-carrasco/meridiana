@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """R752: what a log of MERIDIANA_SCROLL_LOG (or of tools/scorrimento_gtk.py) says, gesture by gesture.
 
-    python3 tools/analizza_scorrimento.py LOG [--area reportPreview]
+    python3 tools/analizza_scorrimento.py LOG [--area exportPreview]
 
 A gesture runs from a ScrollBegin to the next one. For each: the fingers' pixels (the events' sum), the content's way
 while the fingers are down and after they left (the coast), how long it kept moving after, the largest step of a frame,
@@ -23,7 +23,7 @@ def gestures(rows, area=None):
     prev_qt = None
     for r in rows:
         if r['r'] == 'event':
-            # the same event sent again scaled by backend/touchpad.TouchpadPace: counted apart
+            # the same event sent again scaled by meridiana_ifc_qt/touchpad.TouchpadPace: counted apart
             again = bool(r.get('qt_ms')) and r.get('qt_ms') == prev_qt
             prev_qt = r.get('qt_ms')
             if again:

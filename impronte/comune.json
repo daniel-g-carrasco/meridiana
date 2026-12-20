@@ -1,28 +1,8 @@
 {
   "format": 1,
   "group": "comune",
-  "upstream_version": "4d838ccc095e13971425ece862d0d92ec07fdbdf",
+  "upstream_version": "9b2caa3419d37af406def3b18356303bc2094b36",
   "mappings": [
-    [
-      "comune/src/app/mcp_contracts.py",
-      "src/meridiana/app/mcp_contracts.py"
-    ],
-    [
-      "comune/src/app/mcp_pages.py",
-      "src/meridiana/app/mcp_pages.py"
-    ],
-    [
-      "comune/src/app/mcp_runtime.py",
-      "src/meridiana/app/mcp_runtime.py"
-    ],
-    [
-      "comune/src/app/mcp_stdio.py",
-      "src/meridiana/app/mcp_stdio.py"
-    ],
-    [
-      "comune/tests/test_mcp_shared.py",
-      "tests/nucleo/test_mcp_shared.py"
-    ],
     [
       "comune/src/data/files.py",
       "src/meridiana/data/files.py"
@@ -43,58 +23,28 @@
   "replacements": [],
   "files": [
     {
-      "source": "comune/src/app/mcp_contracts.py",
-      "target": "src/meridiana/app/mcp_contracts.py",
-      "sha256": "a10d958ae68d9c89b8f02bdf3442c608951ae1d794bc190a42e23b489beb5877",
-      "baseline_version": "4d838ccc095e13971425ece862d0d92ec07fdbdf"
-    },
-    {
-      "source": "comune/src/app/mcp_pages.py",
-      "target": "src/meridiana/app/mcp_pages.py",
-      "sha256": "2a2010a496b2d098f30ca88590f6facd7d3771c6aa0c71f4d2d8f9ba92d2624f",
-      "baseline_version": "4d838ccc095e13971425ece862d0d92ec07fdbdf"
-    },
-    {
-      "source": "comune/src/app/mcp_runtime.py",
-      "target": "src/meridiana/app/mcp_runtime.py",
-      "sha256": "ac1c9e8cb405663f47ba2d18431f207ac874a9d98c39738314a7213f691a1bc3",
-      "baseline_version": "4d838ccc095e13971425ece862d0d92ec07fdbdf"
-    },
-    {
-      "source": "comune/src/app/mcp_stdio.py",
-      "target": "src/meridiana/app/mcp_stdio.py",
-      "sha256": "2b688d7f69e98851ae29c316d9627aa285e2073c98b54aec13e1326434b18565",
-      "baseline_version": "4d838ccc095e13971425ece862d0d92ec07fdbdf"
-    },
-    {
       "source": "comune/src/data/atomic.py",
       "target": "src/meridiana/data/atomic.py",
-      "sha256": "410881a3bb50fec3d4415c96a9ed80f7e84d7e2d69ad35ea166cdfbb5c9dcf01",
-      "baseline_version": "4d838ccc095e13971425ece862d0d92ec07fdbdf"
+      "sha256": "c63171a42bc34dbade73961b8bcdd506f6962fa99c2013545f8fd2a4616d2846",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
     },
     {
       "source": "comune/src/data/files.py",
       "target": "src/meridiana/data/files.py",
-      "sha256": "d36f71445630c994519fbd30899ff817fbd748dbc74a150c4c734a83303ed7b9",
-      "baseline_version": "4d838ccc095e13971425ece862d0d92ec07fdbdf"
+      "sha256": "a2a654480fae933aa50b5c56c293deb578a6e895ad4e7959188093c4dbe44e68",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
     },
     {
       "source": "comune/tests/test_atomic.py",
       "target": "tests/nucleo/test_atomic.py",
-      "sha256": "dae88b3523d246e4b7ebda27b2ea41d06d1d1884b80fedb0d688acc8c24ea2c5",
-      "baseline_version": "4d838ccc095e13971425ece862d0d92ec07fdbdf"
+      "sha256": "7daa1db364ad0dafebc96fae0cb318b87bbb19c36c3a7e4eb3c347981dc7f363",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
     },
     {
       "source": "comune/tests/test_files.py",
       "target": "tests/nucleo/test_files.py",
-      "sha256": "fd256558513e87f7bcd9e0a1303e0b10508cc81c49b4b01ff672c8eacccb907f",
-      "baseline_version": "4d838ccc095e13971425ece862d0d92ec07fdbdf"
-    },
-    {
-      "source": "comune/tests/test_mcp_shared.py",
-      "target": "tests/nucleo/test_mcp_shared.py",
-      "sha256": "635c8661691e8888cc72fc74be50a06bcd4378512f0709ecba6b0a1af9c43873",
-      "baseline_version": "4d838ccc095e13971425ece862d0d92ec07fdbdf"
+      "sha256": "2ad26049aff4aaef1bf762e90a5bdd7a1777eb5ae7fea213de31d1442a0a6496",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
     }
   ]
 }

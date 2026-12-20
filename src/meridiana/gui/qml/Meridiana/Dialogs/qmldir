@@ -9,3 +9,5 @@ SiteMap 1.0 SiteMap.qml
 GeometryPreview 1.0 GeometryPreview.qml
 DxfOptions 1.0 DxfOptions.qml
 FormPreviewLayout 1.0 FormPreviewLayout.qml
+McpReview 1.0 McpReview.qml
+SystemFileDialog 1.0 SystemFileDialog.qml

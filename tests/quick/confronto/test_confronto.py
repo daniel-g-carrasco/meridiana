@@ -19,7 +19,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 STEPS = ['apertura', 'calcolo_f5', 'non_aggiornato', 'selezione_multipla', 'copia_incolla', 'verifiche',
-         'verifiche_gruppi', 'verifiche_aree', 'salva', 'salva_revisione', 'relazione_pdf']
+         'salva', 'salva_revisione', 'relazione_pdf']
 
 
 @unittest.skipUnless(os.environ.get('MERIDIANA_CONFRONTO'), 'long: MERIDIANA_CONFRONTO=1 to run it')
@@ -69,22 +69,6 @@ class Confronto(unittest.TestCase):
     def test_ctrl_c_ctrl_v_copies_a_building(self):
         facts = self.facts('copia_incolla')
         self.assertEqual(facts['edifici_sottocampi_dopo'][0], facts['edifici_sottocampi_prima'][0]+1, facts)
-
-    # reproduced in one run of two (05/11/2026): «Da controllare» drawn over the row under it after «Da correggere»
-    # was closed; docs/quick/confronto-widgets-quick-20261105.md, row 50
-    @unittest.expectedFailure
-    def test_the_checks_rows_never_overlap(self):
-        """Daniel, 05/11/2026: opening and closing the groups drew the headers over the rows, rows cut in half, a
-        header twice. Every group opened and closed twice, by level and by area: no row over another, no header
-        twice, no row without height."""
-        for step in ('verifiche_gruppi', 'verifiche_aree'):
-            facts = self.facts(step)
-            self.assertTrue(facts['passi'], step)
-            for p in facts['passi']:
-                self.assertNotIn('clic', p, p)
-                self.assertEqual(p['sovrapposte'], [], (step, p['gruppo'], p['giro']))
-                self.assertEqual(p['intestazioni_doppie'], [], (step, p['gruppo'], p['giro']))
-                self.assertEqual(p['altezza_zero'], [], (step, p['gruppo'], p['giro']))
 
     # Quick: a project opened from the command line (the launcher) has no path; Ctrl+S opens «Save as» (05/11/2026)
     @unittest.expectedFailure

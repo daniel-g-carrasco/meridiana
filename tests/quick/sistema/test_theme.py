@@ -105,7 +105,7 @@ class ThemeTest(unittest.TestCase):
                     expected |= {k: QEasingCurve.Type[expected[k]].value for k in ('EASE', 'EASE_IN', 'EASE_SWING', 'EASE_COAST')}
                 if name == 'Icon':      # the icons' stroke chosen in Appearance (gui/style/icons.py)
                     from meridiana.gui.style import icons
-                    expected |= {'STROKE': 'light', 'LIGHT_FROM': icons.LIGHT_FROM}
+                    expected |= {'STROKE': 'light', 'LIGHT_FROM': icons.LIGHT_FROM, 'LIGHT_MIN_DPR': 1.5}
                 self.assertEqual(getattr(tokens, name.lower()), expected)
             for style in design.Text.ALL:
                 self.assertEqual(tokens.text[style.name], dict(size=style.size, weight=style.weight,

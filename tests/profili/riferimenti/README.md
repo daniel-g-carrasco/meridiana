@@ -122,6 +122,19 @@ measured; no other commit between `9192c830` and `6c70ba84` moves it), the one w
 instead of 640. The worked equations of R661 in `calcoli-successivi.json` carry the new numbers in the same text.
 The references before this are in the history (`93e815e8`).
 
+On 12/12/2026 four references were written again in the same way (the parity worker's output, then the functions the
+test compares with), each for a change made on purpose; a second run gave the same bytes:
+- `interface-it` and `interface-en`: R785 named «Posa predefinita» (Default layout) what was «Predefinite per i prossimi
+  sottocampi» (Defaults for the next sub-fields): the title of the sub-field's section `defaults_own`, in the frozen
+  reference, and the title of the help `plant.defaults`, in `interfaccia-successiva.json`. Nothing else of the bank
+  moves.
+- `pdf-it` and `pdf-en`: R790 turned the hyphenation off in the report's tables and keeps every column as wide as its
+  longest word: «Inclinazio-ne», «GAU-DÌ» and «Tilted rows, an-chored» are whole words, and in English the hyphens of
+  the standards' codes (CEI 64-8/7, 0-21:2026-07) are read as hyphens, no longer as soft ones. The frozen pages are the
+  worker's, less R588's heading and warning that `report_reference.py` still adds, and less the regulatory profile's
+  line that the test takes off the worker's pages.
+The references before this are in the history (`40377b6e`).
+
 `interfaccia-successiva.json` describes the UI changes since the interface bank was frozen.
 The two additional Meridio tools come from `68118de0` and `4ceed551`. The local persona follows
 `c0c9a472` and `96b35294`, the Plant vocabulary `7a0327ff`, and the Fill and Empty commands

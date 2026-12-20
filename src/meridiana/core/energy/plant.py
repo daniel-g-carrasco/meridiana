@@ -85,6 +85,29 @@ def acceptable(s) -> bool:
             and not any(c.level == "fail" or not c.ok for c in checks))
 
 
+def blocks_proposal(check) -> bool:
+    """An operating-current excess is a loss warning by hand, a stop in an automatic proposal."""
+    return check.level == "fail" or (check.key == "imp_total" and check.level == "warn")
+
+
+def proposal_error(out) -> str:
+    """The first electrical rejection, shared by the search, sizing and the window."""
+    for run in out.strings:
+        if not acceptable(run):
+            # For an incomplete datasheet, name the first missing rating. The checklist
+            # retains every detail, including how to supply the missing information.
+            why = run.why
+            if run.state == "check" and run.plan and not run.lost:
+                why = next((c.label for c in run.plan.checks if c.level == "warn" and "_missing" in c.key), why)
+            return f"{_('string')} {run.label}: {why}"
+    return next((f"{c.label}: {c.detail}" for checks in out.checks.values()
+                 for c in checks if blocks_proposal(c)), "")
+
+
+def unused(out, offset=0):
+    return [k for k, ratio in unit_ratios(out).items() if k > offset and not ratio]
+
+
 def conditions_of(strings: list) -> list[str]:
     """The CONDITIONS the strings carry, each said once, with its source."""
     out = []
@@ -435,11 +458,11 @@ def conditions(project, t_cell_max_year: float | None = None, t_min_year: float 
 # the plant
 
 def _capacity(module: ModuleSpec, unit: Unit, k: int, asked: list, *, profile_id: str = "it") -> int:
-    if asked:
-        return max(0, int(asked[min(k, len(asked) - 1)]))
     allowed = max(0, stringing.strings_allowed(module, unit.spec, k, profile_id=profile_id))
     if unit.mlpe is not None and unit.mlpe.max_strings_per_input:
         allowed = min(allowed, unit.mlpe.max_strings_per_input)        # MERC: one string an MPPT
+    if asked:
+        return min(allowed, max(0, int(asked[min(k, len(asked) - 1)])))
     return allowed
 
 
@@ -549,8 +572,7 @@ def _corrections(units: list[Unit], groups: list[Group], cond: Conditions, strat
             out.append(template.format(delta=delta, name=g.name, total=changed, strings=strings, series=n)
                        + " " + _("Or change the inverter or the input."))
         elif any(hi for _lo, hi in ranges):
-            out.append(_("{name}: the compatible inputs cannot carry all its strings. Change the inverter or the "
-                         "input.").format(name=g.name))
+            out.append(_insufficient_inputs(g))
         else:
             out.append(_("{name}: no number of modules fits the MPPT window. Change the inverter or the input."
                          ).format(name=g.name))
@@ -950,8 +972,8 @@ def _propose_greedy(units: list[Unit], groups: list[Group], s: dict, cond: Condi
         return
     free = ([slot for slot in inputs if slot not in taken and not busy.get(slot)]
             + [slot for slot in inputs if slot not in taken and busy.get(slot)])
-    if asked_per:
-        # the strings on each input asked by the designer (as before task 16d): filled in order, nothing spread
+    if asked_per and len(units) == 1:
+        # Preserve the explicit per-input order of a single inverter.
         k = 0
         for g, strings, n in automatic:
             for pms in strings:
@@ -963,13 +985,20 @@ def _propose_greedy(units: list[Unit], groups: list[Group], s: dict, cond: Condi
                     continue
                 place(g, n, [pms], free[k])
         return
-    held: dict = defaultdict(float)                     # W at STC each inverter has from the groups before
+    held: dict = defaultdict(float)
+    for (number_, _input), power in (loaded or {}).items():
+        held[number_] += power
+    specs = {g.sfid: g.module for g in groups}
+    for run in out.strings:
+        if run.run < 0 and run.modules and not units[run.inverter - 1].optimized:
+            held[run.inverter] += _string_power(run, specs)
 
     def on_inputs(g, n, strings, slots):
-        """`strings` on `slots`: as few inputs as they need, spread evenly."""
+        """Spread before paralleling. Keep a row on one tracker when the strategy asks for it."""
+        slots = sorted(slots, key=lambda slot: used[slot])
         room = [max(0, _capacity(g.module, units[u - 1], k - 1, asked_per, profile_id=profile_id) - used[(u, k)]) for u, k in slots]
-        needed = max(1, -(-len(strings) // max(room)))
-        slots, room = slots[:min(len(strings), needed)], room[:min(len(strings), needed)]
+        needed = 1 if strategy == "row_per_mppt" else min(len(strings), len(slots))
+        slots, room = slots[:needed], room[:needed]
         counts = stringing.spread(min(len(strings), sum(room)), len(slots))
         for i in range(len(counts)):
             if counts[i] > room[i]:
@@ -996,7 +1025,7 @@ def _propose_greedy(units: list[Unit], groups: list[Group], s: dict, cond: Condi
             continue
         watts = n * g.module.pmax
         share = lambda u: (held[u] + watts) / max(1.0, units[u - 1].spec.pac)  # noqa: E731, B023
-        if len({u for u, _k in slots}) > 1 and not s.get("_unbalanced"):
+        if len({u for u, _k in slots}) > 1:
             # R428: as many strings on each inverter as keep their DC/AC ratios closest, next to each other along the path
             if strategy == "row_per_mppt":
                 slots = sorted(slots, key=lambda sl: (share(sl[0]), sl))
@@ -1021,22 +1050,9 @@ def _propose_greedy(units: list[Unit], groups: list[Group], s: dict, cond: Condi
                     out.left += [(g.sfid, pm.key, tuple(pm.centre)) for pms in left_here for pm in pms]
                 out.left += [(g.sfid, pm.key, tuple(pm.centre)) for pms in rest for pm in pms]
                 continue
-        room = [max(0, _capacity(g.module, units[u - 1], k - 1, asked_per, profile_id=profile_id) - used[(u, k)]) for u, k in slots]
-        needed = max(1, -(-len(strings) // max(room)))
-        slots, room = slots[:min(len(strings), needed)], room[:min(len(strings), needed)]
-        counts = stringing.spread(min(len(strings), sum(room)), len(slots))
-        for i in range(len(counts)):
-            if counts[i] > room[i]:
-                spare = counts[i] - room[i]
-                counts[i] = room[i]
-                for j in range(len(counts)):
-                    if spare and counts[j] < room[j] and j != i:
-                        add = min(spare, room[j] - counts[j])
-                        counts[j] += add
-                        spare -= add
-        for slot, count in zip(slots, counts, strict=True):
-            place(g, n, strings[:count], slot)
-            strings = strings[count:]
+        if strategy != "row_per_mppt":
+            held[slots[0][0]] += watts * len(strings)
+        strings = on_inputs(g, n, strings, slots)
         out.left += [(g.sfid, pm.key, tuple(pm.centre)) for pms in strings for pm in pms]
 
 
@@ -1092,6 +1108,47 @@ def _representable(total: int, lengths: set) -> bool:
     for t in range(1, total + 1):
         reach[t] = any(n <= t and reach[t - n] for n in lengths)
     return reach[total]
+
+
+def _closest_loads(possible, total, shares, budget):
+    """Integer proportional shares can fall in gaps (e.g. two equal parallels cannot take an odd
+    load). Find the smallest feasible deviation in modules from the ideal, keeping all units in use.
+    A bit in a unit's mask marks an attainable total over its trackers, subject to the DC ceiling.
+    """
+    if not all(possible) or len(possible) == 1:
+        return None
+    choices = []
+    for bits, goal in zip(possible, shares, strict=True):
+        budget.step()
+        choices.append(sorted((abs(n - goal), n) for n in range(1, bits.bit_length()) if bits >> n & 1))
+    gaps = sorted({gap for row in choices for gap, _ in row})
+    low, high = 0, len(gaps)
+    best = None
+    while low < high:
+        mid = (low + high) // 2
+        suffix = 1
+        tails = []
+        for row in reversed(choices):
+            budget.step()
+            tails.append(suffix)
+            suffix = 0
+            for gap, n in row:
+                if gap > gaps[mid]:
+                    break
+                suffix |= tails[-1] << n
+        if suffix >> total & 1:
+            high = mid
+            best = tails
+        else:
+            low = mid + 1
+    if best is None:
+        return None
+    result = []
+    for row, tail in zip(choices, reversed(best), strict=True):
+        take = next(n for gap, n in row if gap <= gaps[low] and n <= total and tail >> (total - n) & 1)
+        result.append(take)
+        total -= take
+    return result
 
 
 def _search_assignment(project, units, groups, settings, cond, out, budget, all_groups=None):
@@ -1176,9 +1233,20 @@ def _search_assignment(project, units, groups, settings, cond, out, budget, all_
             return False
     chosen = []
     failed = set()
+    # Existing manual hardware may be redundant. Keep a valid fallback but prefer using every unit.
+    spare = None
+    minimum = {}
+    for (_i, j), (ns, _cap) in domains.items():
+        key = slots[j][0].number
+        minimum[key] = min(ns[-1], minimum.get(key, ns[-1]))
+
     by_signature = defaultdict(list)
+    freedom = []
     for i, (g, _pairs, _paired) in enumerate(buckets):
         by_signature[_group_signature(g)].append(i)
+        # For the same trackers, place a short face with one legal length before a flexible roof.
+        options = [len(domains[i, j][0]) for j in range(len(slots)) if (i, j) in domains]
+        freedom.append((len(options), sum(options)))
 
     def tracker_bound():
         if any(u.optimized for u in units):
@@ -1230,15 +1298,89 @@ def _search_assignment(project, units, groups, settings, cond, out, budget, all_
         trial = Plant(units=units, strings=found)
         _number_strings(trial)
         _check(project, all_groups, cond, trial, None)
-        valid = (all(acceptable(s) for s in trial.strings)
-                 and not any(c.level == "fail" or c.key == "imp_total" and c.level == "warn"
-                             for checks in trial.checks.values() for c in checks))
-        return found if valid else None
+        return None if proposal_error(trial) else found
+
+    # Apportion whole modules before choosing string lengths. A single long string can fit the
+    # voltage window while leaving half the plant idle. Largest remainders preserve the total.
+    pac = sum(u.spec.pac for u in units)
+    watts = sum(powers) + sum(len(pairs) * g.module.pmax for g, pairs, _ in buckets)
+    common = watts / max(1.0, pac)
+    goals = [common * u.spec.pac for u in units]
+    whole = []
+    if len(buckets) == 1 and not initial and pac:
+        shares = [remaining[0] * u.spec.pac / pac for u in units]
+        whole = [math.floor(x) for x in shares]
+        for x in sorted(range(len(units)), key=lambda x: whole[x] - shares[x])[:remaining[0] - sum(whole)]:
+            whole[x] += 1
+        goals = [n * buckets[0][0].module.pmax for n in whole]
+    trackers = defaultdict(list)
+    for j, (u, _k) in enumerate(slots):
+        trackers[u.number].append(j)
+
+    def even():
+        """One homogeneous pool: try the proportional shares exactly, before backtracking.
+        Bit t of a suffix means its remaining independent trackers can carry t modules.
+        A tracker takes a batch of q equal strings. Prefer the batch closest to its share
+        that still lets the other trackers finish. The usual leaf checks have the last word.
+        """
+        if not whole or not all(whole) or strategy != "serpentine" or any(u.optimized for u in units):
+            return None
+        module = buckets[0][0].module
+        plans = []
+        possible = []
+        for u in units:
+            total = remaining[0]
+            if u.spec.dc_max_w and module.pmax:
+                total = min(total, int((u.spec.dc_max_w + 1e-6) / module.pmax))
+            suffix = 1
+            rows = []
+            for j in reversed(trackers[u.number]):
+                budget.step()
+                if (0, j) not in domains:
+                    continue
+                lengths, cap = domains[0, j]
+                limit = u.spec._limit(u.spec.dc_max_per_mppt_w, slots[j][1] - 1)
+                options = {0: (0, 0)}
+                for n in lengths:
+                    for q in range(1, min(cap, total // n) + 1):
+                        if not limit or q * n * module.pmax <= limit + 1e-6:
+                            options.setdefault(n * q, (n, q))
+                rows.append((j, options, suffix))
+                following = suffix
+                for m in options:
+                    suffix |= following << m
+            plans.append(rows)
+            possible.append(suffix & ((1 << (total + 1)) - 2))  # require at least one string per unit
+        totals = whole
+        if not all(bits >> n & 1 for bits, n in zip(possible, totals, strict=True)):
+            totals = _closest_loads(possible, remaining[0], shares, budget)
+            if not totals:
+                return None
+        for rows, total in zip(plans, totals, strict=True):
+            while rows:
+                count = len(rows)
+                j, options, following = rows.pop()
+                choices = [m for m in options if m <= total and (following >> (total - m)) & 1]
+                take = min(choices, key=lambda m: (abs(m * count - total), not m, options[m][1], -m))
+                if take:
+                    n, q = options[take]
+                    chosen.append((0, j, n, q, (), ((0, take),)))
+                    total -= take
+        budget.step()
+        return materialize()
 
     def visit(depth=0):
+        nonlocal spare
         budget.step(depth)
         if not any(remaining):
-            return materialize()
+            result = materialize()
+            if result and any(not powers[x - 1] for x in minimum):
+                if spare is None:
+                    spare = result
+                return None
+            return result
+        if spare and sum(remaining) < sum(minimum[x] for x in minimum if not powers[x - 1]):
+            return None
         state = (tuple(remaining), tuple(counts), tuple(owners),
                  tuple((i, j, n, q, sizes) for i, j, n, q, sizes, _allocation in chosen if slots[j][0].optimized))
         if state in failed:
@@ -1248,16 +1390,13 @@ def _search_assignment(project, units, groups, settings, cond, out, budget, all_
             return None
         # First the pool with least electrical freedom. Never commit the scarce input to a flexible pool first.
         active = [i for i, n in enumerate(remaining) if n]
-        i = min(active, key=lambda i: (sum((i, j) in domains for j in range(len(slots))), -remaining[i], i))
+        i = min(active, key=lambda i: (freedom[i], -remaining[i], i))
         g = buckets[i][0]
         signature = _group_signature(g)
         seen_slots = set()
-        # R428: the least loaded inverter first, the share nearest the common ratio first: the first valid leaf is a
-        # balanced one, and nothing is left out of the search.
-        total_pac = sum(max(1.0, u.spec.pac) for u, _k in {u.number: (u, 0) for u, _k in slots}.values())
-        common = (sum(powers) + sum(remaining[x] * buckets[x][0].module.pmax for x in active)) / max(1.0, total_pac)
-        ordered = (sorted(range(len(slots)), key=lambda x: (powers[slots[x][0].number - 1] / max(1.0, slots[x][0].spec.pac), x))
-                   if len(units) > 1 else range(len(slots)))
+        # Prefer an idle unit, then a free tracker. Keep all other choices for backtracking.
+        ordered = sorted(range(len(slots)), key=lambda x: (
+            powers[slots[x][0].number - 1] / max(1.0, slots[x][0].spec.pac), slot_powers[x], x))
         for j in ordered:
             u, k = slots[j]
             if (i, j) not in domains:
@@ -1269,10 +1408,20 @@ def _search_assignment(project, units, groups, settings, cond, out, budget, all_
             equivalent = (u.number, tuple(lengths), cap, counts[j], owners[j],
                           tuple(u.spec.current_limit(k - 1, q) for q in range(1, cap + 1)),
                           tuple(domains.get((other, j)) for other in active),
-                          u.spec.connector_current_limit(k - 1), u.spec.connector_isc_limit(k - 1))
+                          u.spec.connector_current_limit(k - 1), u.spec.connector_isc_limit(k - 1),
+                          u.spec._limit(u.spec.dc_max_per_mppt_w, k - 1))
             if not u.optimized and not g.target[1] and equivalent in seen_slots:
                 continue
             seen_slots.add(equivalent)
+            goal = goals[u.number - 1] - powers[u.number - 1]
+            if not u.optimized and g.module.pmax and strategy != "row_per_mppt":
+                # Share the remaining power among usable trackers. Try equal lengths first,
+                # leaving enough modules for the shortest legal string on each of them.
+                target = min(remaining[i], max(0, goal / g.module.pmax))
+                free = sum(not counts[x] and (i, x) in domains for x in trackers[u.number])
+                parallel = max(1, math.ceil(target / lengths[0]))
+                strings = max(parallel, min(free, int(target / lengths[-1])))
+                lengths = sorted(lengths, key=lambda n: abs(n * strings - target))
             for n in lengths:
                 owner = ("row", i) if strategy == "row_per_mppt" else (*signature, n)
                 if not u.optimized and owners[j] is not None and owners[j] != owner:
@@ -1281,8 +1430,9 @@ def _search_assignment(project, units, groups, settings, cond, out, budget, all_
                                   and _group_signature(buckets[other][0]) == signature
                                   and n in domains[other, j][0]]) if strategy == "serpentine" else [i]
                 room = min(cap - counts[j], sum(remaining[source] for source in sources) // n)
-                counts_of = (sorted(range(1, room + 1), key=lambda c: (abs((powers[u.number - 1] + c * n * g.module.pmax) / max(1.0, u.spec.pac) - common), -c))
-                             if len(units) > 1 else range(room, 0, -1))
+                counts_of = range(1, room + 1)
+                if u.optimized or strategy == "row_per_mppt":
+                    counts_of = sorted(counts_of, key=lambda c: abs(c * n * g.module.pmax - goal))
                 for q in counts_of:
                     budget.step(depth)
                     if strategy == "row_per_mppt" and q * n != remaining[i]:
@@ -1291,7 +1441,11 @@ def _search_assignment(project, units, groups, settings, cond, out, budget, all_
                     power = q * n * g.module.pmax
                     if not u.optimized and u.spec.imax_total and currents[u.number - 1] + current > u.spec.imax_total + 1e-9:
                         continue
-                    if u.optimized and u.fixed.p_dc_max and powers[u.number - 1] + power > u.fixed.p_dc_max + 1e-9:
+                    limit = u.fixed.p_dc_max if u.optimized else u.spec.dc_max_w
+                    if limit and powers[u.number - 1] + power > limit + 1e-6:
+                        continue
+                    limit = u.spec._limit(u.spec.dc_max_per_mppt_w, k - 1)
+                    if limit and slot_powers[j] + power > limit + 1e-6:
                         continue
                     if (u.optimized and u.fixed.units > 1 and u.fixed.p_dc_max_unit
                             and slot_powers[j] + power > u.fixed.p_dc_max_unit + 1e-9):
@@ -1347,7 +1501,10 @@ def _search_assignment(project, units, groups, settings, cond, out, budget, all_
                 yield from allocations(rest, total - take, depth, allocation)
 
     try:
-        result = visit()
+        result = even()
+        if result is None:
+            chosen.clear()
+            result = visit() or spare
     except stringing.SearchStopped:
         out.search_complete = False
         out.search_reason = budget.reason
@@ -1429,6 +1586,27 @@ def _optimizer_entry_variants(project, groups, cond, budget):
         yield built(indices)
 
 
+def _needs_balance(preview, groups, settings):
+    if unused(preview):
+        return True
+    if any(u.optimized for u in preview.units):
+        return False
+    series = int(settings.get("n_series") or 0)
+    step = max(g.module.pmax for g in groups) * max(series, 1)
+    if _ratio_spread(preview) > step / min(u.spec.pac for u in preview.units) + 1e-9:
+        return True
+    for u in preview.units:
+        inputs = [preview.inputs[u.number, k] for k in range(1, u.inputs + 1)]
+        used = [slot.power_w for slot in inputs if slot.used]
+        if not series and len(groups) == 1 and any(
+                not slot.used and slot.allowed and slot.series[0] and sum(used) >= (len(used) + 1) * slot.series[0] * step
+                for slot in inputs):
+            return True
+        if used and max(used) - min(used) > step + 1e-6:
+            return True
+    return False
+
+
 def _propose(units, groups, settings, cond, out, busy=None, loaded=None, lengths=None, owners=None,
              *, project=None, search=None, all_groups=None, families=True):
     budget = search if search is not None else stringing.SearchBudget()
@@ -1500,17 +1678,22 @@ def _propose(units, groups, settings, cond, out, busy=None, loaded=None, lengths
         return any((target[0] and target[0] != run.inverter) or (target[1] and target[1] != run.mppt)
                    for sf, key, _centre in run.modules if (target := targets.get((sf, key))) is not None)
 
-    # The most even share of the power first (R428); the plain order only if that one does not pass the checks.
-    tries = ((settings,) if settings.get("_unbalanced") or len(units) < 2 else (settings, {**settings, "_unbalanced": True}))
+    # A uniform series length is only a shortcut. A valid but uneven preview is a fallback,
+    # never a reason to skip the search for different lengths on independent trackers.
+    best = None
+    tries = ((settings, {**settings, "_unbalanced": True})
+             if len(units) > 1 and any(u.optimized for u in units) else (settings,))
     for attempt in tries:
         preview = Plant(units=units, strings=list(initial))
         _propose_greedy(units, groups, attempt, cond, preview, busy, loaded, lengths, owners, profile_id=project.regulatory_profile)
         if project is not None and not preview.left and preview.strings:
             _number_strings(preview)
             _check(project, all_groups or groups, cond, preview, None)
-            if (all(acceptable(s) and not target_mismatch(s) for s in preview.strings)
-                    and not any(c.level == "fail" or c.key == "imp_total" and c.level == "warn"
-                                for checks in preview.checks.values() for c in checks)):
+            if not proposal_error(preview) and not any(map(target_mismatch, preview.strings)):
+                if best is None or _ratio_spread(preview) < _ratio_spread(best):
+                    best = preview
+                if _needs_balance(preview, groups, settings):
+                    continue
                 try:
                     budget.step()
                 except stringing.SearchStopped:
@@ -1523,6 +1706,15 @@ def _propose(units, groups, settings, cond, out, busy=None, loaded=None, lengths
             return
     except stringing.SearchStopped:
         out.search_complete, out.search_reason, out.search_nodes = False, budget.reason, budget.nodes
+    if best is not None:
+        # A node limit on the optional balancing pass does not invalidate a complete,
+        # checked solution. A user cancellation or a time limit still takes precedence.
+        if (not out.search_complete and budget.nodes >= budget.limit and not unused(best)
+                and not budget.expired() and not (budget.cancelled and budget.cancelled())):
+            out.search_complete, out.search_reason = True, ""
+        if out.search_complete:
+            out.strings, out.search_nodes = best.strings, budget.nodes
+            return
     # Keep the best-effort preview for an infeasible or interrupted request; it never proves a sizing candidate.
     out.strings = [s for s in preview.strings if not target_mismatch(s)]
     out.left = preview.left + [ref for s in preview.strings if target_mismatch(s) for ref in s.modules]
@@ -1559,9 +1751,8 @@ def build(project, results: dict | None = None, groups: list | None = None, t_ce
         _runs(groups, s.get("runs") or [], out)
     _number_strings(out)
     apply_partial(project, out)
-    if not any(u.checkable for u in out.units if not u.optimized) and not any(u.optimized for u in out.units):
-        out.notes.append(_("Choose an inverter from the catalogue to check the strings: its MPPT window and "
-                           "currents are needed."))
+    if not any(u.checkable or u.optimized for u in out.units):
+        out.notes.append(_missing_inverter())
     seen_entries: set = set()
     for u in out.units:
         if u.optimized and not u.checkable and u.entry not in seen_entries:
@@ -1574,6 +1765,8 @@ def build(project, results: dict | None = None, groups: list | None = None, t_ce
         if out.left and registry.for_project(project).electrical().allow_auto:
             out.corrections = _corrections(out.units, groups, cond, out.strategy, out.left, profile_id=project.regulatory_profile)
         _check(project, groups, cond, out, p_dc_hourly, p_dc_connected, p_dc_by_inverter)
+        if out.auto:
+            _explain_proposal(project, groups, out, cond)
     return out
 
 
@@ -1616,6 +1809,71 @@ def runs_of(plant: Plant) -> list[dict]:
     return [{"inverter": s.inverter, "mppt": s.mppt, "modules": s.keys,
              **({"optimizer_group_sizes": list(s.optimizer_group_sizes)} if s.optimizer_group_sizes else {})}
             for s in plant.strings]
+
+
+def input_reason(g, n, where, spec, cond, *, profile_id):
+    """Minimum series length and first static obstacle for this module and inverter."""
+    lo, hi = stringing.series_range(g.module, spec, cond.t_min, cond.t_cell_max, cond.t_cell_cold, profile_id=profile_id)
+    if not lo:
+        return lo, _("no series length of {module} fits the MPPT window {vmin} to {vmax} V within {vdc} V "
+                  "(cell from {cold} to {hot} °C, lowest {tmin} °C)").format(
+            module=g.module.model or where, vmin=number(spec.vmppt_min or 0, 0),
+            vmax=number(spec.vmppt_max or 0, 0), vdc=number(stringing.voltage_limit(g.module, spec, profile_id=profile_id), 0),
+            cold=number(cond.t_cell_cold, 0), hot=number(cond.t_cell_max, 0), tmin=number(cond.t_min, 0))
+    elif n < lo:
+        return lo, _("{group}: {n} modules, a string needs {lo} to {hi} in series (MPPT from {vmin} V, module "
+                  "Vmp {vmp} V at {hot} °C of cell)").format(
+            group=where, n=n, lo=lo, hi=hi, vmin=number(spec.vmppt_min or 0, 0),
+            vmp=number(stringing.vmp_at(g.module, cond.t_cell_max), 1), hot=number(cond.t_cell_max, 0))
+    elif not any(stringing.strings_allowed(g.module, spec, k, profile_id=profile_id) for k in range(spec.mppt_count or 1)):
+        limits = [(spec.current_limit(k, 1), spec._limit(spec.iscmax_per_mppt, k))
+                  for k in range(spec.mppt_count or 1)]
+        return lo, _("{module}: no input takes even one string: the input current limits ({limits}) are below "
+                  "the module's Imp {imp} A or Isc x 1.25 = {i} A").format(
+            module=g.module.model or where, i=number(registry.get(profile_id).electrical().ki_default * g.module.isc, 2), imp=number(g.module.imp, 2),
+            limits=", ".join(sorted({f"{number(a, 1) if a else '?'} / {number(b, 1) if b else '?'} A"
+                                     for a, b in limits})))
+    return lo, ""
+
+
+def _explain_proposal(project, groups, out, cond):
+    if out.search_complete:
+        out.search_reason = proposal_error(out)
+        if out.left and not out.search_reason:
+            out.search_reason = _left_reason(project, groups, out, cond)
+
+
+def _left_reason(project, groups, out, cond):
+    if not any(u.checkable or u.optimized for u in out.units):
+        return _missing_inverter()
+    profile_id = project.regulatory_profile
+    left = {(sf, key) for sf, key, _centre in out.left}
+    for g in groups:
+        if not any((g.sfid, pm.key) in left for pm in g.placed):
+            continue
+        candidates = [u for u in out.units if not g.target[0] or u.number == g.target[0]]
+        causes = []
+        for u in candidates:
+            if u.optimized:
+                causes.append(u.choice.why if u.choice else _("No SolarEdge optimizer takes this module on this inverter."))
+            elif not u.checkable:
+                causes.append(_missing_inverter())
+            else:
+                count = sum(len(other.placed) for other in groups if _group_signature(g) == _group_signature(other))
+                causes.append(input_reason(g, count, g.name, u.spec, cond, profile_id=profile_id)[1])
+        if causes and all(causes):
+            return causes[0]
+        return _insufficient_inputs(g)
+    return _("No complete string proposal was found within the voltage, current and input limits.")
+
+
+def _insufficient_inputs(g):
+    return _("{name}: the compatible inputs cannot carry all its strings. Change the inverter or the "
+             "input.").format(name=g.name)
+
+
+def _missing_inverter():
+    return _("Choose an inverter from the catalogue to check the strings: its MPPT window and currents are needed.")
 
 
 def proposal(project, results: dict | None = None, groups: list | None = None, strategy: str = "",
@@ -1668,7 +1926,8 @@ def proposal(project, results: dict | None = None, groups: list | None = None, s
     if only is not None:
         groups = [dataclasses.replace(g, placed=[pm for pm in g.placed if f"{g.sfid}/{pm.key}" in only]) for g in groups]
         groups = [g for g in groups if g.placed]
-    out = Plant(units=units, strategy=s.get("strategy") or schema.Strings.strategy)
+    out = Plant(units=units, strategy=s.get("strategy") or schema.Strings.strategy, year=cond.year,
+                t_cell_max=cond.t_cell_max, t_cell_cold=cond.t_cell_cold, t_min=cond.t_min, p_stc_w=p_stc)
     if only is not None and groups and not any(u.optimized for u in units):
         ranges = [_series_range(g.module, u, cond, profile_id=project.regulatory_profile)
                   for g in groups for u in units if u.checkable]
@@ -1683,6 +1942,7 @@ def proposal(project, results: dict | None = None, groups: list | None = None, s
     apply_partial(project, out)
     _by_unit(all_groups, out)
     _check(project, all_groups, cond, out, None)
+    _explain_proposal(project, groups, out, cond)
     return out
 
 
@@ -2372,6 +2632,18 @@ def _check(project, groups: list[Group], cond: Conditions, out: Plant, p_dc_hour
         checks = []
         name = unit_label(u)
         dc = sum(slot.power_w for (n, _k), slot in out.inputs.items() if n == u.number)
+        if not u.optimized:
+            limits = [(name, dc, u.spec.dc_max_w)]
+            for k in range(u.inputs):
+                limit = u.spec._limit(u.spec.dc_max_per_mppt_w, k)
+                if limit:
+                    limits.append((f"{name} MPPT {k + 1}", out.inputs[u.number, k + 1].power_w, limit))
+            for where, watts, limit in limits:
+                if limit and watts > limit + 1e-6:
+                    checks.append(stringing.Check(
+                        "dc_max", f"{where}: " + _("Maximum DC power"), False,
+                        _("{p} W of {lim} W at STC").format(p=number(watts, 0, grouping=True),
+                                                           lim=number(limit, 0, grouping=True)), "", u.spec.source.ref))
         if not u.optimized and u.spec.imax_total:
             current = sum(max(modules[sf].imp for sf, _key, _c in x.modules)
                           for x in out.strings if x.inverter == u.number and x.modules

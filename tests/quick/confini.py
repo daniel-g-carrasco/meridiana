@@ -129,6 +129,15 @@ class _Walk:
         if not item.isVisible():
             return
         opacity = state['opacity']*item.opacity()
+        # The content of a masked surface (Controls/Surface.qml: a card, a list, a tree): the surface cuts it at its
+        # frame, and under the software renderer draws it with its raster, the content's own item kept at opacity 0.
+        # It is on screen all the same: read as shown, and as cut by the surface (11/12/2026: with the kit's Card,
+        # a Surface, the software runs saw nothing inside a card)
+        deck = item.parentItem()
+        surface = deck.property('deckOwner') if deck is not None and deck.objectName() == 'surfaceDeck' else None
+        masked = surface is not None and surface.property('clippingItem') is item and surface.property('needsMask') is True
+        if masked:
+            opacity = state['opacity']
         if opacity < 0.05:
             return
         cls = _class(item)
@@ -149,12 +158,12 @@ class _Walk:
               or item.property('cardFrame') is True):        # R754: a card drawn by a page (an inverter's, an input's)
             rect = _rect(item.mapRectToScene(item.boundingRect()))
             here['card'] = rect
-            if cls.startswith(('Card_QML', 'DockPanel_QML')) and _sticks_out(rect, self.size):
+            if cls.startswith(('Card_QML', 'DockPanel_QML')) and _sticks_out(rect, state.get('card_bounds', self.size)):
                 self.add('scheda-grande', str(item.property('title') or ''), here['path'], rect, 'card out of the window')
         flickable = item.inherits('QQuickFlickable')
         if flickable:
             here['scroll'] = self._flickable(item, here)
-        if item.clip():      # the box, not boundingRect: a field's is as wide as its text
+        if item.clip() or masked:      # the box, not boundingRect: a field's is as wide as its text
             box = QRectF(0, 0, item.width(), item.height())
             held = self._held(item) if flickable else None
             if held is not None:      # R633: nothing of the content is drawn under the heads held at the page's edges
@@ -174,6 +183,12 @@ class _Walk:
         v = item.property('contentHeight') > item.height()+1 and item.property('interactive') is not False
         h = item.property('contentWidth') > item.width()+1 and item.property('interactive') is not False
         old = state['scroll']
+        # A clipped vertical page can bring an off-screen card into view, up to its actual content end.
+        # Keep the window's horizontal limits, even when the page scrolls vertically.
+        if v and item.clip() and not _sticks_out(_rect(item.mapRectToScene(item.boundingRect())), self.size):
+            start = item.property('originY') - item.property('contentY')
+            body = item.mapRectToScene(QRectF(0, start, item.width(), item.property('contentHeight')))
+            state['card_bounds'] = (self.size[0], body.y(), self.size[2], body.height())
         if v or h:
             kids = item.childItems()
             bar = any(k.inherits('QQuickScrollBar') or _class(k).startswith('ScrollBar_QML') for k in kids)

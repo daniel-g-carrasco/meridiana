@@ -49,7 +49,7 @@ ColumnLayout {
         visible: root.rvt
         spacing: Theme.space.L
         Rectangle {
-            Layout.preferredWidth: M.ControlMetrics.dialogParts.rvtPreview; Layout.preferredHeight: M.ControlMetrics.dialogParts.rvtPreview
+            Layout.preferredWidth: M.AppMetrics.dialogParts.rvtPreview; Layout.preferredHeight: M.AppMetrics.dialogParts.rvtPreview
             Layout.alignment: Qt.AlignTop
             visible: !!(root.state.rvtInfo && root.state.rvtInfo.preview)
             color: Theme.colors.hover; radius: Theme.radius.CONTROL
@@ -72,7 +72,7 @@ ColumnLayout {
         visible: root.read
         spacing: Theme.space.L
         Rectangle {
-            Layout.preferredWidth: M.ControlMetrics.dialogParts.ifcPreview; Layout.preferredHeight: M.ControlMetrics.dialogParts.ifcPreview
+            Layout.preferredWidth: M.AppMetrics.dialogParts.ifcPreview; Layout.preferredHeight: M.AppMetrics.dialogParts.ifcPreview
             Layout.alignment: Qt.AlignTop
             color: Theme.colors.hover; radius: Theme.radius.CONTROL
             IfcPreview { anchors.fill: parent; backend: root.backend }
@@ -86,7 +86,7 @@ ColumnLayout {
                 RowLayout {
                     required property var modelData
                     Layout.fillWidth: true; spacing: Theme.space.M
-                    M.ReadableText { text: modelData.label; textStyle: "secondary"; Layout.preferredWidth: M.ControlMetrics.dialogParts.factLabel; wrapMode: Text.WordWrap; Layout.alignment: Qt.AlignTop }
+                    M.ReadableText { text: modelData.label; textStyle: "secondary"; Layout.preferredWidth: M.AppMetrics.dialogParts.factLabel; wrapMode: Text.WordWrap; Layout.alignment: Qt.AlignTop }
                     M.ReadableText { text: modelData.value; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                 }
             }

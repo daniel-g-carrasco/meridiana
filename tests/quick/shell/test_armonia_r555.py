@@ -199,11 +199,21 @@ class Harmony(unittest.TestCase):
         # what the click on a sub-field's mark asks of the checks (Plan.qml's mark -> plan.markClick -> markClicked)
         self.win.runCommand('focus_checks')
         pump(500)
-        self.assertEqual(self.find('checkOpened'), None)
+        checks = self.host.parts.controllers['checks']
+        checks.selectRow(-1)
+        pump(100)
+        tokens = self.host.engine.rootContext().contextProperty('themeTokens')
+        selected = QColor(tokens.property('colors')['select_bg']).name()
+
+        def chosen():
+            return [o for o in self.items() if o.objectName().startswith('checks-row-')
+                    and QColor(o.property('color')).name() == selected]
+        self.assertEqual(chosen(), [])
         self.host.plan.markClicked.emit('site', '')
         pump(800)
-        opened = [o for o in self.items() if o.objectName() == 'checkOpened']
-        self.assertEqual(len(opened), 1)
+        # R793: the check opened is the row chosen in the table, on the ground of the rows chosen in every list
+        self.assertGreaterEqual(checks.currentIndex, 0)
+        self.assertEqual(len(chosen()), 1)
 
 
 if __name__ == '__main__':

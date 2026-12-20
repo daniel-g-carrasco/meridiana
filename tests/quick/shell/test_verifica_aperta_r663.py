@@ -1,4 +1,4 @@
-"""A check opened from its mark or from This object can be deselected (R663/R675)."""
+"""A check opened from its mark is the row chosen in the table, and can be let go (R663/R675, the table of R793)."""
 import os
 import tempfile
 import unittest
@@ -54,18 +54,25 @@ class CheckOpened(unittest.TestCase):
                 pending.extend(o.childItems())
         return out
 
-    def opened(self):
-        return [o for o in self.items() if o.objectName() == 'checkOpened']
+    def find(self, name):
+        return next((o for o in self.items() if o.objectName() == name), None)
+
+    def chosen(self):
+        """The rows drawn with the ground of the row chosen (the same as every list's, R663)."""
+        tokens = self.host.engine.rootContext().contextProperty('themeTokens')
+        selected = QColor(tokens.property('colors')['select_bg']).name()
+        return [o for o in self.items() if o.objectName().startswith('checks-row-')
+                and QColor(o.property('color')).name() == selected]
 
     def key(self, key):
         QTest.keyClick(self.win, key)
         pump(150)
 
-    def open_fixture(self, from_object_filter=False):
+    def open_fixture(self):
         checks = self.host.parts.controllers['checks']
         self.win.showPhase('model')
         pump(800)
-        checks.showSubset([])
+        checks.selectRow(-1)
         checks.show_items([
             Item('warn', 'layout', 'Another object', target=('building', 'other')),
             Item('warn', 'layout', 'Marked object', target=('building', 'b1'), detail='Fixture detail'),
@@ -74,45 +81,32 @@ class CheckOpened(unittest.TestCase):
         self.win.runCommand('focus_checks')
         self.win.property('workspaceItem').setProperty('bottomExtent', 300)
         pump(500)
-        if from_object_filter:
-            button = next(o for o in self.items() if o.objectName() == 'checks-object')
-            click(self.app, self.win, point(button))
-        else:
-            self.host.plan.selectMark('building', 'b1')
-        wait_for(lambda: len(self.opened()) == 1, 5)
-        self.assertEqual(self.opened()[0].parentItem().parentItem().objectName(), 'checks-row-1')
+        self.host.plan.selectMark('building', 'b1')
+        wait_for(lambda: len(self.chosen()) == 1, 5)
+        self.assertEqual(checks.currentIndex, 1)
         return checks
 
     def test_mark_keeps_other_messages_visible(self):
         checks = self.open_fixture()
-        self.assertFalse(checks.objectOnly)
-        self.assertEqual([r['text'] for r in checks.rows if not r['header']], ['Another object', 'Marked object'])
-        ground = self.opened()[0]
-        tokens = self.host.engine.rootContext().contextProperty('themeTokens')
-        self.assertEqual(QColor(ground.property('color')).name(), QColor(tokens.property('colors')['select_bg']).name())
+        # the object's check first (R793, in place of «This object»), the other one still there
+        self.assertEqual([r['text'] for r in checks.rows], ['Marked object', 'Another object'])
+        self.assertEqual(self.chosen()[0].objectName(), 'checks-row-0')
 
-    def dismiss(self, gesture, from_object_filter=False):
-        checks = self.open_fixture(from_object_filter)
-        rows = checks.rows
-        list_item = next(o for o in self.items() if o.objectName() == 'checks-list')
-        if gesture == 'reclick':
-            row = self.opened()[0].parentItem().parentItem()
-            click(self.app, self.win, point(row, 12, 12))
-        elif gesture == 'escape':
-            wait_for(list_item.hasActiveFocus, 5)
+    def dismiss(self, gesture):
+        checks = self.open_fixture()
+        rows = [r['itemIndex'] for r in checks.rows]
+        table = self.find('checks-list')
+        view = self.find('checks-view')
+        if gesture == 'escape':
+            wait_for(table.hasActiveFocus, 5)
             self.key(Qt.Key.Key_Escape)
         else:
-            self.assertLess(list_item.property('contentHeight'), list_item.height() - 8)
-            click(self.app, self.win, point(list_item, y=list_item.height() - 4))
+            self.assertLess(view.property('contentHeight'), view.height() - 8)
+            click(self.app, self.win, point(view, y=view.height() - 4))
         pump(150)
-        self.assertEqual(self.opened(), [], gesture)
-        page = next(o for o in self.items() if o.objectName() == 'checks-page')
-        self.assertFalse(page.property('keyboardMode'), gesture)
-        self.assertEqual(checks.objectOnly, from_object_filter)
-        self.assertEqual([r['itemIndex'] for r in checks.rows], [r['itemIndex'] for r in rows])
-
-    def test_mark_deselect_reclick(self):
-        self.dismiss('reclick')
+        self.assertEqual(self.chosen(), [], gesture)
+        self.assertEqual(checks.currentIndex, -1, gesture)
+        self.assertEqual([r['itemIndex'] for r in checks.rows], rows)
 
     def test_mark_deselect_escape(self):
         self.dismiss('escape')
@@ -120,32 +114,25 @@ class CheckOpened(unittest.TestCase):
     def test_mark_deselect_empty_click(self):
         self.dismiss('empty')
 
-    def test_object_filter_deselect_reclick(self):
-        self.dismiss('reclick', from_object_filter=True)
-
-    def test_object_filter_deselect_escape(self):
-        self.dismiss('escape', from_object_filter=True)
-
-    def test_object_filter_deselect_empty_click(self):
-        self.dismiss('empty', from_object_filter=True)
-
-    def test_mark_opens_its_collapsed_group_and_releases_the_object_filter(self):
-        checks = self.open_fixture(from_object_filter=True)
-        checks.toggleGroup('level|warn')
-        self.assertFalse(any(not r['header'] for r in checks.rows))
+    def test_mark_shows_its_level_when_it_was_hidden(self):
+        checks = self.open_fixture()
+        checks.selectRow(-1)
+        checks.toggleLevel('warn')
+        self.assertEqual(checks.rows, [])
         self.host.plan.selectMark('building', 'b1')
-        wait_for(lambda: len(self.opened()) == 1)
-        self.assertFalse(checks.objectOnly)
+        wait_for(lambda: len(self.chosen()) == 1)
         self.assertEqual(checks.currentIndex, 1)
-        self.assertEqual([r['itemIndex'] for r in checks.rows if not r['header']], [0, 1])
+        self.assertIn('warn', checks.shownLevels)
 
-    def test_tab_moves_the_highlight_to_the_next_check(self):
-        self.open_fixture()
-        list_item = next(o for o in self.items() if o.objectName() == 'checks-list')
-        wait_for(list_item.hasActiveFocus, 5)
+    def test_tab_moves_the_choice_to_the_next_check(self):
+        checks = self.open_fixture()
+        table = self.find('checks-list')
+        wait_for(table.hasActiveFocus, 5)
+        self.key(Qt.Key.Key_Tab)
+        self.assertEqual(checks.currentIndex, 0)
+        self.assertEqual(self.chosen()[0].objectName(), 'checks-row-1')
         self.key(Qt.Key.Key_Backtab)
-        self.assertEqual(len(self.opened()), 1)
-        self.assertEqual(self.opened()[0].parentItem().parentItem().objectName(), 'checks-row-0')
+        self.assertEqual(checks.currentIndex, 1)
 
     def test_selection_covers_edges_and_title_keeps_body_weight(self):
         self.host.shell.trigger('phase_plant')
@@ -156,21 +143,18 @@ class CheckOpened(unittest.TestCase):
         checks.show_items([Item('warn', 'layout', 'Fixture check', '', ('building', 'b1'), detail='Fixture detail')])
         checks.showRelated('building', 'b1')
         self.host.plan.markClicked.emit('building', 'b1')
-        wait_for(lambda: len(self.opened()) == 1, 5)
-        ground = self.opened()[0]
-        row = ground
-        while not row.objectName().startswith('checks-row-'):
-            row = row.parentItem()
+        wait_for(lambda: len(self.chosen()) == 1, 5)
+        row = self.chosen()[0]
         index = row.objectName().removeprefix('checks-row-')
-        title = next(o for o in self.items() if o.objectName() == 'checks-text-' + index)
+        title = self.find(f'checks-cell-{index}-1')
         tokens = self.host.engine.rootContext().contextProperty('themeTokens')
         normal = tokens.property('text')['body']['weight']
         pump(80)
         self.assertTrue(any(r.get('related') for r in checks.rows), 'exercise the related title too')
         for expanded in (False, True):
-            data = next(r for r in checks.rows if not r['header'] and str(r['itemIndex']) == index)
+            data = checks.rows[int(index)]
             if bool(data['expanded']) != expanded:
-                checks.toggleDetail(int(index))
+                checks.toggleDetail(data['itemIndex'])
                 pump(80)
             self.assertEqual(title.property('font').weight(), normal)
         result = row.grabToImage()
@@ -180,12 +164,11 @@ class CheckOpened(unittest.TestCase):
         image = result.image()
         ratio = image.width() / row.width()
         selected = QColor(tokens.property('colors')['select_bg'])
-        radius = tokens.property('radius')['CONTROL']
-        for x in (radius + 1, row.width() - radius - 2):
-            for y in (0, row.height() - 1):
+        for x in (1, row.width() / 2):
+            for y in (0, row.height() - 2):
                 with self.subTest(x=x, y=y):
                     self.assertEqual(image.pixelColor(int((x+.5)*ratio), int((y+.5)*ratio)), selected)
-        eye = next(o for o in self.items() if o.objectName() == 'checks-eye-' + index)
+        eye = self.find('checks-eye-' + str(checks.rows[int(index)]['itemIndex']))
         self.assertEqual(eye.width(), eye.height(), 'the common square icon button')
         self.assertEqual(eye.height(), tokens.property('size')['CHIP'])
         self.key(Qt.Key.Key_Escape)

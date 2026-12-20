@@ -148,6 +148,23 @@ class MeasureInThe3DView(unittest.TestCase):
 
     # -- what the tool does in the 3D view -------------------------------------------------------------------------
 
+    def test_drawn_ridge_opens_the_height_in_select(self):
+        self.host.plan.setTool("select")
+        self.host.plan.editor.select("building", "b1")
+        self.app.processEvents()
+        x, y = self.screen((24, 6, RIDGE))
+        self.mouse(QEvent.Type.MouseMove, x, y)
+        self.mouse(QEvent.Type.MouseButtonPress, x, y, LEFT, LEFT)
+        self.mouse(QEvent.Type.MouseButtonRelease, x, y, LEFT)
+        field = self.view.findChild(QObject, "vertexHeight")
+        self.assertTrue(field.isVisible())
+        self.key(Qt.Key_9, "9")
+        self.key(Qt.Key_Return, "\r")
+        project = model.Project.from_json(self.host.plan.session.project.to_json())
+        from meridiana.core.geometry import roof_vertices
+        high = sorted(round(h.z, 3) for h in roof_vertices.handles(project.buildings[0]) if h.z > 6)
+        self.assertEqual(high, [round(RIDGE, 3), 9])
+
     def test_two_corners_give_the_true_length_exact(self):
         a, b = (0, 0, 6), (24, 6, RIDGE)
         self.click(a)
@@ -303,6 +320,27 @@ class MeasureInThe3DView(unittest.TestCase):
 
     def target(self):
         return [round(c, 3) + 0.0 for c in self.bridge.tool.target.point]
+
+    def test_drawn_menu_holds_the_measure(self):
+        self.click((0, 0, 6))
+        self.rest((12, 6, RIDGE))
+        at = self.view.mapToScene(QPointF(*self.screen((12, 6, RIDGE)))).toPoint()
+        QTest.mouseClick(self.window, Qt.RightButton, Qt.ShiftModifier, at)
+        self.assertTrue(_setup.wait_until(self.app, lambda: self.snap_menu().property("opened")))
+        held = self.target()
+        pointer = data(self.view, "[measurePointer.x, measurePointer.y]")
+        entry = self.view.findChild(QObject, "measureSnap-midpoint")
+        QTest.mouseMove(self.window, at - QPointF(42, 30).toPoint())
+        QTest.mouseMove(self.window, entry.mapToScene(entry.boundingRect().center()).toPoint())
+        self.app.processEvents()
+        self.assertTrue(self.snap_menu().property("visible"))
+        self.assertEqual(data(self.view, "[measurePointer.x, measurePointer.y]"), pointer)
+        self.assertEqual(self.target(), held)
+        QTest.keyClick(self.window, Qt.Key_Escape)
+        self.assertTrue(_setup.wait_until(self.app, lambda: not self.snap_menu().property("visible")))
+        self.rest((24, 0, 6))
+        self.assertNotEqual(self.target(), held)
+        self.assertEqual(len(self.bridge.tool.points), 1)
 
     def test_shift_and_the_right_button_open_the_snaps_menu_for_one_point(self):
         self.rest((0, 0, 6))

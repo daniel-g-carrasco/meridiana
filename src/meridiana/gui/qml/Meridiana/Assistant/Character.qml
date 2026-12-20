@@ -68,8 +68,8 @@ Item {
     property real since: Date.now()             // when the expression began (its own small movements)
     property bool greeted: false
     property bool ready: false                  // started (Component.onCompleted): before, nothing is computed
-    implicitWidth: M.ControlMetrics.figure
-    implicitHeight: M.ControlMetrics.figure
+    implicitWidth: M.AppMetrics.figure
+    implicitHeight: M.AppMetrics.figure
 
     function randomBetween(low, high) { return low + Math.random() * (high-low) }
     function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }

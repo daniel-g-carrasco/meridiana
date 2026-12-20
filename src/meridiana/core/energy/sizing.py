@@ -131,6 +131,12 @@ def standing(actual: float, wanted: float) -> int:
     return BELOW_BAND if actual >= 1.0 else UNDER_ONE
 
 
+def off_target(actual: float, wanted: float) -> bool:
+    """Inverters chosen whose DC/AC ratio is out of the band of the one asked (Daniel 10/12/2026: «quando cambia il
+    rapporto DC/AC non succede nulla»): the Plant offers to size them again for it."""
+    return actual > 0 and standing(actual, wanted) != IN_BAND
+
+
 def alternative_row(result: "Result") -> dict:
     """One combination as the window lists it: the fields of a line, in numbers and words."""
     return {"names": _names(result.entries), "ratio": result.ratio, "units": result.units, "ac_w": result.ac_w,
@@ -210,14 +216,14 @@ def _combinations(records: list[dict], units: int, models: int, target_ac: float
 
 
 def _dc_capacity(entries: list[dict]) -> float | None:
-    """The most DC power at STC the inverters of `entries` take, when every one is at a fixed string voltage with
-    its maximum printed (optimizers' rule «opt_dc_max»); None when it is not a hard limit of all of them."""
+    """Aggregate STC ceiling for pruning only. The plant checks the actual power on each unit."""
     total = 0.0
     for e in entries:
         fixed = optimizers.fixed_voltage(e["record"])
-        if fixed is None or not fixed.p_dc_max:
+        limit = fixed.p_dc_max if fixed else InverterSpec.from_record(e["record"]).dc_max_w
+        if not limit:
             return None
-        total += fixed.p_dc_max * e["count"]
+        total += limit * e["count"]
     return total
 
 
@@ -229,7 +235,7 @@ def _candidate(project, entries: list[dict]):
     return candidate
 
 
-def _unit_bounds(project, groups: list, records: list[dict]) -> tuple[int, int]:
+def _unit_bounds(project, groups: list, records: list[dict], cond=None) -> tuple[int, int]:
     """Conservative electrical bounds, independent of the requested DC/AC ratio.
 
     Each active unit needs at least one string. For regular inverters, each string needs at least the smallest
@@ -244,7 +250,7 @@ def _unit_bounds(project, groups: list, records: list[dict]) -> tuple[int, int]:
             p_stc = sum(len(g.placed) * g.module.pmax for g in groups)
             return max(1, math.ceil(p_stc / max(caps) - 1e-9)), count
         return 1, count
-    cond = plant.conditions(project)
+    cond = cond or plant.conditions(project)
     specs = [InverterSpec.from_record(r) for r in records]
     minimum, capacity = count + 1, 0
     for g in groups:
@@ -384,27 +390,8 @@ def _static(rec: dict, pooled: list[list], cond, *, profile_id: str = "it") -> t
                               "({source})").format(group=where, n=n, lo=fewest, opt=best[0].name,
                                                    source=best[2].source)
         else:
-            lo, hi = stringing.series_range(g.module, spec, cond.t_min, cond.t_cell_max, cond.t_cell_cold, profile_id=profile_id)
-            if not lo:
-                cause = _("no series length of {module} fits the MPPT window {vmin} to {vmax} V within {vdc} V "
-                          "(cell from {cold} to {hot} °C, lowest {tmin} °C)").format(
-                    module=g.module.model or where, vmin=number(spec.vmppt_min or 0, 0),
-                    vmax=number(spec.vmppt_max or 0, 0), vdc=number(stringing.voltage_limit(g.module, spec, profile_id=profile_id), 0),
-                    cold=number(cond.t_cell_cold, 0), hot=number(cond.t_cell_max, 0), tmin=number(cond.t_min, 0))
-            elif n < lo:
-                cause = _("{group}: {n} modules, a string needs {lo} to {hi} in series (MPPT from {vmin} V, module "
-                          "Vmp {vmp} V at {hot} °C of cell)").format(
-                    group=where, n=n, lo=lo, hi=hi, vmin=number(spec.vmppt_min or 0, 0),
-                    vmp=number(stringing.vmp_at(g.module, cond.t_cell_max), 1), hot=number(cond.t_cell_max, 0))
-            elif not any(stringing.strings_allowed(g.module, spec, k, profile_id=profile_id) for k in range(spec.mppt_count or 1)):
-                limits = [(spec.current_limit(k, 1), spec._limit(spec.iscmax_per_mppt, k))
-                          for k in range(spec.mppt_count or 1)]
-                cause = _("{module}: no input takes even one string: the input current limits ({limits}) are below "
-                          "the module's Imp {imp} A or Isc x 1.25 = {i} A").format(
-                    module=g.module.model or where, i=number(1.25 * g.module.isc, 2), imp=number(g.module.imp, 2),
-                    limits=", ".join(sorted({f"{number(a, 1) if a else '?'} / {number(b, 1) if b else '?'} A"
-                                             for a, b in limits})))
-            else:
+            lo, cause = plant.input_reason(g, n, where, spec, cond, profile_id=profile_id)
+            if not cause:
                 fewest_all.append(lo)
         if cause:
             causes.append(cause)
@@ -413,9 +400,9 @@ def _static(rec: dict, pooled: list[list], cond, *, profile_id: str = "it") -> t
     return served, (causes[0] if causes else ""), min(fewest_all, default=0)
 
 
-def _static_causes(project, groups: list, records: list[dict]) -> list[tuple[str, str]]:
+def _static_causes(project, groups: list, records: list[dict], cond=None) -> list[tuple[str, str]]:
     """(model, cause) for each model that cannot string some group whatever its quantity (_static)."""
-    cond = plant.conditions(project)
+    cond = cond or plant.conditions(project)
     pooled = _pooled(groups)
     return [(str(rec.get("model") or ""), cause) for rec in records
             for _served, cause, _fewest in [_static(rec, pooled, cond, profile_id=project.regulatory_profile)] if cause]
@@ -423,13 +410,9 @@ def _static_causes(project, groups: list, records: list[dict]) -> list[tuple[str
 
 def _why(out: plant.Plant) -> str:
     """The first thing that keeps a built candidate from being a sizing result, in words."""
-    for s in out.strings:
-        if not plant.acceptable(s):
-            return f"{_('string')} {s.label}: {s.why}"
-    for checks in out.checks.values():
-        for c in checks:
-            if c.level == "fail" or (c.key == "imp_total" and c.level == "warn"):
-                return f"{c.label}: {c.detail}"
+    error = plant.proposal_error(out)
+    if error:
+        return error
     if out.corrections:
         return out.corrections[0]
     if out.left:
@@ -441,8 +424,8 @@ def _names(entries: list[dict]) -> str:
     return " + ".join(f"{e['count']} x {e['record'].get('model', '')}" for e in entries)
 
 
-def _no_choice(project, groups, records, tried: dict, undecided: list, base: str) -> str:
-    found = _static_causes(project, groups, records)
+def _no_choice(project, groups, records, tried: dict, undecided: list, base: str, cond=None) -> str:
+    found = _static_causes(project, groups, records, cond)
     known = {model for model, _cause in found}
     found += [(names, why) for names, why in tried.items() if names.split(" x ", 1)[-1] not in known]
     by_cause: dict = {}
@@ -479,7 +462,7 @@ def time_up(budget) -> str:
 
 
 def choose(project, groups: list, records: list[dict], ratio: float, *, cancelled=None, search=None,
-           partial: bool = False) -> Result:
+           partial: bool = False, t_cell_max_year: float | None = None) -> Result:
     """Size the plant of `project` on its laid `groups`, using only `records` of the brand chosen.
 
     Every candidate is stringed by `plant.build` and checked at the project's temperatures. The first complete
@@ -495,7 +478,7 @@ def choose(project, groups: list, records: list[dict], ratio: float, *, cancelle
     if not usable:
         return Result(reason=_unusable_reason(records) if records else
                       _("No inverter with a nominal AC power and a complete MPPT datasheet is available."))
-    cond = plant.conditions(project)
+    cond = plant.conditions(project, t_cell_max_year)
     pooled = _pooled(groups)
     static = [_static(u["_sizing_record"], pooled, cond, profile_id=project.regulatory_profile) for u in usable]
     reached = set().union(*(served for served, _cause, _fewest in static))
@@ -504,7 +487,7 @@ def choose(project, groups: list, records: list[dict], ratio: float, *, cancelle
         keep = {id(g) for i in reached for g in pooled[i]}
         out_of_reach = sum(len(g.placed) for g in groups if id(g) not in keep)
         result = choose(project, [g for g in groups if id(g) in keep], records, ratio, cancelled=cancelled,
-                        search=search, partial=True)
+                        search=search, partial=True, t_cell_max_year=t_cell_max_year)
         for r in [result, *result.alternatives]:
             if r.ok:
                 r.left += out_of_reach
@@ -513,11 +496,11 @@ def choose(project, groups: list, records: list[dict], ratio: float, *, cancelle
         # some plane is served by no model, whatever the quantities: nothing to search
         return Result(reason=_no_choice(project, groups, records, {}, [], _(
             "No complete string proposal is possible with these inverters: some modules cannot be strung by any "
-            "of them, whatever their quantity.")))
+            "of them, whatever their quantity."), cond))
     usable = [u for u, (served, _cause, _fewest) in zip(usable, static, strict=True) if served]
     p_stc = sum(len(g.placed) * g.module.pmax for g in groups)
     target_ac = p_stc / max(0.1, float(ratio))
-    min_units, max_units = _unit_bounds(project, groups, [r["_sizing_record"] for r in usable])
+    min_units, max_units = _unit_bounds(project, groups, [r["_sizing_record"] for r in usable], cond)
     fewest = [f for served, _cause, f in static if served]
     if fewest and all(f > 0 for f in fewest):
         # every inverter needs at least one string of at least its fewest modules
@@ -550,28 +533,34 @@ def choose(project, groups: list, records: list[dict], ratio: float, *, cancelle
         """The whole check of one combination: a Result when it is valid, None when not; SearchStopped-free."""
         nonlocal evaluated
         capacity = _dc_capacity(entries)
-        if capacity is not None and capacity + 1e-6 < p_stc:
-            return None                 # opt_dc_max fails whatever the strings: no search spent on it
+        if not partial and capacity is not None and capacity + 1e-6 < p_stc:
+            if len(tried) < MAX_CAUSES * 4:
+                tried.setdefault(_names(entries), _("Maximum DC power") + ": " + _("{p} W of {lim} W at STC").format(
+                    p=number(p_stc, 0, grouping=True), lim=number(capacity, 0, grouping=True)))
+            return None
         evaluated += 1
         left = budget.limit - budget.nodes
         if left <= 0:
             return None
         share = budget.part(min(CANDIDATE_STATES, left))
         share.cancelled = stop
-        out = plant.build(_candidate(project, entries), groups=groups, search=share)
+        out = plant.build(_candidate(project, entries), groups=groups, search=share, t_cell_max_year=t_cell_max_year)
         budget.nodes += share.nodes
         if not out.search_complete:
             if not (stop is not None and stop()) and not budget.expired():
                 undecided.append(_names(entries))
             return None
-        if (out.left or not out.strings or not all(plant.acceptable(s) for s in out.strings)
-                or any(c.level == "fail" or (c.key == "imp_total" and c.level == "warn")
-                       for checks in out.checks.values() for c in checks)):
+        if out.strings and plant.unused(out):
+            if len(tried) < MAX_CAUSES * 4:
+                tried.setdefault(_names(entries), _("No string on any input: the inverter has nothing to convert. "
+                                                    "Give at least one string to an input."))
+            return None
+        if out.left or not out.strings or plant.proposal_error(out):
             if len(tried) < MAX_CAUSES * 4:
                 tried.setdefault(_names(entries), _why(out))
             if (partial and out.left and out.strings and len(out.left) < total
                     and all(plant.acceptable(s) for s in out.strings)
-                    and not any(_bad(c) for checks in out.checks.values() for c in checks)):
+                    and not any(plant.blocks_proposal(c) for checks in out.checks.values() for c in checks)):
                 ac = sum(_power(e["record"]) * e["count"] for e in entries)
                 strung = p_stc * (1 - len(out.left) / max(1, total))
                 ratio_strung = strung / ac
@@ -601,9 +590,12 @@ def choose(project, groups: list, records: list[dict], ratio: float, *, cancelle
         best = ranked[0]
         best.alternatives = ranked[1:1 + MAX_ALTERNATIVES]
         best.search_nodes, best.evaluated, best.undecided = budget.nodes, evaluated, undecided
-        if best.standing == UNDER_ONE:
-            best.notes.append(_("The inverter is oversized: DC/AC ratio {ratio}, under 1.").format(
-                ratio=number(best.ratio, 2)))
+        for item in [best, *best.alternatives]:
+            for k, actual in enumerate(item.unit_ratios, 1):
+                if standing(actual, wanted) == UNDER_ONE:
+                    warning = _("The inverter is oversized: DC/AC ratio {ratio}, under 1.").format(
+                        ratio=number(actual, 2))
+                    item.notes.append(f"{plant.unit_label(item.plant.unit(k))}: {warning}")
         if cut_short:
             best.notes.append(cut_short)
         return best
@@ -669,7 +661,7 @@ def choose(project, groups: list, records: list[dict], ratio: float, *, cancelle
               "this is not a proof that none exists.") if undecided else
             _("No complete string proposal was found within the voltage, current and input limits. "
               "The search exhausted the supplied catalogue and the selected geometry constraints."))
-    return Result(reason=_no_choice(project, groups, records, tried, undecided, base), search_nodes=budget.nodes,
+    return Result(reason=_no_choice(project, groups, records, tried, undecided, base, cond), search_nodes=budget.nodes,
                   evaluated=evaluated, search_complete=not undecided, undecided=undecided)
 
 
@@ -690,15 +682,11 @@ def free_keys(project, groups: list, runs: list | None = None) -> list[str]:
     return [f"{g.sfid}/{pm.key}" for g in groups for pm in g.placed if f"{g.sfid}/{pm.key}" not in taken]
 
 
-def _bad(c) -> bool:
-    return c.level == "fail" or (c.key == "imp_total" and c.level == "warn")
-
-
 def _failing_units(out: plant.Plant) -> set:
     """What keeps a plant from being a valid proposal (the rule of «Propose»): the inputs (inverter, input) of its
     strings that fail and the checks (inverter, key, label) that fail."""
     return ({("input", s.inverter, s.mppt) for s in out.strings if not plant.acceptable(s)}
-            | {("check", u, c.key, c.label) for u, checks in out.checks.items() for c in checks if _bad(c)})
+            | {("check", u, c.key, c.label) for u, checks in out.checks.items() for c in checks if plant.blocks_proposal(c)})
 
 
 def _failure(out: plant.Plant, kept: int = 0, before: set = frozenset()) -> str:
@@ -715,7 +703,7 @@ def _failure(out: plant.Plant, kept: int = 0, before: set = frozenset()) -> str:
         return ngettext("{n} module in no string", "{n} modules in no string", len(out.left)).format(n=len(out.left))
     if (not out.strings
             or not all(plant.acceptable(s) or spared(s) for s in out.strings)
-            or any(_bad(c) and ("check", u, c.key, c.label) not in before
+            or any(plant.blocks_proposal(c) and ("check", u, c.key, c.label) not in before
                    for u, checks in out.checks.items() for c in checks)):
         return _why(out) or _("No complete string proposal was found within the voltage, current and input limits.")
     return ""
@@ -792,7 +780,7 @@ def _free_lengths(res: Result, groups: list, project) -> str:
     rules, not the one of the strings there are: said with the range each inverter allows."""
     if res.plant is None or project is None or not res.new_runs:
         return ""
-    cond = plant.conditions(project)
+    cond = plant.conditions(project, res.plant.t_cell_max if res.plant.year else None)
     module_of = {f"{g.sfid}/{pm.key}": g.module for g in groups for pm in g.placed}
     kept = res.runs[:len(res.runs) - len(res.new_runs)]
     parts, theirs = [], set()
@@ -1147,7 +1135,8 @@ def _free_plan(project, groups, records, entries, runs, free, wanted, budget, st
     if not usable:
         return []
     low, high = band(wanted)
-    cond = plant.conditions(project)
+    hot = base.t_cell_max if base.year else None
+    cond = plant.conditions(project, hot)
     strategy = ((project.energy or {}).get("strings") or {}).get("strategy") or schema.Strings.strategy
     joiner = _Joiner(project, groups, strategy, free)
     p_stc = sum(len(g.placed) * g.module.pmax for g in groups)
@@ -1232,18 +1221,18 @@ def _free_plan(project, groups, records, entries, runs, free, wanted, budget, st
                 # the strings as the proposal draws them (optimizers, SolarEdge, or the drawing above fell short)
                 part = budget.part(max(1, min(CANDIDATE_STATES, budget.limit - budget.nodes)))
                 part.cancelled = stop
-                sub = plant.build(_candidate(_with(project, [], []), more), groups=within, search=part)
+                sub = plant.build(_candidate(_with(project, [], []), more), groups=within, search=part, t_cell_max_year=hot)
                 budget.nodes += part.nodes
                 if (not sub.search_complete or not sub.strings or not all(plant.acceptable(s) for s in sub.strings)
-                        or any(_bad(c) for checks in sub.checks.values() for c in checks)):
+                        or any(plant.blocks_proposal(c) for checks in sub.checks.values() for c in checks)):
                     continue
                 laid = [dict(x, inverter=int(x.get("inverter") or 0) + offset) for x in plant.runs_of(sub)]
                 if budget.expired() and result is not None:
                     break
             new_runs = copy.deepcopy(first) + laid
-            out = plant.build(_with(project, entries + more, runs + new_runs), groups=groups)
+            out = plant.build(_with(project, entries + more, runs + new_runs), groups=groups, t_cell_max_year=hot)
             left = {f"{k[0]}/{k[1]}" for k in out.left}
-            if not left <= free or _failure(dataclasses.replace(out, left=[]), len(runs), before):
+            if (more and plant.unused(out, offset)) or not left <= free or _failure(dataclasses.replace(out, left=[]), len(runs), before):
                 continue
             ac_all = sum(u.spec.pac for u in out.units)
             unit_ratio = plant.unit_ratios(out)
@@ -1263,7 +1252,8 @@ def _free_plan(project, groups, records, entries, runs, free, wanted, budget, st
 
 
 def choose_free(project, groups: list, records: list[dict], ratio: float, runs: list | None = None, *,
-                cancelled=None, search=None, enough=None, seconds: float | None = FREE_SECONDS) -> Result:
+                cancelled=None, search=None, enough=None, seconds: float | None = FREE_SECONDS,
+                t_cell_max_year: float | None = None) -> Result:
     """Inverters and strings for the modules in no string only (R522): the designer's strings (`runs`, the project's
     when None) and inverters stay as they are, the modules in none of them are strung by the rules of `choose` and
     of the proposal (the DC/AC band, the brand chosen, the optimizers, R433 and R456 as `plant.proposal` applies them).
@@ -1294,7 +1284,7 @@ def choose_free(project, groups: list, records: list[dict], ratio: float, runs: 
     wanted = max(0.1, float(ratio))
     low, high = band(wanted)
     p_stc = sum(len(g.placed) * g.module.pmax for g in groups)
-    base = plant.build(_with(project, entries, runs), groups=groups)
+    base = plant.build(_with(project, entries, runs), groups=groups, t_cell_max_year=t_cell_max_year)
     offset = sum(1 for u in base.units if u.entry >= 0)
     # what is wrong already in the designer's part is his: said by the checks, never a reason to refuse the free modules
     before = _failing_units(base) if runs else set()
@@ -1314,7 +1304,8 @@ def choose_free(project, groups: list, records: list[dict], ratio: float, runs: 
     if offset:
         share = budget.part(FREE_STATES)
         share.cancelled = stop
-        out = plant.proposal(_with(project, entries, runs), groups=groups, keep=runs, search=share)
+        out = plant.proposal(_with(project, entries, runs), groups=groups, keep=runs, search=share,
+                             t_cell_max_year=t_cell_max_year)
         budget.nodes += share.nodes
         added = [s for s in out.strings if s.run < 0]
         why_inputs = _failure(out, len(runs), before) or ("" if added else _("no input takes a string of them"))
@@ -1322,7 +1313,7 @@ def choose_free(project, groups: list, records: list[dict], ratio: float, runs: 
         clean = (out.search_complete
                  and all(plant.acceptable(s) or (s.run >= 0 and ("input", s.inverter, s.mppt) in before
                                                  and (s.inverter, s.mppt) not in fresh) for s in out.strings)
-                 and not any(_bad(c) and ("check", u, c.key, c.label) not in before
+                 and not any(plant.blocks_proposal(c) and ("check", u, c.key, c.label) not in before
                              for u, checks in out.checks.items() for c in checks))
         if not why_inputs:
             ratios = plant.unit_ratios(out)
@@ -1414,7 +1405,8 @@ def choose_free(project, groups: list, records: list[dict], ratio: float, runs: 
             part = budget.part(budget.limit)
             if budget.deadline is not None:
                 part.deadline = time.monotonic() + max(0.0, budget.deadline - time.monotonic()) / (len(ways) - i)
-            sub = choose(_with(project, [], []), alone, records, ratio, cancelled=stop, search=part, partial=True)
+            sub = choose(_with(project, [], []), alone, records, ratio, cancelled=stop, search=part, partial=True,
+                         t_cell_max_year=t_cell_max_year)
             budget.nodes += part.nodes
             if not sub.ok:
                 why_new = why_new or sub.reason
@@ -1423,7 +1415,8 @@ def choose_free(project, groups: list, records: list[dict], ratio: float, runs: 
             for r in [sub, *sub.alternatives]:
                 added = copy.deepcopy(r.entries)
                 new_runs = copy.deepcopy(first) + [dict(x, inverter=int(x.get("inverter") or 0) + offset) for x in r.runs]
-                out = plant.build(_with(project, entries + added, runs + new_runs), groups=groups)
+                out = plant.build(_with(project, entries + added, runs + new_runs), groups=groups,
+                                  t_cell_max_year=t_cell_max_year)
                 left = {f"{k[0]}/{k[1]}" for k in out.left}
                 if _failure(dataclasses.replace(out, left=[]) if r.left and left <= free else out, len(runs), before):
                     continue
@@ -1437,23 +1430,19 @@ def choose_free(project, groups: list, records: list[dict], ratio: float, runs: 
         if sized_any and not news:
             why_new = _("the inverters added do not pass the checks together with the strings there are")
     if news:
-        fewest = min(r.left for r in news)
-        slack = 2                       # less than a string: the rounding of the lengths, not a way to leave modules
         module = next(g.module for g in groups for pm in g.placed if f"{g.sfid}/{pm.key}" in free)
         # the inverters there are with an input free: one the proposal leaves under the band counts as outside it
         open_units = {u.number for u in base.units if 0 <= u.entry and u.number <= offset and u.fixed is None
                       and _slots(u, runs, module, profile_id=project.regulatory_profile)}
 
         def score(res):
-            # R522 r22-impianto: the fewest modules left (give or take a few), then each inverter that takes a free
-            # module against the band (by inverter, not only on the whole), then the modules left, the whole plant in
-            # the band, the fewer inverters and models added, and the ratios closest to the one asked
+            # Cover every possible module before comparing ratios by inverter and for the plant.
             ratios = plant.unit_ratios(res.plant)
             mine = {int(r.get("inverter") or 0) for r in res.new_runs}
             outside = sum(1 for k in mine if not low - 1e-9 <= ratios.get(k, 0.0) <= high + 1e-9)
             outside += sum(1 for k in open_units - mine if ratios.get(k, 0.0) < low - 1e-9)
             whole = 0 if low - 1e-9 <= res.ratio <= high + 1e-9 else 1
-            return (res.left > fewest + slack, outside, res.left, whole, sum(e["count"] for e in res.added),
+            return (res.left, outside, whole, sum(e["count"] for e in res.added),
                     len(res.added), round(sum(abs(ratios.get(k, 0.0) - wanted) for k in mine), 3),
                     abs(res.ratio / wanted - 1))
         news.sort(key=score)

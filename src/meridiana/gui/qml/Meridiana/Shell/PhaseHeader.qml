@@ -330,20 +330,18 @@ Item {
         spacing: Theme.space.XXS
         M.Segments { objectName: "variantBar"; model: variants.shown
             currentIndex: variants.shown.findIndex(v => v.id === shell.currentVariant)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: variantMenu.open() }
             onActivated: index => shell.chooseVariant(variants.shown[index].id) }
-        M.Button { visible: shell.variants.length>4; text: "…"; flat: true; onClicked: otherVariants.open()
+        M.Button { contextActions: variantMenu; visible: shell.variants.length>4; text: "…"; flat: true; onClicked: otherVariants.open()
             M.Menu { id: otherVariants; y: parent.height
                 Repeater { model: shell.variants.filter(v=>!variants.shown.some(s=>s.id===v.id))
                     M.MenuItem { required property var modelData; text: modelData.text; onTriggered: shell.chooseVariant(modelData.id) }
                 }
             }
         }
-        M.Button { objectName: "variantAdd"; iconName: "plus"; flat: true; tip: L.newVariant
-            padding: M.ControlMetrics.toolPad
-            width: Theme.size.CHIP; height: Theme.size.CHIP; anchors.verticalCenter: parent.verticalCenter
-            contentItem: M.Icon { iconName: "plus"; width: Theme.icon.CONTROL-2; height: width }
+        M.Button { objectName: "variantAdd"; contextActions: variantMenu; iconName: "plus"; flat: true; tip: L.newVariant
+            compact: true; anchors.verticalCenter: parent.verticalCenter
             onClicked: shell.trigger("new_variant") }
-        TapHandler { acceptedButtons: Qt.RightButton; onTapped: variantMenu.open() }
         M.Menu { id: variantMenu; y: variants.height
             M.MenuItem { text: shellTasks.labels.newVariant; onTriggered: shell.trigger("new_variant") }
             M.MenuItem { text: shellTasks.labels.renameVariant; onTriggered: shell.variantRequested("rename") }
@@ -381,6 +379,7 @@ Item {
     Flickable {
         id: toolbar
         objectName: "phaseToolbar"
+        Component.onCompleted: M.ControlMetrics.watchTouchpad(this)
         visible: header.barVisible
         x: header.pad; y: header.rowHeight + header.pad
         width: parent.width-2*x-(trailing.visible ? trailing.width+Theme.space.L : 0); height: parent.height-y-header.metrics.cardPad[3]

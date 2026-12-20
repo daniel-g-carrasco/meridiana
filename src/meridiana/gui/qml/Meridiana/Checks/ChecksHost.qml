@@ -10,9 +10,6 @@ ChecksPage {
         if (candidate) {
             titlePanel = candidate
             candidate.title = Qt.binding(function() { return checksBackend.title })
-            for (const child of candidate.children)
-                if (child.objectName === "checksTitleDrag")
-                    child.width = Qt.binding(function() { return titleWidth })
         }
     }
 }

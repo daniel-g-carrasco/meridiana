@@ -2,6 +2,7 @@ name: Flatpak build
 
 # An installable bundle and its smoke-test report only. Publication and release signing are separate actions.
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: ['**']
@@ -12,6 +13,7 @@ on:
       - 'requirements.txt'
       - 'tools/package_notices.py'
       - 'tools/distribution_inventory.py'
+      - 'tools/release_inventory.py'
       - 'LICENSE'
       - 'ATTRIBUTIONS.md'
   pull_request:
@@ -22,6 +24,7 @@ on:
       - 'requirements.txt'
       - 'tools/package_notices.py'
       - 'tools/distribution_inventory.py'
+      - 'tools/release_inventory.py'
       - 'LICENSE'
       - 'ATTRIBUTIONS.md'
 
@@ -76,6 +79,7 @@ jobs:
           python3 tools/package_notices.py "$verification/bundle/files/share/meridiana"
           python3 tools/distribution_inventory.py flatpak --source-sha "$(git rev-parse HEAD)" \
             --artifact meridiana-linux-x86_64.flatpak --root "$verification/bundle" --output meridiana-flatpak-inventory.json
+          python3 tools/release_inventory.py create --revision "$GITHUB_SHA" --flatpak "$verification/bundle" meridiana-linux-x86_64.flatpak
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2, shared with test.yml
         if: always()
         with:
@@ -83,6 +87,7 @@ jobs:
           path: |
             meridiana-linux-x86_64.flatpak
             meridiana-linux-x86_64.flatpak.sha256
+            meridiana-linux-x86_64.flatpak.inventory.json
             meridiana-flatpak-inventory.json
             smoke/check/check.txt
             smoke/check/check.json

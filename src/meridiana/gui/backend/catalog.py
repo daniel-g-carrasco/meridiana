@@ -30,6 +30,7 @@ READ_TITLE, JUDGE_TITLE = N_("Reading the catalogue"), N_("Checking the products
 SEARCH_TITLE, SHEET_TITLE = N_("Searching the catalogue"), N_("Reading the datasheet")
 PVSYST_TITLE = N_("Reading the PVsyst product")
 from meridiana.gui.backend.catalog_i18n import field_label
+from meridiana.gui.backend.work import finish
 
 PAGE_URL = QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] /
                                   'qml/Meridiana/Catalog/CatalogPage.qml'))
@@ -578,16 +579,18 @@ class CatalogBackend(QObject):
         QThreadPool.globalInstance().start(job)
         self.changed.emit()
 
-    def _end_row(self):
+    def _end_row(self, state='cancelled'):
+        """The row of the request in hand goes, saying how it ended (work.finish): "done" only for an answer taken."""
         row, self._row = self._row, None
         if row is not None:
-            row.end()
+            finish(row, state)
 
     @Slot(int, object, str)
     def _done(self, generation, value, error):
         entry = self._jobs.pop(generation, None)
         if generation == getattr(self, '_row_generation', None):
-            self._end_row()             # its job is over, even when its answer is no longer wanted
+            # its job is over, even when its answer is no longer wanted: then it is not done, nor ticked
+            self._end_row('failed' if error else 'done' if generation == self._generation and entry else 'cancelled')
         if generation != self._generation or entry is None:
             return
         self._busy, self._error = False, error

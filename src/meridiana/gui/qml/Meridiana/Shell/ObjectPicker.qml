@@ -22,7 +22,7 @@ M.Popup {
     readonly property var texts: shell.objectPickerTexts
     readonly property var modes: ["place", "line", "group"]
     readonly property int preferredColumns: 4
-    readonly property real gridWidth: preferredColumns * M.ControlMetrics.modelTile + (preferredColumns - 1) * Theme.space.XS
+    readonly property real gridWidth: preferredColumns * M.AppMetrics.modelTile + (preferredColumns - 1) * Theme.space.XS
     implicitWidth: leftPadding + rightPadding + Math.max(gridWidth + M.ControlMetrics.scrollLane,
                                                          segments.implicitWidth, lineOptions.implicitWidth, groupOptions.implicitWidth)
     width: T.Overlay.overlay ? Math.min(implicitWidth, Math.max(0, T.Overlay.overlay.width - 2 * margins)) : implicitWidth
@@ -43,18 +43,18 @@ M.Popup {
             text: root.mode === "place" ? root.texts.placeHint : root.mode === "line" ? root.texts.lineHint : root.texts.groupHint }
         RowLayout { id: lineOptions; visible: root.mode === "line"; spacing: Theme.space.M
             M.Label { text: root.texts.step }
-            M.NumberField { objectName: "objectStep"; Layout.preferredWidth: M.ControlMetrics.choiceWidth / 2
+            M.NumberField { objectName: "objectStep"; Layout.preferredWidth: M.AppMetrics.choiceWidth / 2
                 value: root.step; minimum: .2; maximum: 200; decimals: 1; unit: "m"; stepSize: .5
                 onValueEdited: value => root.step = value }
             M.CheckBox { text: root.texts.align; checked: root.align; onToggled: root.align = checked }
         }
         RowLayout { id: groupOptions; visible: root.mode === "group"; spacing: Theme.space.M
             M.Label { text: root.texts.radius }
-            M.NumberField { objectName: "objectRadius"; Layout.preferredWidth: M.ControlMetrics.choiceWidth / 2
+            M.NumberField { objectName: "objectRadius"; Layout.preferredWidth: M.AppMetrics.choiceWidth / 2
                 value: root.radius; minimum: .5; maximum: 100; decimals: 1; unit: "m"; stepSize: 1
                 onValueEdited: value => root.radius = value }
             M.Label { text: root.texts.variation }
-            M.NumberField { objectName: "objectVariation"; Layout.preferredWidth: M.ControlMetrics.choiceWidth / 2
+            M.NumberField { objectName: "objectVariation"; Layout.preferredWidth: M.AppMetrics.choiceWidth / 2
                 value: root.variation; minimum: 0; maximum: 100; decimals: 0; unit: "%"; stepSize: 5
                 onValueEdited: value => root.variation = value }
         }
@@ -65,18 +65,18 @@ M.Popup {
                     M.Label { text: parent.modelData.title; textStyle: "group"; condensed: true }
                     Flow { id: grid; width: parent.width; spacing: Theme.space.XS
                         readonly property int columns: Math.max(1, Math.min(root.preferredColumns,
-                            Math.floor((width + spacing) / (M.ControlMetrics.modelTile + spacing))))
+                            Math.floor((width + spacing) / (M.AppMetrics.modelTile + spacing))))
                         readonly property real tileWidth: Math.max(0, Math.floor((width - (columns - 1) * spacing) / columns))
                         Repeater { model: parent.parent.modelData.kinds
                             M.Button { id: tile; required property var modelData; objectName: "objectTile_" + modelData.id
-                                flat: true; width: grid.tileWidth; height: M.ControlMetrics.modelTile
+                                flat: true; width: grid.tileWidth; height: M.AppMetrics.modelTile
                                 padding: Theme.space.XS; tip: modelData.text
                                 // a fence, a hedge or a walkway is one object along the line: it has no «small family»
                                 enabled: root.mode !== "group" || !modelData.line
                                 onClicked: root.choose(modelData.id)
                                 contentItem: Column { spacing: Theme.space.XXS
                                     Image { anchors.horizontalCenter: parent.horizontalCenter
-                                        width: M.ControlMetrics.modelPreview; height: M.ControlMetrics.modelPreview
+                                        width: M.AppMetrics.modelPreview; height: M.AppMetrics.modelPreview
                                         source: tile.modelData.preview; fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true
                                         opacity: tile.enabled ? 1 : .4 }
                                     M.Label { width: parent.width; text: tile.modelData.text; textStyle: "caption"

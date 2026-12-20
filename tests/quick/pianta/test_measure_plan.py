@@ -174,11 +174,11 @@ class MeasureInThePlan(unittest.TestCase):
         elastic = self.window.findChild(QObject, "measureElastic")
         paths = [c for c in elastic.children() if c.property("strokeWidth") is not None]
         self.assertEqual(len(paths), 2)
-        self.assertEqual(paths[1].property("strokeWidth"), value(elastic, "M.ControlMetrics.planDrawStroke"))
-        self.assertEqual(paths[0].property("strokeWidth"), value(elastic, "M.ControlMetrics.planDrawStroke + M.ControlMetrics.planDrawHalo"))
-        self.assertEqual(value(elastic, "JSON.stringify(data[1].dashPattern)"), value(elastic, "JSON.stringify(M.ControlMetrics.planDash)"))
+        self.assertEqual(paths[1].property("strokeWidth"), value(elastic, "M.AppMetrics.planDrawStroke"))
+        self.assertEqual(paths[0].property("strokeWidth"), value(elastic, "M.AppMetrics.planDrawStroke + M.AppMetrics.planDrawHalo"))
+        self.assertEqual(value(elastic, "JSON.stringify(data[1].dashPattern)"), value(elastic, "JSON.stringify(M.AppMetrics.planDash)"))
         guides = self.window.findChild(QObject, "measureGuides")
-        self.assertEqual(value(guides, "data[0].strokeWidth"), value(guides, "M.ControlMetrics.planStroke + M.ControlMetrics.planDrawHalo"))
+        self.assertEqual(value(guides, "data[0].strokeWidth"), value(guides, "M.AppMetrics.planStroke + M.AppMetrics.planDrawHalo"))
         self.assertFalse(self.warnings, self.warnings)
 
     def test_a_simple_measure_is_a_click_and_a_double_click(self):

@@ -493,7 +493,7 @@ def taglia_incolla(g):
 
 @step
 def copia_trascinando(g):
-    """Ctrl held while a building chosen in the left panel is dragged: the copy of move.copy in both windows."""
+    """Alt held while a building chosen in the left panel is dragged: the copy of move.copy in both windows."""
     b, c, target = _plan_on_building(g)
     key = g.session.state_key()
     before = len(g.project.buildings), len(g.project.subfields)
@@ -501,16 +501,16 @@ def copia_trascinando(g):
     g.pilot.tool('tool_move')
     a, z = g.pilot.world(*c), g.pilot.world(*target)
     from PySide6.QtCore import QEvent, Qt
-    ctrl = Qt.KeyboardModifier.ControlModifier
+    alt = Qt.KeyboardModifier.AltModifier
     g.hand.move(*a, 4)
-    g.hand._mouse(QEvent.Type.MouseButtonPress, *a, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, ctrl)
+    g.hand._mouse(QEvent.Type.MouseButtonPress, *a, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, alt)
     g.hand.held = Qt.MouseButton.LeftButton
     for i in range(1, 15):
         x, y = a[0]+(z[0]-a[0])*i/14, a[1]+(z[1]-a[1])*i/14
-        g.hand._mouse(QEvent.Type.MouseMove, x, y, Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, ctrl)
+        g.hand._mouse(QEvent.Type.MouseMove, x, y, Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, alt)
         g.spin(16)
     g.hand.held = Qt.MouseButton.NoButton
-    g.hand._mouse(QEvent.Type.MouseButtonRelease, *z, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, ctrl)
+    g.hand._mouse(QEvent.Type.MouseButtonRelease, *z, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, alt)
     g.pilot.settle(30)
     g.photo('copia_trascinando-dopo')
     after = len(g.project.buildings), len(g.project.subfields)
@@ -564,97 +564,14 @@ def verifiche(g):
     from collections import Counter
     from meridiana.core.rules import checks
     out = {'pannello_aperto': shown}
-    out['conteggi_finestra'] = g.host.shell.checkCounts
     backend = g.host.parts.controllers['checks']
-    out['righe'] = [(r.get('key') if r.get('header') else '', r.get('text')) for r in (backend.property('rows') or [])][:60]
+    out['conteggi_finestra'] = dict(backend.property('counts') or {})
+    out['righe'] = [(r.get('level'), r.get('text')) for r in (backend.property('rows') or [])][:60]
     try:
         items = checks.gather(g.project, g.session.good_results(), g.session.energy, None, True)
         out['nucleo'] = dict(Counter(i.level for i in items))
     except Exception as error:
         out['nucleo'] = repr(error)[:200]
-    return out
-
-
-def overlaps_quick(g):
-    """The rows of the Checks list that are drawn: their places in the list, and which ones overlap."""
-    lst = g.window.findChild(QObject, 'checks-list')
-    if lst is None:
-        found = [i for i in g.pilot.walk() if i.objectName() == 'checks-list']
-        lst = found[0] if found else None
-    if lst is None:
-        return {'errore': 'checks-list non trovata'}
-    content = lst.property('contentItem')
-    top = lst.property('contentY') or 0
-    height = lst.height()
-    rows = []
-    for d in content.childItems():
-        name = d.objectName()
-        if not (name.startswith('checks-group-') or name.startswith('checks-row-')) or not Giro._shown_up(d):
-            continue
-        y = d.y()-top
-        if y+d.height() < 0 or y > height:
-            continue
-        label = ''
-        for c in g.pilot.walk(d):
-            t = c.property('text')
-            if isinstance(t, str) and t and c.isVisible():
-                label = t
-                break
-        rows.append({'nome': name, 'y': round(d.y(), 1), 'alto': round(d.height(), 1), 'testo': label[:60]})
-    rows.sort(key=lambda r: r['y'])
-    bad = []
-    for a, b in zip(rows, rows[1:], strict=False):
-        if b['y'] < a['y']+a['alto']-0.5:
-            bad.append(f"{a['nome']} ({a['y']}+{a['alto']}) sotto {b['nome']} ({b['y']})")
-    headers = [r['testo'] for r in rows if r['nome'].startswith('checks-group-')]
-    doubles = sorted({h for h in headers if headers.count(h) > 1})
-    zero = [r['nome'] for r in rows if r['alto'] < 4]
-    backend = g.host.parts.controllers['checks']
-    model_rows = [(r.get('key') if r.get('header') else '', r.get('text', '')[:60]) for r in (backend.property('rows') or [])]
-    return {'righe': rows, 'sovrapposte': bad, 'intestazioni_doppie': doubles, 'altezza_zero': zero,
-            'delegati_disegnati': len(rows), 'righe_del_modello': len(model_rows), 'modello': model_rows[:40],
-            'lista_visibile': Giro._shown_up(lst)}
-
-
-@step
-def verifiche_gruppi(g):
-    """Every group of the Checks opened and closed with a click on its header; after each click, the rows drawn."""
-    g.show_phase('plant')
-    out = {'passi': [], 'pannello_aperto': g.open_checks()}
-    backend = g.host.parts.controllers['checks']
-    keys = [r.get('key') for r in (backend.property('rows') or []) if r.get('header')]
-    out['gruppi'] = keys
-    for round_ in (1, 2):
-        for key in keys:
-            # the list makes only the rows near its view: the header is brought to the top first, as the wheel would
-            index = next((n for n, r in enumerate(backend.property('rows') or []) if r.get('header') and r.get('key') == key), -1)
-            lst = next((i for i in g.pilot.walk() if i.objectName() == 'checks-list'), None)
-            if lst is not None and index >= 0:
-                from PySide6.QtCore import Q_ARG, QMetaObject
-                QMetaObject.invokeMethod(lst, 'positionViewAtIndex', Q_ARG(int, index), Q_ARG(int, 1))
-                g.spin(500)
-            item = next((i for i in g.pilot.walk() if i.objectName() == 'checks-group-'+key and g.pilot.shown(i)
-                         and Giro._shown_up(i)), None)
-            if item is None:
-                out['passi'].append({'gruppo': key, 'giro': round_, 'clic': 'intestazione non visibile'})
-                continue
-            x, y = g.pilot.centre(item)
-            g.hand.click(x, y)
-            g.spin(900)
-            state = overlaps_quick(g)
-            state.pop('righe', None) if not state.get('sovrapposte') and not state.get('intestazioni_doppie') else None
-            out['passi'].append({'gruppo': key, 'giro': round_, **state})
-            g.photo(f'{g.current}-{round_}-' + key.replace('|', '_'))
-    return out
-
-
-@step
-def verifiche_aree(g):
-    """The same, with the checks grouped by area (Strings, Shading, Production...), as Daniel had them."""
-    g.host.parts.controllers['checks'].setView('area')
-    g.spin(800)
-    out = verifiche_gruppi(g)
-    out['vista'] = 'area'
     return out
 
 
@@ -847,7 +764,7 @@ def import_ifc(g):
 ORDER = ['apertura', 'calcolo_f5', 'producibilita', 'non_aggiornato', 'consumi', 'economia', 'impianto',
          'catalogo_inverter', 'catalogo_ottimizzatori', 'inverter_auto', 'stringhe_auto', 'schede_componenti',
          'selezione_albero', 'selezione_multipla', 'copia_incolla', 'taglia_incolla', 'copia_trascinando',
-         'vista_3d', 'vista_affiancate', 'vista_zoom', 'verifiche', 'verifiche_gruppi', 'verifiche_aree', 'import_ifc', 'salva',
+         'vista_3d', 'vista_affiancate', 'vista_zoom', 'verifiche', 'import_ifc', 'salva',
          'salva_revisione', 'recenti', 'relazione_pdf', 'preferenze', 'tema_scuro', 'testo_grande', 'meridio',
          'scorciatoie_dialogo']
 

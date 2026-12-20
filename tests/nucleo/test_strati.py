@@ -53,7 +53,6 @@ DEBITI: dict[str, str] = {
     "core/model/model.py -> app/exchange/ifc_shade": "the key of the IFC shadows: C7c",
     "core/energy/system.py -> app/exchange/ifc_shade": "the IFC shadows of the year: C7c",
     # small ones (2.5, n. 18-20), C7e
-    "core/rules/checks.py -> app/interface/phases": "the name of a phase in a check: C7e",
     "core/geometry/mesh.py -> app/jobs": "the fallback of module_sides: C7e",
     "data/catalog/personal.py -> app/platform/paths": "the folder of the personal catalogue found by data: C7e",
 }

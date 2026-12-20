@@ -20,9 +20,9 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QByteArray, QObject, Qt, Signal, Slot
-from PySide6.QtGui import QVector3D
-from PySide6.QtQuick3D import QQuick3DGeometry
+from PySide6.QtCore import QObject, Qt, Signal, Slot
+from meridiana_ifc_qt.pieces import ContextGeometry, bytes_of
+from meridiana_ifc.scene import positions
 
 from meridiana.core.compute import resources
 
@@ -45,36 +45,6 @@ def plain(value):
     return value
 
 
-class ContextGeometry(QQuick3DGeometry):
-    """Positions and 32 bit indices only: the normals come from the screen derivatives in View3D/context.frag, so a
-    vertex is shared by all its faces and nothing is doubled."""
-
-    def set_indexed(self, positions: np.ndarray, faces: np.ndarray) -> None:
-        self.set_bytes(*_bytes_of(positions, faces))
-
-    def set_bytes(self, vertices: QByteArray, faces: QByteArray, low, high) -> None:
-        """The data as `_bytes_of` gives it (R548: made ahead in a thread, Qt only takes the arrays here)."""
-        self.clear()
-        self.setVertexData(vertices)
-        self.setIndexData(faces)
-        self.setStride(12)
-        self.setPrimitiveType(self.PrimitiveType.Triangles)
-        a = self.Attribute
-        self.addAttribute(a.Semantic.PositionSemantic, 0, a.ComponentType.F32Type)
-        self.addAttribute(a.Semantic.IndexSemantic, 0, a.ComponentType.U32Type)
-        self.setBounds(QVector3D(*map(float, low)), QVector3D(*map(float, high)))
-        self.update()
-
-
-def _bytes_of(positions, faces):
-    """(vertices, faces, low, high): float32 positions and uint32 indices as Qt's arrays, and the box. No Qt object:
-    it runs in any thread."""
-    p = np.ascontiguousarray(positions, dtype='<f4')
-    f = np.ascontiguousarray(faces, dtype='<u4')
-    low, high = (p.min(0), p.max(0)) if len(p) else (np.zeros(3), np.zeros(3))
-    return QByteArray(p.tobytes()), QByteArray(f.tobytes()), low, high
-
-
 class PreparedInfo(dict):
     """Public counters stay serializable. Each index shares the renderer's byte buffers."""
 
@@ -94,9 +64,7 @@ def prepared(mesh: dict, skip=(), check=None) -> tuple:
         v, f, colour = ifc_mesh.piece(mesh, i, skip)
         if not len(f):
             continue
-        q = np.empty_like(v)                        # mesh.to_qt: x east, y up, z south
-        q[:, 0], q[:, 1], q[:, 2] = v[:, 0], v[:, 2], -v[:, 1]
-        vertices, faces, low, high = _bytes_of(q, f)
+        vertices, faces, low, high = bytes_of(positions(v), f)
         pieces.append((vertices, faces, colour, low, high))
         index = None
         if 'elements' in mesh and 'piece_of' in mesh:

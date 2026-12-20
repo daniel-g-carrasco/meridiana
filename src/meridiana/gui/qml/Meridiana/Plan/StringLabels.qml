@@ -119,7 +119,7 @@ Item {
             var wx=item.x*c+item.y*s,wy=item.x*s-item.y*c,px=zoom*wx,py=zoom*wy
             var best=null
             if(disc || centred) {           // on its point: a string's disc, an inverter's pill
-                var b0={x:px-w/2,y:py-h/2,width:w,height:h,ux:0,uy:0,ox:0,oy:0,leader:0}
+                var b0={x:px-w/2,y:py-h/2,width:w,height:h,ox:0,oy:0,leaderX:0,leaderY:0,leader:0,angle:0}
                 if(hits(b0,used) || hits(b0,avoidBoxes)) continue
                 best=b0
             } else {
@@ -130,11 +130,29 @@ Item {
                 if(ny>1e-9 || (Math.abs(ny)<=1e-9 && nx<0)) { nx=-nx; ny=-ny }    // the upper side of the screen first
                 var ways=isName ? [[nx,ny,0],[-nx,-ny,0],[-tx,-ty,0],[nx,ny,1],[-nx,-ny,1],[-tx,-ty,1]]
                                 : [[nx,ny,0],[-nx,-ny,0],[nx,ny,1],[-nx,-ny,1]]
+                // Piano dei ritocchi 10/12/2026, point 3 (variant A, «spillo»): a name is pinned to its string's first
+                // dot. The pill slides along its axis (ax, ay) until its coloured disc stands on the way out from the
+                // point, and its leader runs from the disc to the dot. Every end is in the anchor's upright frame, from
+                // the pill's centre: until then the leader was drawn inside the turned pill with screen offsets, and
+                // with a turned plan it ended beside the pill or across its head.
+                var gap=Theme.annotation.LEADER_GAP,step=Theme.annotation.RING_STEP
+                var ax=Math.cos(direction*Math.PI/180),ay=Math.sin(direction*Math.PI/180)
+                var along=isName ? w/2-Theme.space.XXS-root.disc/2 : 0      // from the pill's centre to its disc
                 for(var j=0;j<ways.length;++j) {
-                    var ux=ways[j][0],uy=ways[j][1],reachOut=Math.abs(ux*tx+uy*ty)*w/2+Math.abs(-ux*ty+uy*tx)*h/2
-                    var dist=reachOut+7+ways[j][2]*(h+4)
-                    var b={x:px+ux*dist-w/2,y:py+uy*dist-h/2,width:w,height:h,ux:ux,uy:uy,ox:ux*dist,oy:uy*dist,
-                           leader:dist-reachOut-5}
+                    var ux=ways[j][0],uy=ways[j][1],ring=ways[j][2]*(h+step),ox,oy,sx,sy,lead
+                    if(isName) {
+                        var q=ux*ax+uy*ay
+                        if(q<-0.5) continue             // the disc at the far end: its pin would cross the pill
+                        var dd=(q>0.5 ? Theme.space.XXS+root.disc/2 : h/2)+gap+ring
+                        ox=ux*dd+ax*along; oy=uy*dd+ay*along
+                        sx=-ax*along-ux*root.disc/2; sy=-ay*along-uy*root.disc/2; lead=dd-root.disc/2
+                    } else {
+                        var reachOut=Math.abs(ux*tx+uy*ty)*w/2+Math.abs(-ux*ty+uy*tx)*h/2,dist=reachOut+gap+ring
+                        ox=ux*dist; oy=uy*dist
+                        sx=-ux*reachOut; sy=-uy*reachOut; lead=dist-reachOut-Theme.annotation.LEADER_SHORT
+                    }
+                    var b={x:px+ox-w/2,y:py+oy-h/2,width:w,height:h,ox:ox,oy:oy,leaderX:sx,leaderY:sy,leader:lead,
+                           angle:Math.atan2(-uy,-ux)*180/Math.PI}
                     b.bounds=M.PillPlace.rotatedBox(b.x,b.y,w,h,direction)
                     if(hits(b.bounds,used) || hits(b.bounds,avoidBoxes)) continue
                     b.dots=covered(b.bounds)
@@ -143,8 +161,8 @@ Item {
                 }
                 if(best===null) {
                     if(isName || item.number!==1) continue      // names and numbers between others make way, as before
-                    best={x:px+nx*(h/2+7)-w/2,y:py+ny*(h/2+7)-h/2,width:w,height:h,ux:nx,uy:ny,
-                          ox:nx*(h/2+7),oy:ny*(h/2+7),leader:2}
+                    best={x:px+nx*(h/2+gap)-w/2,y:py+ny*(h/2+gap)-h/2,width:w,height:h,ox:nx*(h/2+gap),
+                          oy:ny*(h/2+gap),leaderX:0,leaderY:0,leader:0,angle:0}
                 }
             }
             used.push(best)
@@ -153,8 +171,7 @@ Item {
             // layout and the pointer only. A pill that keeps its side at another zoom is the same row (pillRow)
             out.push({index:ordered[k].index,direction:direction,bounds:best.bounds,x:best.x,y:best.y,wx:wx,wy:wy,
                       ox:best.ox,oy:best.oy,width:w,height:h,symbol:symbol,item:item,disc:disc,
-                      leaderX:w/2+best.ux*5-best.ox,leaderY:h/2+best.uy*5-best.oy,leader:best.leader,
-                      angle:Math.atan2(best.uy,best.ux)*180/Math.PI})
+                      leaderX:best.leaderX,leaderY:best.leaderY,leader:best.leader,angle:best.angle})
         }
         return out
     }
@@ -264,6 +281,7 @@ Item {
     FontMetrics { id: metrics; font.family: Theme.fontFamily; font.pixelSize: Theme.annotation.LABEL_SIZE }
 
     component PillAnchor: Item {
+        id: anchor
         required property var modelData
         property bool shown: true
         visible: shown && modelData.item.kind!==""
@@ -271,10 +289,65 @@ Item {
         x: modelData.wx*plan.settledZoom+modelData.ox
         y: modelData.wy*plan.settledZoom+modelData.oy
         transform: followInk
-        Pill { modelData: parent.modelData; shown: parent.shown }
+        // The leader, from (leaderX, leaderY), `leader` long, at `angle` degrees: three plain rectangles, which join
+        // the drawing's batches (a Shape of two paths for each pill until then). A name's in its string's colour and
+        // as thick as the strings' paths (Annotation.STRING_PATH), a number's in the labels' ink.
+        readonly property bool led: modelData.leader > 3
+        readonly property bool pin: modelData.item.kind==="name"
+        readonly property point along: Qt.point(Math.cos(modelData.angle*Math.PI/180), Math.sin(modelData.angle*Math.PI/180))
+        readonly property real thick: pin ? Theme.annotation.STRING_PATH : Theme.annotation.STROKE
+        readonly property color ink: pin ? modelData.item.colour : backend.planColors.label_fg
+        // Piano dei ritocchi 10/12/2026, points 2 and 3: the leader and the state's sign beside the pill, in this
+        // upright frame. The leader's halo under the pill, its stroke over it: a name's stroke goes on into its disc
+        // and ends on the string's first dot, drawn again over it, so disc, leader and dot are one shape in the
+        // string's colour (the finish «pallino e gambo», chosen on the enlarged drafts of the joint).
+        // the halo, round at both ends, under the pill
+        Rectangle {
+            visible: anchor.led
+            readonly property real across: anchor.thick+2*Theme.annotation.HALO_EXTRA
+            width: modelData.leader+across; height: across; radius: across/2
+            x: modelData.leaderX+anchor.along.x*modelData.leader/2-width/2
+            y: modelData.leaderY+anchor.along.y*modelData.leader/2-height/2
+            rotation: modelData.angle
+            color: Qt.rgba(0, 0, 0, Theme.annotation.HALO_ALPHA); antialiasing: true
+        }
+        Pill { id: pill; modelData: parent.modelData; shown: parent.shown }
+        // the stroke over the pill; a name's goes on into its disc
+        Rectangle {
+            objectName: "stringLeader"
+            visible: anchor.led
+            readonly property real inset: anchor.pin ? root.disc/2 : 0
+            readonly property point start: Qt.point(modelData.leaderX, modelData.leaderY)
+            readonly property point end: Qt.point(modelData.leaderX+anchor.along.x*modelData.leader,
+                                                  modelData.leaderY+anchor.along.y*modelData.leader)
+            width: modelData.leader+inset; height: anchor.thick
+            x: modelData.leaderX+anchor.along.x*(modelData.leader-inset)/2-width/2
+            y: modelData.leaderY+anchor.along.y*(modelData.leader-inset)/2-height/2
+            rotation: modelData.angle
+            color: anchor.ink; antialiasing: true
+        }
+        // a name's: its string's first dot again, over the end of the stroke and of its halo
+        Rectangle {
+            visible: anchor.led && anchor.pin
+            width: Theme.annotation.POINT; height: width; radius: width/2
+            x: modelData.leaderX+anchor.along.x*modelData.leader-width/2
+            y: modelData.leaderY+anchor.along.y*modelData.leader-height/2
+            color: anchor.ink; antialiasing: true
+        }
+        PlanSymbol {
+            // upright, in the middle of the pill's round end: inside the turned pill it was an image of 13 px turned
+            // and sampled without smoothing, its edge in steps (16.png); upright, the icon's own snap puts it on the
+            // pixels
+            readonly property real turn: pill.rotation*Math.PI/180
+            readonly property real reach: pill.endX+pill.end/2-pill.width/2
+            visible: pill.end>0; size: pill.end; round: true
+            x: pill.x+pill.width/2+Math.cos(turn)*reach-width/2
+            y: pill.y+pill.height/2+Math.sin(turn)*reach-height/2
+            name: root.stateSign(modelData.item.state)
+            shapes: backend.statusSymbols
+        }
     }
     component Pill: M.LengthPill {
-        id: pill
         required property var modelData
         property bool shown: true
         readonly property bool isName: modelData.item.kind==="name"
@@ -291,20 +364,6 @@ Item {
         value: modelData.item.text; whole: !modelData.disc
         badgeShown: isName; badgeFill: modelData.item.colour || "transparent"; badgeLine: backend.planColors.label_fg
         end: modelData.symbol
-        M.ViewStroke {
-            visible: modelData.leader > 3
-            x: modelData.leaderX; y: modelData.leaderY
-            points: [Qt.point(0,0), Qt.point(modelData.leader,0)]
-            transformOrigin: Item.TopLeft
-            rotation: modelData.angle - pill.rotation
-            ink: backend.planColors.label_fg
-        }
-        PlanSymbol {
-            visible: pill.end>0; size: pill.end; round: true
-            x: pill.endX; y: (pill.height-height)/2
-            name: root.stateSign(modelData.item.state)
-            shapes: backend.statusSymbols
-        }
         // No MouseArea: a label lies over the modules and the click belongs to the module under it, as in the
         // Widgets plan (06/11/2026). The string is chosen from the Plant panel or by clicking its modules.
     }

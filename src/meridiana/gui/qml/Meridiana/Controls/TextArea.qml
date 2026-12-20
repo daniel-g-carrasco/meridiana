@@ -19,6 +19,7 @@ T.TextArea {
     C.ContextMenu.menu: TextMenu { actions: textCommands }
     function openTextMenu(x, y) { const menu = C.ContextMenu.menu; if (!menu.visible) menu.popup(root, x, y) }
     onPressAndHold: event => root.openTextMenu(event.x, event.y)
+    ContextTap { onRequested: position => root.openTextMenu(position.x, position.y) }
 
     Loader { active: textCommands.pasteError !== ""
         sourceComponent: ToolTip { parent: root; text: textCommands.pasteError; visible: root.hovered } }

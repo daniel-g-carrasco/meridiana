@@ -231,13 +231,6 @@
     "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
   },
   {
-    "path": "app/view/gizmo.py",
-    "symbol": "step",
-    "text": "\"\"\"The step of a drag: \"move\" in metres or \"angle\" in degrees. With the snaps (F3) the coarse one, the fine one",
-    "count": 1,
-    "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
-  },
-  {
     "path": "core/energy/components.py",
     "symbol": "ModuleSpec",
     "text": "max_series_fuse: float | None = None     # A, I_MOD_MAX_OCPR of CEI 64-8/7 (712.3.22)",
@@ -509,13 +502,6 @@
     "text": "shade the obstacles cast, the strings' checks of CEI 64-8/7, what the connection asks, the production's",
     "count": 1,
     "reason": "Historical or geometric explanation in a comment/docstring; executable physical algorithms and persisted field meanings stay common, while operative national decisions and displayed references use the selected profile."
-  },
-  {
-    "path": "core/rules/checks.py",
-    "symbol": "grouped",
-    "text": "\"\"\"The items in sections. By level, in the order of LEVELS (F2, the default; what passed closed); by object,",
-    "count": 1,
-    "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
   },
   {
     "path": "core/rules/checks.py",
@@ -1697,13 +1683,6 @@
     "path": "gui/qml/Meridiana/Controls/ComboBox.qml",
     "symbol": "<qml>",
     "text": "// R21-F2: the one drop-down of the program (it was five: ComboBox, ResultChoice, PropertyChoice, PlantChoice,",
-    "count": 1,
-    "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
-  },
-  {
-    "path": "gui/qml/Meridiana/Controls/ControlMetrics.qml",
-    "symbol": "<qml>",
-    "text": "// R21-F2: how far a drop-down list grows (M.ComboBox's popup): as wide as its longest label up to menuWide (the",
     "count": 1,
     "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
   },

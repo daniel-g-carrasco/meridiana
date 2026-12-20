@@ -23,12 +23,32 @@ from .index_refresh import IndexRefresh
 from .parts import Part, QML
 from .report import ReportBackend
 from .settings import SettingsBackend
+from .work import finish
 
 
 class FilePart(QObject):
     changed = Signal()
     exportRequested = Signal()
     logoRequested = Signal()
+
+    @Slot(str, object, bool, str)
+    def _folder_job(self, path, data, legacy, error):
+        if self._closed or str(self.session.path) != path:
+            return
+        if error:
+            self.host.shell.show_notice(error)
+        if not data:
+            return
+        jid = data["job"]["id"]
+        job = self.registry.job(jid)
+        if not job or job["reserved"] or job["code"] != data["job"]["code"]:
+            return
+        if legacy:
+            self.registry.request_manifest(Path(path).parent, jid)
+        project = self.session.project
+        if not project.job_id and not project.reserved and not self.session.dirty():
+            self.session.amend(lambda p: setattr(p, "job_id", jid))
+            self.session.mark_saved()
 
     def __init__(self, engine, session, cache, host):
         super().__init__()
@@ -56,7 +76,11 @@ class FilePart(QObject):
         work = getattr(host, 'work', None)
         self.catalog = BrowseCatalog(session, self, center=getattr(work, 'center', None), work_slot="file_catalog", load_on_open=True)
         self.catalog.chosen.connect(self._preview_module_chosen)
-        self.registry = Registry(self.paths.data / 'registry.sqlite3')
+        previous = self.paths.data / 'registry.sqlite3'
+        if getattr(host, 'shared_registry', False):
+            self.registry = Registry.open_shared('meridiana', previous)
+        else:
+            self.registry = Registry(previous, legacy_prefix='meridiana')
         # R151: the index of the registered projects, scanned again at the start, after an open, a save and a change
         # in Clients and jobs (the Widgets window did it in MainWindow._refresh_index)
         self.index = IndexRefresh(self.registry, lambda text: self.host.shell.show_notice(text), self)
@@ -74,6 +98,9 @@ class FilePart(QObject):
                                     sun_map=getattr(getattr(host, 'sun_map', None), 'sun', None))
         self.dialogs = DialogsBackend(session, self.cfg, self.paths, center=getattr(work, 'center', None))
         self.dialogs.set_registry(self.registry)
+        page = self.dialogs.registry_page
+        page.found.connect(self._folder_job)
+        self.files.inspect_folder = page.inspect
         self.dialogs.created.connect(self.files.createProject)
         self.dialogs.projectReady.connect(self.files.replaceProject)
         self.dialogs.placementRequested.connect(self.place)
@@ -105,7 +132,8 @@ class FilePart(QObject):
                                 filesActions=self.actions, fileCatalogBackend=self.catalog).items():
             context.setContextProperty(name, value)
 
-    dialogVisible = Property(bool, lambda self: self._dialog_visible, notify=changed)
+    # The module picker temporarily takes the form's place without cancelling its pending changes.
+    dialogVisible = Property(bool, lambda self: self._dialog_visible and not self._catalog_visible, notify=changed)
     catalogVisible = Property(bool, lambda self: self._catalog_visible, notify=changed)
     catalogChoosing = Property(bool, lambda self: self.catalog.choosing, notify=changed)
 
@@ -150,6 +178,8 @@ class FilePart(QObject):
         from .update_check import UpdateCheck
         self.update_check = UpdateCheck(self)        # r28: the check by itself of the Windows package
         self.update_check.start()
+        if self.registry.migration_error:
+            self.host.shell.show_notice(self.dialogs.registry_page.warnings(), 0, 'error')
         QTimer.singleShot(0, self, self.index.refresh)
 
     @Slot()
@@ -190,13 +220,14 @@ class FilePart(QObject):
         self._end_row()
         self._row = work.center.adopt(text, slot='file') if work is not None else None
 
-    def _end_row(self):
+    def _end_row(self, state='cancelled'):
+        """The row of the save or the opening goes, saying how it ended (work.finish)."""
         row, self._row = getattr(self, '_row', None), None
         if row is not None:
-            row.end()
+            finish(row, state)
 
     def work_ended(self, kind, name, reason):
-        self._end_row()
+        self._end_row('failed' if reason else 'done')
         shell = self.host.shell
         if reason and kind == 'save':
             shell.show_notice(_('{file} is not saved: {reason}. Save it elsewhere with «Save as…» or free the folder '
@@ -208,7 +239,7 @@ class FilePart(QObject):
 
     def work_saved(self, path):
         """Every save of the window ends here, in the background or not (the confirmation before quitting)."""
-        self._end_row()
+        self._end_row('done')
         self.host.shell.show_notice(_('Saved at {time}: {file}').format(
             time=datetime.now().strftime('%H:%M'), file=Path(path).name), self.DONE_MS, 'done')
 

@@ -9,7 +9,9 @@ saying so. On Windows the rename is tried again for a moment when it is
 refused (replace_patiently).
 
 For a file of the app's own that is updated in place (settings, a project,
-a cache). A file made for the user that must never take the place of one
+a cache). A throwaway file rewritten often (a status read by another
+program, every second) is written with durable=False: still whole or not
+at all, without waiting for the disk each time. A file made for the user that must never take the place of one
 already there goes through files.py.
 """
 
@@ -42,21 +44,6 @@ def replace_patiently(tmp: str | os.PathLike, path: str | os.PathLike) -> None:
     os.replace(tmp, path)
 
 
-def _checked_backup(path: Path, backup: Path, backup_ok: Callable[[Path], bool]) -> None:
-    """Copy path beside backup and promote the copy only when backup_ok accepts it."""
-    fd, temporary = tempfile.mkstemp(prefix=f".{backup.name}.", suffix=".tmp", dir=path.parent)
-    staged = Path(temporary)
-    try:
-        with os.fdopen(fd, "wb") as destination, path.open("rb") as source:
-            shutil.copyfileobj(source, destination)
-            destination.flush()
-            os.fsync(destination.fileno())
-        if backup_ok(staged):
-            replace_patiently(staged, backup)
-    finally:
-        staged.unlink(missing_ok=True)
-
-
 def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, backup_optional: bool = False, *,
                backup_ok: Callable[[Path], bool] | None = None) -> None:
     """`data` as JSON in `path`, whole or not at all; the file as it was
@@ -80,7 +67,9 @@ def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, back
                 # a backup that is the file itself (a hard link left by a save that stopped
                 # half way) holds what it must already: Windows refuses to copy a file on itself
                 if backup_ok is not None:
-                    _checked_backup(path, backup, backup_ok)
+                    with staged_bytes(backup, path) as staged:
+                        if backup_ok(staged):
+                            replace_patiently(staged, backup)
                 elif not (backup.exists() and os.path.samefile(path, backup)):
                     shutil.copy2(path, backup)
             except shutil.SameFileError:
@@ -96,24 +85,34 @@ def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, back
 
 
 @contextmanager
-def staged_bytes(path: Path, data: bytes) -> Iterator[Path]:
-    """Yield a flushed temporary file beside path and clean it up on exit."""
+def staged_bytes(path: Path, data: bytes | Path, *, durable: bool = True) -> Iterator[Path]:
+    """Yield a temporary file beside path, flushed to the disk unless not
+    `durable`, and clean it up on exit."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as f:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
+            if isinstance(data, Path):
+                # Checking a large project's previous save must not hold another copy in memory.
+                with data.open("rb") as source:
+                    shutil.copyfileobj(source, f)
+            else:
+                f.write(data)
+            if durable:
+                f.flush()
+                os.fsync(f.fileno())
         yield Path(tmp)
     finally:
         Path(tmp).unlink(missing_ok=True)
 
 
-def write_bytes(path: Path, data: bytes) -> None:
-    """Write a file whole or not at all, replacing an old file of the same name."""
-    with staged_bytes(path, data) as tmp:
+def write_bytes(path: Path, data: bytes, *, durable: bool = True) -> None:
+    """Write a file whole or not at all, replacing an old file of the same
+    name. `durable=False`: no wait for the disk (no fsync), for a throwaway
+    file rewritten often; after a crash it may be the old one or empty, never
+    half of the new one."""
+    with staged_bytes(path, data, durable=durable) as tmp:
         replace_patiently(tmp, path)
 
 
@@ -128,3 +127,28 @@ def read_json(path: Path) -> tuple[object, str | None]:
             raise
         data = json.loads(backup.read_text(encoding="utf-8"))
         return data, f"{path.name} could not be read ({type(error).__name__}: {error}); the previous save was opened"
+
+
+def try_lock(fd: int) -> bool:
+    """The system's lock on the first byte of an open file, without waiting: False when another process has it."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def unlock(fd: int) -> None:
+    if os.name == "nt":
+        import msvcrt
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_UN)

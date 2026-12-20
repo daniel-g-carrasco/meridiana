@@ -20,8 +20,10 @@ Rectangle {
     // what is shown: a new one (another item, «Previous» too) makes the line arrive again; the same one moving does not
     property var target: null
     property bool active: false
-    // kept while active; otherwise it goes after Theme.highlight.HOLD
+    // kept while active; otherwise it goes after `hold`: Theme.highlight.HOLD, shorter for a confirmation that
+    // leaves nothing lit (DataTable's copy)
     property bool persistent: false
+    property int hold: Theme.highlight.HOLD
     property bool inside: false
     property real edgeLine: 0
     property real progress: 1
@@ -55,6 +57,6 @@ Rectangle {
     }
     onActiveChanged: arrive()
     onTargetChanged: arrive()
-    Timer { interval: Theme.highlight.HOLD; running: root.active && !root.persistent; onTriggered: root.active = false }
+    Timer { interval: root.hold; running: root.active && !root.persistent; onTriggered: root.active = false }
     // Deliberately no input handler: the highlighted control keeps its gestures and focus.
 }

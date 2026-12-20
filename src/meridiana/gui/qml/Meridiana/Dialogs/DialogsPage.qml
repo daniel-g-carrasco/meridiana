@@ -12,7 +12,7 @@ Item {
     readonly property bool rack: backend && backend.kind === "fixed-rack"
     readonly property bool canopy: backend && backend.kind === "canopy"
     readonly property bool geometry: rack || canopy || (!!backend && backend.kind === "template")
-    implicitWidth: M.ControlMetrics.pageSize.dialogs.width
+    implicitWidth: M.AppMetrics.pageSize.dialogs.width
     // the height the content asks: the window takes it when this kind of dialog has no size of its own
     // R586: the content of the window of File (DialogWindow, M.Dialog): its title, its margins and its buttons are the
     // window's
@@ -73,7 +73,7 @@ Item {
             Component {
                 id: registry
                 RegistryPage {
-                    backend: root.backend
+                    backend: root.backend ? root.backend.registryPage : null
                 }
             }
             Component {

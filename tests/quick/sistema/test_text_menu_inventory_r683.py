@@ -36,7 +36,7 @@ class TextInventory(unittest.TestCase):
     def test_semantic_surfaces_have_copy_consumers(self):
         surfaces = ['Assistant/Conversation.qml','Checks/ChecksPage.qml','Controls/HelpBubble.qml',
                     'File/FileSection.qml','Settings/SettingsPage.qml','Dialogs/IfcImportPage.qml',
-                    'Controls/WorkRow.qml','ProjectTree/ProjectTreePage.qml','Plant/PlantStringMenu.qml',
+                    'Controls/WorkWords.qml','ProjectTree/ProjectTreePage.qml','Plant/PlantStringMenu.qml',
                     'Controls/Table.qml','Charts/Chart.qml','Charts/Formula.qml','Charts/Pedigree.qml',
                     'Properties/PedigreeQuantity.qml','Properties/PedigreeFormula.qml','Report/ReportPage.qml',
                     'Charts/BillsGrid.qml','Shell/CloseDialog.qml','Shell/ObjectPicker.qml','View3D/SunBar.qml']

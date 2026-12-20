@@ -15,6 +15,20 @@ ROOT = _setup.ROOT
 EM_DASH = chr(0x2014)       # (never written here as itself: the rule applies to this file too)
 
 
+class LauncherTest(unittest.TestCase):
+    def test_spawn_does_not_start_the_application_again(self):
+        import subprocess
+        import sys
+
+        script = """import runpy, sys
+from unittest.mock import patch
+with patch('meridiana.__main__.main', return_value=7) as main:
+    runpy.run_path(sys.argv[1], run_name='__mp_main__')
+    main.assert_not_called()
+"""
+        subprocess.run([sys.executable, "-c", script, str(_setup.ROOT / 'bin/meridiana')], check=True)
+
+
 class VersionTest(unittest.TestCase):
     def test_the_changelog_and_the_metainfo_know_this_version(self):
         version = meridiana.__version__

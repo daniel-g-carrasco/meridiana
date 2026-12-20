@@ -11,7 +11,7 @@ M.Dialog {
     property var backend
     readonly property string kind: backend ? backend.kind : ""
     // the dialogs whose content fills what it is given have a height of their own; the others take their content's
-    readonly property var size: M.ControlMetrics.dialogSize.file[kind] || M.ControlMetrics.dialogSize.file.other
+    readonly property var size: M.AppMetrics.dialogSize.file[kind] || M.AppMetrics.dialogSize.file.other
     // R628: the size given by hand is kept for each kind of File's window
     sizeKey: kind ? "file-" + kind : ""
     implicitWidth: page.item?.geometry ? M.ControlMetrics.previewDialogWidth : size[0]

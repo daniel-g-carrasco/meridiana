@@ -35,18 +35,18 @@ Item {
         visible: root.count > 1
         x: root.size * 0.725
         y: -root.size * 0.125
-        width: Math.max(root.size * 0.72, countLabel.implicitWidth + 4)
+        width: Math.max(root.size * 0.72, countMetrics.advanceWidth(root.countText) + 4)
         height: root.size * 0.62
         radius: Theme.radius.INNER
         color: Theme.colors.overlay.badge
-        Text {
+        FontMetrics { id: countMetrics; font: countLabel.badgeFont }
+        M.Icon {
             id: countLabel
-            anchors.centerIn: parent
-            text: root.countText
+            anchors.fill: parent
+            badgeText: root.count > 1 ? root.countText : ""
             color: Theme.colors.overlay.white
-            font.family: Theme.fontFamily
-            font.pixelSize: Math.floor(root.size * 0.48)
-            font.bold: true
+            badgeFont: Qt.font({family: Theme.fontFamily, pixelSize: Math.floor(root.size * 0.48),
+                                weight: Font.Bold})
         }
     }
 }

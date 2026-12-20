@@ -28,7 +28,7 @@ setUpModule = _setup.keep_global_state
 class CubeMathTest(unittest.TestCase):
     def setUp(self):
         self.engine = QJSEngine()
-        source = (QML / "CubeMath.js").read_text(encoding="utf-8")
+        source = (QML.parents[1] / "Scene3D" / "CubeMath.js").read_text(encoding="utf-8")
         result = self.engine.evaluate(source.replace(".pragma library", ""))
         self.assertFalse(result.isError(), result.toString())
 

@@ -1,5 +1,6 @@
 """Drawing aids: the point goes where a CAD user expects, and Ctrl lets it go free."""
 
+import math
 import unittest
 
 import _setup  # noqa: F401
@@ -12,6 +13,30 @@ SCALE = 0.05          # metres per pixel: a roof seen at a working zoom
 class Directions(unittest.TestCase):
     def setUp(self):
         self.s = Snapper(tolerance_px=10)
+
+    def test_drawn_extension_and_secondary_side(self):
+        s = Snapper(polar_step=0)
+        s.set_references([((0, 0), (8, 6)), ((8, 6), (8, 16))])
+        r = s.snap((9.62, 7.19), [(1, 3)], .04)
+        self.assertEqual(r.guides[0].kind, "extension")
+        self.assertAlmostEqual(r.point[1], .75 * r.point[0])
+        r = s.snap((8.2, 7.43), [(1, 2)], .04)
+        self.assertEqual(r.guides[0].kind, "parallel")
+        r = s.snap((8.2, 7.43), [(11.8, 2.6)], .04)
+        self.assertEqual(r.guides[0].kind, "perpendicular")
+
+    def test_drawn_median_uses_rotated_edge_and_respects_free(self):
+        s = Snapper()
+        s.set_references([((0, 0), (8, 6))])
+        mid = s.snap((4.1, 3), [], .02)
+        self.assertEqual(mid.kind, "midpoint")
+        guide, = mid.guides
+        self.assertAlmostEqual(8 * (guide.b[0] - guide.a[0]) + 6 * (guide.b[1] - guide.a[1]), 0)
+        self.assertGreater(math.dist(guide.a, guide.b), 1)
+        self.assertFalse(s.snap((4, 3), [], .02, free=True).guides)
+        self.assertFalse(s.snap((4, 3), [], .02, directions=False).guides)
+        far = s.snap((-2, 11.02), [mid.point], .02)
+        self.assertEqual(far.guides[0].kind, "perpendicular")
 
     def test_a_right_angle_from_the_last_side(self):
         r = self.s.snap((10.2, 5.0), [(0.0, 0.0), (10.0, 0.0)], SCALE)

@@ -47,6 +47,7 @@ DIALOG_SLOT = "dialog"
 IMPORT_SLOT = "import_preview"
 UPDATE_DOWNLOAD = N_("Downloading the update")
 from meridiana.app.maps import geocoding
+from meridiana.gui.backend.work import finish
 
 
 class _Signals(QObject):
@@ -85,6 +86,7 @@ def numeric(key, label, low, high, unit="", decimals=2, **options):
 
 
 class DialogsBackend(QObject):
+    registryPage = Property(QObject, lambda self: self.registry_page, constant=True)
     changed = Signal()
     fieldsChanged = Signal()
     created = Signal(dict)
@@ -113,6 +115,10 @@ class DialogsBackend(QObject):
         # the File page alone) has a center of its own, made at the first reading
         self.center, self._own_work = center, None
         self._ifc_unpack = None
+        from .registry_page import RegistryPage
+
+        self.registry_page = RegistryPage(self)
+        self.registry_page.registryChanged.connect(self.registryChanged.emit)
         self.registry = None
         self._kind, self._status, self._busy = "", "", False
         self._state, self._fields = {}, []
@@ -134,7 +140,6 @@ class DialogsBackend(QObject):
             None,
             None,
         )
-        self._pending_import = None
         self._cancel_download = threading.Event()
         self.bindings = {}
         self._release, self._installer = None, None
@@ -184,12 +189,6 @@ class DialogsBackend(QObject):
                 "create": "Create and draw",
                 "client": "New client",
                 "job": "New job",
-                "saveClient": "Save client",
-                "saveJob": "Save job",
-                "import": "Import registry…",
-                "export": "Export registry…",
-                "apply": "Apply import",
-                "folder": "Link folder…",
                 "chooseFile": "Choose the file…",
                 "read": "Read the variants",
                 "use": "Use",
@@ -212,8 +211,6 @@ class DialogsBackend(QObject):
                 "queryHint": "Address, municipality, coordinates or link",
                 "coordinatesHelp": "Latitude, longitude: 45.5226, 9.0300. Paste coordinates or a full map link above, or paste both coordinates into Latitude.",
                 "privacy": "Suggestions come from ISTAT, the registry and recent projects. Search sends the address to OpenStreetMap Nominatim.",
-                "reservedExport": "The registry contains reserved jobs. The JSON file is not encrypted and includes their names, contacts, project paths and folder paths. Write it only where these data may be stored.",
-                "confirmExport": "Export reserved jobs",
                 "zoomIn": "Zoom in",
                 "zoomOut": "Zoom out",
                 "shortcutsSearch": "Search a command or a key",
@@ -229,7 +226,7 @@ class DialogsBackend(QObject):
         }
 
     def set_registry(self, registry):
-        self.registry = registry
+        self.registry = self.registry_page.registry = registry
         if self._kind:
             self.refreshRegistry("")
 
@@ -447,7 +444,7 @@ class DialogsBackend(QObject):
             self.filterShortcuts("")
         elif kind == "registry":
             self._state.update(title=_("Clients and jobs"))
-            self.refreshRegistry("")
+            self.registry_page.refreshRegistry("")
         elif kind in ("ifc", "pvsyst"):
             self._state["title"] = (
                 _("Import an IFC model")
@@ -557,7 +554,7 @@ class DialogsBackend(QObject):
         if handle is not None:
             handle.cancel()
         for row in self._rows.values():
-            row.end()
+            finish(row, 'cancelled')
         self._rows.clear()
         self._cancel_download.set()
         self._place_timer.stop()
@@ -571,7 +568,6 @@ class DialogsBackend(QObject):
         if self._map is not None:
             self._map.pause()
         self._busy = False
-        self._pending_import = None
         self._ifc_found = self._ifc_plan = self._pv_project = self._pv_result = None
         self._kind = ""
         if emit:
@@ -1154,8 +1150,9 @@ class DialogsBackend(QObject):
     def _job_done(self, token, generation, value, error):
         self._jobs.pop(token, None)
         row = self._rows.pop(token, None)
-        if row is not None:
-            row.end()
+        if row is not None:     # done only when its answer is the one taken (work.finish)
+            finish(row, 'failed' if error else 'done' if generation == self._generation and token == self._latest_job
+                   else 'cancelled')
         callback = self._callbacks.pop(token, None)
         if generation != self._generation or token != self._latest_job:
             return
@@ -1689,118 +1686,6 @@ class DialogsBackend(QObject):
                 ]
         self.fieldsChanged.emit()
         self.changed.emit()
-
-    def _registry_action(self, function):
-        if self.registry is None:
-            self._status = _("No registry is open.")
-            self.changed.emit()
-            return False
-        try:
-            function()
-        except (ValueError, OSError) as error:
-            self._status = str(error)
-            self.changed.emit()
-            return False
-        self._status = ""
-        self.refreshRegistry("")
-        self.registryChanged.emit()
-        return True
-
-    @Slot(str, result=bool)
-    def saveClient(self, name):
-        return self._registry_action(lambda: self.registry.create_client(name))
-
-    @Slot(str, str, str, bool, result=bool)
-    def saveJob(self, code, name, client, reserved):
-        return self._registry_action(
-            lambda: self.registry.create_job(
-                code, name, client, status="in_progress", reserved=reserved
-            )
-        )
-
-    @Slot(str)
-    def selectJob(self, jid):
-        if self.registry is None:
-            return
-        self._state["selectedJob"] = jid
-        self._state["jobDetail"] = self.registry.job(jid) or {}
-        self._state["folders"] = self.registry.list_folders(jid)
-        self._state["projects"] = self.registry.list_projects(jid)
-        self.changed.emit()
-
-    @Slot(str, result=bool)
-    def linkFolder(self, path):
-        path = QUrl(path).toLocalFile() if path.startswith("file:") else path
-        ok = self._registry_action(
-            lambda: self.registry.link_folder(
-                self._state.get("selectedJob", ""), Path(path)
-            )
-        )
-        if ok:
-            self.selectJob(self._state["selectedJob"])
-        return ok
-
-    @Slot(str, bool, result=bool)
-    def manifestConsent(self, fid, allowed):
-        ok = self._registry_action(
-            lambda: self.registry.set_manifest_consent(fid, allowed)
-        )
-        if ok:
-            self.selectJob(self._state["selectedJob"])
-        return ok
-
-    @Slot(str)
-    def importRegistry(self, path):
-        from meridiana.data.registry import read_exchange
-
-        path = QUrl(path).toLocalFile() if path.startswith("file:") else path
-        self._pending_import = None
-        self._state["canApplyImport"] = False
-
-        def read():
-            data = read_exchange(Path(path))
-            preview = self.registry.preview_import(data)
-            self._pending_import = data
-            self._state["canApplyImport"] = not preview["conflicts"]
-            self._state["summary"] = [
-                _(
-                    "Import preview: {new} new, {updated} updated, {unchanged} unchanged."
-                ).format(**preview),
-                *preview["conflicts"],
-            ]
-
-        self._registry_action(read)
-
-    @Slot(result=bool)
-    def applyImport(self):
-        if self._pending_import is None or not self._state["canApplyImport"]:
-            return False
-        if not self._registry_action(
-            lambda: self.registry.import_data(self._pending_import)
-        ):
-            return False
-        self._pending_import = None
-        self._state["canApplyImport"] = False
-        self.changed.emit()
-        return True
-
-    @Slot(result=bool)
-    def hasReservedJobs(self):
-        return bool(
-            self.registry
-            and any(
-                j["reserved"] for j in self.registry.list_jobs(include_archived=True)
-            )
-        )
-
-    @Slot(str, bool, result=bool)
-    def exportRegistry(self, path, consent=False):
-        if self.hasReservedJobs() and not consent:
-            self._status = self.labels["reservedExport"]
-            self.changed.emit()
-            return False
-        path = QUrl(path).toLocalFile() if path.startswith("file:") else path
-        return self._registry_action(lambda: self.registry.export(Path(path)))
 
     @Slot()
     def checkUpdate(self):

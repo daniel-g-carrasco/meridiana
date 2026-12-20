@@ -80,6 +80,31 @@ class PanelPreparationTest(unittest.TestCase):
             self.chat.close()
             self.assertFalse(self.chat.startup_timer.isActive())
 
+    def test_deactivating_cancels_prefill_and_drops_the_waiting_question(self):
+        entered = threading.Event()
+        providers = []
+        original = preparation.prepare
+
+        def wait_for_stop(provider, system, specs):
+            providers.append(provider)
+            entered.set()
+            provider.stop.wait(5)
+            return original(provider, system, specs)
+
+        with patch.object(preparation, "prepare", side_effect=wait_for_stop):
+            self.chat.setOpened(True)
+            self.assertTrue(wait_until(self.app, entered.is_set, 2))
+            self.chat.ask("hello")
+            self.chat.cfg.assistant = False
+            self.chat.deactivate()
+            self.assertTrue(providers[0].stop.is_set())
+            self.assertTrue(wait_until(self.app, lambda: not self.chat.preparing, 5))
+            self.chat.prepareLocal()
+            self.assertFalse(self.chat.preparing)
+
+        self.assertFalse(self.server.requests)
+        self.assertFalse(self.chat.busy)
+
     def test_explicit_large_model_is_preserved(self):
         self.chat.cfg.assistant_local_model = "qwen3.6:35b-a3b"
         self.assertEqual(self.chat.make_local().model, "qwen3.6:35b-a3b")

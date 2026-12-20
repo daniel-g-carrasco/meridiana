@@ -26,8 +26,8 @@ Rectangle {
     property var sheet: ({})
     property string confirmation: ""
     property var confirmedAction: null
-    implicitWidth: M.ControlMetrics.pageSize.wide.width
-    implicitHeight: M.ControlMetrics.pageSize.wide.height
+    implicitWidth: M.AppMetrics.pageSize.wide.width
+    implicitHeight: M.AppMetrics.pageSize.wide.height
     color: Theme.colors.window
     focus: true
 
@@ -70,8 +70,8 @@ Rectangle {
             M.ToolButton { objectName: "calculate"; text: qsTr("Compute"); mode: "beside"; iconName: "compute"
                 onClicked: root.backend.calculateRequested()
                 Rectangle { objectName: "calculateDot"; visible: root.backend.calculateDirty; width: 5; height: 5; radius: 3; color: Theme.colors.accent; anchors.right: parent.right; anchors.top: parent.top } }
-            M.Button { iconName: "undo"; flat: true; enabled: root.backend.canUndo; tip: qsTr("Undo"); onClicked: root.backend.undo() }
-            M.Button { iconName: "redo"; flat: true; enabled: root.backend.canRedo; tip: qsTr("Redo"); onClicked: root.backend.redo() }
+            M.Button { compact: true; iconName: "undo"; flat: true; enabled: root.backend.canUndo; tip: qsTr("Undo"); onClicked: root.backend.undo() }
+            M.Button { compact: true; iconName: "redo"; flat: true; enabled: root.backend.canRedo; tip: qsTr("Redo"); onClicked: root.backend.redo() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -114,14 +114,16 @@ Rectangle {
                                     Layout.fillWidth: true
                                     M.Button { text: String(unit.modelData.number); active: root.backend.working === unit.modelData.number; flat: true; onClicked: root.backend.selectUnit(unit.modelData.number)
                                         DragHandler { target: null; xAxis.enabled: false
-                                            onActiveChanged: if (!active && Math.abs(translation.y) > 10) {
+                                            onActiveChanged: {
+                                                dragGrip.track(parent, active, Qt.SizeAllCursor)
+                                                if (active || Math.abs(translation.y) <= 10) return
                                                 const targetIndex = Math.max(0, Math.min(root.units.length - 1, unit.index + Math.round(translation.y / unit.height)))
                                                 root.backend.moveUnit(unit.modelData.number, targetIndex)
                                             } }
                                     }
                                     M.TextField { Layout.fillWidth: true; text: unit.modelData.name; selectByMouse: true
                                         onCommitRequested: root.backend.renameUnit(unit.modelData.number, text) }
-                                    M.Button { iconName: "control:more"; flat: true; menu: unitMenu }
+                                    M.Button { iconName: "control:more"; compact: true; flat: true; menu: unitMenu }
                                 }
                                 M.ReadableText { Layout.fillWidth: true; text: unit.modelData.model; wrapMode: Text.Wrap; textStyle: "secondary" }
                                 M.CopyLabel { Layout.fillWidth: true; text: unit.modelData.power + " kW · " + unit.modelData.inputs + " MPPT"; textStyle: "secondary" }
@@ -287,7 +289,7 @@ Rectangle {
                 C.ScrollBar.vertical: M.ScrollBar { id: makersBar }
                 model: root.backend.makers.filter(m => m.label.toLowerCase().includes(makerSearch.text.toLowerCase()))
                 delegate: RowLayout { required property var modelData; width: ListView.view.width - makersBar.room
-                    M.Button { iconName: modelData.favourite ? "control:star-full" : "control:star"; flat: true; tip: qsTr("Favourites"); onClicked: root.backend.toggleFavourite(modelData.label) }
+                    M.Button { compact: true; iconName: modelData.favourite ? "control:star-full" : "control:star"; flat: true; tip: qsTr("Favourites"); onClicked: root.backend.toggleFavourite(modelData.label) }
                     M.Button { Layout.fillWidth: true; text: modelData.label; tip: modelData.reason
                         active: modelData.label === root.backend.settings.maker; opacity: modelData.sizable ? 1 : 0.5
                         onClicked: { root.backend.sizeInverters(modelData.label); sizing.visible = false } }

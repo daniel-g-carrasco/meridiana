@@ -131,14 +131,15 @@ class FidelityTest(unittest.TestCase):
         from meridiana.gui.style.icons import render
 
         # Measured from the real QToolButton in phasebar, 64 by 52, Plex medium.
-        # Odd widths retain the same integral left edge, as QWidget geometry does.
-        for mode, x, y, side in (('under', 20, 4, 24), ('beside', 7, 18, 16), ('icons', 21, 15, 22)):
+        # Casa keeps the centred box until rasterisation, even on an odd toolbar width.
+        for mode, left, y, side in (('under', None, 4, 24), ('beside', 7, 18, 16), ('icons', 21, 15, 22)):
             for width in (64, 65):
                 with self.subTest(mode=mode, width=width):
                     root, window, theme = self.scene(
                         f'M.ToolButton {{ width: {width}; height: 52; text: "Edificio"; iconName: "building"; mode: "{mode}" }}')
                     actual = grab(window)
                     ratio = actual.devicePixelRatio()
+                    x = left if left is not None else int((width - side) * ratio / 2 + .5) / ratio
                     expected = QImage(round(width * ratio), round(52 * ratio), QImage.Format.Format_ARGB32_Premultiplied)
                     expected.setDevicePixelRatio(ratio)
                     expected.fill(QColor(theme.colors['panel']))
@@ -431,7 +432,7 @@ class FidelityTest(unittest.TestCase):
         wheel()
         self.assertEqual(field.property('value'), 27)
 
-    def test_split_right_click_keeps_menu_alive_when_command_is_disabled(self):
+    def test_only_the_arrow_opens_choices_when_the_split_command_is_disabled(self):
         root, window, theme = self.scene('''M.SplitButton { width: 150; height: 55; text: "Edificio"
             mainEnabled: false; model: [{text:"Edificio"},{text:"Copertura"}]
             property bool menuVisible: menu.visible
@@ -444,6 +445,9 @@ class FidelityTest(unittest.TestCase):
         QTest.qWait(20)
         self.assertEqual(self.pixel(window, 40, 4), theme.colors['panel'])
         QTest.mouseClick(window, Qt.MouseButton.RightButton, pos=QPoint(40, 20))
+        self.assertFalse(root.property('menuVisible'))
+        self.assertEqual(root.property('choice'), -1)
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=QPoint(144, 20))
         QTest.qWait(20)
         self.assertTrue(root.property('menuVisible'))
         QTest.keyClick(window, Qt.Key.Key_Down)

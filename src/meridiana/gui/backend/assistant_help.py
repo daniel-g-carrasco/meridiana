@@ -183,7 +183,7 @@ class AssistantHelp(QObject):
         """The first start (tour_status «new»): Meridio opens with a welcome, «Start tour» or «Later» (r29's TourDialog
         with invitation=True). «Later» marks the tour skipped: it is not offered again,
         it stays in Help and in Meridio's menu. True when the welcome is shown."""
-        if self.cfg is None or getattr(self.cfg, 'tour_status', 'new') != 'new' or self._active:
+        if self.cfg is None or not self.cfg.assistant or self.cfg.tour_status != 'new' or self._active:
             return False
         self._invitation = self._active = True
         self.tourChanged.emit()

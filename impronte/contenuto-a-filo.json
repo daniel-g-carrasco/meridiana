@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "group": "contenuto-a-filo",
+  "upstream_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Surface.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Surface.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Card.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Card.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/CardLayout.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/CardLayout.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/PagedPreview.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/PagedPreview.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/PreviewTools.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/PreviewTools.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ProgressBar.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/ProgressBar.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/WorkRow.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/WorkRow.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/WorkWords.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/WorkWords.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/List.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/List.qml"
+    ]
+  ],
+  "replacements": [
+    [
+      "Casa.",
+      "Meridiana."
+    ]
+  ],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Card.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Card.qml",
+      "sha256": "0ab57c0f3ddb0eb55b5de57221fff1201b495f2664468c7f6ca282d924945249",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/CardLayout.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/CardLayout.qml",
+      "sha256": "6fc1d30fad615b119b7dc120144a02d613904b92541483a11c16e6627f310b65",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/List.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/List.qml",
+      "sha256": "b99bcb4dc2fc7fb49621b85013e86761bcc9964b9065aa7827b8625051f151a3",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/PagedPreview.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/PagedPreview.qml",
+      "sha256": "99b6719879c830b73a8d1110535f697a6df625301b21382632970e032ffc1166",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/PreviewTools.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/PreviewTools.qml",
+      "sha256": "e143b4dabdb535e9490bea4861407cfcca37c47c2d9d04f7f1e9dc8bd83c79d1",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ProgressBar.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/ProgressBar.qml",
+      "sha256": "292a25d22f72027af60434d4573b618ce9dd6a50b50b3aa14466bd2ed95db4c0",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Surface.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Surface.qml",
+      "sha256": "4043d640e2fb07c5b0569202f92621f289aaef5154c5eda2f3a95b19291ed979",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/WorkRow.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/WorkRow.qml",
+      "sha256": "86f4fbac3a07b0a25d840ddb85dae623cc99734325cf74065b290a7f7cf9fb58",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/WorkWords.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/WorkWords.qml",
+      "sha256": "a9c0bf39c592d440d402a34ad39ad38f2db3e31ee9712ae607cdb1adac2765d1",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    }
+  ]
+}

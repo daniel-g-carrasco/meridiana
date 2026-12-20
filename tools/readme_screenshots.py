@@ -173,10 +173,10 @@ def capture(folder, out, live=False):
             wait_for(lambda: not report.busy and report.pages and report.outline, 180)
             assert not report.error, report.error
             settle()
-            preview = item(win, "reportPreview")
+            preview = item(win, "exportPreview")
             preview.zoomTo(0.6)
             settle()
-            first_page = item(win, "reportPreviewPage")
+            first_page = item(win, "exportPreviewPage")
             expression = QQmlExpression(QQmlEngine.contextForObject(preview), preview,
                                        f"contentItem.contentY = {first_page.height() + 32}")
             expression.evaluate()
@@ -185,14 +185,14 @@ def capture(folder, out, live=False):
                 pending, found = [win.contentItem()], []
                 while pending:
                     node = pending.pop()
-                    if node.objectName() == "reportPreviewImage":
+                    if node.objectName() == "exportPreviewImage":
                         found.append(node)
                     pending.extend(node.childItems())
                 return found
 
             def pages_loaded():
-                visible = [node for node in report_images() if node.property("want")]
-                return visible and all(not node.property("source").isEmpty() for node in visible)
+                # a page near the view has its drawing (the kit's PagedPreview: far from it, no source)
+                return any(not node.property("source").isEmpty() for node in report_images())
 
             wait_for(pages_loaded, 60)
             print("Report page images loaded", flush=True)

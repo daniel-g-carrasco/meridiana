@@ -20,7 +20,7 @@ from meridiana.app.platform import log
 from meridiana.app.view import measure_text as words
 from meridiana.app.view.measure_display import about, build, done as made
 from meridiana.core.geometry import measure as geo
-from meridiana.core.geometry.measure import Point3
+from meridiana_ifc.ruler import Measure as Measure, Point3, Probe, Ruler
 
 MODES = ("distance", "height")
 SNAPS = frozenset({"vertex", "midpoint", "edge", "intersection"})       # «all»: what the views look for by default
@@ -38,21 +38,6 @@ IGNORED, USED, LEAVE = "", "used", "leave"
 
 
 @dataclass(frozen=True)
-class Probe:
-    """The point under the pointer, as a view found it (state, section 2.3)."""
-    point: Point3
-    kind: str = "free"                   # vertex, midpoint, edge, intersection, perpendicular, face, free
-    edge: tuple[Point3, Point3] | None = None
-    normal: Point3 | None = None         # of the face under the point
-    exact: bool = True                   # False when the coordinates are the 3D view's hit (float32)
-    ray: tuple[Point3, Point3] | None = None     # the pointer's ray (origin, direction), only in the 3D view
-    guides: tuple = ()                   # the view's guides (the plan's polar ones): snapping.Guide or dicts
-    # the height mode's top, on the foot's vertical, keeps the point it took its height from (the vertex snapped, the
-    # surface under the pointer): the dotted line of the reference, never the measure
-    source: Point3 | None = None
-
-
-@dataclass(frozen=True)
 class Wanted:
     """What the view's probe should look for: the snaps allowed (empty: none), the polar guides, the points of the
     measurement in hand (the plan's guides start from the last one)."""
@@ -61,37 +46,21 @@ class Wanted:
     chain: tuple
 
 
-@dataclass
-class Measure:
-    id: int
-    mode: str
-    points: tuple                        # of Probe
-    closed: bool = False
-
-    def spans(self) -> list:
-        pts = [p.point for p in self.points]
-        pairs = list(zip(pts, pts[1:], strict=False)) + ([(pts[-1], pts[0])] if self.closed else [])
-        return [geo.span(a, b) for a, b in pairs]
-
-
 def _minus(a, b) -> Point3:
     return a[0] - b[0], a[1] - b[1], a[2] - b[2]
 
 
-class MeasureTool:
+class MeasureTool(Ruler):
     def __init__(self):
         self.mode = "distance"
         # the 15° guides follow the plan's Ortho (its bar's button, F8): one setting for drawing and measuring, set
         # by whoever holds it (gui/backend/plan.py); on until told otherwise
         self.polar = True
-        self.measures: list[Measure] = []
-        self.selected: set[int] = set()
-        self._next_id = 1
-        self._clear()
+        super().__init__()
 
     def _clear(self):
         """The measurement in hand forgotten: points, pointer, typed number, constraints, snap asked."""
-        self.points: list[Probe] = []
+        super()._clear()
         self.probe: Probe | None = None
         self.target: Probe | None = None
         self.typed = ""
@@ -284,7 +253,7 @@ class MeasureTool:
         return math.dist(a.point, b.point) <= tol
 
     def _place(self, p: Probe):
-        self.points.append(replace(p, ray=None, guides=()))
+        super()._place(p)
         self.snap_request = None         # the snap asked from the menu was for this point
         self.constraint = None
         self.held = None
@@ -292,13 +261,6 @@ class MeasureTool:
         self.touched = None
         self.typed = ""
         self._again()
-
-    def finish(self, closed: bool = False):
-        """Enter, a double click, the first point clicked: the measurement goes to the list (from two points)."""
-        if len(self.points) >= 2:
-            self.measures.append(Measure(self._next_id, self.mode, tuple(self.points), closed))
-            self._next_id += 1
-        self._clear()
 
     def leave(self):
         """Another tool: the measurement in hand is kept when it has two points, else dropped; the list stays."""
@@ -415,21 +377,6 @@ class MeasureTool:
 
     # -- the measurements done ----------------------------------------------------------------------------------
 
-    def select(self, ids, add: bool = False):
-        known = {m.id for m in self.measures}
-        chosen = {i for i in ids if i in known}
-        self.selected = (self.selected | chosen) if add else chosen
-
-    def choose(self, measure_id: int, modifiers=frozenset()) -> None:
-        """A click on a measurement made, by the rule of the selection (docs/quick/regole.md, R529): alone it is the
-        only one chosen, with Shift it is added, with Ctrl it is added or taken away."""
-        if measure_id not in {m.id for m in self.measures}:
-            return
-        if "ctrl" in modifiers:
-            self.selected = self.selected ^ {measure_id}
-        else:
-            self.select([measure_id], add="shift" in modifiers)
-
     @property
     def chosen_hint(self) -> str:
         """With Select and measurements chosen: the numbers of the one chosen (R609: the drawing writes only its
@@ -445,22 +392,6 @@ class MeasureTool:
         else:
             about_it = words.chosen_count(len(self.selected))
         return words.chosen_hint(about_it)
-
-    def reset(self) -> None:
-        """Another project in hand: the measurement in hand and those made go (they are of the project before)."""
-        self._clear()
-        self.remove_all()
-
-    def remove_selected(self) -> int:
-        before = len(self.measures)
-        self.measures = [m for m in self.measures if m.id not in self.selected]
-        self.selected = set()
-        return before - len(self.measures)
-
-    def remove_all(self) -> int:
-        n = len(self.measures)
-        self.measures, self.selected = [], set()
-        return n
 
     def copy_text(self, measure_id: int) -> str:
         m = next((m for m in self.measures if m.id == measure_id), None)

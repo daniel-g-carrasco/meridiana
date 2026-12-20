@@ -6818,6 +6818,7 @@
   {
     "manufacturer": "Kostal",
     "model": "PLENTICORE plus G2 5.5",
+    "dc_power_max_per_mppt_w": 7500,
     "series": "PLENTICORE plus G2",
     "type": "hybrid",
     "phases": 3,
@@ -6883,6 +6884,7 @@
   {
     "manufacturer": "Kostal",
     "model": "PLENTICORE plus G2 10",
+    "dc_power_max_per_mppt_w": 7500,
     "series": "PLENTICORE plus G2",
     "type": "hybrid",
     "phases": 3,

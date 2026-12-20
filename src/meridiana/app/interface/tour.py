@@ -8,6 +8,7 @@ import re
 import unicodedata
 
 from meridiana.i18n import _
+from meridiana.app.interface import navigation
 from meridiana.app.profiles import registry as profiles
 
 
@@ -48,7 +49,7 @@ def steps(*, profile_id="it") -> tuple[Step, ...]:
              (_("Orbit, pan and zoom follow the navigation style you choose in Settings."),
               _("The compass and Home put north back where it belongs when you lose your bearings."),
               _("The sun bar under the 3D view moves the sun through the day and the year, shadows included.")),
-             _("Ctrl+Shift+3 shows or hides the 3D view")),
+             _("Ctrl+Shift+3 shows or hides the 3D view") + " · " + navigation.move_hint()),
         Step("properties", _("Select, inspect, change"),
              _("Click an object and its properties come up here: a building, a roof, a subfield, a module. Every "
                "field explains itself: put the cursor in it and press F1. The site holds what the grid connection "
@@ -120,8 +121,9 @@ def steps(*, profile_id="it") -> tuple[Step, ...]:
              (_("I propose, you confirm: nothing changes in the project without your yes."),
               _("I can think on this computer with a local model or in the cloud with your key; the chip above "
                 "says where."),
-              _("Drag me where you like; I keep off what you are drawing.")),
-             _("Ctrl+L opens or closes my bubble")),
+              _("Drag me where you like; I keep off what you are drawing."),
+              _("Use my icon in the status bar to turn me on or off.")),
+             _("Click me or press Ctrl+L to open the conversation. Ctrl+L also turns me on.")),
         Step("settings", _("Make the workspace yours"),
              _("Appearance, navigation, keyboard, maps, privacy and my own settings live here. The theme follows "
                "one colour you choose, light or dark; the navigation style can mimic the CAD you know; the "

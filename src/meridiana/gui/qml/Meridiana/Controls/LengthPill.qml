@@ -43,17 +43,31 @@ Pill {
     radius: line/2
     FontMetrics { id: metrics; font.family: Theme.fontFamily; font.pixelSize: Theme.annotation.LABEL_SIZE }
     Rectangle {
+        id: badgeDisc
         objectName: root.badgeName
         visible: root.badgeShown
         x: Theme.space.XXS; y: Theme.space.XXS
         width: root.badgeWidth; height: root.line-2*Theme.space.XXS; radius: height/2
         color: root.badgeFill
         border.color: root.badgeLine; border.width: root.badgeLine.a > 0 ? Theme.line.HAIR : 0
-        Text { anchors.fill: parent; text: root.badge
-            visible: root.badge !== ""
-            color: root.ground
-            verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter
-            font.family: Theme.fontFamily; font.pixelSize: Theme.annotation.LABEL_SIZE; font.weight: Theme.annotation.WEIGHT }
+    }
+    Icon {
+        // Like the plan's status symbol, the number is drawn in the view's
+        // coordinates while the pill and disc turn with the measured side.
+        parent: root.rotation === 0 ? badgeDisc : root.parent
+        visible: root.visible && badgeDisc.visible && root.badge !== ""
+        opacity: parent === badgeDisc ? 1 : root.opacity
+        z: root.z
+        readonly property point centre: {
+            root.x; root.y; root.width; root.height; root.rotation
+            return badgeDisc.mapToItem(parent, badgeDisc.width / 2, badgeDisc.height / 2)
+        }
+        x: centre.x - width / 2; y: centre.y - height / 2
+        width: badgeDisc.width; height: badgeDisc.height
+        badgeText: root.badge
+        badgeFont: Qt.font({family: Theme.fontFamily, pixelSize: Theme.annotation.LABEL_SIZE,
+                            weight: Theme.annotation.WEIGHT})
+        color: root.ground
     }
     Text {
         id: valueText

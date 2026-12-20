@@ -75,15 +75,19 @@ Item {
         return null
     }
     property Item _keptBy: null
+    function _drop() {
+        // The keeper may still be an Item after its QML methods have gone.
+        if (typeof _keptBy?.dropHead === "function") _keptBy.dropHead(root)
+    }
     function _keep() {
         if (_keptBy === headKeeper) return
-        if (_keptBy) _keptBy.dropHead(root)
+        _drop()
         _keptBy = headKeeper
-        if (_keptBy) _keptBy.keepHead(root)
+        if (typeof _keptBy?.keepHead === "function") _keptBy.keepHead(root)
     }
     onHeadKeeperChanged: _keep()
     Component.onCompleted: _keep()
-    Component.onDestruction: if (_keptBy) _keptBy.dropHead(root)
+    Component.onDestruction: _drop()
     FoldBody {
         id: contentClip; y: head.height; width: parent.width
         expanded: root.expanded

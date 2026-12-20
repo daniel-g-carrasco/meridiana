@@ -104,10 +104,11 @@ class Text:
     DESCRIPTION = TextStyle("description", Type.BODY, Type.REGULAR, "text2")  # a sentence that explains
     CONTROL = TextStyle("control", Type.CONTROL, Type.REGULAR)               # a tab, a segment, a state
     SECONDARY = TextStyle("secondary", Type.SMALL, Type.REGULAR, "text2")    # notes, status bar, tools, axes
+    STATUS = TextStyle("status", Type.SMALL, Type.SEMIBOLD)                  # a button's word in the status bar
     CAPTION = TextStyle("caption", Type.CAPTION, Type.REGULAR, "muted")      # ticks, formats, sources
     LABEL = TextStyle("label", Type.CAPTION, Type.SEMIBOLD, "muted", True)   # sections, counts
     GROUP = TextStyle("group", Type.TINY, Type.REGULAR, "muted", True)       # the names of the bar's groups (R159)
-    ALL = (DISPLAY, HEADING, TITLE, STRONG, BODY, DESCRIPTION, CONTROL, SECONDARY, CAPTION, LABEL, GROUP)
+    ALL = (DISPLAY, HEADING, TITLE, STRONG, BODY, DESCRIPTION, CONTROL, SECONDARY, STATUS, CAPTION, LABEL, GROUP)
     BUTTON = STRONG             # the word of a push button, the phase in hand: what stands out
 
     @classmethod
@@ -123,7 +124,7 @@ class Text:
 TEXT_SIZES = {"small": -1, "medium": 0, "large": 1}
 _SIZES = {name: getattr(Type, name) for name in ("TINY", "CAPTION", "SMALL", "BODY", "TITLE", "HEADING", "DISPLAY")}
 _STYLES = {name: getattr(Text, name) for name in ("DISPLAY", "HEADING", "TITLE", "STRONG", "BODY", "DESCRIPTION",
-                                                  "CONTROL", "SECONDARY", "CAPTION", "LABEL", "GROUP")}
+                                                  "CONTROL", "SECONDARY", "STATUS", "CAPTION", "LABEL", "GROUP")}
 
 
 def set_text_size(choice: str) -> None:
@@ -273,8 +274,7 @@ class Motion:
     EASE = "OutCubic"           # every movement: quick at the start, settling at the end
     EASE_IN = "InCubic"         # what goes away (Meridio's bubble closing): slow at the start, gone at the end
     EASE_SWING = "InOutQuad"    # a back and forth that loops (a progress bar without an end)
-    EASE_COAST = "OutExpo"      # what goes on after the fingers left and slows down as GTK's (R752): Scrolling.qml
-                                # computes the time of its coast for this curve (1 - 2^(-10 t/T))
+    EASE_COAST = "OutExpo"      # scrolling that continues after a gesture
 
     @staticmethod
     def of(ms: int, reduced: bool) -> int:

@@ -12,6 +12,7 @@ from meridiana.core.rules import rules
 from meridiana.i18n import N_, _
 
 from .files import local_path
+from .work import finish
 
 EXPORT_SLOT = 'export'           # R731: the exports' row in the status bar's one bar (work.SLOT_COMMANDS)
 IFC_TITLE, DXF_TITLE = N_('Export of the IFC model'), N_('Export of the DXF plan')
@@ -282,10 +283,11 @@ class FileActions(QObject):
         work = getattr(getattr(getattr(self.owner, 'host', None), 'bridge', None), 'work', None)
         return work.center.adopt(title, cancel=self.cancelExport, slot=EXPORT_SLOT) if work is not None else None
 
-    def _end_row(self):
+    def _end_row(self, state='cancelled'):
+        """The export's row goes, saying how it ended (work.finish): "done" only for a file written."""
         row, self._row = getattr(self, '_row', None), None
         if row is not None:
-            row.end()
+            finish(row, state)
 
     @Slot(float, str)
     def _export_step(self, fraction, what):
@@ -300,7 +302,7 @@ class FileActions(QObject):
     @Slot(object)
     def _export_done(self, result):
         job, self.job = self.job, None
-        self._end_row()
+        self._end_row('failed' if isinstance(result, Exception) else 'cancelled' if result is None else 'done')
         if self._closed:
             return
         if getattr(job, 'what', '').startswith('pv_import_'):

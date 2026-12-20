@@ -4,6 +4,7 @@ import QtQuick.Templates as T
 import Meridiana.Theme
 T.Dialog {
     id: root
+    property PopupGuard popupGuard: PopupGuard { popup: root; layer: root.room }
     property string acceptText: ""
     property string rejectText: ""
     property bool acceptOnReturn: true
@@ -31,8 +32,9 @@ T.Dialog {
     // a control of his has the keyboard. When what had it is hidden (his bubble closed with Esc) Qt leaves the focus to
     // the scope round it, an item of no size of the stage (its popup, its Loader): nobody's, and the window takes it back
     readonly property bool keyboardAway: keyboardOver !== null && bodyRoom.focused.width > 0 && bodyRoom.focused.height > 0
-    onKeyboardOverChanged: if (opened && keyboardOver !== null && !keyboardAway) Qt.callLater(takeKeyboardBack)
-    onKeyboardAwayChanged: if (opened && keyboardOver !== null && !keyboardAway) Qt.callLater(takeKeyboardBack)
+    onKeyboardOverChanged: if (opened && keyboardOver !== null && !keyboardAway) keyboardLater.ask()
+    onKeyboardAwayChanged: if (opened && keyboardOver !== null && !keyboardAway) keyboardLater.ask()
+    property Later keyboardLater: Later { onTriggered: root.takeKeyboardBack() }
     function takeKeyboardBack() { if (opened && keyboardOver !== null && !keyboardAway) root.forceActiveFocus(Qt.OtherFocusReason) }
     closePolicy: keyboardAway ? T.Popup.NoAutoClose : T.Popup.CloseOnEscape
     Shortcut { sequences: ["Return", "Enter"]; enabled: root.opened && root.enabled && root.acceptOnReturn && acceptButton.visible && root.acceptEnabled && !root.keyboardAway
@@ -41,6 +43,7 @@ T.Dialog {
     // R518: the window's other actions (copy the table, new product, remove the storage) stand on the same row of
     // buttons, at its left, in this order: [{text, enabled}]; the window stays open. One row of buttons per window.
     property var actions: []
+    // a job of this window (a row of `work.slots`): shown in its foot, over the buttons, while it runs (M.WorkRow)
     property var footerJob: ({})
     signal actionTriggered(int index)
     // a window that closes only when what it was given is good: false keeps it open (the value of a field)
@@ -164,7 +167,7 @@ T.Dialog {
     modal: true
     popupType: T.Popup.Item
     // Only the drawing fades. Qt opens the modal and gives it focus immediately.
-    Reveal { id: revealer; item: root.contentItem; duration: Theme.motion.FAST; closedProgress: 0 }
+    Reveal { id: revealer; item: root.contentItem; duration: Theme.motion.FAST }
     opacity: visible ? revealer.shown : 1
     onClosed: revealer.stop()
     // R628: the windows' step in Qt's overlay, under Meridio and under the menus and tooltips (design.Stack)
@@ -192,11 +195,12 @@ T.Dialog {
         // the pointer over it is the one of everything that moves, four arrows, as on the panels' titles (DockPanel)
         MouseArea { objectName: "dialogCarry"; anchors.fill: parent; acceptedButtons: Qt.LeftButton; cursorShape: Qt.SizeAllCursor
             property point from: Qt.point(0, 0)
-            property point pressed: Qt.point(0, 0)
-            onPressed: mouse => { from = root.kept; pressed = mapToItem(null, mouse.x, mouse.y) }
+            property point originPoint: Qt.point(0, 0)
+            onPressed: mouse => { from = root.kept; originPoint = mapToItem(null, mouse.x, mouse.y) }
+            onPressedChanged: dragGrip.track(this, pressed)
             onPositionChanged: mouse => {
                 const at = mapToItem(null, mouse.x, mouse.y)
-                root.carry(from, at.x - pressed.x, at.y - pressed.y) }
+                root.carry(from, at.x - originPoint.x, at.y - originPoint.y) }
             // R628: where it was left, as it is seen (a drag past the limit does not leave it waiting out there)
             onReleased: root.spot = root.kept } }
     // the body: what the window was given, in a view that scrolls it when it is taller than the room
@@ -218,11 +222,11 @@ T.Dialog {
             contentHeight: holder.height
             interactive: contentHeight > height + .5
             boundsBehavior: Flickable.StopAtBounds
-            C.ScrollBar.vertical: ScrollBar { fades: false; parent: bodyRoom; x: bodyRoom.width + (root.rightPadding - width) / 2; height: bodyRoom.height }
+            C.ScrollBar.vertical: ScrollBar { fades: false; parent: bodyRoom; detachedView: view; x: bodyRoom.width + (root.rightPadding - width) / 2; height: bodyRoom.height }
             Item {
                 id: holder
                 width: view.width
-                height: root.bodyScrolls ? Math.max(view.height, implicitHeight) : view.height
+                height: root?.bodyScrolls ? Math.max(view.height, implicitHeight) : (view?.height ?? 0)
                 implicitWidth: { let w = 0; for (const child of children) w = Math.max(w, child.implicitWidth); return w }
                 implicitHeight: { let h = 0; for (const child of children) if (child.visible) h = Math.max(h, child.implicitHeight); return h }
                 // each item of the content takes the window's width and the body's height
@@ -268,18 +272,26 @@ T.Dialog {
             ownCancel: root.rejectText === ""
             row: root.footerJob
         }
+        // A Row places its buttons at its next polish: a button just made (new actions of an open window) or just
+        // shown stood over the others until the next frame, and a click went to the last one (Meridiana's window test,
+        // 12/12/2026). Each row is laid out at once instead.
         Row { id: others; objectName: "dialogActions"; x: ControlMetrics.dialogPad; y: parent.workHeight; spacing: ControlMetrics.dialogButtonGap
             Repeater { model: root.actions
+                onItemAdded: others.forceLayout()
                 Button { required property var modelData; required property int index
                     text: modelData.text; enabled: modelData.enabled !== false; visible: modelData.visible !== false
+                    onImplicitWidthChanged: others.forceLayout()
                     onClicked: root.actionTriggered(index) } } }
         Row { id: actions; objectName: "dialogButtons"; anchors.right: parent.right; anchors.rightMargin: ControlMetrics.dialogPad; y: parent.workHeight; spacing: ControlMetrics.dialogButtonGap
             layoutDirection: Qt.platform.os === "windows" ? Qt.RightToLeft : Qt.LeftToRight
-            Button { id: rejectButton; objectName: "dialogReject"; text: root.rejectText; visible: text !== ""; onClicked: root.reject() }
-            Button { id: acceptButton; objectName: "dialogAccept"; text: root.acceptText; visible: text !== ""; enabled: root.acceptEnabled; onClicked: root.tryAccept() }
+            Button { id: rejectButton; objectName: "dialogReject"; text: root.rejectText; visible: text !== ""; onClicked: root.reject()
+                onVisibleChanged: actions.forceLayout(); onImplicitWidthChanged: actions.forceLayout() }
+            Button { id: acceptButton; objectName: "dialogAccept"; text: root.acceptText; visible: text !== ""; enabled: root.acceptEnabled; onClicked: root.tryAccept()
+                onVisibleChanged: actions.forceLayout(); onImplicitWidthChanged: actions.forceLayout() }
         }
     }
-    background: Rectangle { objectName: "dialogFrame"; color: Theme.colors.window; radius: Theme.radius.CARD
+    background: Surface {
+        Component.onCompleted: adoptSoon(); objectName: "dialogFrame"; color: Theme.colors.window
         border.color: Theme.colors.line; border.width: root.frameWidth }
     // R628: the grips, over the head, the body and the foot, on the frame's four sides and four corners, inside it (in
     // the margin, where there is no control), with nothing drawn: the pointer says what they do. Not in the content's
@@ -289,7 +301,7 @@ T.Dialog {
         objectName: "dialogGrips"
         parent: bodyRoom.parent
         anchors.fill: parent
-        z: 1                        // over the head (its carrying area), the body and the foot, in the window's own item
+        z: (root.header?.z ?? 0) + 1 // adopting the head into the surface can change sibling order
         visible: root.resizable
         Repeater {
             // [side along x, side along y]: the four sides, then the four corners (over the sides at their ends)
@@ -319,6 +331,7 @@ T.Dialog {
                     moved = false
                     root.resizing = true
                 }
+                onPressedChanged: dragGrip.track(this, pressed)
                 onPositionChanged: mouse => {
                     if (!root.resizing) return
                     const at = mapToItem(null, mouse.x, mouse.y)

@@ -1,5 +1,5 @@
 .pragma library
-.import "CameraMath.js" as Cam
+.import "../../Scene3D/CameraMath.js" as Cam
 
 // Port of meridiana.gizmo; geometry constants are checked against mesh.py.
 // Camera inputs are immutable. Drag objects retain their last valid value.
@@ -11,8 +11,6 @@ var EAST = [1, 0, 0], NORTH = [0, 0, -1], UP = [0, 1, 0];
 var AXES = {x: EAST, y: NORTH, z: UP};
 var HANDLES = ["x", "y", "z", "xy", "rz"];
 var ACTIVE = ["x", "y", "xy", "rz"];
-var STEPS = {snap: 0.10, fine: 0.01, free: 0.001};
-var ANGLES = {snap: 15, fine: 1, free: 0.1};
 var RING_SEGMENTS = 48;
 var RING_RADIUS = 0.80;
 var SHAFT_START = 0.14;
@@ -22,11 +20,6 @@ function cross(a, b) {
     return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 }
 function length(cam, centre, h) { return PIXELS * Cam.pixelSize(cam, centre, h); }
-function step(kind, mods, snaps) {
-    var table = kind === "angle" ? ANGLES : STEPS;
-    if (!snaps) return table.free;
-    return mods.indexOf("shift") >= 0 ? table.fine : table.snap;
-}
 function roundEven(value) {
     var lower = Math.floor(value), part = value - lower;
     if (part < 0.5) return lower;
@@ -50,12 +43,21 @@ function inside(px, py, poly) {
     }
     return result;
 }
-function ringPoints(centre, size, segments) {
+// Horizontal coordinates of a tangent vector after a quarter turn.
+function quarter(x, y, n) {
+    var v = cross(n, [x, (n[2]*y - n[0]*x)/n[1], -y]);
+    return [v[0], -v[2]];
+}
+function ringPoints(centre, size, segments, normal) {
+    var n = normal || UP;
+    var east = Cam.sub(EAST, Cam.scale(Cam.add(n, UP), n[0]/(1+n[1])));
+    var north = cross(n, east);
     segments = segments === undefined ? RING_SEGMENTS : segments;
     var points = [], radius = RING_RADIUS * size;
     for (var i = 0; i <= segments; ++i) {
         var angle = i * (2 * Math.PI / segments);
-        points.push([centre[0] + Math.cos(angle)*radius, centre[1], centre[2] - Math.sin(angle)*radius]);
+        points.push(Cam.add(centre, Cam.add(Cam.scale(east, Math.cos(angle)*radius),
+                                             Cam.scale(north, Math.sin(angle)*radius))));
     }
     return points;
 }
@@ -65,7 +67,7 @@ function squarePoints(centre, size) {
         return [centre[0] + p[0]*size, centre[1], centre[2] - p[1]*size];
     });
 }
-function pick(cam, px, py, w, h, centre, size, tolerance) {
+function pick(cam, px, py, w, h, centre, size, tolerance, normal) {
     var best = tolerance === undefined ? TOLERANCE : tolerance, found = "", names = ["x", "y"];
     for (var i = 0; i < names.length; ++i) {
         var name = names[i], axis = AXES[name];
@@ -75,7 +77,7 @@ function pick(cam, px, py, w, h, centre, size, tolerance) {
         var d = toSegment(px, py, a, b);
         if (d < best) { best = d; found = name; }
     }
-    var ring = ringPoints(centre, size).map(function(p) { return Cam.project(cam, p, w, h); });
+    var ring = ringPoints(centre, size, undefined, normal).map(function(p) { return Cam.project(cam, p, w, h); });
     for (var j = 0; j < ring.length - 1; ++j) {
         if (ring[j] === null || ring[j + 1] === null) continue;
         var distance = toSegment(px, py, ring[j], ring[j + 1]);
@@ -99,20 +101,22 @@ function onPlane(cam, px, py, w, h, origin, normal) {
     if (distance < 0 && !cam.ortho) return null;
     return Cam.add(o, Cam.scale(d, distance));
 }
-function angleOn(cam, px, py, w, h, centre, zero) {
-    var hit = onPlane(cam, px, py, w, h, centre, UP);
+function angleOn(cam, px, py, w, h, centre, zero, normal) {
+    normal = normal || UP;
+    var hit = onPlane(cam, px, py, w, h, centre, normal);
     if (hit === null) return null;
     var v = Cam.sub(hit, centre);
     if (Cam.norm(v) < 1e-9) return null;
-    return Math.atan2(Cam.dot(cross(zero, v), UP), Cam.dot(zero, v)) * 180 / Math.PI;
+    return Math.atan2(Cam.dot(cross(zero, v), normal), Cam.dot(zero, v)) * 180 / Math.PI;
 }
-function begin(handle, cam, px, py, w, h, centre) {
+function begin(handle, cam, px, py, w, h, centre, normal) {
+    normal = handle === "rz" && normal ? normal : UP;
     var start;
     if (handle === "x" || handle === "y") {
         start = along(cam, px, py, w, h, centre, AXES[handle]);
         if (start === null) return null;
     } else if (handle === "xy" || handle === "rz") {
-        var p = onPlane(cam, px, py, w, h, centre, UP);
+        var p = onPlane(cam, px, py, w, h, centre, normal);
         if (p === null) return null;
         if (handle === "xy") start = p;
         else {
@@ -121,27 +125,25 @@ function begin(handle, cam, px, py, w, h, centre) {
             start = Cam.scale(v, 1 / n);
         }
     } else return null;
-    return {handle: handle, centre: centre.slice(), start: start, value: [0, 0, 0]};
+    return {handle: handle, normal: normal, centre: centre.slice(), start: start, value: [0, 0, 0]};
 }
-function update(drag, cam, px, py, w, h, mods, snaps) {
-    mods = mods === undefined ? [] : mods;
-    snaps = snaps === undefined ? true : snaps;
+function update(drag, cam, px, py, w, h, size) {
     var handle = drag.handle;
     if (handle === "x" || handle === "y") {
         var t = along(cam, px, py, w, h, drag.centre, AXES[handle]);
         if (t !== null) {
-            var d = stepped(t - drag.start, step("move", mods, snaps));
+            var d = stepped(t - drag.start, size);
             drag.value = handle === "x" ? [d, 0, 0] : [0, d, 0];
         }
     } else if (handle === "xy") {
         var p = onPlane(cam, px, py, w, h, drag.centre, UP);
         if (p !== null) {
-            var v = Cam.sub(p, drag.start), size = step("move", mods, snaps);
+            var v = Cam.sub(p, drag.start);
             drag.value = [stepped(Cam.dot(v, EAST), size), stepped(Cam.dot(v, NORTH), size), 0];
         }
     } else if (handle === "rz") {
-        var a = angleOn(cam, px, py, w, h, drag.centre, drag.start);
-        if (a !== null) drag.value = [0, 0, stepped(a, step("angle", mods, snaps))];
+        var a = angleOn(cam, px, py, w, h, drag.centre, drag.start, drag.normal);
+        if (a !== null) drag.value = [0, 0, stepped(a, size)];
     }
     return drag.value;
 }
@@ -162,11 +164,9 @@ function beginHeight(cam, px, py, w, h, origin) {
     var t = along(cam, px, py, w, h, origin, UP);
     return t === null ? null : {origin: origin.slice(), start: t, value: 0};
 }
-function updateHeight(drag, cam, px, py, w, h, mods, snaps) {
-    mods = mods === undefined ? [] : mods;
-    snaps = snaps === undefined ? true : snaps;
+function updateHeight(drag, cam, px, py, w, h, size) {
     var t = along(cam, px, py, w, h, drag.origin, UP);
-    if (t !== null) drag.value = stepped(t - drag.start, step("move", mods, snaps));
+    if (t !== null) drag.value = stepped(t - drag.start, size);
     return drag.value;
 }
 function rotation(degrees) {

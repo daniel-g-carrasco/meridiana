@@ -134,6 +134,7 @@ class FilesBackend(QObject):
         # Where the weather is kept: the shell gives its computation's folder, or a save finds none (M04).
         self.weather_cache = paths.cache if paths else None
         self.registry = registry
+        self.inspect_folder = None
         self._section = 'open'
         self._error = self._status = ''
         self._pending = None
@@ -388,6 +389,8 @@ class FilesBackend(QObject):
 
     def _link(self, path):
         if self.registry:
+            if self.inspect_folder:
+                self.inspect_folder(path)
             linked = self.registry.project_at(path)
             if linked:
                 # through the session (no undo step): the photo and the state key follow the project in hand

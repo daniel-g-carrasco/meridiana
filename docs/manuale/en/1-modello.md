@@ -70,6 +70,8 @@ The Roof group in the building's Properties. Gable and hip roofs follow any foot
 
 The Covering proposes the Slope: Marseille tiles 35%, clay pantiles 30% (minimum slope, ANDIL manual *Coperture in laterizio* 2025, p. 7), sheet metal or panels 7% (manufacturers' datasheets, study 16 A.8). The slope remains editable in degrees and percent. Ridge height, if entered, determines the slope: the roof's highest point is at that elevation, and the slope is recalculated and displayed. Entering the slope again makes it the controlling value.
 
+With **Ridge**, snap to the triangle halfway along a side and follow the dashed perpendicular. On an L, click at the bend too and press Enter to finish. If the spans do not define the roof, use Backspace to correct the last point or draw the pitches individually. With **Select**, choose the building and drag a ridge point on the plan. In 3D, click the point and enter its height. The first edit converts automatic pitches to joined manual pitches.
+
 Hover over the building to highlight the ridges on the plan. Files saved before format 9 with a pitched roof on a non-rectangular footprint open with a warning: the roof now follows the footprint, sub-fields are placed on the pitch below their centre, and you must check them.
 
 <a id="edificio-da-modello"></a>
@@ -100,9 +102,9 @@ Each side of the outline with its length, for buildings, sub-fields and exclusio
 
 ### Moving and rotating
 
-Move (M) picks up the selected object or the one you click: a base point then the destination, with snaps (F3). Or enter the displacement and press Enter: "3" means 3 m towards the pointer; "3;2" means 3 m east and 2 m north; Tab switches to the direction from north. Inside Move, R rotates around the centre (or the base point already clicked) in steps of 15°, 5° with Ctrl, 90° with Shift, or by the entered angle. Outside Move, R remains the rectangle. Hold Ctrl when clicking, or press C, to make a copy. Arrow keys move by 10 cm, 1 m with Shift, 1 cm with Ctrl, along the screen even when the plan is turned. A handle at the object's centre moves it by dragging; one on the northernmost side rotates it. Esc exits.
+Move (M) picks up the selected object or the one you click: a base point then the destination, with snaps (F3). Or enter the displacement and press Enter: "3" means 3 m towards the pointer; "3;2" means 3 m east and 2 m north; Tab switches to the direction from north. Inside Move, R rotates around the centre (or the base point already clicked) in steps of 5°, freely with Ctrl, by 90° with Shift or by the entered angle. A sub-field on a pitch rotates in that plane, including in plan view. Outside Move, R remains the rectangle. Move uses 1 m steps. Hold Ctrl to move freely without snapping. Hold Alt when clicking or releasing to copy, including in 3D. In plan view you can also press C. Arrow keys move by 10 cm, 1 m with Shift, 1 cm with Ctrl, along the screen even when the plan is turned. A handle at the object's centre moves it by dragging; one on the northernmost side rotates it. Esc exits.
 
-A building takes its sub-fields, exclusions and free pitches with it. A sub-field stays on its pitch and, when rotated, rotates the row orientation if one is set. In the 3D view, with Move active, the object has east and north arrows, a plane square and a rotation ring. Typing a digit opens the value field beside it.
+A building takes its sub-fields, exclusions and free pitches with it. A sub-field stays on its pitch and, when rotated, rotates the row orientation if one is set. In the 3D view, with Move active, the object has east and north arrows, an XY grip for horizontal movement and a rotation ring. Typing a digit opens the value field beside it. In Modelling, select a building to see its roof corners. Click a corner to enter its height or drag it vertically. A label shows the displacement and the plan shows a dashed preview.
 
 <a id="prevenzione-incendi"></a>
 

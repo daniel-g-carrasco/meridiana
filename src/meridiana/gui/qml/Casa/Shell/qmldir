@@ -1,0 +1,4 @@
+module Casa.Shell
+StatusBar 1.0 StatusBar.qml
+StatusButton 1.0 StatusButton.qml
+internal WorkBar WorkBar.qml

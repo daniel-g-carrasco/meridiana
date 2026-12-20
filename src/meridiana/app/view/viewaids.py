@@ -223,14 +223,13 @@ def measure_text(m: dict) -> str:
     if not m:
         return ""
     if "row" in m:
-        return "  ·  ".join([_("row of {l} m").format(l=number(m["row"])),
-                             ngettext("{n} module", "{n} modules", m["modules"]).format(n=m["modules"]),
-                             _("{kw} kWp").format(kw=number(m["kwp"]))])
-    parts = [_("perimeter {p} m").format(p=number(m["length"])), _("area {a} m²").format(a=number(m["area"], 1))]
+        parts = [_("row of {l} m").format(l=number(m["row"]))]
+    else:
+        parts = [_("perimeter {p} m").format(p=number(m["length"])), _("area {a} m²").format(a=number(m["area"], 1))]
     if "modules" in m:
         parts.append(ngettext("{n} module", "{n} modules", m["modules"]).format(n=m["modules"]))
         parts.append(_("{kw} kWp").format(kw=number(m["kwp"])))
-    return "  ·  ".join(parts)
+    return " · ".join(parts)
 
 
 LIFT = 0.04             # an outline on a roof stands this much above it, not to be hidden in its surface

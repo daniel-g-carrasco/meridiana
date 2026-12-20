@@ -164,8 +164,8 @@ class Contracts(unittest.TestCase):
         self.assertEqual(overlay.property('paintCount'), paints)
         self.assertFalse(overlay.property('sweeping'))
 
-    def test_viewbar_buttons_match_widgets_geometry_and_groups(self):
-        # the bar and its buttons where the Widgets' view bar had them (recorded on 10/11/2026)
+    def test_viewbar_buttons_match_casa_geometry_and_groups(self):
+        # Casa's compact controls keep the order and group spacing of the Widgets bar.
         QTest.qWait(30)
         quick = self.visual('planViewBar')
         buttons = {}
@@ -173,7 +173,7 @@ class Contracts(unittest.TestCase):
             actual = self.visual('planView-'+row['command'])
             if row['command'] == 'sun_map':
                 # the sun map's button (study 45) is shown only where the window has a map, never in the plan alone:
-                # the Widgets had none, and the bar without it keeps their geometry
+                # the standalone bar keeps its geometry without it
                 self.assertFalse(actual.isVisible())
                 continue
             at = actual.mapToItem(quick, QPointF(0, 0))

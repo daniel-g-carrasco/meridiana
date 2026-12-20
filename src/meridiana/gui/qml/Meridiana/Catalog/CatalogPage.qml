@@ -24,8 +24,8 @@ Rectangle {
         else if (index === 2) backend.requestImport()
         else compare()
     }
-    implicitWidth: M.ControlMetrics.pageSize.wide.width
-    implicitHeight: M.ControlMetrics.pageSize.wide.height
+    implicitWidth: M.AppMetrics.pageSize.wide.width
+    implicitHeight: M.AppMetrics.pageSize.wide.height
     color: Theme.colors.window
     readonly property var columnWidths: [0.15, 0.31, 0.11, 0.12, 0.16, 0.15]
     Connections { target: root.backend; function onPositioned(row) { catalogList.currentIndex = row; catalogList.positionViewAtIndex(row, ListView.Contain) } }
@@ -143,7 +143,7 @@ Rectangle {
             }
             CatalogChoice {
                 objectName: "catalogMarket"
-                width: M.ControlMetrics.catalogMarketWidth
+                width: M.AppMetrics.catalogMarketWidth
                 model: root.backend.choices.markets
                 currentIndex: root.backend.choices.markets.findIndex(o => o.key === root.backend.filters.market)
                 onActivated: root.backend.setFilter("market", currentValue)
@@ -156,7 +156,7 @@ Rectangle {
             }
             CatalogChoice {
                 visible: root.backend.kind === "modules"
-                width: M.ControlMetrics.catalogBifacialWidth
+                width: M.AppMetrics.catalogBifacialWidth
                 model: root.backend.choices.bifacial
                 currentIndex: root.backend.choices.bifacial.findIndex(o => o.key === root.backend.filters.bifacial)
                 onActivated: root.backend.setFilter("bifacial", currentValue)

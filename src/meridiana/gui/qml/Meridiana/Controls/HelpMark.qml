@@ -14,6 +14,7 @@ T.AbstractButton {
     id: root
     readonly property bool helpMark: true     // how a test finds every help mark of a window
     property string helpKey: ""
+    signal exampleSelected(string example)
     readonly property string helpId: helpKey      // the help key and «What's this?» on the mark itself (Workbench.helpFrom)
     property string tip: ""
     // where the bubble opens (Help.qml): "panel" over a section's title, "tile" under a tile, "card" under the
@@ -35,26 +36,18 @@ T.AbstractButton {
             id: disc
             objectName: "helpDisc"
             width: Theme.icon.CONTROL; height: width; radius: width / 2
-            // on whole device pixels of the window, as some renderers draw it anyway (see the «?» below)
+            // Snap the disc itself to the window's device pixels.
             x: root.onPixel((parent.width - width) / 2, root.deviceAt.x)
             y: root.onPixel((parent.height - height) / 2, root.deviceAt.y)
             color: !root.enabled ? Theme.colors.help_disc : root.down || root.shown ? Theme.colors.help_disc_press
                  : root.hovered ? Theme.colors.help_disc_hover : Theme.colors.help_disc
         }
-        // The «?» by its outline (Theme.glyphAxis), not by its advance: its dot on the disc's vertical axis. Qt may draw
-        // a glyph from the device pixel under its origin and a rectangle on the nearest one (the software renderer
-        // does, at every scale), so the disc and the glyph's origin both go on whole device pixels of the window, the
-        // nearest to the ideal ones: with any renderer the dot then lands within half a device pixel of the axis, and
-        // the sign stays sharp. `deviceAt` follows the mark on the window, frame by frame (a scroll, a layout),
-        // because no property says where an item is in the window.
-        Text {
-            id: sign
+        Icon {
             objectName: "helpSign"
-            readonly property var glyph: Theme.glyphAxis(text, font.pixelSize, font.weight)
-            text: "?"
-            x: root.onPixel(disc.x + disc.width / 2 - glyph.axis, root.deviceAt.x)
-            y: root.onPixel(disc.y + disc.height / 2 - (glyph.top + glyph.bottom) / 2 - baselineOffset, root.deviceAt.y)
-            font.family: Theme.fontFamily; font.pixelSize: Theme.type.CAPTION; font.weight: Theme.type.SEMIBOLD
+            x: disc.x; y: disc.y; width: disc.width; height: disc.height
+            badgeText: "?"
+            badgeFont: Qt.font({family: Theme.fontFamily, pixelSize: Theme.type.CAPTION,
+                                weight: Theme.type.SEMIBOLD})
             color: !root.enabled ? Theme.disabledText : root.hovered || root.down || root.shown ? Theme.colors.text : Theme.colors.help_ink
         }
         Rectangle {
@@ -65,7 +58,7 @@ T.AbstractButton {
         }
     }
     contentItem: Item { }
-    // the mark's corner on the window, in device pixels (see the «?» above), and a local position put on the nearest
+    // the mark's corner on the window, in device pixels, and a local position put on the nearest
     // whole device pixel of the window (a hair past it, so that no rounding of the sum drops it on the pixel before)
     property point deviceAt: Qt.point(0, 0)
     readonly property real dpr: Screen.devicePixelRatio

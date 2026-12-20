@@ -355,7 +355,7 @@ class Writer:
                         # R778: the arrow inside the pitch, as in the plan; none where half of it does not fit
                         arrow = roofs.slope_arrow(pt.ring, pt.azimuth, nominal, nominal / 2)
                         if arrow is not None:
-                            for line in ([arrow.tail, arrow.tip], arrow.head):
+                            for line in arrow.lines:
                                 self.msp.add_lwpolyline([self.frame(*q) for q in line],
                                                         dxfattribs={"layer": "FV-FALDE"})
                             self.count("FV-FALDE", 2)

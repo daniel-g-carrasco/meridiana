@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import _setup
 from _fixtures import capannone
+from quick.gestures import TOUCHPAD_PACE
 from PySide6.QtCore import QObject, QPoint, QPointF, QSize, Qt, QUrl
 from PySide6.QtGui import QPainter, QPdfWriter, QWheelEvent
 from PySide6.QtPdf import QPdfDocument
@@ -101,7 +102,7 @@ class Scroll(unittest.TestCase):
         self.assertTrue(_setup.wait_for(view.isExposed, 3000))
         _setup.turn_events(self.app, 80)
         root = view.rootObject()
-        preview = root.findChild(QObject, "reportPreview")
+        preview = root.findChild(QObject, "exportPreview")
         tree = root.findChild(QObject, "reportOutline")
         self.assertTrue(tree.property("visible"))
         flick = preview.property("contentItem")
@@ -121,9 +122,9 @@ class Scroll(unittest.TestCase):
             wheel(-16, Qt.ScrollUpdate)
             _setup.turn_events(self.app, 1)
             ys.append(flick.property("contentY"))
-        steps = [b - a for a, b in zip(ys, ys[1:], strict=False)]
+        steps = [(b - a) / TOUCHPAD_PACE for a, b in zip(ys, ys[1:], strict=False)]
         self.assertTrue(all(0 <= s <= 16.01 for s in steps), [s for s in steps if not 0 <= s <= 16.01])
-        self.assertAlmostEqual(ys[-1] - ys[0], 220 * 16, delta=1)
+        self.assertAlmostEqual(ys[-1] - ys[0], 220 * 16 * TOUCHPAD_PACE, delta=1)
         # the light followed the pages, one row after the other, and never sent the preview anywhere
         self.assertGreaterEqual(len(lit), 2, lit)
         self.assertEqual(lit, sorted(lit))

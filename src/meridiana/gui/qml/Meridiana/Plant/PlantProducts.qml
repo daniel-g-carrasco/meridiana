@@ -14,7 +14,7 @@ Column {
     readonly property var rows: products.rows
     readonly property real labels: Math.max(moduleRow.words, inverterRow.words, batteryRow.words)
     spacing: Theme.space.S
-    PlantFormRow {
+    M.FormRow {
         id: moduleRow
         readonly property real words: Theme.measureText(label, "body").width
         width: parent.width; label: root.products.tr("Module"); labelWidth: root.labels
@@ -29,7 +29,7 @@ Column {
             onNewAsked: addingModel => root.products.askNew("modules", [], addingModel)
         }
     }
-    PlantFormRow {
+    M.FormRow {
         id: inverterRow
         readonly property real words: Theme.measureText(label, "body").width
         width: parent.width; label: root.products.tr("Inverter"); labelWidth: root.labels
@@ -46,7 +46,7 @@ Column {
             onNewAsked: addingModel => root.products.askNew("inverters", [], addingModel)
         }
     }
-    PlantFormRow {
+    M.FormRow {
         id: batteryRow
         readonly property real words: Theme.measureText(label, "body").width
         width: parent.width; label: root.products.tr("Battery"); labelWidth: root.labels

@@ -49,12 +49,11 @@ class MergedRow(unittest.TestCase):
         self.assertFalse(self.backend.error)
 
     def merged(self):
-        return next(r for r in self.backend.rows if not r["header"] and r["members"])
+        return next(r for r in self.backend.rows if r["members"])
 
     def test_the_panel_has_one_row_for_the_five_and_counts_one(self):
         rows = self.backend.rows
-        self.assertEqual([(r["header"], r["text"]) for r in rows],
-                         [(True, "To know"), (False, "5 sub-fields without modules")])
+        self.assertEqual([(r["level"], r["text"]) for r in rows], [("info", "5 sub-fields without modules")])
         self.assertEqual(self.backend.counts["info"], 1)
         self.assertEqual(self.backend.title, "Checks · Italy")
         row = self.merged()
@@ -64,10 +63,8 @@ class MergedRow(unittest.TestCase):
         self.assertTrue(row["detail"].endswith(", ".join(f"Town hall · surface {n}" for n in range(1, 6))))
         for r in rows:
             self.assertNotIn("Town hall.ifc", r["text"] + r.get("detail", ""))
-        # by object: in the project's group, not in one of the five
-        self.backend.setView("object")
-        headers = [r["key"] for r in self.backend.rows if r["header"]]
-        self.assertEqual(headers, ["object|site|"])
+        # R793: the column «Object» names the five
+        self.assertEqual(row["object"], ", ".join(f"Town hall · surface {n}" for n in range(1, 6)))
 
     def test_the_eye_selects_the_five_and_frames_the_last(self):
         framed = []
@@ -77,15 +74,11 @@ class MergedRow(unittest.TestCase):
         self.assertEqual(self.session.selection, ("subfield", "s5"))
         self.assertEqual(self.session.selected_many(), [f"s{n}" for n in range(1, 6)])
 
-    def test_related_and_this_object_show_the_merged_row_for_each_of_them(self):
+    def test_related_shows_the_merged_row_for_each_of_them_first(self):
         index = self.merged()["itemIndex"]
         self.session.select("subfield", "s3")
-        self.assertTrue(self.merged()["related"])
-        self.assertEqual(self.backend.currentIndex, index)
-        self.backend.setObjectOnly(True)
-        self.assertEqual([r["itemIndex"] for r in self.backend.rows if not r["header"]], [index])
-        self.assertIn("Town hall · surface 3", self.backend.summary)
-        self.assertNotIn("#12", self.backend.summary)
+        self.assertTrue(_setup.wait_until(self.app, lambda: self.merged()["related"], 5))
+        self.assertEqual(self.backend.rows[0]["itemIndex"], index)
 
     def test_fill_all_is_one_step_of_the_undo_and_leaves_the_full_ones_alone(self):
         index = self.merged()["itemIndex"]
@@ -153,6 +146,54 @@ class PublishedMarks(unittest.TestCase):
         self.assertEqual([(m[2], m[3], m[4]) for m in plan], [("fail", 2, ("subfield", "s2")),
                                                              ("warn", 1, ("subfield", "s4"))])
         self.assertEqual([(m["level"], m["count"], m["oid"]) for m in marks3d], [("fail", 2, "s2"), ("warn", 1, "s4")])
+
+
+def big_imported_project(bodies: int = 40, planes: int = 6) -> model.Project:
+    """A large import (R604, R605): `bodies` bodies of one model, `planes` planes on each that nobody laid yet."""
+    p = model.Project(name="Prova")
+    for b in range(bodies):
+        x, y = (b % 8) * 80.0, (b // 8) * 80.0
+        p.buildings.append(model.Building(id=f"b{b + 1}", name="Town hall" + (f" {b + 1}" if b else ""),
+                                          footprint=square(x, y, 60), height=9.5, group="ifc1"))
+        for n in range(planes):
+            p.subfields.append(model.SubField(id=f"s{b + 1}_{n + 1}", name=f"{FILE}: #{12 + n}",
+                                              ring=square(x + 1 + 9 * n, y + 1, 8), building=f"b{b + 1}"))
+    p.resources = {"ifc_reference": {"file": FILE, "anchor": {"building": "b1", "footprint": square(0, 0, 60)}}}
+    return p
+
+
+class BigModel(unittest.TestCase):
+    """R793 with a large model (R604, R605): 240 planes left empty are one row, the 12 that failed one row each and
+    first; the table draws them apart, the row of the 240 names them in its column «Object» and comes first for
+    any of them selected."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = _setup.qt_or_skip()
+        setup("en")
+
+    def test_the_table_of_a_large_import(self):
+        p = big_imported_project()
+        broken = [sf.id for sf in p.subfields[::20]]
+        items = checks.gather(p, {sid: ValueError("outside its roof") for sid in broken}, None)
+        session = ProjectSession(p)
+        backend = ChecksBackend(session)
+        self.addCleanup(backend.close)
+        backend.feed.cancel()
+        backend.show_items(items)
+        rows = backend.rows
+        fails = [r for r in rows if r["level"] == "fail"]
+        self.assertEqual(len(fails), len(broken), "errors are never merged: one row each")
+        self.assertEqual(rows[:len(fails)], fails, "and first")
+        self.assertEqual(len({r["object"] for r in fails}), len(broken), "each with its own object")
+        merged = next(r for r in rows if r["members"])
+        self.assertEqual(merged["text"], f"{len(p.subfields) - len(broken)} sub-fields without modules")
+        self.assertEqual(merged["object"].count(", "), len(p.subfields) - len(broken) - 1)
+        self.assertNotIn("Town hall.ifc", merged["object"])
+        self.assertLess(len(rows), 20, "one row for the planes left empty, not one each")
+        session.select("subfield", "s7_3")
+        self.assertTrue(_setup.wait_until(self.app, lambda: backend.rows[0]["members"], 5))
+        self.assertEqual(backend.rows[0]["itemIndex"], merged["itemIndex"])
 
 
 if __name__ == "__main__":

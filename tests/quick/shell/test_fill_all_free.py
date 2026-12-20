@@ -59,9 +59,12 @@ class FillAllFree(unittest.TestCase):
         # nothing filled at the start: no layout keys to answer for, only the window's own work to end
         self.assertTrue(_setup.wait_for(self.quiet, 180000), 'the opening has ended')
         checks = self.host.parts.controllers['checks']
-        self.assertTrue(_setup.wait_for(lambda: not checks.busy and any(
-            not r['header'] and r.get('fixText') for r in checks.rows), 60000), 'the row for the 40')
-        row = next(r for r in checks.rows if not r['header'] and r.get('fixText'))
+
+        def fill_row():
+            return next((row for row in checks.rows if row['fixText']), None)
+
+        self.assertTrue(_setup.wait_for(lambda: not checks.busy and fill_row() is not None, 60000), 'the row for the 40')
+        row = fill_row()
         self.assertEqual(len(row['members']), 40)
         self.assertTrue(settled(self.win), 'the window has settled')
         steps = self.session.undo.count()

@@ -19,7 +19,7 @@ Item {
         id: variant; objectName: "variantDialog"
         property string action: "new"
         property var others: shell.variants.filter(v=>v.id!==shell.currentVariant)
-        implicitWidth: M.ControlMetrics.dialogSize.variant.width
+        implicitWidth: M.AppMetrics.dialogSize.variant.width
         title: root.words[action+"Variant"]
         acceptText: root.words.apply; rejectText: root.words.cancel
         onAccepted: shellTasks.commitVariant(action,action==="delete" ? others[variantChoice.currentIndex].id : variantName.text)

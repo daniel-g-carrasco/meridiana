@@ -1,0 +1,239 @@
+{
+  "format": 1,
+  "group": "controlli-kit",
+  "upstream_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/BarRule.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/BarRule.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/FormRow.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/FormRow.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Help.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Help.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/HelpMark.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/HelpMark.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Highlight.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Highlight.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/SplitButton.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/SplitButton.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/SplitGround.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/SplitGround.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Settings/SettingField.qml",
+      "src/meridiana/gui/qml/Meridiana/Settings/SettingField.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Dialogs/McpReview.qml",
+      "src/meridiana/gui/qml/Meridiana/Dialogs/McpReview.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Section.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Section.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Scrolling.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Scrolling.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/PanelPage.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/PanelPage.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/PhaseFade.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/PhaseFade.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/PopupGuard.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/PopupGuard.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Button.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Button.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Table.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Table.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/TextActions.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/TextActions.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/TextMenu.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/TextMenu.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Arrow.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Arrow.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ControlMetrics.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/ControlMetrics.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ContextTap.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/ContextTap.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ContextTap.js",
+      "src/meridiana/gui/qml/Meridiana/Controls/ContextTap.js"
+    ]
+  ],
+  "replacements": [
+    [
+      "Casa.",
+      "Meridiana."
+    ],
+    [
+      "Reveal { id: revealer }",
+      "Reveal { id: revealer; item: root.contentItem; duration: Theme.motion.FAST }"
+    ]
+  ],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Arrow.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Arrow.qml",
+      "sha256": "da70e38b7091bc4cf31bb5d6559e318341e0b0713754bfd1908844a534ed7bcc",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/BarRule.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/BarRule.qml",
+      "sha256": "e98fb939fd46df68c7f6443cfe0d3f9111bfd75e4a23b8c455adcb357dcce152",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Button.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Button.qml",
+      "sha256": "37ad9e0673388a696aacfc2cdc955f7b85dda81415e431af904dcd68d1ffdb63",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ContextTap.js",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/ContextTap.js",
+      "sha256": "a953f666d9225e4838c470535161937a25c525a42641e9dafdcf1083751386ba",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ContextTap.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/ContextTap.qml",
+      "sha256": "0b5f6fb3a62069bd1583c543ff8e89e9b68e4a7d908c4b266daa8fe9b4748a5c",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ControlMetrics.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/ControlMetrics.qml",
+      "sha256": "17d2b5215fd962ff843c5caa8d9481bf320932f9695dff1069d23f36476e0115",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/FormRow.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/FormRow.qml",
+      "sha256": "edeeecd6c26e9a67c9f85a9bb7b888d55398e20ca6f4a7f9ac47880cfebdca3f",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Help.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Help.qml",
+      "sha256": "301f04b923972207abd489edfc5dea3544facf859e5f956563682e36f05ba802",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/HelpMark.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/HelpMark.qml",
+      "sha256": "5025fa743f9f5ebf6ad56739c474fbacf6bb3c1f489467bd4fbf94cb4e04b134",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Highlight.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Highlight.qml",
+      "sha256": "5cf4bdf534d94faed55d14a53c0a0b74ef08465b82fea817127e4d1f9c5d3f94",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/PanelPage.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/PanelPage.qml",
+      "sha256": "bc3f46b40b3733bdaa9ed4423ce4e4bb3d247a1abbf204932161943064c106e3",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/PhaseFade.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/PhaseFade.qml",
+      "sha256": "0962901fb7c9d51b71f5696ba9216b74beca883b09b679ce6215255d4e47479c",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/PopupGuard.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/PopupGuard.qml",
+      "sha256": "68a4e77d7b7e64124db346220af783926fa925af2875fe5f9584fcf570450e8b",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Scrolling.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Scrolling.qml",
+      "sha256": "a866a0914a453a527a5007c22d85b8b3d269ec7f8d8081885bace7398476fa4d",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Section.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Section.qml",
+      "sha256": "3e098f9670c515102a496026346fd94c91d57f9c85f4c0db13f91ba92196ac1f",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/SplitButton.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/SplitButton.qml",
+      "sha256": "1a0a2a73f89e42c699efe1fb31760126e614f661c9d506486e252cc57014c798",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/SplitGround.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/SplitGround.qml",
+      "sha256": "32bc0543ae1c4d7ac1247eb53b794fb0eba75401a3c44797d793d2d644b08514",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Table.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Table.qml",
+      "sha256": "e29f025c47f1b67168c0319cecc75fb5999315ebca7bb62f88c63b0376707378",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/TextActions.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/TextActions.qml",
+      "sha256": "8bfcac55f1fc82a4de90f9192f46e42dc98514af0584e3118cd6cc3ef3f38f4e",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/TextMenu.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/TextMenu.qml",
+      "sha256": "a4c55cd3f5e92616282591eb67a263e7f54e8437ef728987c991ca6d48d4e222",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Dialogs/McpReview.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Dialogs/McpReview.qml",
+      "sha256": "df6459ac49e4efc3bf145b8fd08a8284f0e734110480caa7929ee255d5068440",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Settings/SettingField.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Settings/SettingField.qml",
+      "sha256": "ac172e35737d52dfd4aa8e4773dfb57c160f0c80ba60d79064f5b80be79353aa",
+      "baseline_version": "f20cf11cf6b2452d1aa60922d43fcaa69a461a64"
+    }
+  ]
+}

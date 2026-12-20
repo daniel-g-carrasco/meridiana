@@ -61,6 +61,31 @@ class VisibleReflection(unittest.TestCase):
                                                      points, None, solids, QUIET)
                 np.testing.assert_array_equal(actual, expected)
 
+    def test_reflected_points_under_rotated_rows_match_the_projected_union(self):
+        import shapely
+        from meridiana.core.energy.year_progress import QUIET
+
+        _, u, v = nearshade.plane_axes(0, -30)
+        panels = [nearshade.Solid(panel(6.2 * x * u + 2.5 * y * v + .15 * reflection.UP, 15, -30), panel=True)
+                  for x in range(5) for y in range(4)]
+        solids = panels + nearshade.prism([(-2, -2), (6, -2), (6, 6), (-2, 6)], 0, 3)
+        self.assertEqual(len(list(nearshade.panel_rows(solids))), 1)
+        needed = np.zeros((len(nearshade.ELEVATIONS), len(nearshade.AZIMUTHS)), dtype=bool)
+        needed[::4, ::6] = True
+        sun, lit = nearshade._lit_suns(reflection.UP, needed)
+        edge = panels[0].corners[0]
+        boundary = edge - sun[lit][0] * edge[2] / sun[lit][0, 2]
+        points = np.vstack([boundary, [x * u + y * v for x in range(-4, 30) for y in range(-2, 12)]])
+        union = nearshade._cast(solids, 0., 0., 0., None, needed, 0.)
+        expected = np.zeros((lit.sum(), len(points)), dtype=bool)
+        # Even at zero tilt, the local basis differs from world XY by a few ulps at shared edges.
+        axes = np.stack(nearshade.plane_axes(0, 0)[1:])
+        cell, point = shapely.STRtree(shapely.points(points @ axes.T)).query(union.shadow, predicate="covers")
+        expected[union.cells[cell], point] = True
+        _, actual = reflection._point_shadows(reflection.scene_of(solids), reflection._axes(reflection.UP),
+                                              points, needed, solids, QUIET)
+        np.testing.assert_array_equal(actual, expected)
+
     def test_cancelled_reflected_projection_restarts_without_a_partial_table(self):
         from meridiana.core.compute import resources
         from meridiana.core.energy.year_progress import Detail
@@ -157,25 +182,63 @@ class VisibleReflection(unittest.TestCase):
         brighter = im.prepare(self.weather, replace(self.losses, albedo=0.4))
         self.assertNotEqual(key, irradiance_job.modules_key(brighter, [a]))
 
+    def test_cohorts_on_processes_give_the_same_bits_and_one_rising_count(self):
+        """10/12/2026: the reflected light of 1109 modules took about 20 minutes on one processor, and its bar went
+        back at every cohort (a count of solids inside the count of modules), so the time left was the inner one's."""
+        from unittest.mock import patch
+
+        from meridiana.core.compute import resources
+        from meridiana.core.energy.year_progress import Detail
+
+        self.addCleanup(resources.shutdown)
+        faces = np.array([panel([x, y, 0.2], 30, 0) for x in range(-15, 16, 6) for y in (0, 4, 8)])[:17]
+        body = nearshade.prism([(-20, 12), (20, 12), (20, 16), (-20, 16)], 0, 4)
+        scene = reflection.cached_scene(body + [nearshade.Solid(face, panel=True) for face in faces])
+        runs = []
+        for workers, cached in ((1, False), (2, False), (2, True)):
+            if not cached:
+                reflection._CACHED.clear()
+            hits, counts = reflection._CACHED.hits, []
+            with patch.object(nearshade, "modules_corners", return_value=faces):
+                runs.append(reflection.modules(
+                    scene, [None] * len(faces), 30, 0, self.weather, self.sun, self.losses, None, None,
+                    electrical=True, workers=workers, detail=Detail(lambda done, total, what, counts=counts: counts.append(done))))
+            with self.subTest(workers=workers, cached=cached):
+                self.assertEqual(counts, [0, 8, 16, 17])
+                # the terms made in the processes are kept here: the second pass of the year finds them
+                self.assertEqual(reflection._CACHED.hits - hits, 3 if cached else 0)
+        for serial, *parallel in zip(*runs, strict=True):
+            for other in parallel:
+                np.testing.assert_array_equal(serial, other)
+
     def test_map_memory_is_bounded_and_production_keeps_only_one_hourly_matrix(self):
         from unittest.mock import patch
         from types import SimpleNamespace
 
         count, hours = 10_000, 8760
         with patch.object(reflection.resources, "room", return_value=32 * 2**20):
-            self.assertEqual(reflection._receiver_batch(count, hours, False, 0), 8)
+            self.assertEqual(reflection._receiver_batch(count, hours, False, 0), reflection.COHORT)
             with self.assertRaises(MemoryError):
                 reflection._receiver_batch(count, hours, True, 0)
+        # 19/12/2026: a PC with less than the reserve free has no room at all; the map's modules, which keep no
+        # matrix, go on in whole cohorts instead of being refused, the production's matrix is still refused
+        with patch.object(reflection.resources, "room", return_value=0):
+            self.assertEqual(reflection._receiver_batch(102, hours, False, 0), reflection.COHORT)
+            with self.assertRaises(MemoryError):
+                reflection._receiver_batch(102, hours, True, 0)
         count, hours = 26, 48
         shape = (count, hours)
         corners = np.repeat(np.eye(4, 3)[None], count, axis=0)
         corners[:, :, 0] += np.arange(count)[:, None]
         meteo = SimpleNamespace(data=np.empty(hours))
+        sun = SimpleNamespace(azimuth=np.zeros(hours), elevation=np.full(hours, 30.0))
+        scene = SimpleNamespace(mark=b"memory")
         empty = np.empty
 
-        def irradiance(_scene, part, *args, detail=None):
-            profile = np.broadcast_to(part[:, 0, 0, None], (len(part), hours))
-            return profile, profile * 0.9
+        def cohort(_job, item):
+            part, _terms = item
+            profile = np.broadcast_to(part[:, 0, 0, None], (len(part), hours)).astype(np.float32)
+            return None, profile, profile * np.float32(0.9), 0.0
 
         for electrical in (False, True):
             stored = []
@@ -187,11 +250,12 @@ class VisibleReflection(unittest.TestCase):
 
             with (
                 patch.object(nearshade, "modules_corners", return_value=corners),
-                patch.object(reflection, "irradiance", side_effect=irradiance),
+                patch.object(reflection, "_cohort", side_effect=cohort),
                 patch.object(reflection.np, "empty", side_effect=allocate),
             ):
                 raw, glass, annual, diff = reflection.modules(
-                    None, [None] * count, 30, 0, meteo, None, self.losses, None, None, electrical=electrical
+                    scene, [None] * count, 30, 0, meteo, sun, self.losses, None, None, electrical=electrical,
+                    workers=1,
                 )
             self.assertEqual(len(stored), int(electrical))
             np.testing.assert_allclose(raw.mean(), corners[:, 0, 0].mean())

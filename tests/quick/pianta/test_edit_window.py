@@ -277,14 +277,14 @@ class EditWindowTest(unittest.TestCase):
         self.assertTrue(self.plan.hasActiveFocus())
         self.assertAlmostEqual(self.session.project.buildings[0].footprint[1][0], 45)
 
-    def test_mouse_ctrl_copy_and_rotation_steps(self):
+    def test_mouse_alt_copy_and_rotation_steps(self):
         self.select_building()
         self.key(Qt.Key_M)
         self.click((20, 10))
-        self.click((22, 12), Qt.ControlModifier)
+        self.click((22, 12), Qt.AltModifier)
         self.assertEqual(len(self.session.project.buildings), 2)
         oid = self.controller.editor.selection[1]
-        for mods, angle in [(Qt.NoModifier, 15), (Qt.ControlModifier, 20), (Qt.ShiftModifier, 0)]:
+        for mods, angle in [(Qt.NoModifier, 20), (Qt.ControlModifier, 22), (Qt.ShiftModifier, 0)]:
             with self.subTest(step=angle):
                 self.controller.setTool("rotate")
                 g = self.controller.editor.gesture
@@ -293,6 +293,11 @@ class EditWindowTest(unittest.TestCase):
                 theta = start + math.radians(22)
                 point = (about[0] + 4 * math.cos(theta), about[1] + 4 * math.sin(theta))
                 expected = model.Project.from_json(self.session.snapshot())
+                if mods == Qt.ControlModifier:
+                    # Free angles follow the actual mouse pixel, to a tenth of a degree.
+                    pixel = self.layer.mapFromScene(QPointF(self.screen(point)))
+                    angle = round(move.angle_of(about, g.start, (pixel.x(), -pixel.y())), 1)
+                    self.assertAlmostEqual(angle, 22, delta=1)
                 move.rotate(expected, "building", oid, *about, angle)(expected)
                 self.click(point, mods)
                 self.assertEqual(self.session.snapshot(), expected.to_json(), self.controller.error)
@@ -408,11 +413,11 @@ class EditWindowTest(unittest.TestCase):
         self.key(Qt.Key_F)
         self.capture("13-ruota-punto-base")
 
-    def test_transform_grip_drag_ctrl_release_then_hot_cycle(self):
+    def test_transform_grip_drag_alt_release_then_hot_cycle(self):
         self.select_building()
         self.key(Qt.Key_M)
         self.assertEqual({g["grip"] for g in self.controller.transformGrips}, {"move", "rotate"})
-        self.drag([(20, 10), (21, 11), (22, 12)], release_mods=Qt.ControlModifier)
+        self.drag([(20, 10), (21, 11), (22, 12)], release_mods=Qt.AltModifier)
         self.assertEqual(len(self.session.project.buildings), 2, self.controller.error)
         self.assertEqual(self.session.project.buildings[0].footprint[0], [0, 0])
         copy = self.session.project.buildings[1]
@@ -751,6 +756,7 @@ class EditWindowTest(unittest.TestCase):
             self.assertAlmostEqual(tops[0][1], 13, delta=.3)
 
     def test_string_name_chip_matches_widgets_and_culls_collisions(self):
+        from PySide6.QtCore import QPointF
         from PySide6.QtGui import QColor
         from quick.aiuti import riferimenti
         self.controller.setPhase("plant")
@@ -771,7 +777,10 @@ class EditWindowTest(unittest.TestCase):
         colour = self.controller.editor.wiring_scene(.02)["colours"][0]
         # the Widgets' chip for the same string (recorded on 10/11/2026): its words, its symbol, its width (R555 14: its
         # height is now the sides' pill's, M.LengthPill, 19 against the Widgets' 22; the third record is no longer read)
-        symbol = next(child for child in label.childItems() if child.metaObject().className().startswith("PlanSymbol"))
+        # the state's sign stands beside the pill, upright (plan of 10/12/2026, point 2): its place on the pill
+        symbol = next(child for child in label.parentItem().childItems()
+                      if child.metaObject().className().startswith("PlanSymbol"))
+        corner = label.mapFromItem(symbol, QPointF(0, 0))
         riferimenti.check(self, [text.property("text"), symbol.property("name")])
         riferimenti.check(self, label.width(), absolute=4)
         h = label.height()
@@ -789,8 +798,8 @@ class EditWindowTest(unittest.TestCase):
         self.assertAlmostEqual(dot.y()+disc/2, label.height()/2)
         self.assertEqual(dot.property("color"), QColor(colour))
         self.assertAlmostEqual(symbol.width(), disc)
-        self.assertAlmostEqual(symbol.x()+symbol.width()/2, label.width()-label.height()/2)
-        self.assertAlmostEqual(symbol.y()+symbol.height()/2, label.height()/2)
+        self.assertAlmostEqual(corner.x()+symbol.width()/2, label.width()-label.height()/2)
+        self.assertAlmostEqual(corner.y()+symbol.height()/2, label.height()/2)
         self.capture("19-stringa-etichetta")
         self.controller.chooseString(1)
         self.assertIsNotNone(self.visual("stringLabel-name-1"))
@@ -826,6 +835,17 @@ class EditWindowTest(unittest.TestCase):
         QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, centre.toPoint())
         APP.processEvents()
         self.assertEqual(self.controller.editor.selected_module, (under[1], under[2]))
+
+    def test_ctrl_releases_the_move_grid_without_copying(self):
+        self.select_building()
+        self.key(Qt.Key_M)
+        self.controller.click(20, 10, 0)
+        self.controller.pointer(22.236, 12.237, 0, .01)
+        preview = self.controller.editor.preview
+        self.assertEqual((preview["dx"], preview["dy"]), (2, 2))
+        self.controller.click(22.236, 12.237, 1)
+        self.assertEqual(len(self.session.project.buildings), 1)
+        self.assertEqual(self.session.project.buildings[0].footprint[0], [2.236, 2.237])
 
     def test_move_snaps_base_and_destination(self):
         self.select_building()

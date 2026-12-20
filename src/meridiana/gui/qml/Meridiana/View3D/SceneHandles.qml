@@ -1,12 +1,18 @@
 import QtQuick
 import QtQuick3D
 import Meridiana.Theme
-import "CameraMath.js" as Cam
+import "../../Scene3D/CameraMath.js" as Cam
 import "GizmoMath.js" as Gizmo
 
 Item {
     id: root
     required property var viewport
+    // Shortest rotation from the horizontal ring to the supporting plane.
+    readonly property quaternion ringOrientation: {
+        const n = viewport.gizmoData.normal || Gizmo.UP
+        const s = Math.sqrt(2 * (1 + n[1]))
+        return Qt.quaternion(s/2, n[2]/s, 0, -n[0]/s)
+    }
     readonly property var shapes: viewport.sceneBackend.handleGeometry
     readonly property var mark: viewport.orbiting ? viewport.orbitPoint : viewport.hintPoint
     readonly property real pivotScale: mark ? Math.max(.001,16*Cam.pixelSize(viewport.cameraState,mark,height)) : .001
@@ -30,7 +36,11 @@ Item {
             scale: Qt.vector3d(root.gizmoScale,root.gizmoScale,root.gizmoScale)
             Repeater3D {
                 model: ["xHalo","yHalo","rzHalo"]
-                Model { required property string modelData; geometry: root.shapes[modelData]; castsShadows: false; receivesShadows: false
+                Model {
+                    required property string modelData
+                    geometry: root.shapes[modelData]
+                    rotation: modelData === "rzHalo" ? root.ringOrientation : Qt.quaternion(1,0,0,0)
+                    castsShadows: false; receivesShadows: false
                     materials: PrincipledMaterial { baseColor: Theme.colors.overlay.halo_solid; lighting: PrincipledMaterial.NoLighting
                         cullMode: Material.NoCulling; opacity: .75 } }
             }
@@ -65,11 +75,13 @@ Item {
         position: Qt.vector3d(...root.viewport.gizmoData.centre)
         scale: Qt.vector3d(root.gizmoScale,root.gizmoScale,root.gizmoScale)
         Repeater3D {
-            model: ["x","y","z","xy","rz"]
+            model: ["x","y","z","rz"]
             Model {
                 required property string modelData
-                geometry: root.shapes[modelData]; castsShadows: false; receivesShadows: false
-                opacity: modelData === "z" ? .35 : modelData === "xy" ? (root.viewport.gizmoHot==="xy" ? .85 : .5) : 1
+                geometry: root.shapes[modelData]
+                rotation: modelData.startsWith("rz") ? root.ringOrientation : Qt.quaternion(1,0,0,0)
+                castsShadows: false; receivesShadows: false
+                opacity: modelData === "z" ? .5 : 1
                 materials: PrincipledMaterial {
                     baseColor: root.viewport.gizmoHot===modelData ? Theme.colors.gizmo.hot : Theme.colors.gizmo[modelData] || Theme.colors.gizmo.z
                     lighting: PrincipledMaterial.NoLighting; cullMode: Material.NoCulling

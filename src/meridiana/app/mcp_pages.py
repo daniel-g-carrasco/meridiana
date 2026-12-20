@@ -4,9 +4,10 @@ import copy
 import secrets
 import time
 from collections import OrderedDict
+from itertools import islice
 from threading import RLock
 
-from .mcp_contracts import RESPONSE_LIMIT, AccessError, response_size
+from .mcp_contracts import RESPONSE_LIMIT, AccessError, envelope, response_size
 
 PAGE_TTL = 300
 PAGE_LIMIT = 32
@@ -93,3 +94,22 @@ class Pages:
     def drop(self, context):
         with self.lock:
             self.answers = OrderedDict((key, entry) for key, entry in self.answers.items() if entry[1] != context)
+
+
+def page_rows(rows, args, context, *, default=64, maximum=128):
+    """One page of a list of rows with stable IDs: offset, limit and next_offset.
+
+    The page halves until the whole answer fits one response."""
+    offset = args.get("offset", 0)
+    limit = min(args.get("limit", default), maximum)
+    selected = list(islice(rows, offset, offset + limit + 1))
+    more = len(selected) > limit
+    selected = selected[:limit]
+    while True:
+        result = {"rows": selected, "next_offset": offset + len(selected) if more else None}
+        if response_size(envelope(result, context=context)) <= RESPONSE_LIMIT:
+            return result
+        if len(selected) < 2:
+            raise AccessError("result_too_large")
+        selected = selected[:len(selected) // 2]
+        more = True

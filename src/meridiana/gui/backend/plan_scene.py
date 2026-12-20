@@ -40,7 +40,7 @@ def scene_of(project, results: dict, drawing=None) -> dict:
                 xs, ys = zip(*pitch.ring, strict=True)
                 arrow = roofs.slope_arrow(pitch.ring, pitch.azimuth, max(1., .25*min(max(xs)-min(xs), max(ys)-min(ys))))
                 if arrow is not None:
-                    for line in ([arrow.tail, arrow.tip], list(arrow.head)):
+                    for line in arrow.lines:
                         add('slope', b.id, line, c['pitch'], width=view_colours.Annotation.STROKE, closed=False,
                             span=arrow.length)
         # Ridges are already calculated in the shared roof core.

@@ -156,7 +156,8 @@ _italian_catalogue()
 # The packages of the optional MCP extra (pip install ".[mcp]", pyproject.toml): the modules of the MCP server import
 # them at their top, and without the extra they cannot be imported at all (the tests of the server skip, find_spec("mcp")).
 MCP_EXTRA = ("mcp", "mcp_types", "jsonschema")
-MCP_MODULES = ("meridiana.app.mcp.", "meridiana.app.mcp_stdio")
+# the MCP server's modules that need the extra: the package app/mcp, the stdio server and the common session (jsonschema)
+MCP_MODULES = ("meridiana.app.mcp.", "meridiana.app.mcp_stdio", "meridiana.app.mcp_session")
 
 _WALK = """import importlib, importlib.util, pkgutil, sys
 sys.path.insert(0, {src!r})

@@ -62,7 +62,8 @@ def validate(kind: str, record: dict) -> dict:
                     raise ValueError(_('Invalid voltage range: {field}').format(field=key))
                 continue
             if key in ('dc_current_max_per_mppt_a', 'dc_isc_max_per_mppt_a',
-                       'dc_current_max_per_mppt_by_strings_a', 'dimensions_mm'):
+                       'dc_current_max_per_mppt_by_strings_a', 'dimensions_mm') or (
+                    key == 'dc_power_max_per_mppt_w' and isinstance(value, list)):
                 if not isinstance(value, list) or not _numeric_tree(value):
                     raise ValueError(_('Invalid numeric list: {field}').format(field=key))
                 continue

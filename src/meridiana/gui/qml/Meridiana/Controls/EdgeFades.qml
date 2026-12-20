@@ -24,8 +24,9 @@ Item {
     // frame: spansSurface false); everywhere else (pages, Settings, panels, columns in the middle) the dissolve. One
     // rule each area that scrolls applies by its nature; the shadow's level stays ControlMetrics.shadeLevel.
     // Meridiana has no "edgeFades" choice in the appearance: the kit's default ("shadow") always.
-    readonly property bool undershoot: !spansSurface
+    readonly property bool undershoot: !spansSurface || edgeToEdge
     property bool spansSurface: true
+    readonly property bool edgeToEdge: surface?.edgeToEdge === true
     // An inset view uses its own content edge. Surface clips the shade with the rest of the viewport.
     property real contentEdge: width - barRoom
     readonly property color tone: Theme.colors.undershoot

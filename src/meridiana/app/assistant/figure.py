@@ -23,7 +23,7 @@ import math
 from functools import lru_cache
 
 # R642: Meridio's side on the screen, in logical pixels: the one source of his size (app/assistant SIZE, the window's
-# Theme.size.FIGURE and ControlMetrics.figure read it); the drawing's own scale (UNITS) and its small style follow it
+# Theme.size.FIGURE and AppMetrics.figure read it); the drawing's own scale (UNITS) and its small style follow it
 SIZE = 50                       # R642 (Daniel 15/11/2026: «meridio leggermente più grande»): 46 before, +9 %
 UNITS = 115.0                   # the item's side, in figure units (46 / 115 px a unit: the figure 40 px tall in its
                                 # 46 px; 150 at first, 31 px tall, too small on a real screen: Daniel, 14/11/2026)
@@ -254,19 +254,10 @@ def draw_plan() -> list[tuple[str, str, float]]:
     return plan
 
 
-def fitted(side: float, margin: float = 0.04) -> tuple[float, float, float]:
-    """The scale and centre that make the figure at rest fill a square of `side` px (an icon: the status bar's)."""
-    points = [q for key in ORDER for q in outline(key)]
-    x0, x1 = min(x for x, _y in points), max(x for x, _y in points)
-    y0, y1 = min(y for _x, y in points), max(y for _x, y in points)
-    scale = side * (1 - 2 * margin) / max(x1 - x0, y1 - y0)
-    return scale, side / 2 - scale * (x0 + x1) / 2, side / 2 - scale * (y0 + y1) / 2
-
-
 def projected(p: dict, side: float, place: tuple | None = None) -> list[tuple[str, str, list]]:
     """The draw plan with every outline on the screen of an item of `side` px (`place`: scale and centre, `origin`
-    by default): what the window shows, for the tests and the status bar's icon (the window draws the same outlines
-    with the same matrices)."""
+    by default): what the window shows, for the tests (the window draws the same outlines with the same
+    matrices)."""
     scale, ox, oy = place or origin(side)
     small = side <= SMALL
     out = []
@@ -277,23 +268,6 @@ def projected(p: dict, side: float, place: tuple | None = None) -> list[tuple[st
         points = sticker_outline(key, small) if layer == "sticker" else outline(key)
         out.append((layer, key, apply(m, points)))
     return out
-
-
-def projected_eyes(p: dict, side: float, place: tuple | None = None) -> list[dict]:
-    """Both eyes on the screen: their outline, the arch and its width in px."""
-    scale, ox, oy = place or origin(side)
-    face = part_matrix("face", p, scale, ox, oy)
-    out = []
-    for index, eye in enumerate(eyes(p, side <= SMALL)):
-        cx, cy = eye_centre(p, index)
-        m = compose(face, (1.0, 0.0, cx, 0.0, 1.0, cy))
-        out.append({"outline": apply(m, eye["outline"]), "arch": apply(m, eye["arch"]),
-                    "arch_line": eye["arch_line"] * scale})
-    return out
-
-
-def colour(layer: str, key: str) -> str:
-    return WHITE if layer == "sticker" else SIDES[key] if layer == "side" else COLOURS[key]
 
 
 # the eyes: a full black circle at rest; an expression cuts it with a curve from above (the lid: think, worried,

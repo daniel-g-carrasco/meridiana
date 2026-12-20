@@ -119,8 +119,10 @@ class ArrowsSharpAndOne(unittest.TestCase):
         for path in QML_DIR.rglob('*.qml'):
             name = path.relative_to(QML_DIR).as_posix()
             for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
-                # the calendar's months (SunBar) are commands, not arrows
-                if pattern.search(line) and name not in allowed and 'calendar.turn' not in line:
+                # the calendar's months (SunBar) are commands, not arrows; a comment that names an arrow draws none
+                # (the kit's ControlMetrics, the model's copy, names the chevron its trees' lines meet)
+                if (pattern.search(line) and name not in allowed and 'calendar.turn' not in line
+                        and not line.lstrip().startswith('//')):
                     found.append(f'{name}:{number}')
         self.assertFalse(found, found)
 

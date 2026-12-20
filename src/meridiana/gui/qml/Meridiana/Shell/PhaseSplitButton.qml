@@ -25,6 +25,12 @@ Item {
     property real stripWidth: Theme.bar.STRIP
     property alias menu: popup
     readonly property bool menuOpened: popup.visible
+    function busyReason(entry) {
+        return typeof work !== "undefined" && work ? work.busyCommands[entry.command] || "" : ""
+    }
+    function entryEnabled(entry) {
+        return !!entry.enabled && shell.commandEnabled[entry.command] !== false && !busyReason(entry)
+    }
     function dismissMenu() { popup.close() }
     signal clicked()
     signal chosen(int index)
@@ -32,12 +38,14 @@ Item {
     implicitHeight: main.implicitHeight
     // R644: one ground for the two halves, the common rule of the split buttons
     M.SplitGround {
+        id: ground
+        entries: root.model
+        entryEnabled: root.entryEnabled
         objectName: root.objectName+"Ground"; anchors.fill: parent; split: main.width
         on: main.active || root.stripActive; commandEnabled: main.enabled
         commandHovered: main.hovered; commandDown: main.down
         arrowHovered: arrow.hovered; arrowDown: arrow.down; menuOpen: popup.visible
     }
-    TapHandler { acceptedButtons: Qt.RightButton; onTapped: arrow.openMenu() }
     // R614: the command is the plain button of the bar, with its icon and word in the same places and margins
     PhaseToolButton {
         id: main; Accessible.name: root.fullName; width: parent.width-arrow.width; height: parent.height; focusPolicy: Qt.NoFocus
@@ -48,7 +56,10 @@ Item {
     }
     M.Button {
         id: arrow; objectName: root.objectName+"Arrow"; x: main.width; width: root.stripWidth; height: parent.height
-        padding: 0; flat: true; focusPolicy: Qt.NoFocus; tip: root.stripTip; Accessible.name: tip
+        enabled: ground.menuAvailable
+        hoverEnabled: enabled
+        onEnabledChanged: if (!enabled && root.menuOpened) root.dismissMenu()
+        padding: 0; flat: true; focusPolicy: Qt.NoFocus; tip: enabled ? root.stripTip : ""; Accessible.name: tip
         background: Item {}
         contentItem: Item { M.Arrow { anchors.fill: parent; active: arrow.hovered || arrow.down || popup.visible } }     // R592
         // R476, R480: the menu is the arrow's (M.Button `menu`), opened at the press as QToolButton's arrow; the arrow
@@ -66,16 +77,16 @@ Item {
                 required property var modelData
                 required property int index
                 objectName: "phaseMenu_"+modelData.command
-                readonly property string busyTip: typeof work !== "undefined" && work
-                    ? work.busyCommands[modelData.command] || "" : ""
+                // R731: a command whose job runs says how to stop it and is not started again
+                readonly property string busyTip: root.busyReason(modelData)
                 entry: ({text: modelData.title, icon: modelData.icon, keys: modelData.keys, tip: modelData.tip,
                          danger: modelData.danger, note: busyTip || shell.commandNote[modelData.command] || "",
-                         enabled: !busyTip && modelData.enabled && shell.commandEnabled[modelData.command]!==false})
+                         enabled: root.entryEnabled(modelData)})
                 onTriggered: root.chosen(index)
             }
             onObjectAdded: (index, object) => popup.insertItem(index,object)
             onObjectRemoved: (index, object) => popup.removeItem(object)
         }
     }
-    Keys.onDownPressed: arrow.openMenu()
+    Keys.onDownPressed: event => { event.accepted = arrow.enabled; if (arrow.enabled) arrow.openMenu() }
 }

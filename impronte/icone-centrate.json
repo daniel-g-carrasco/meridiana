@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "group": "icone-centrate",
+  "upstream_version": "9b2caa3419d37af406def3b18356303bc2094b36",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Icon.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/Icon.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ToolButton.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/ToolButton.qml"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/ink.py",
+      "src/meridiana/gui/backend/ink.py"
+    ],
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/CountBadge.qml",
+      "src/meridiana/gui/qml/Meridiana/Controls/CountBadge.qml"
+    ]
+  ],
+  "replacements": [
+    [
+      "Casa.",
+      "Meridiana."
+    ],
+    [
+      "image://casa/",
+      "image://meridiana/"
+    ]
+  ],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/ink.py",
+      "target": "src/meridiana/gui/backend/ink.py",
+      "sha256": "1ed64e29e9e531d33b439c3260cdc8416b91edff0c1ebff74de204ed8d369949",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/CountBadge.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/CountBadge.qml",
+      "sha256": "64bd774a6f4a90c09af097f8d5049a0e2b759b43ecffb8a61680f3c324c1bff7",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Icon.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/Icon.qml",
+      "sha256": "9daf8ae2f9b6b64345fbdd4197ed03af38847288dab9e4660182d1da4a3c2e87",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
+    },
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/ToolButton.qml",
+      "target": "src/meridiana/gui/qml/Meridiana/Controls/ToolButton.qml",
+      "sha256": "2b872c97191d76abf1a50db72708cae2ab47906f334f3596b95ee20f2378f226",
+      "baseline_version": "9b2caa3419d37af406def3b18356303bc2094b36"
+    }
+  ]
+}

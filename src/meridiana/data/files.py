@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from .atomic import replace_patiently, staged_bytes
@@ -124,6 +125,27 @@ def write_new(folder: str | os.PathLike, stem: str, ext: str, text: str) -> Path
     free_name and claim), atomically; the path it got."""
     folder = Path(folder)
     return claim(_temporary(folder, text), folder, stem, ext)
+
+
+@contextmanager
+def publish_new(path: Path, data: bytes | None = None):
+    """Stage bytes or stream text next to the target, then claim the exact name."""
+    if data is not None:
+        with staged_bytes(path, data) as tmp:
+            yield None
+            move_new(tmp, path)
+        return
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="", dir=path.parent,
+                                     prefix=TEMPORARY_PREFIX, delete=False) as out:
+        try:
+            yield out
+            out.flush()
+            os.fsync(out.fileno())
+            out.close()
+            move_new(out.name, path)
+        finally:
+            out.close()
+            _discard(out.name)
 
 
 def move_new(source: str | os.PathLike, dest: str | os.PathLike) -> None:

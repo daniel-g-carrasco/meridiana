@@ -35,7 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from meridiana.core.geometry import roof_vertices
-from meridiana.core.layout import room
+from meridiana.core.layout import layout, room
 from meridiana.i18n import _
 
 KINDS = ("building", "subfield", "exclusion", "pitch", "row", "prop")
@@ -44,7 +44,9 @@ OUTSIDE_TOLERANCE = 0.01        # m2 a sub-field or a free pitch may go further 
 STRADDLE_TOLERANCE = 0.1        # m2 on another pitch that do not count as lying on it (an outline a hair over a ridge)
 SPLIT_LEAST = 0.5               # m2 under which a part of a split is no sub-field: as an outline drawn (`_polygon`)
 NUDGE = {"": 0.10, "shift": 1.0, "ctrl": 0.01}      # the arrows: 10 cm, 1 m with Shift, 1 cm with Ctrl (PVsyst)
-ANGLE_STEPS = {"": 15.0, "ctrl": 5.0, "shift": 90.0}   # the steps of a rotation on the plan (SketchUp, the cube)
+# Placement of imported bodies uses R and the wheel, independently of rotating a selection.
+ANGLE_STEPS = {"": 15.0, "ctrl": 5.0, "shift": 90.0}
+ROTATION_STEPS = {"": 5.0, "ctrl": 0.1, "shift": ANGLE_STEPS["shift"]}
 
 Point = tuple[float, float]
 
@@ -284,9 +286,38 @@ def turn(cx: float, cy: float, degrees: float) -> Callable[[float, float], Point
     return lambda x, y: (cx + c * (x - cx) - s * (y - cy), cy + s * (x - cx) + c * (y - cy))
 
 
-def moved(ring, f) -> list[list[float]]:
-    """A ring through `f`, as the file keeps it (lists, DECIMALS)."""
-    return [[round(p[0], DECIMALS), round(p[1], DECIMALS)] for p in (f(float(x), float(y)) for x, y in ring)]
+def rotation_surface(project, kind, oid):
+    """The support of a single roof field. Independent supports and groups rotate as a whole in plan."""
+    if kind == "subfield":
+        parts = _group_of(project, oid)
+        if len(parts) == 1:
+            sf = parts[0]
+            if sf.building and not (sf.support and sf.support.enabled) and not straddle(project, sf):
+                return project.surface_of(sf)
+    return layout.Surface()
+
+
+def rotation_frame(project, kind, oid):
+    surface = rotation_surface(project, kind, oid)
+    if surface.tilt:
+        return layout.Frame.of(surface.azimuth, surface.tilt, True)
+    return None
+
+
+def rotation(project, kind, oid, cx, cy, degrees):
+    frame = rotation_frame(project, kind, oid)
+    if frame is None:
+        return turn(cx, cy, degrees)
+    rotate = turn(*frame.to_work(cx, cy), degrees)
+    return lambda x, y: frame.to_plan(*rotate(*frame.to_work(x, y)))
+
+
+def moved(ring, f, *, subfield=False) -> list[list[float]]:
+    """A projected grid edge must stay straight within layout.EPS in its pitch frame.
+    Rounding its corners to tenths of a millimetre can exclude an entire first row.
+    """
+    digits = 10 if subfield else DECIMALS
+    return [[round(p[0], digits), round(p[1], digits)] for p in (f(float(x), float(y)) for x, y in ring)]
 
 
 def turned_azimuth(azimuth: float, degrees: float) -> float:
@@ -299,13 +330,13 @@ def turned_azimuth(azimuth: float, degrees: float) -> float:
 
 def _subfield(raw_ring, params: dict, f, degrees: float):
     """A sub-field's outline and its params moved: the explicit azimuth turned with it."""
-    ring = moved(raw_ring, f)
+    ring = moved(raw_ring, f, subfield=True)
     if degrees and params.get("azimuth") is not None:
         params = {**params, "azimuth": turned_azimuth(params["azimuth"], degrees)}
     return ring, params
 
 
-def moved_rows(rows: list, f, degrees: float) -> list:
+def moved_rows(rows: list, f, degrees: float, frame=None) -> list:
     """The rows by hand of a sub-field (layout.Row.as_dict) moved with it: each origin through `f`, each azimuth
     turned as much (task 16c)."""
     out = []
@@ -313,7 +344,8 @@ def moved_rows(rows: list, f, degrees: float) -> list:
         x, y = f(float(raw["x"]), float(raw["y"]))
         row = {**raw, "x": round(x, DECIMALS), "y": round(y, DECIMALS)}
         if degrees:
-            row["azimuth"] = turned_azimuth(raw["azimuth"], degrees)
+            row["azimuth"] = (round(frame.turned_heading(raw["azimuth"], degrees), DECIMALS) if frame
+                              else turned_azimuth(raw["azimuth"], degrees))
         out.append(row)
     return out
 
@@ -445,13 +477,29 @@ def _apply(p, kind: str, oid: str, f, degrees: float) -> None:
         parts = _group_of(p, oid)
         if not parts:
             raise ValueError(_("there is no such object to move"))
+        frame = rotation_frame(p, kind, oid) if degrees else None
         for sf in parts:
             before = sf.ring
-            sf.ring, sf.params = _subfield(sf.ring, sf.params, f, degrees)
-            sf.rows = moved_rows(sf.rows, f, degrees)
+            heading_turn = degrees
+            if frame:
+                params = p.fill_params(sf)
+                if params.mounting in layout.FLUSH:
+                    sf.params = {**sf.params, "pitch_turn": (params.pitch_turn + degrees) % 360}
+                elif params.mounting == "east_west":
+                    heading_turn = 0
+                    az = layout.row_azimuth(_polygon(before), p.surface_of(sf), params)
+                    sf.params = {**sf.params, "azimuth": round(frame.turned_heading(az, degrees), DECIMALS)}
+            sf.ring, sf.params = _subfield(sf.ring, sf.params, f, heading_turn)
+            sf.rows = moved_rows(sf.rows, f, degrees, frame)
             _move_support(sf.support, f, degrees)
             _keep_on_its_ground(p, sf, before)
-            _settle_on_pitch(p, sf)
+            if frame:
+                building = p.building(sf.building)
+                pitch = _polygon(building.pitches()[building.pitch_index(sf.pitch) or 0].ring)
+                if _outside(sf.ring, pitch) > _outside(before, pitch) + OUTSIDE_TOLERANCE:
+                    raise ValueError(_("Rotation would take the sub-field off its pitch"))
+            else:
+                _settle_on_pitch(p, sf)
         for sf in parts:                    # PIANO_POSA_R00 P1: not onto the modules of another sub-field
             room.refuse_others(p, sf)
         return
@@ -518,7 +566,7 @@ def rotate(project, kind: str, oid: str, cx: float, cy: float, degrees: float) -
     _check(project, kind, oid)
     if kind == "row":
         raise ValueError(_("a row turns with its sub-field; a module on its own turns with a double click"))
-    f = turn(float(cx), float(cy), float(degrees))
+    f = rotation(project, kind, oid, float(cx), float(cy), float(degrees))
     ids = members(project, oid) if kind == "building" else [oid]
     return lambda p: [_apply(p, kind, i, f, float(degrees)) for i in ids][-1]
 
@@ -533,13 +581,13 @@ def copy(project, kind: str, oid: str, dx: float = 0.0, dy: float = 0.0, about: 
     if kind == "row":
         raise ValueError(_("a row is copied with «Add a row at the back»"))
     if degrees:
-        f = turn(float(about[0]), float(about[1]), float(degrees)) if about is not None else None
+        f = rotation(project, kind, oid, *about, float(degrees)) if about is not None else None
     else:
         f = shift(float(dx), float(dy))
 
     def change(p):
         made = p.duplicate(kind, oid, (0.0, 0.0))
-        g = f if f is not None else turn(*centre(p, kind, made), float(degrees))
+        g = f if f is not None else rotation(p, kind, made, *centre(p, kind, made), float(degrees))
         _apply(p, kind, made, g, float(degrees))
         return made
     return change
@@ -663,12 +711,8 @@ def stepped(value: float, step: float) -> float:
 
 
 def angle_step(mods: set) -> float:
-    """The step of a rotation on the plan: 15°, 5° with Ctrl, 90° with Shift."""
-    if "shift" in mods:
-        return ANGLE_STEPS["shift"]
-    if "ctrl" in mods:
-        return ANGLE_STEPS["ctrl"]
-    return ANGLE_STEPS[""]
+    """Common plan and scene increments. Ctrl takes precedence over Shift."""
+    return ROTATION_STEPS["ctrl" if "ctrl" in mods else "shift" if "shift" in mods else ""]
 
 
 def nudge(key: str, mods: set, bearing: float = 0.0) -> Point | None:
@@ -766,7 +810,7 @@ class Gesture:
                 return got
         return v
 
-    def angle(self, pointer: Point, step: float) -> float:
+    def angle(self, pointer: Point, step: float, frame=None) -> float:
         """The turn as the pointer gives it, in steps of `step` degrees (0: to 0,1°); a typed angle wins."""
         if self.typing:
             typed = parse(self.fields[0])
@@ -775,7 +819,10 @@ class Gesture:
         about = self.about or self.middle
         if math.dist(pointer, about) < 1e-9:
             return 0.0
-        value = angle_of(about, self.start or (about[0] + 1.0, about[1]), pointer)
+        start = self.start or (about[0] + 1.0, about[1])
+        if frame:
+            about, start, pointer = (frame.to_work(*p) for p in (about, start, pointer))
+        value = angle_of(about, start, pointer)
         return round(stepped(value, step), 6) if step > 0 else round(value, 1)
 
     def label(self) -> str:

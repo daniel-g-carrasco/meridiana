@@ -125,6 +125,16 @@ def pool(workers: int, initializer=None):
 _ATEXIT: list = []
 
 
+def size_for(workers: int, initializer=None) -> int:
+    """The size of pool to ask for `workers` processes: the pool kept when it can serve them as it is (same priority
+    and initializer, at least that many processes, no <prefix>_WORKERS fixing the number), else `workers`. A smaller
+    computation (an array of 30 modules after one of 1109) does not make the pool again for fewer processes."""
+    if (_POOL is not None and not getattr(_POOL, "_broken", False) and _POOL_LOW == _LOW
+            and _POOL_INIT == initializer and not os.environ.get(resources.variable("WORKERS"))):
+        return max(workers, _POOL._max_workers)
+    return workers
+
+
 def watch_parent(pid: int) -> bool:
     """This process ends (os._exit) as soon as process `pid` has ended, however it ended (a pool's worker, the
     process of a computation, when the window or the test that made them is killed or crashes): a thread that
@@ -247,10 +257,10 @@ def warm(tasks: int = 1 << 30, weight: int = 1 << 30, initializer=None) -> list:
     return []
 
 
-def shutdown() -> None:
+def shutdown(*, wait: bool = False) -> None:
     global _POOL
     if _POOL is not None:
-        _POOL.shutdown(wait=False, cancel_futures=True)
+        _POOL.shutdown(wait=wait, cancel_futures=True)
         _POOL = None
 
 

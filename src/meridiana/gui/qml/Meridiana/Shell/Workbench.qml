@@ -3,6 +3,7 @@ import QtQuick.Controls as T
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQml.Models
+import Casa.Shell as Casa
 import Meridiana.Theme
 import Meridiana.Controls as M
 import Meridiana.Plan as P
@@ -13,6 +14,8 @@ T.ApplicationWindow {
     objectName: "quickWindow"
     width: 1600; height: 960; minimumWidth: 800; minimumHeight: 560
     visible: false; title: L.title; color: Theme.colors.window
+    // the shell (a context property) under a name of the window, for the parts that take it as a property (StatusBar)
+    readonly property var shellHost: shell
     // with unsaved changes the closing waits for the answer to «Save the changes?» (backend/closing_part.py)
     onClosing: (close) => {
         if (typeof closingBackend !== "undefined" && closingBackend && !closingBackend.mayClose()) { close.accepted = false; return }
@@ -501,7 +504,7 @@ T.ApplicationWindow {
             trailingSource: root.partSources[root.phase+"Trailing"] || ""
             // The production summary can lose its QML context while incubating across a phase change.
             synchronousTrailingSource: root.partSources.productionTrailing || ""
-            trailingCanMove: views.shown         // R553: above the views when the bar has no room; no views, it stays
+            trailingCanMove: views.phaseShown         // R553: above the views when the bar has no room; no views, it stays
             onLayoutNeedsChanged: arrangeTimer.restart()
             selectedTool: root.planItem ? root.planItem.tool : ""
             solar: root.solarMap
@@ -655,7 +658,9 @@ T.ApplicationWindow {
         property var weights: ({})
         property var dragTarget: null
         function stackedHere(panel) { return (stacks[panel.zone] || []).includes(panel.panelId) }
-        function tabMembers(zone) { const r=revision; return members(zone).filter(p=>!(stacks[zone] || []).includes(p.panelId)) }
+        // A card carried leaves its group at once (Daniel 18/12/2026: a tab carried away takes only its own card): the
+        // tabs left close up and the next one is shown, the carried one is back only if the carry is cancelled.
+        function tabMembers(zone) { const r=revision; return members(zone).filter(p=>p.panelId!==draggedPanel && !(stacks[zone] || []).includes(p.panelId)) }
         // A tab joins the shared group, replacing a standalone slice if necessary.
         // The preview and the committed topology use exactly the same operation.
         function tabLine(line, anchor) {
@@ -800,7 +805,10 @@ T.ApplicationWindow {
             draggedPanel=panel.panelId; dragStart=pos; dragOrigin=Qt.point(panel.x,panel.y)
             ghost.opacity=0.94
             ghost.x=panel.x; ghost.y=panel.y; ghost.width=panel.width; ghost.height=panel.height; ghost.title=panel.title
-            ghostPicture.sourceItem=panel.faceItem; ghostPicture.scheduleUpdate()
+            // The lift is the card alone, as it will stand once put down: its own title over the picture of its own
+            // body (drawn even when it was a tab behind the one shown, DockPanel.selected), never the group's tabs.
+            ghost.titleShown=true; ghost.flush=panel.flush; ghost.bodyMargin=panel.bodyMargin
+            ghostPicture.sourceItem=panel.contentItem; ghostPicture.scheduleUpdate()
             candidate=""; targetZone=""
         }
         // R504, the zones (docs/studio/36-aggancio-schede.md). A band `band` wide along the workspace's left, right
@@ -976,16 +984,22 @@ T.ApplicationWindow {
                 }
             } }
         DockPanel { id: checks; objectName: "checksPanel"; panelId: "checks"; zone: "bottom"; title: checksLoader.item && checksLoader.item.panelTitle!==undefined ? checksLoader.item.panelTitle : L.checks; workspace: root.workspaceItem
-            Loader { id: checksLoader; objectName: "checksPartLoader"; anchors.fill: parent; source: root.partSources.checks || "ChecksPanel.qml"
-                onLoaded: if(!root.partSources.checks) item.phase=Qt.binding(()=>root.phase) } }
-        Rectangle {
+            flush: true
+            // R793: the one page of the checks is the part's (Checks/ChecksHost.qml); a window without it has none
+            Loader { id: checksLoader; objectName: "checksPartLoader"; anchors.fill: parent; source: root.partSources.checks || "" } }
+        M.Surface {
             id: central; objectName: "centralPanel"
             DockMotion on x { settling: workspace.settling }
             DockMotion on y { settling: workspace.settling }
             DockMotion on width { settling: workspace.settling }
             DockMotion on height { settling: workspace.settling }
             x: workspace.slot("center").x; y: 0; width: workspace.slot("center").width; height: workspace.slot("center").height
-            radius: Theme.radius.CARD; color: Theme.colors.panel; border.color: Theme.colors.line; clip: true
+            // the kit's surface, unmasked: the pages keep their margin from its line and cost no mask; the one page whose
+            // content meets the edges has its own (reportSurface, below). The plan and the 3D meet its edges (Daniel
+            // 14/12/2026, «bordo a bordo»): its corners are covered with the window's ground, with no layer over the 3D
+            maskContent: false
+            capCorners: true
+            color: Theme.colors.panel; border.color: Theme.colors.line
             Loader {
                 id: viewsTop
                 objectName: "viewsTrailing"
@@ -993,7 +1007,7 @@ T.ApplicationWindow {
                 // R449: a url is never === "" (the band of 56 px stood empty above the views once the bar had no room)
                 // not while the bar's own is still loading (asynchronous): it is not shown then, and the summary
                 // stood for a moment above the plan as in a narrow window (Daniel 21/11/2026)
-                active: part.toString() !== "" && views.shown && !phaseHeader.trailingShown && !phaseHeader.trailingLoading
+                active: part.toString() !== "" && views.phaseShown && !phaseHeader.trailingShown && !phaseHeader.trailingLoading
                         && !root.cleanScreen
                 source: active ? part : ""
                 x: Theme.layout.PAD; y: Theme.layout.PAD; width: parent.width - 2 * x
@@ -1001,25 +1015,37 @@ T.ApplicationWindow {
                 height: active ? Math.max(3 * Math.ceil(Theme.measureText("Hg", "secondary").height) + 2 * Theme.space.XS,
                                           item ? item.implicitHeight : 0) : 0
             }
-            // A visual helper inside SplitView becomes a pane, even at zero width, with its own handle.
+            // The views' fade stands beside them: a visible item inside M.SplitCards would be laid out as a card.
             M.PhaseFade {
                 target: views
-                current: views.shown
+                current: views.phaseShown
                 leaving: ["model","plant"].includes(root.leavingPhase)
                 retained: true
             }
-            T.SplitView {
-                id: views; anchors.fill: parent; anchors.margins: Theme.layout.PAD
-                anchors.topMargin: Theme.layout.PAD + (viewsTop.active ? viewsTop.height + Theme.space.S : 0)
+            // Daniel 14/12/2026 (study «vista-spazio»): the plan and the 3D from edge to edge of the centre, parted by a
+            // hair of the theme's line with a grip wider than it (M.SplitCards, seam). Above them, when the bar of the
+            // phase has no room for its summary (viewsTop), they start under it, after a line of the same hair.
+            Rectangle {
+                objectName: "viewsSeam"; visible: views.phaseShown && viewsTop.active
+                y: views.y - height; width: parent.width; height: Theme.line.HAIR; color: Theme.colors.line
+            }
+            M.SplitCards {
+                id: views; objectName: "viewsSplit"
+                y: viewsTop.active ? viewsTop.y + viewsTop.height + Theme.layout.PAD : 0
+                width: parent.width; height: Math.max(0, parent.height - y)
                 orientation: root.viewsArrangement==="stacked" ? Qt.Vertical : Qt.Horizontal
+                seam: true
+                least: Theme.size.PANEL_MIN
+                // the 3D takes 45 % of a row (as before), half of a column
+                weights: across ? [55, 45] : [1, 1]
                 // r24-fasi (studio 41, S5): the plan and the 3D stay up in the phases that do not show them, under
                 // the page of the phase, not drawn (opacity 0: the scene graph skips them, the 3D does not render) and
                 // out of reach (enabled): made visible again they were laid out, sized and rendered anew, 55 ms of
                 // Modellazione (the 3D's targets at 3200 x 1920 with MSAA)
-                readonly property bool shown: root.phase==="model" || root.phase==="plant"
-                handle: Rectangle { implicitWidth: Theme.space.S; implicitHeight: Theme.space.S; color: Theme.colors.panel }
+                readonly property bool phaseShown: root.phase==="model" || root.phase==="plant"
                 Item {
-                    visible: root.viewMode!=="3d"; T.SplitView.fillWidth: true; T.SplitView.fillHeight: true; T.SplitView.minimumWidth: Theme.size.PANEL_MIN; T.SplitView.minimumHeight: Theme.size.PANEL_MIN
+                    objectName: "planHost"
+                    visible: root.viewMode!=="3d"
                     clip: true
                     // R504: while a card is carried the views keep their size (the room made by the cards clips
                     // them at natural size): the 3D's buffers are not rebuilt at every target, and they take their place once, at the drop.
@@ -1036,16 +1062,14 @@ T.ApplicationWindow {
                 }
                 Rectangle {
                     objectName: "view3dHost"; visible: root.viewMode!=="plan" && (root.viewsArrangement!=="one" || root.viewMode==="3d")
-                    T.SplitView.preferredWidth: Math.round(views.width*0.45); T.SplitView.minimumWidth: Theme.size.PANEL_MIN
-                    T.SplitView.preferredHeight: Math.round(views.height/2); T.SplitView.minimumHeight: Theme.size.PANEL_MIN
-                    color: Theme.colors.d3.sky_bottom; radius: Theme.radius.VIEW; clip: true
+                    color: Theme.colors.d3.sky_bottom; clip: true
                     // r24-fasi: hidden (the plan alone), the 3D keeps its size, so its buffers are not made again
                     DockView { id: sceneLoader; frozen: workspace.draggedPanel!==""; anchors.fill: !frozen && parent.visible ? parent : null; source: root.view3dSource }
                     // R598: the views of a phase that does not show them are only transparent: the 3D is told
-                    Binding { target: sceneLoader.item; property: "onShow"; value: views.shown; when: !!sceneLoader.item && sceneLoader.item.onShow !== undefined }
+                    Binding { target: sceneLoader.item; property: "onShow"; value: views.phaseShown; when: !!sceneLoader.item && sceneLoader.item.onShow !== undefined }
                     P.SunMapLegend {
                         objectName: "sunMapLegend3D"
-                        sun: root.viewMode === "3d" && views.shown ? root.solarMap : null
+                        sun: root.viewMode === "3d" && views.phaseShown ? root.solarMap : null
                         x: Theme.space.M
                         y: parent.height - (sceneLoader.item ? sceneLoader.item.sunBarHeight : 0) - height - Theme.space.S
                     }
@@ -1076,6 +1100,18 @@ T.ApplicationWindow {
                     anchors.right: parent.right; anchors.rightMargin: Theme.space.XS; anchors.verticalCenter: parent.verticalCenter
                     onClicked: shell.trigger("compute") }
             }
+            // The report's page meets the centre's edges (M.CardLayout flush, Daniel 09/12/2026): a surface of its own
+            // masks its corners, while its phase is shown. The mask (a layer; a raster under the software renderer)
+            // holds that page only: on the whole centre it held the plan and the 3D view kept under the pages too, and
+            // a module's tooltip stayed up over the report (tests/quick/shell/test_viste_nascoste_r659.py)
+            M.Surface {
+                id: reportSurface; objectName: "reportSurface"
+                anchors.fill: parent
+                anchors.topMargin: yearBanner.visible ? Theme.layout.PAD+yearBanner.height+Theme.space.S : 0
+                fill: "transparent"; borderWidth: 0
+                maskContent: root.phase==="report" || root.leavingPhase==="report"
+                keepMaskOnResize: true
+            }
             // R625 (the Balance page left empty): a page warmed while hidden and thrown away half made by Qt is made
             // again, whole, when its phase is shown (M.WholeLoader)
             Repeater {
@@ -1087,8 +1123,13 @@ T.ApplicationWindow {
                     // (workspace.holdContent): then it keeps its size (the centre clips it) until the release; a page
                     // not in view does not follow the drag, and at rest every page fills the centre (a page warmed
                     // before it is shown laid out at no size could not make its charts' delegates)
-                    anchors.fill: !(workspace.resizing && (workspace.holdContent || !shown)) ? parent : undefined; anchors.margins: Theme.layout.PAD
-                    anchors.topMargin: Theme.layout.PAD+(yearBanner.visible ? yearBanner.height+Theme.space.S : 0)
+                    // the report's page fills its own surface, without a margin round it; the results' pages meet the
+                    // centre's edges too (Daniel 18/12/2026, as the Checks and the views), under the banner of the year
+                    // when it shows, and the centre covers their corners (capCorners)
+                    Component.onCompleted: if (modelData==="report") parent = reportSurface.clippingItem
+                    anchors.fill: !(workspace.resizing && (workspace.holdContent || !shown)) ? parent : undefined
+                    anchors.margins: 0
+                    anchors.topMargin: modelData!=="report" && yearBanner.visible ? Theme.layout.PAD+yearBanner.height+Theme.space.S : 0
                     M.PhaseFade { current: root.phase===modelData; leaving: root.leavingPhase===modelData }
                     shown: root.phase===modelData
                     preloadAllowed: modelData !== "report"
@@ -1120,6 +1161,7 @@ T.ApplicationWindow {
                 onCanceled: workspace.resizing=false
                 onPressed: mouse => { workspace.settling=false; workspace.resizing=true; start=mapToItem(workspace,mouse.x,mouse.y)
                     extent=modelData==="left" ? workspace.leftExtent : modelData==="right" ? workspace.slot("right").width : workspace.bottomExtent }
+                onPressedChanged: dragGrip.track(this, pressed)
                 onPositionChanged: mouse => {
                     if(!pressed) return
                     workspace.stepped()
@@ -1203,6 +1245,7 @@ T.ApplicationWindow {
                 onReleased: workspace.resizing=false
                 onCanceled: workspace.resizing=false
                 onPressed: mouse => { workspace.settling=false; workspace.resizing=true; const p=mapToItem(workspace,mouse.x,mouse.y); start=across ? p.x : p.y; a=workspace.weights[modelData.first] || 1; b=workspace.weights[modelData.second] || 1 }
+                onPressedChanged: dragGrip.track(this, pressed)
                 onPositionChanged: mouse => {
                     if(!pressed) return
                     workspace.stepped()
@@ -1218,6 +1261,9 @@ T.ApplicationWindow {
             // The frame changes size; its content picture stays at natural size and is clipped.
             visible: sourceId!==""; opacity: 0.94; clip: true; z: 51; color: Theme.colors.panel; border.color: Theme.colors.line
             ShaderEffectSource { id: ghostPicture; parent: ghost; live: false; recursive: false
+                // the body's picture where the lift's own body stands, under its title
+                x: ghost.contentItem ? ghost.contentItem.x : 0
+                y: ghost.contentItem ? ghost.contentItem.y : 0
                 width: sourceItem ? sourceItem.width : 0
                 height: sourceItem ? sourceItem.height : 0
                 onScheduledUpdateCompleted: workspace.ghostReady=true }
@@ -1241,72 +1287,57 @@ T.ApplicationWindow {
     // R536 (Daniel: «le schede che si spostano devono superare le scritte al fondo»): the bar at the foot under the
     // window's content, so a card carried, floating or docked low is drawn over its words, never under them (the
     // window has no background item: below the content there is only its colour).
-    footer: RowLayout {
+    footer: Casa.StatusBar {
         z: -1
         Keys.onPressed: event => root.altPressed(event)
         Keys.onReleased: event => root.altReleased(event)
-        // R645 (Daniel 15/11/2026: «il testo e i simboli fuori scheda vorrei che avessero margine sopra quanto ne hanno
-        // sotto»): a control's height and Theme.layout.FOOT above and under it, and no gap over it (the cards end at its
-        // top): its signs as far from the cards as from the window's foot (until R645 19 and 10, until R756 10 and 10)
-        height: Theme.size.CONTROL+2*Theme.layout.FOOT; spacing: Theme.space.XXS
-        // R486: as far from the window's side as the panels above and the bar's right end (Theme.layout.EDGE)
-        // R537 (study 38): a save told as Office and Blender do, in this bar: the tick of the checks when done, their
-        // stop sign for an error (in red, until its cross); the sentence of a save fades at its end (noticeFading).
-        readonly property string noticeKind: backend.error ? "" : shell.noticeKind
-        M.Icon { id: statusNoticeIcon; objectName: "statusNoticeIcon"; Layout.leftMargin: Theme.layout.EDGE; Layout.alignment: Qt.AlignVCenter
-            visible: parent.noticeKind==="done" || parent.noticeKind.startsWith("error")
-            name: parent.noticeKind.startsWith("error") ? "symbol:fail" : "symbol:ok"; dimDisabled: false
-            width: Theme.icon.CONTROL-2; height: width; opacity: statusHint.opacity }
-        M.CopyLabel { id: statusHint; objectName: "statusHint"; Layout.leftMargin: statusNoticeIcon.visible ? Theme.space.XS : Theme.layout.EDGE; Layout.alignment: Qt.AlignVCenter; text: backend.error || shell.notice || (["model","plant"].includes(root.phase) && !root.fileOpen ? (root.planItem && root.planItem.statusText!==undefined ? root.planItem.statusText : root.planItem && root.planItem.tool==="rectangle" ? L.drawHint : L.selectHint) : root.fileOpen ? "" : (backend.yearNote || ""))
-            textStyle: "secondary"; Layout.fillWidth: true; elide: Text.ElideRight
-            color: parent.noticeKind.startsWith("error") ? Theme.colors.danger : Theme.colors[spec.tone]
-            opacity: parent.noticeKind==="done" && shell.noticeFading ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: Theme.reducedMotion ? 0 : Theme.motion.SLOW; easing.type: Theme.motion.EASE } }
-            // a sentence cut by a narrow window, whole under the pointer
-            HoverHandler { id: statusHintHover }
-            M.ToolTip { visible: statusHintHover.hovered && statusHint.truncated; text: statusHint.text } }
-        M.Button { objectName: "statusSaveAs"; flat: true; text: L.saveAs; visible: parent.noticeKind==="error"; padding: Theme.space.S
-            onClicked: { shell.dismissNotice(); shell.trigger("save_as") } }
-        M.Button { objectName: "statusNoticeAction"; flat: true; text: L.retry; visible: shell.noticeAction !== ""; padding: Theme.space.S
-            onClicked: { const command = shell.noticeAction; shell.dismissNotice(); shell.trigger(command) } }
-        M.Button { objectName: "statusNoticeClose"; flat: true; iconName: "x"; tip: L.close; visible: parent.noticeKind.startsWith("error")
-            padding: Theme.space.S; onClicked: shell.dismissNotice() }
-        M.Button { objectName: "arrangeUndo"; flat: true; text: L.undo; visible: root.arrangeUndo!==null; padding: Theme.space.S; onClicked: root.undoArrange() }
-        // R598 (study 48): the one bar of the heavy jobs, the year among them (backend/work.py adopts its progress)
-        WorkBar { id: statusProgress; Layout.alignment: Qt.AlignVCenter }
-        // R623 (Daniel 15/11/2026: «togli da qua sotto in basso a destra i vari segnetti di to fix, to check, to know»):
-        // no counts of the checks in this bar; they are in the Checks panel (Ctrl+J, Ctrl+Shift+M, the panels' menu)
+        // the shell is the window's context property: named here from outside the bar, whose own `shell` would hide it
+        shell: root.shellHost; workspace: workspace; panelMenu: panelMenu
+        undoShown: root.arrangeUndo!==null
+        onUndoArrange: root.undoArrange()
+        // the plan's own sentences, the year's note and an error of the computation, in the bar's hint
+        hint: backend.error || shell.notice || (["model","plant"].includes(root.phase) && !root.fileOpen ? (root.planItem && root.planItem.statusText!==undefined ? root.planItem.statusText : root.planItem && root.planItem.tool==="rectangle" ? L.drawHint : L.selectHint) : root.fileOpen ? "" : (backend.yearNote || ""))
+        noticeKind: backend.error ? "" : shell.noticeKind
         // ui/window.py: measure_label: what the selection measures. Where the pointer is went to the plan, by the
         // scale (R484): here its width changed at every step of the pointer and moved the counts and the progress.
-        M.CopyLabel { objectName: "statusMeasure"; visible: text !== ""; textStyle: "secondary"
-            text: ["model","plant"].includes(root.phase) && !root.fileOpen && root.planItem && root.planItem.measureText!==undefined ? root.planItem.measureText : "" }
-        StatusButton { objectName: "statusPanelLeft"; Layout.preferredWidth: Theme.size.CONTROL; iconName: "panel-left"; tip: shell.sideTip("left",workspace.edgeCards("left")); seen: workspace.has("left"); onClicked: workspace.toggleEdge("left")
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: panelMenu.open() } }
-        StatusButton { objectName: "statusPanelBottom"; Layout.preferredWidth: Theme.size.CONTROL; iconName: "panel-bottom"; tip: shell.sideTip("bottom",workspace.edgeCards("bottom")); seen: workspace.has("bottom"); onClicked: workspace.toggleEdge("bottom")
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: panelMenu.open() } }
-        StatusButton { objectName: "statusPanelRight"; Layout.preferredWidth: Theme.size.CONTROL; iconName: "panel-right"; tip: shell.sideTip("right",workspace.edgeCards("right")); seen: workspace.has("right"); onClicked: workspace.toggleEdge("right")
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: panelMenu.open() } }
-        StatusButton { id: statusHelpButton; objectName: "statusHelp"; Layout.preferredWidth: Theme.size.CONTROL; iconName: "circle-question-mark"; tip: L.help; onClicked: root.helpOpen=!root.helpOpen
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: panelMenu.open() }
-            M.Menu { id: panelMenu; y: -implicitHeight
-                M.MenuItem { text: L.project; onTriggered: workspace.togglePanel("project") }
-                M.MenuItem { text: L.properties; onTriggered: workspace.togglePanel("properties") }
-                M.MenuItem { text: L.checks; onTriggered: workspace.togglePanel("checks") }
-                M.MenuItem { text: L.restore; onTriggered: workspace.restore() }
+        measure: ["model","plant"].includes(root.phase) && !root.fileOpen && root.planItem && root.planItem.measureText!==undefined ? root.planItem.measureText : ""
+        // R486: Meridio's button ends where the cards do
+        endMargin: Theme.layout.EDGE
+        noticeButtons: M.Button { objectName: "statusNoticeAction"; flat: true; textStyle: "status"; text: L.retry; visible: shell.noticeAction !== ""; padding: Theme.space.S
+            onClicked: { const command = shell.noticeAction; shell.dismissNotice(); shell.trigger(command) } }
+        buttons: [
+            // an assistant trusted for the session (Help > Connect an assistant, backend/mcp_link.py): a sign while it
+            // lasts, a click ends it (the kit's, review B3 of 11/12/2026)
+            // Reserve the slot for the lifetime of the link. Granting or revoking trust must not move the panels.
+            Item {
+                visible: shell.assistantLinked
+                implicitWidth: trustButton.implicitWidth
+                implicitHeight: trustButton.implicitHeight
+                Casa.StatusButton { id: trustButton; objectName: "assistantTrust"; anchors.fill: parent
+                    visible: shell.assistantTrusted; iconName: "lock-open"; tip: shell.assistantTip
+                    onClicked: shell.endAssistantTrust() }
+            },
+            Casa.StatusButton { id: statusHelpButton; objectName: "statusHelp"; Layout.preferredWidth: Theme.size.CONTROL; iconName: "circle-question-mark"; tip: L.help; onClicked: root.helpOpen=!root.helpOpen
+                contextActions: panelMenu
+                M.Menu { id: panelMenu; y: -implicitHeight
+                    M.MenuItem { text: L.project; onTriggered: workspace.togglePanel("project") }
+                    M.MenuItem { text: L.properties; onTriggered: workspace.togglePanel("properties") }
+                    M.MenuItem { text: L.checks; onTriggered: workspace.togglePanel("checks") }
+                    M.MenuItem { text: L.restore; onTriggered: workspace.restore() }
+                }
+            },
+            Casa.StatusButton {
+                objectName: "statusMeridio"; Layout.preferredWidth: Theme.size.CONTROL; iconName: "meridio"
+                checkable: !!assistantLoader.item
+                checked: !!assistantLoader.item && assistantLoader.item.assistantEnabled
+                seen: !checkable || checked
+                tip: !checkable ? L.meridio : checked ? L.disableMeridio : L.enableMeridio
+                onClicked: {
+                    if (assistantLoader.item) assistantLoader.item.setEnabled(checked)
+                    else root.helpOpen = !root.helpOpen
+                }
             }
-        }
-        M.Button { objectName: "statusMeridio"; text: L.meridio; flat: true; padding: Theme.space.M; onClicked: root.helpOpen=!root.helpOpen
-            // As wide as the button of the Widgets (78 px): the Row's own implicit width lags behind its label.
-            implicitWidth: Theme.icon.CONTROL+Theme.space.XS+meridioWord.implicitWidth+2*Theme.space.M
-            contentItem: Row { spacing: Theme.space.XS
-                Image { objectName: "statusMeridioIcon"; width: Theme.icon.CONTROL; height: width; anchors.verticalCenter: parent.verticalCenter
-                    sourceSize: Qt.size(width, height); fillMode: Image.PreserveAspectFit
-                    // R619: Meridio still, his solid faces (gui/backend/assistant.FigureImages)
-                    source: root.partSources.assistant ? "image://assistant/sticker" : mascotSource }
-                M.CopyLabel { id: meridioWord; text: L.meridio; textStyle: "secondary"; color: Theme.colors.text; anchors.verticalCenter: parent.verticalCenter }
-            }
-        }
-        Item { Layout.preferredWidth: Theme.layout.EDGE }       // R486: Meridio's button ends where the cards do
+        ]
     }
     // R628 (Daniel 15/11/2026: «non mi piace il fatto che non sia utilizzabile meridio» with a window open; his choice:
     // the windows stay inside the program and Meridio stays over them, usable): Meridio's stage (M.Stage), in Qt's
@@ -1328,7 +1359,8 @@ T.ApplicationWindow {
         Behavior on x { enabled: root.helpMoving; NumberAnimation { duration: Theme.motion.SLOW; easing.type: Theme.motion.EASE } }
         Behavior on y { enabled: root.helpMoving; NumberAnimation { duration: Theme.motion.SLOW; easing.type: Theme.motion.EASE } }
         Image { anchors.fill: parent; source: mascotSource; sourceSize.width: width*Screen.devicePixelRatio; sourceSize.height: height*Screen.devicePixelRatio }
-        MouseArea { anchors.fill: parent; drag.target: meridio; drag.minimumX: 0; drag.maximumX: root.width-meridio.width
+        MouseArea { anchors.fill: parent; onPressedChanged: dragGrip.track(this, pressed)
+            drag.target: meridio; drag.minimumX: 0; drag.maximumX: root.width-meridio.width
             drag.minimumY: 0; drag.maximumY: root.height-meridio.height; cursorShape: Qt.SizeAllCursor
             onClicked: root.helpOpen=!root.helpOpen }
         Accessible.role: Accessible.Button; Accessible.name: L.meridio
@@ -1341,6 +1373,7 @@ T.ApplicationWindow {
         }
     }
     Loader {
+        id: assistantLoader
         // Above header, pages and footer (R612: Meridio «finisce dietro la barra degli strumenti»), and since R628 over
         // the windows too: on Meridio's stage, in Qt's overlay, under the menus and tooltips. Not a full-window item of
         // the overlay itself: there it would take the presses that close a popup (D05, D07), and a modal window would

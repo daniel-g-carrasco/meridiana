@@ -386,7 +386,7 @@ class ZipExtraction(unittest.TestCase):
 
         with patch.object(ifc_read, "ARCHIVE_MAX_BYTES", 32, create=True), \
                 patch.object(ifc_read, "ARCHIVE_CHUNK_BYTES", 16, create=True), \
-                patch.object(zipfile.ZipFile, "getinfo", return_value=member), \
+                patch.object(zipfile.ZipFile, "infolist", return_value=[member]), \
                 patch.object(zipfile.ZipFile, "open", return_value=io.BytesIO(self.source.read_bytes())), \
                 patch.object(Path, "open", open_for_checkpoint):
             with self.assertRaisesRegex(ifc_read.IfcError, "size limit"):

@@ -1,6 +1,9 @@
-"""Checks parity and real Quick gestures: R30, R125-130, R138, R153, R335, R345."""
+"""Checks parity and real Quick gestures: R30, R125-130, R138, R153, R335, R345; the one table of R793 (Daniel
+10/12/2026, variant A: one row per check, ordered by a click on a heading, no views nor «This phase» and «This
+object», the counts a sign and a number, what «Ready for delivery» added in the Report phase)."""
 import os
 from pathlib import Path
+import random
 import unittest
 
 import _setup
@@ -14,14 +17,11 @@ from shiboken6 import delete
 
 from meridiana.core.rules import checks
 from meridiana.app import jobs
-from meridiana.app.interface import theme_colors
 from meridiana.i18n import setup
 from meridiana.app.checks_job import gather_session
 from meridiana.gui.backend.checks import ChecksBackend, install_checks
 from meridiana.app.session import ProjectSession
-from quick.aiuti import riferimenti
 from quick.aiuti.differential import canonical_project, normalized
-from quick.aiuti.caratteri import GLYPH_PX
 
 setUpModule = _setup.keep_global_state
 
@@ -46,49 +46,14 @@ def visual_item(root, name):
     return None
 
 
+def drawn_rows(view):
+    """The rows the table's view draws, top to bottom (a delegate taken away, index -1, waits for its deleteLater)."""
+    content = view.property('contentItem')
+    return sorted((d for d in content.childItems() if d.objectName().startswith('checks-row-') and d.isVisible()
+                   and d.property('index') >= 0), key=lambda d: d.y())
+
+
 class ChecksTest(unittest.TestCase):
-    def test_selecting_a_check_does_not_rebuild_the_view_controls(self):
-        root, _window, _tokens = self.scene(900, 500)
-        views = visual_item(root, 'checks-views')
-        resets = []
-        views.modelChanged.connect(lambda: resets.append(True))
-        self.backend.selectRow(1)
-        QTest.qWait(50)
-        self.assertEqual(self.backend.currentIndex, 1)
-        self.assertEqual(resets, [], 'Selecting a check leaves the grouping controls intact')
-
-    def test_scrolling_does_not_read_the_full_python_rows_for_each_index(self):
-        import sys
-        self.backend.show_items([checks.Item('fail', 'layout', f'Check {i}') for i in range(160)])
-        root, _window, _tokens = self.scene(900, 500)
-        reads = []
-        def count(frame, event, arg):
-            if event == 'call' and frame.f_code.co_name == 'rows' and frame.f_code.co_filename.endswith('checks.py'):
-                reads.append(1)
-        previous = sys.getprofile()
-        sys.setprofile(count)
-        try:
-            self.backend.selectRow(159)
-            QTest.qWait(100)
-        finally:
-            sys.setprofile(previous)
-        self.assertLessEqual(len(reads), 4, 'Scroll from the retained QML rows, without converting all Python rows repeatedly')
-        view = visual_item(root, 'checks-list')
-        self.assertEqual(self.backend.currentIndex, 159)
-        self.assertGreater(view.property('contentY'), 0)
-
-    def test_changing_delivery_view_keeps_the_same_check_delegate(self):
-        self.backend.show_items([checks.Item('fail', 'layout', 'A check to fix', target=('site',))])
-        root, _window, _tokens = self.scene(900, 500)
-        before = visual_item(root, 'checks-row-0')
-        self.assertIsNotNone(before)
-        self.backend.setView('delivery')
-        QTest.qWait(100)
-        self.assertEqual(visual_item(root, 'checks-row-0'), before)
-        self.backend.setView('level')
-        QTest.qWait(100)
-        self.assertEqual(visual_item(root, 'checks-row-0'), before)
-
     @classmethod
     def setUpClass(cls):
         cls.app = _setup.qt_or_skip()
@@ -100,6 +65,97 @@ class ChecksTest(unittest.TestCase):
         self.backend.feed.cancel()          # the rows of the sample, not those of the job (it has not started yet)
         self.backend.show_items(sample(), [checks.Item("info", "defaults", "Valore predefinito")])
         self.addCleanup(self.backend.close)
+
+    def scene(self, width=1366, height=900, dark=False):
+        engine = QQmlEngine()
+        tokens = install_checks(engine, self.backend, {"theme": "dark" if dark else "light"})
+        warnings = []
+        engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
+        component = QQmlComponent(engine)
+        component.setData(b'import QtQuick\nimport Meridiana.Checks\nChecksPage { backend: checksBackend }', QUrl())
+        self.assertFalse(component.isError(), "\n".join(e.toString() for e in component.errors()))
+        root = component.create()
+        self.assertIsNotNone(root, "\n".join(e.toString() for e in component.errors()))
+        root.setParent(engine)
+        window = QQuickWindow()
+        window.setMinimumSize(QSize(width, height))
+        window.resize(width, height)
+        root.setWidth(width)
+        root.setHeight(height)
+        root.setParentItem(window.contentItem())
+        window.show()
+        self.assertTrue(QTest.qWaitForWindowExposed(window))
+        # Windows constrains the initial show to the work area at high DPI.
+        # An explicit resize after exposure preserves the requested test viewport.
+        window.resize(width, height)
+        QTest.qWait(100)
+
+        def cleanup():
+            window.close()
+            delete(root)
+            delete(window)
+            delete(engine)
+            self.assertEqual(warnings, [])
+        self.addCleanup(cleanup)
+        return root, window, tokens
+
+    # --- the rows (no QML)
+
+    def test_one_row_per_check_the_worst_first_what_passed_hidden(self):
+        self.assertEqual([(r["itemIndex"], r["level"], r["symbol"], r["rank"]) for r in self.backend.rows],
+                         [(0, "fail", "symbol:fail", 0), (1, "warn", "symbol:warn", 1), (2, "info", "symbol:info", 2)])
+        self.assertEqual(self.backend.shownLevels, ["fail", "warn", "info"])
+        self.assertEqual(self.backend.counts, {"fail": 1, "warn": 1, "info": 1, "ok": 1})
+        self.assertEqual(self.backend.currentIndex, -1, "the check in hand is chosen by hand, never the first by itself")
+        # «Object»: the object, the phase where it is decided, the site
+        objects = {r["itemIndex"]: r["object"] for r in self.backend.rows}
+        self.assertEqual(objects[1], "Impianto")
+        self.assertTrue(objects[2])
+        self.backend.toggleLevel("ok")
+        self.assertEqual([r["itemIndex"] for r in self.backend.rows], [0, 1, 2, 3])
+        self.assertEqual(self.backend.shownLevels, list(checks.LEVELS))
+
+    def test_the_selection_s_checks_come_first(self):
+        self.backend.toggleLevel("ok")
+        self.backend.showRelated("subfield", "s1")
+        self.assertEqual([r["itemIndex"] for r in self.backend.rows], [0, 3, 1, 2])
+        self.assertEqual([r["related"] for r in self.backend.rows], [True, True, False, False])
+
+    def test_the_report_phase_adds_the_values_still_at_their_default(self):
+        # R793: what «Ready for delivery» added to the other views (checks.defaults_in_use), in the Report phase
+        self.assertNotIn("Valore predefinito", [r["text"] for r in self.backend.rows])
+        self.backend.setPhase("report")
+        self.assertIn("Valore predefinito", [r["text"] for r in self.backend.rows])
+        self.assertEqual(self.backend.counts["info"], 2)
+        self.backend.setPhase("model")
+        self.assertNotIn("Valore predefinito", [r["text"] for r in self.backend.rows])
+
+    def test_selecting_a_check_says_only_the_current_row(self):
+        rows, state = [], []
+        self.backend.rowsChanged.connect(lambda: rows.append(True))
+        self.backend.changed.connect(lambda: state.append(True))
+        self.backend.selectRow(1)
+        self.assertEqual(self.backend.currentIndex, 1)
+        self.assertEqual((rows, state), ([], []), "selecting a check rebuilds neither the rows nor the head")
+
+    def test_detail_persists_filters_and_marks(self):
+        self.backend.toggleDetail(0)
+        self.assertTrue(next(row for row in self.backend.rows if row["itemIndex"] == 0)["expanded"])
+        self.backend.setLevels(["warn"])
+        self.assertEqual([r["itemIndex"] for r in self.backend.rows], [1])
+        self.assertEqual(self.backend.currentIndex, -1, "the check in hand went with its level")
+        self.backend.setLevels([])
+        self.assertTrue(next(row for row in self.backend.rows if row["itemIndex"] == 0)["expanded"])
+        self.assertEqual(next(m for m in self.backend.marks if m["kind"] == "subfield")["level"], "fail")
+
+    def test_a_mark_shows_its_check_even_when_its_level_is_hidden(self):
+        self.backend.toggleLevel("fail")
+        self.assertNotIn(0, [r["itemIndex"] for r in self.backend.rows])
+        revealed = []
+        self.backend.revealRequested.connect(revealed.append)
+        self.backend.show_mark("subfield", "s1")
+        self.assertEqual((self.backend.currentIndex, revealed), (0, [0]))
+        self.assertIn("fail", self.backend.shownLevels)
 
     def test_gather_identical_core_and_live_plant(self):
         from meridiana.core.energy import system, plant
@@ -130,32 +186,6 @@ class ChecksTest(unittest.TestCase):
         feed.cancel()
         self.backend.close()
         self.assertNotIn(self.backend._session_changed, self.session.listeners)
-
-    def test_widget_filter_view_differential(self):
-        # the rows the Widgets' Checks page showed for the same filters and views (recorded on 10/11/2026)
-        def quick_snapshot():
-            return sorted(row["itemIndex"] for row in self.backend.rows if not row["header"])
-        for command, value in (("filter", ["fail", "warn"]), ("view", "object"), ("view", "area"), ("filter", []),
-                               ("view", "delivery")):
-            self.backend.setLevels(value) if command == "filter" else self.backend.setView(value)
-            riferimenti.check(self, quick_snapshot())
-
-    def test_detail_persists_filters_object_and_marks(self):
-        self.backend.toggleDetail(0)
-        self.backend.setView("area")
-        self.assertTrue(next(row for row in self.backend.rows if row["itemIndex"] == 0)["expanded"])
-        self.backend.setLevels(["warn"])
-        self.assertEqual(self.backend.currentIndex, 1)
-        self.backend.setLevels([])
-        self.session.select("subfield", "s1")
-        self.backend.setObjectOnly(True)
-        self.assertEqual({r["itemIndex"] for r in self.backend.rows if not r["header"]}, {0, 3})
-        self.assertEqual(next(m for m in self.backend.marks if m["kind"] == "subfield")["level"], "fail")
-        self.backend.setObjectOnly(False)
-        self.backend.setPhase("plant")
-        self.backend.setPhaseOnly(True)
-        self.assertEqual({r["itemIndex"] for r in self.backend.rows if not r["header"]},
-                         set(checks.in_phase(self.backend.items, "plant")))
 
     def test_fix_preview_take_back_keep_and_intervening_edit(self):
         before = canonical_project(self.session.project)
@@ -211,52 +241,111 @@ class ChecksTest(unittest.TestCase):
             self.assertEqual(canonical_project(self.session.project), before)
             self.session._check_photo()         # the fix and its cancel leave the photo the project in hand
 
-    def scene(self, width=1366, height=900, dark=False):
-        engine = QQmlEngine()
-        tokens = install_checks(engine, self.backend, {"theme": "dark" if dark else "light"})
-        warnings = []
-        engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
-        component = QQmlComponent(engine)
-        component.setData(b'import QtQuick\nimport Meridiana.Checks\nChecksPage { backend: checksBackend }', QUrl())
-        self.assertFalse(component.isError(), "\n".join(e.toString() for e in component.errors()))
-        root = component.create()
-        self.assertIsNotNone(root, "\n".join(e.toString() for e in component.errors()))
-        root.setParent(engine)
-        window = QQuickWindow()
-        window.setMinimumSize(QSize(width, height))
-        window.resize(width, height)
-        root.setWidth(width)
-        root.setHeight(height)
-        root.setParentItem(window.contentItem())
-        window.show()
-        self.assertTrue(QTest.qWaitForWindowExposed(window))
-        # Windows constrains the initial show to the work area at high DPI.
-        # An explicit resize after exposure preserves the requested test viewport.
-        window.resize(width, height)
-        QTest.qWait(100)
+    def test_tooltips_of_the_eye_say_where_it_goes(self):
+        eyes = {r["itemIndex"]: r["eyeTip"] for r in self.backend.rows}
+        self.assertIn("pianta", eyes[0])
+        self.assertIn("Impianto", eyes[1])
+        self.assertTrue(self.backend.labels["copyNotesTip"].startswith("Copia le note per la relazione"))
 
-        def cleanup():
-            window.close()
-            delete(root)
-            delete(window)
-            delete(engine)
-            self.assertEqual(warnings, [])
-        self.addCleanup(cleanup)
-        return root, window, tokens
+    # --- the page
+
+    def test_scrolling_does_not_read_the_full_python_rows_for_each_index(self):
+        import sys
+        self.backend.show_items([checks.Item('fail', 'layout', f'Check {i}') for i in range(160)])
+        root, _window, _tokens = self.scene(900, 500)
+        reads = []
+
+        def count(frame, event, arg):
+            if event == 'call' and frame.f_code.co_name == 'rows' and frame.f_code.co_filename.endswith('checks.py'):
+                reads.append(1)
+        previous = sys.getprofile()
+        sys.setprofile(count)
+        try:
+            self.backend.selectRow(159)
+            QTest.qWait(100)
+        finally:
+            sys.setprofile(previous)
+        self.assertLessEqual(len(reads), 4, 'Scroll from the retained QML rows, without converting all Python rows repeatedly')
+        view = visual_item(root, 'checks-view')
+        self.assertEqual(self.backend.currentIndex, 159)
+        self.assertGreater(view.property('contentY'), 0)
+
+    def test_tools_leave_the_cells_and_each_other_clear(self):
+        from PySide6.QtQuick import QQuickItem
+        from meridiana.gui.backend.ink import INK_ALPHA
+        from meridiana.gui.style.design import Radius, Size
+        from quick._command_geometry import command_records, scene_box, shadow_records
+        rows = [checks.Item("fail", "layout", f"Check {n}", "Long reference " * 12,
+                            ("subfield", "s1"), ("compute",), "Compute") for n in range(24)]
+        self.backend.show_items(rows)
+        root, window, _ = self.scene(900, 260)
+        view = visual_item(root, "checks-view")
+        self.backend.selectRow(8)
+        self.assertTrue(_setup.wait_for(lambda: visual_item(root, "checks-eye-8") is not None, 1000))
+        view.setProperty("contentY", 220)
+        QTest.qWait(140)  # wait: the shadow and both row commands must be painted at the final scroll offset
+        eye, fix = (visual_item(root, f"checks-{name}-8") for name in ("eye", "fix"))
+        self.assertTrue(eye.isVisible() and fix.isVisible())
+        records = list(shadow_records(window, view, visual_item(root, "topUndershoot"), visual_item(root, "bottomUndershoot")))
+        records.extend(command_records(window, eye, Size.CHIP))
+        for record in records:
+            with self.subTest(kind=record["kind"], name=record["name"]):
+                self.assertTrue(record["ok"], record)
+        self.assertEqual(eye.property("background").property("radius"), Radius.CONTROL)
+        self.assertLess(scene_box(fix)[2], scene_box(eye)[0])
+        for width in (900, 320):
+            root.setWidth(width)
+            QTest.qWait(70)  # wait: the table lays out the new column widths on the next frames
+            view.setProperty("contentX", max(0, view.property("contentWidth") - view.width()))
+            QTest.qWait(50)  # wait: let the virtual columns paint after horizontal scrolling
+            for column in range(4):
+                cell = visual_item(root, f"checks-cell-8-{column}")
+                if cell and cell.isVisible() and cell.width() > 0:
+                    with self.subTest(width=width, column=column):
+                        self.assertLess(scene_box(cell)[2], scene_box(fix)[0])
+        # Include the painted symbol: an icon can be off centre in a perfectly square hit area.
+        icon = next(i for i in eye.findChildren(QQuickItem) if i.property("iconName") == "eye")
+        image_item = next(i for i in icon.childItems() if i.inherits("QQuickImage"))
+        grab = image_item.grabToImage()
+        self.assertTrue(_setup.wait_for(lambda: not grab.image().isNull(), 3000))
+        image = grab.image()
+        ratio = window.devicePixelRatio()
+        ink = [(x, y) for x in range(image.width()) for y in range(image.height())
+               if image.pixelColor(x, y).alpha() >= INK_ALPHA]
+        self.assertTrue(ink)
+        for axis in (0, 1):
+            values = [point[axis] for point in ink]
+            middle = (min(values) + max(values) + 1) / 2
+            target = (scene_box(eye)[axis] + scene_box(eye)[axis + 2]) * ratio / 2
+            self.assertAlmostEqual(round(scene_box(image_item)[axis] * ratio) + middle, target, delta=.5)
 
     def test_real_quick_keyboard_and_pointer(self):
         root, window, _ = self.scene()
-        view = root.findChild(type(root), "checks-list")
-        self.assertIsNotNone(view)
-        view.setProperty("currentIndex", 1)
-        view.forceActiveFocus()
+        window.grabWindow()                 # the rows laid in their places before the pointer comes
+        table = visual_item(root, "checks-list")
+        row = visual_item(root, "checks-row-0")
+        centre = row.mapToScene(QPointF(row.width() / 2, 12))
+        # a click chooses the check and opens its detail; the detail is under the row
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=QPoint(round(centre.x()), round(centre.y())))
+        _setup.wait_for(lambda: self.backend.currentIndex == 0, 2000)
+        self.assertEqual(self.backend.currentIndex, 0)
+        self.assertTrue(self.backend.rows[0]["expanded"])
+        self.assertTrue(table.hasActiveFocus())
         QTest.keyClick(window, Qt.Key.Key_Space)
-        self.assertTrue(next(r for r in self.backend.rows if r["itemIndex"] == 0)["expanded"])
+        self.assertFalse(self.backend.rows[0]["expanded"])
+        QTest.keyClick(window, Qt.Key.Key_Down)
+        self.assertEqual(self.backend.currentIndex, 1)
+        QTest.keyClick(window, Qt.Key.Key_Backtab)
+        self.assertEqual(self.backend.currentIndex, 0)
         shown = []
         self.backend.focusRequested.connect(shown.append)
-        QTest.keyClick(window, Qt.Key.Key_Return)
+        eye = visual_item(root, "checks-eye-0")
+        self.assertIsNotNone(eye, "the eye on the row chosen")
+        centre = eye.mapToScene(eye.boundingRect().center())
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=QPoint(round(centre.x()), round(centre.y())))
         self.assertEqual(shown[-1], ["subfield", "s1"])
         before = canonical_project(self.session.project)
+        table.forceActiveFocus()
         QTest.keyClick(window, Qt.Key.Key_Period, Qt.KeyboardModifier.ControlModifier)
         self.assertTrue(self.backend.preview)
         drop = root.findChild(type(root), "checks-preview-drop")
@@ -269,144 +358,107 @@ class ChecksTest(unittest.TestCase):
         QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=QPoint(round(center.x()), round(center.y())))
         self.assertFalse(self.backend.preview)
         self.assertEqual(canonical_project(self.session.project), before)
+        # Esc lets the check in hand go (R663)
+        table.forceActiveFocus()
+        QTest.keyClick(window, Qt.Key.Key_Escape)
+        self.assertEqual(self.backend.currentIndex, -1)
 
-    def test_count_pill_pixels_and_click_filter(self):
+    def test_a_click_on_a_heading_orders_by_its_column(self):
+        self.backend.toggleLevel("ok")
+        root, window, _ = self.scene(1100, 500)
+        table = visual_item(root, "checks-list")
+        header = visual_item(root, "tableHeader")
+        window.grabWindow()
+        lefts = table.property("lefts").toVariant()
+        point = header.mapToScene(QPointF(lefts[1] + 20, header.height() / 2))
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=QPoint(round(point.x()), round(point.y())))
+        QTest.qWait(50)
+        view = visual_item(root, "checks-view")
+        texts = [self.backend.rows[d.property("source")]["text"] for d in drawn_rows(view)]
+        self.assertEqual(texts, sorted(texts, key=str.lower))
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=QPoint(round(point.x()), round(point.y())))
+        QTest.qWait(50)
+        again = [self.backend.rows[d.property("source")]["text"] for d in drawn_rows(view)]
+        self.assertEqual(again, list(reversed(texts)))
+
+    def test_the_counts_are_a_sign_and_a_number_with_no_frame(self):
         root, window, tokens = self.scene()
-        pill = visual_item(root, "checks-filter-fail")
-        pos = pill.mapToScene(QPointF(2, pill.height() / 2))
+        count = visual_item(root, "checks-filter-fail")
+        QTest.mouseMove(window, QPoint(window.width() - 4, window.height() - 4))   # no hover on a count
+        QTest.qWait(50)
         image = window.grabWindow()
         dpr = image.devicePixelRatio()
-        color = image.pixelColor(int((pos.x() + .5) * dpr), int((pos.y() + .5) * dpr))
-        # R664: with no filter every level is shown, its count on: the level's tone at 19 % (status_pill.tints, "on")
-        expected = QColor(theme_colors.mix(tokens.colors["window"], self.backend.symbols["fail"]["tone"], .19))
-        for actual, target in zip(color.getRgb()[:3], expected.getRgb()[:3], strict=True):
-            self.assertLessEqual(abs(actual - target), 2)
-        center = pill.mapToScene(pill.boundingRect().center())
+        # R793: no ground and no outline round a count, lit or not: the panel's colour at its edges
+        ground = QColor(tokens.colors["panel"])
+        for x, y in ((count.width() / 2, 1), (count.width() / 2, count.height() - 2), (1, count.height() / 2)):
+            pos = count.mapToScene(QPointF(x, y))
+            colour = image.pixelColor(int((pos.x() + .5) * dpr), int((pos.y() + .5) * dpr))
+            for actual, target in zip(colour.getRgb()[:3], ground.getRgb()[:3], strict=True):
+                self.assertLessEqual(abs(actual - target), 2, (x, y))
+        sign = visual_item(root, "checks-count-sign-fail")
+        self.assertGreater(sign.width(), 0)
+        center = count.mapToScene(count.boundingRect().center())
         QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=QPoint(round(center.x()), round(center.y())))
-        # R664: a click on a lit count hides its level (it was: shows that level alone)
+        # R664: a click on a lit count hides its level
         self.assertNotIn("fail", self.backend.shownLevels)
-        self.assertNotIn("fail", [r["level"] for r in self.backend.rows if not r["header"]])
+        self.assertNotIn("fail", [r["level"] for r in self.backend.rows])
+        ok = visual_item(root, "checks-filter-ok")
+        center = ok.mapToScene(ok.boundingRect().center())
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=QPoint(round(center.x()), round(center.y())))
+        self.assertIn("ok", self.backend.shownLevels)
 
     def test_narrow_large_text_layout(self):
         root, window, tokens = self.scene(420, 640)
         tokens.configure({"textSize": "large"})
         self.backend.toggleDetail(0)
         QTest.qWait(50)
-        for name in ("checks-filter-fail", "checks-object", "checks-notes"):
+        for name in ("checks-filter-fail", "checks-filter-ok", "checks-notes", "checks-list"):
             item = visual_item(root, name)
             left = item.mapToScene(QPointF()).x()
-            self.assertGreaterEqual(left, 0)
-            self.assertLessEqual(left + item.width(), window.width())
+            self.assertGreaterEqual(left, 0, name)
+            self.assertLessEqual(left + item.width(), window.width(), name)
         self.assertFalse(window.grabWindow().isNull())
         if os.environ.get("MERIDIANA_CHECKS_PHOTOS"):
             folder = Path("build/quick-foto/proprieta")
             folder.mkdir(parents=True, exist_ok=True)
             window.grabWindow().save(str(folder / "checks-narrow-large.png"))
 
-    def test_empty_message_fits_after_wrapped_header(self):
+    def test_empty_message_fits(self):
         self.backend.show_items([])
         self.assertEqual(self.backend.emptyMessage, 'Ancora niente di calcolato.')
         root, window, tokens = self.scene(420, 220)
         tokens.configure({'textSize': 'large'})
         QTest.qWait(50)
-        empty = root.findChild(type(root), 'checks-empty')
+        table = visual_item(root, 'checks-list')
+        content = table.property('contentItem')
+        empty = next(i for i in content.childItems() if i.property('title') == self.backend.emptyMessage)
+        self.assertTrue(empty.isVisible())
         top = empty.mapToScene(QPointF()).y()
-        self.assertGreater(empty.height(), 12)
         self.assertGreaterEqual(top, 0)
         self.assertLessEqual(top + empty.height(), window.height())
-        self.assertGreaterEqual(empty.parentItem().height(), empty.height())
-
-    def test_title_groups_follow_widgets_wrapping_and_keep_copy_on_first_row(self):
-        # where the Widgets' title bar put the same groups (recorded on 10/11/2026): within 2 px across, 1 down
-        root, _, tokens = self.scene(1300, 300)
-        groups = [visual_item(root, name) for name in ('checks-views', 'checks-counts', 'checks-scopes', 'checks-notes')]
-        for size in ('medium', 'large'):
-            tokens.configure({'textSize': size})
-            for width in (420, 900, 1300):
-                with self.subTest(size=size, width=width):
-                    # Exercise the page layout inside a stable native swap chain.
-                    root.setWidth(width)
-                    QTest.qWait(30)
-                    # the Widgets' wrap was DirectWrite's: with FreeType's advances the groups wrap at other widths
-                    # (a group 440 px apart, not a pixel), so outside Windows only what follows is asserted
-                    # (quick/aiuti/caratteri.py)
-                    if not GLYPH_PX:
-                        riferimenti.check(self, [group.x() for group in groups], absolute=2)
-                        riferimenti.check(self, [group.y() for group in groups], absolute=1)
-                    self.assertLess(groups[3].y(), 28, 'Copy stays beside Close, even when filters wrap')
-                    boxes = [item.mapRectToScene(item.boundingRect()) for item in groups]
-                    for i, box in enumerate(boxes):
-                        self.assertTrue(all(not box.intersects(other) for other in boxes[i+1:]))
+        self.backend.show_items([checks.Item('ok', 'rules', 'Superata')])
+        self.assertEqual(self.backend.emptyMessage, 'Tutte le verifiche superate')
+        self.backend.show_items(sample())
         self.backend.setLevels(['fail'])
+        self.backend.toggleLevel('fail')
         self.assertEqual(self.backend.emptyMessage, 'Nessuna verifica corrisponde a questo filtro.')
-
-    def test_collapsed_groups_keep_source_column_width(self):
-        root, window, _ = self.scene()
-        width = root.property('sourceWidth')
-        self.assertGreater(width, 0)
-        for row in list(self.backend.rows):
-            if row['header'] and row['expanded']:
-                self.backend.toggleGroup(row['key'])
-        _setup.wait_for(lambda: root.property('sourceWidth') == width, 5000)
-        self.assertEqual(root.property('sourceWidth'), width)
-
-    def test_group_and_row_share_widgets_symbol_and_text_columns(self):
-        self.backend.show_items([checks.Item('fail', 'layout', 'Prima verifica')])
-        root, _window, _ = self.scene(900, 260)
-        title = visual_item(root, 'checks-text-0')
-        group = visual_item(root, 'checks-group-text-level|fail')
-        symbol = visual_item(root, 'checks-symbol-0')
-        group_symbol = visual_item(root, 'checks-group-symbol-level|fail')
-        self.assertIsNotNone(title)
-        self.assertIsNotNone(group)
-        self.assertLessEqual(abs(title.mapToScene(QPointF()).x()-group.mapToScene(QPointF()).x()), 1)
-        self.assertLessEqual(abs(symbol.mapToScene(QPointF()).x()-group_symbol.mapToScene(QPointF()).x()), 1)
-
-    def test_tooltips_match_widgets_destinations_and_filters(self):
-        # the tooltips of the Widgets' Checks page (recorded on 10/11/2026)
-        labels = {key: self.backend.labels[key] for key in ('phaseTip', 'objectTip', 'copyNotesTip')}
-        eyes = [row['eyeTip'] for row in self.backend.rows if not row['header']]
-        riferimenti.check(self, {'labels': labels, 'eyes': eyes})
-
-
-    def test_group_card_border_continues_through_the_join_between_rows(self):
-        self.backend.show_items([checks.Item('fail', 'layout', 'First'), checks.Item('fail', 'layout', 'Second')])
-        root, window, _ = self.scene(900, 260)
-        first, last = [visual_item(root, 'checks-row-' + str(n)) for n in (0, 1)]
-        shot = window.grabWindow()
-        dpr = shot.devicePixelRatio()
-        top = first.mapToScene(QPointF()).y()
-        left = first.mapToScene(QPointF()).x()
-        bottom = last.mapToScene(QPointF(0, last.height())).y()
-        def colour(x, y):
-            return shot.pixelColor(int((x+.5)*dpr), int((y+.5)*dpr))
-        # R637: the group's card as wide as the list (the card's margin round the list is the panel's)
-        line = colour(left, top+10)
-        card = colour(left+4, top+10)
-        self.assertGreater(abs(line.lightness()-card.lightness()), 5)
-        for y in range(round(top+8), round(bottom-8)):
-            self.assertLessEqual(abs(colour(left, y).lightness()-line.lightness()), 3, f'Broken border at y={y}')
 
     def test_scroll_fades_follow_the_viewport_and_only_cover_hidden_content(self):
         self.backend.show_items([checks.Item('fail', 'layout', f'Verifica {n}') for n in range(24)])
         root, window, _ = self.scene(900, 260)
-        # R624: the rows dissolve into the panel at an edge with more checks beyond it (the drawn shape, Daniel's
-        # picture of the Checks scrolled half way: quick/controlli/test_dissolvenza_r624.py)
-        view = visual_item(root, 'checks-list')
+        # R624: the rows dissolve at an edge with more checks beyond it (the table's own soft ends)
+        view = visual_item(root, 'checks-view')
         fades = visual_item(root, 'edgeFades')
-        self.assertIsNotNone(fades, 'the bar of the list brings the common soft ends')
+        self.assertIsNotNone(fades, 'the table brings the common soft ends')
 
         def ends():
             return fades.property('topBand') > 0, fades.property('bottomBand') > 0
         view.setProperty('contentY', 0)
         _setup.wait_for(lambda: ends() == (False, True), 5000)
         self.assertEqual(ends(), (False, True))
-        anchor = fades.mapToScene(QPointF())
         view.setProperty('contentY', 80)
         _setup.wait_for(lambda: ends() == (True, True), 5000)
         self.assertEqual(ends(), (True, True))
-        self.assertEqual(fades.mapToScene(QPointF()), anchor, 'the soft ends stay on the viewport, not on its content')
-        self.assertEqual(fades.width(), view.width())
         view.setProperty('contentY', view.property('contentHeight') - view.height())
         _setup.wait_for(lambda: ends() == (True, False), 5000)
         self.assertEqual(ends(), (True, False))
@@ -429,20 +481,15 @@ class ChecksTest(unittest.TestCase):
                     window.close()
 
 
-class GroupsStayInPlaceTest(unittest.TestCase):
-    """R450 (Daniel, 05/11: «un miscuglio tra tutte le schede»): opening and closing the groups never draws a heading
-    over the rows, never shows a row twice and every row shows its own check."""
+class RowsStayInPlaceTest(unittest.TestCase):
+    """R450 (Daniel, 05/11: «un miscuglio tra tutte le schede»), for the table of R793: ordering by a column, hiding
+    and showing levels and opening details never draws a row over another, never shows a row twice and every row
+    shows its own check."""
 
     setUpClass = ChecksTest.__dict__['setUpClass']
     setUp, scene = ChecksTest.setUp, ChecksTest.scene
 
-    def rows_on_screen(self, view):
-        content = view.property('contentItem')      # a delegate taken away (index -1) waits for its deleteLater
-        return sorted((d for d in content.childItems() if d.objectName().startswith('checks-') and d.isVisible() and d.property('index') >= 0),
-                      key=lambda d: d.y())
-
-    def test_toggling_groups_keeps_rows_apart_and_each_in_its_place(self):
-        import random
+    def test_ordering_filtering_and_details_keep_rows_apart_and_each_in_its_place(self):
         items = []
         for n in range(6):
             items += [checks.Item('fail', 'layout', f'Ombreggiamento {n}', 'Fonte lunga della verifica ' * 3,
@@ -452,36 +499,30 @@ class GroupsStayInPlaceTest(unittest.TestCase):
                       checks.Item('ok', 'strings', f'Stringhe {n}', target=('phase', 'plant'))]
         self.backend.show_items(items)
         root, _window, _ = self.scene(900, 320)
-        view = visual_item(root, 'checks-list')
-        content = view.property('contentItem')
+        table = visual_item(root, 'checks-list')
+        view = visual_item(root, 'checks-view')
         chance = random.Random(450)
-        for view_name in ('level', 'object', 'area'):
-            self.backend.setView(view_name)
-            QTest.qWait(40)
-            for step in range(24):
-                headers = [r for r in self.backend.rows if r['header']]
-                # scrolled anywhere, as in a panel of a few rows: a group above the viewport changes too
-                view.setProperty('contentY', chance.uniform(0, max(0, view.property('contentHeight') - view.height())))
-                self.backend.toggleGroup(chance.choice(headers)['key'])
-                QTest.qWait(chance.choice((0, 5, 40)))  # wait: random rests between the gestures, on purpose
-                QTest.qWait(30)
-                # the photo of 06/11: an opening arrow under the card, left of it: nothing of a row taken away is drawn
-                gone = [d.objectName() for d in content.childItems()
-                        if d.objectName().startswith('checks-') and d.isVisible() and d.property('index') < 0]
-                self.assertEqual(gone, [], f'{view_name}, step {step}: rows taken away still drawn')
-                shown = self.rows_on_screen(view)
-                rows = self.backend.rows
-                texts = []
-                for delegate in shown:
-                    data = delegate.property('modelData').toVariant() if hasattr(delegate.property('modelData'), 'toVariant') else delegate.property('modelData')
-                    index = delegate.property('index')
-                    self.assertLess(index, len(rows), (view_name, step))
-                    want = rows[index]
-                    self.assertEqual((data['header'], data.get('key'), data.get('itemIndex')),
-                                     (want['header'], want.get('key'), want.get('itemIndex')),
-                                     f'{view_name}, step {step}: row {index} shows another row')
-                    texts.append((data['header'], data.get('key'), data.get('itemIndex')))
-                self.assertEqual(len(texts), len(set(texts)), f'{view_name}, step {step}: a row shown twice')
-                for above, below in zip(shown, shown[1:], strict=False):
-                    self.assertGreaterEqual(below.y(), above.y() + above.height() - 0.5,
-                                            f'{view_name}, step {step}: {below.objectName()} drawn over {above.objectName()}')
+        for step in range(40):
+            gesture = chance.choice(('sort', 'level', 'detail', 'scroll'))
+            if gesture == 'sort':
+                table.setProperty('sortColumn', chance.randrange(4))
+                table.setProperty('sortAscending', chance.random() < .5)
+            elif gesture == 'level':
+                self.backend.toggleLevel(chance.choice(checks.LEVELS))
+            elif gesture == 'detail' and self.backend.rows:
+                self.backend.toggleDetail(chance.choice(self.backend.rows)['itemIndex'])
+            view.setProperty('contentY', chance.uniform(0, max(0, view.property('contentHeight') - view.height())))
+            QTest.qWait(chance.choice((0, 5, 40)))  # wait: random rests between the gestures, on purpose
+            QTest.qWait(30)
+            rows = self.backend.rows
+            shown = drawn_rows(view)
+            seen = []
+            for delegate in shown:
+                source = delegate.property('source')
+                self.assertTrue(0 <= source < len(rows), (step, gesture))
+                self.assertEqual(delegate.objectName(), f'checks-row-{source}', (step, gesture))
+                seen.append(source)
+            self.assertEqual(len(seen), len(set(seen)), f'step {step} ({gesture}): a row shown twice')
+            for above, below in zip(shown, shown[1:], strict=False):
+                self.assertGreaterEqual(below.y(), above.y() + above.height() - 0.5,
+                                        f'step {step} ({gesture}): {below.objectName()} drawn over {above.objectName()}')

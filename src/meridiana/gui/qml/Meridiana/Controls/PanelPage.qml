@@ -21,6 +21,7 @@ ScrollPage {
     rightMargin: 0
     air: 0
     barInMargin: true
+    bar.panelRebound: true
     spacing: ControlMetrics.panelGap
     keepHeads: true
 
@@ -38,3 +39,5 @@ ScrollPage {
         }
     }
 }
+
+// R658: inherits its single Surface from ScrollPage.

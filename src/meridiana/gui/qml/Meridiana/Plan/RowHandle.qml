@@ -14,15 +14,15 @@ Item {
     visible: spec.oid !== undefined && !backend.collecting      // R505
     x: location.x-width/2
     y: location.y-height/2
-    width: MC.ControlMetrics.planHandle
-    height: MC.ControlMetrics.planHandle
+    width: MC.AppMetrics.planHandle
+    height: MC.AppMetrics.planHandle
 
     Rectangle {
         anchors.centerIn: parent
         width: 10; height: 10; radius: 5
         color: mouse.pressed || mouse.containsMouse ? backend.planColors.sel : backend.planColors.label_bg
         border.color: backend.planColors.sel
-        border.width: MC.ControlMetrics.planStroke
+        border.width: MC.AppMetrics.planStroke
     }
     MC.ToolTip { pressed: mouse.pressed; visible: mouse.containsMouse && !mouse.pressed && text !== ""; text: spec.hint || "" }
     MouseArea {
@@ -40,6 +40,7 @@ Item {
             handle.dragging=true
             handle.plan.forceActiveFocus()
         }
+        onPressedChanged: dragGrip.track(this, pressed)
         onPositionChanged: function(event) {
             if (pressed) handle.dragged=mapToItem(handle.plan,event.x,event.y)
         }

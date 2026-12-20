@@ -59,7 +59,6 @@ Rectangle {
         }
     }
 }'''
-CHECKS = b'import QtQuick\nimport Meridiana.Checks\nChecksPage { backend: checksBackend }'
 
 
 def setUpModule():
@@ -74,6 +73,12 @@ def render(out: Path) -> int:
     from PySide6.QtQml import QQmlComponent, QQmlEngine
     from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
     app = QGuiApplication(['r624'])
+    # On a headless Linux runner a second grab after a failed OpenGL
+    # context creation can crash Qt before the null-image check below.
+    if QQuickWindow.graphicsApi() == QSGRendererInterface.GraphicsApi.OpenGL:
+        from PySide6.QtGui import QOpenGLContext
+        if not QOpenGLContext().create():
+            return NO_RHI
     from meridiana.i18n import setup
     setup('en')
     from meridiana.gui.backend.controls import install_controls
@@ -100,28 +105,14 @@ def render(out: Path) -> int:
 
     cases = {}
     for theme in ('dark', 'light'):
-        for scene in ('verifiche', 'relazione', 'pagina'):
+        # since R793 the Checks are a table: its sides closed by its heading, the shadow there (Daniel 21/11/2026,
+        # Controls/EdgeFades.qml) and not the dissolve measured here
+        for scene in ('relazione', 'pagina'):
             if scene == 'relazione' and theme == 'light':
                 continue                         # a white sheet on a light ground: nothing to see either way
             engine = QQmlEngine()
-            backend = None
-            if scene == 'verifiche':
-                from _fixtures import capannone
-                from meridiana.app.session import ProjectSession
-                from meridiana.core.rules import checks
-                from meridiana.gui.backend.checks import ChecksBackend, install_checks
-                backend = ChecksBackend(ProjectSession(capannone()))
-                backend.feed.cancel()
-                detail = 'With three or more strings on an input the reverse current of the others can exceed it.'
-                backend.show_items([checks.Item('fail', 'strings', f'Inverter 1: input {n}: protection of the strings',
-                                                'CEI 64-8/7:2024', ('phase', 'plant'), detail=detail) for n in range(1, 4)]
-                                   + [checks.Item('warn', 'layout', f'Check {n}', 'Source', ('site',), detail=detail)
-                                      for n in range(11)])
-                install_checks(engine, backend, {'theme': theme, 'reducedMotion': True})
-                data, size = CHECKS, (1000, 300)
-            else:
-                install_controls(engine, dict(theme=theme, reducedMotion=True))
-                data, size = (REPORT if scene == 'relazione' else PAGE), None
+            install_controls(engine, dict(theme=theme, reducedMotion=True))
+            data, size = (REPORT if scene == 'relazione' else PAGE), None
             component = QQmlComponent(engine)
             component.setData(data, QUrl.fromLocalFile(str(out / f'{scene}.qml')))
             root = component.create()
@@ -141,18 +132,9 @@ def render(out: Path) -> int:
             # window still names OpenGL, its picture is empty)
             if first.isNull() or api in (QSGRendererInterface.GraphicsApi.Software, QSGRendererInterface.GraphicsApi.Unknown):
                 return NO_RHI
-            if backend is not None:
-                for k in range(3):
-                    backend.toggleDetail(k)
-                pump(150)
-                grab(window)
-            if scene == 'verifiche':
-                flick = root.findChild(QObject, 'checks-list')
-                positions = {'meta': named(root, 'checks-row-1').y() + 15}
-            else:
-                flick = root.findChild(QObject, 'area').property('contentItem')
-                positions = ({'foglio': named(root, 'sheet1').y() + 4} if scene == 'relazione'
-                             else {'meta': 33, 'primo-passo': 10})       # the page's air (6) and 4 px of rows past the edge
+            flick = root.findChild(QObject, 'area').property('contentItem')
+            positions = ({'foglio': named(root, 'sheet1').y() + 4} if scene == 'relazione'
+                         else {'meta': 33, 'primo-passo': 10})       # the page's air (6) and 4 px of rows past the edge
             here = flick.mapToScene(QPointF(0, 0))
             fades = [it for it in items(root) if it.metaObject().className().startswith('EdgeFades')
                      and abs(it.mapToScene(QPointF(0, 0)).y() - here.y()) < .5 and abs(it.height() - flick.height()) < .5]
@@ -184,8 +166,6 @@ def render(out: Path) -> int:
                 drawn.save(str(out / f'{name}.png'))
             window.close()
             window.deleteLater()
-            if backend is not None:
-                backend.close()
             pump(50)
     (out / 'cases.json').write_text(json.dumps(cases), encoding='utf-8')
     return 0
@@ -217,11 +197,6 @@ class Drawn(unittest.TestCase):
         from quick.aiuti import dissolvenza
         case = self.cases[name]
         return dissolvenza.judge(case['alpha'], case['band'])
-
-    def test_the_checks_scrolled_half_way_dissolve_without_a_cut(self):
-        for theme in ('dark', 'light'):
-            with self.subTest(theme=theme):
-                self.assertEqual(self.judged(f'verifiche-{theme}-meta-alto'), [])
 
     def test_the_report_sheet_in_the_dark_theme_dissolves_short_and_smooth(self):
         self.assertEqual(self.judged('relazione-dark-foglio-alto'), [])

@@ -14,6 +14,21 @@ Item {
     property real split: width / 2          // where the arrow's half begins
     property bool on: false                 // the command's tool, or one of its menu's, is on
     property bool commandEnabled: true
+    property var entries: []
+    property var entryEnabled: entry => entry.enabled !== false
+    // The toolbar has descriptors before it builds a popup. Other split buttons
+    // use the actual menu items, including an externally supplied menu.
+    property var actionMenu: null
+    readonly property bool menuAvailable: {
+        if (!actionMenu) return entries.some(entry => entryEnabled(entry))
+        if (!actionMenu.enabled || typeof actionMenu.itemAt !== "function") return false
+        for (let i = 0; i < actionMenu.count; i++) {
+            const item = actionMenu.itemAt(i)
+            if (item && item.enabled && item.shown !== false && !item.heading && !item.rule
+                    && typeof item.triggered === "function") return true
+        }
+        return false
+    }
     property bool commandHovered: false
     property bool commandDown: false
     property bool arrowHovered: false
@@ -26,7 +41,7 @@ Item {
         objectName: "splitGround"
         // off and under the pointer: the whole button (the command off: the arrow's half alone, its menu still open)
         x: root.commandEnabled ? 0 : root.split
-        width: root.commandEnabled ? root.width : root.width - root.split
+        width: (root.menuAvailable ? root.width : root.split) - x
         height: root.height
         radius: Theme.radius.CONTROL
         color: root.enabled && !root.on && root.lit ? Theme.colors.hover : "transparent"
@@ -39,6 +54,7 @@ Item {
             radius: Theme.radius.CONTROL; color: root.commandEnabled ? root.tone(root.commandDown, root.commandHovered) : "transparent" }
     }
     Item {
+        visible: root.menuAvailable
         x: root.split; width: root.width - root.split; height: root.height; clip: true
         Rectangle { objectName: "splitArrowBase"; x: -Theme.radius.CONTROL; width: parent.width + Theme.radius.CONTROL
             height: parent.height; radius: Theme.radius.CONTROL

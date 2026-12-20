@@ -11,6 +11,7 @@ Button 1.0 Button.qml
 ToolButton 1.0 ToolButton.qml
 ToolTip 1.0 ToolTip.qml
 singleton ControlMetrics 1.0 ControlMetrics.qml
+singleton AppMetrics 1.0 AppMetrics.qml
 MenuItem 1.0 MenuItem.qml
 MenuEntry 1.0 MenuEntry.qml
 Menu 1.0 Menu.qml
@@ -38,6 +39,8 @@ EmptyState 1.0 EmptyState.qml
 ProgressBar 1.0 ProgressBar.qml
 BusyRing 1.0 BusyRing.qml
 SplitHandle 1.0 SplitHandle.qml
+SplitCards 1.0 SplitCards.qml
+ViewTools 1.0 ViewTools.qml
 List 1.0 List.qml
 Tree 1.0 Tree.qml
 TotalsTree 1.0 TotalsTree.qml
@@ -68,10 +71,13 @@ internal SectionHead SectionHead.qml
 internal HeldHeads HeldHeads.qml
 Scrolling 1.0 Scrolling.qml
 OverlayField 1.0 OverlayField.qml
+MeasurePills 1.0 MeasurePills.qml
 PointerSign 1.0 PointerSign.qml
 NorthSign 1.0 NorthSign.qml
 internal Reveal Reveal.qml
+internal TreeBranch TreeBranch.qml
 Popup 1.0 Popup.qml
+internal PopupGuard PopupGuard.qml
 PointerShield 1.0 PointerShield.qml
 TextArea 1.0 TextArea.qml
 GrowingField 1.0 GrowingField.qml
@@ -83,6 +89,7 @@ WorkRow 1.0 WorkRow.qml
 
 TextActions 1.0 TextActions.qml
 TextMenu 1.0 TextMenu.qml
+ContextTap 1.0 ContextTap.qml
 ReadableText 1.0 ReadableText.qml
 TextKeys 1.0 TextKeys.qml
 CopyLabel 1.0 CopyLabel.qml
@@ -97,3 +104,9 @@ ViewMask 1.0 ViewMask.qml
 ViewPoint 1.0 ViewPoint.qml
 ViewMarks 1.0 ViewMarks.js
 Later 1.0 Later.qml
+CardLayout 1.0 CardLayout.qml
+WorkWords 1.0 WorkWords.qml
+PagedPreview 1.0 PagedPreview.qml
+PreviewTools 1.0 PreviewTools.qml
+BarRule 1.0 BarRule.qml
+FormRow 1.0 FormRow.qml

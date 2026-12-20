@@ -298,10 +298,10 @@ class ReportBackendTest(unittest.TestCase):
             return sorted(found, key=lambda o: o.mapToScene(QPointF(0, 0)).y())
 
         def pages():
-            return visual("reportPreviewPage")
+            return visual("exportPreviewPage")
 
         def images():
-            return visual("reportPreviewImage")
+            return visual("exportPreviewImage")
 
         def pixel_width(logical):
             # The positive device-pixel width requested with QML Math.round.
@@ -309,47 +309,63 @@ class ReportBackendTest(unittest.TestCase):
 
         def drawn_as_shown():
             # each page near the view holds a drawing as wide as it is, in device pixels: none of a fixed width
-            near = [i for i in images() if i.property("want")]
-            return bool(near) and all(i.property("source").toString().endswith(i.property("want"))
+            # (the kit's PagedPreview: a page far from the view has no source)
+            near = [i for i in images() if i.property("source").toString()]
+            return bool(near) and all(i.property("source").toString().endswith(f"/{pixel_width(i.width())}")
                                       and round(i.property("implicitWidth")) == pixel_width(i.width()) for i in near)
         self.assertTrue(_setup.wait_until(self.app, lambda: len(pages()) == self.backend.pageCount and drawn_as_shown(),
                                           seconds=20), (len(pages()), self.backend.pageCount, len(self.backend.pages),
                                                         self.backend.busy, [(i.width(), i.property("implicitWidth"),
-                                                        i.property("want")) for i in images()[:3]]))
+                                                        i.property("source").toString()) for i in images()[:3]]))
         # far from the view a page is not drawn: 38 pages at 2.000 px would be about a gigabyte
         self.assertTrue(any(not i.property("source").toString() for i in images()))
         width = pages()[0].width()
         self.assertTrue(_setup.wait_until(self.app, lambda: any(w == pixel_width(width - 2) for _i, w, _h in report_pages_drawn())))
-        bar = root.findChild(QObject, "reportPreviewBar")
-        number = root.findChild(QObject, "reportPageNumber")
+        bar = root.findChild(QObject, "exportPreviewBar")
+        number = root.findChild(QObject, "exportPageNumber")
         self.assertTrue(bar.property("visible"))
         total = self.backend.pageCount
-        self.assertEqual(number.property("text"), self.backend.labels["pageOf"].format(n=1, total=total))
+        def check_page(page):
+            words = [root.findChild(QObject, name).property("text") for name in
+                     ("exportPageNumber", "exportGoToPage", "exportPageTotal")]
+            self.assertEqual(number.property("copyText"), self.backend.labels["pageOf"].format(n=page, total=total))
+            self.assertEqual(" ".join(filter(None, words)), number.property("copyText"))
+
+        check_page(1)
+        from meridiana.gui.style.design import Bar
+        from quick._command_geometry import command_records, sample
+        for name in ("exportZoomIn", "exportZoomOut"):
+            button = root.findChild(QObject, name)
+            measures = list(command_records(view, button))
+            measures.append(sample(view, button, "preview", [button.width(), button.height()],
+                                   [Bar.ICON_WIDTH, Bar.HEIGHT]))
+            self.assertEqual([r for r in measures if not r["ok"]], [])
         # no tip rides on the pages (R510)
         riding = [o.metaObject().className() for page in pages() for o in page.findChildren(QObject)
                   if any(word in o.metaObject().className() for word in ("ToolTip", "HoverHandler"))]
         self.assertFalse(riding)
-        zoom_in = root.findChild(QObject, "reportZoomIn")
+        zoom_in = root.findChild(QObject, "exportZoomIn")
+        shown = [i for i in images() if i.property("source").toString()]
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
         centre = zoom_in.mapToScene(QPointF(zoom_in.width() / 2, zoom_in.height() / 2)).toPoint()
         QTest.mouseClick(view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
         _setup.turn_events(self.app, 40)
-        self.assertEqual(root.findChild(QObject, "reportZoom").property("text"), "125 %")
+        self.assertEqual(root.findChild(QObject, "exportZoom").property("text"), "125 %")
         # QML Math.round rounds a positive half pixel up.
         zoomed_width = math.floor(width * 1.25 + 0.5)
         self.assertEqual(pages()[0].width(), zoomed_width)
         # while the zoom settles the pages keep the drawing they had, scaled: never a blank page
-        self.assertTrue(all(i.property("source").toString() for i in images() if i.property("want")))
+        self.assertTrue(shown and all(i.property("source").toString() for i in shown))
         self.assertTrue(_setup.wait_until(self.app, lambda: drawn_as_shown()
                                           and any(w == pixel_width(zoomed_width - 2) for _i, w, _h in report_pages_drawn())))
         # scrolled to the third page, the bar says it and stays where it was
-        preview = root.findChild(QObject, "reportPreview")
+        preview = root.findChild(QObject, "exportPreview")
         flick = preview.property("contentItem")
         y0 = bar.mapToScene(QPointF(0, 0)).y()
         flick.setProperty("contentY", pages()[2].y())
         _setup.turn_events(self.app, 40)
-        self.assertEqual(number.property("text"), self.backend.labels["pageOf"].format(n=3, total=total))
+        check_page(3)
         self.assertEqual(bar.mapToScene(QPointF(0, 0)).y(), y0)
 
     def test_first_preview_creates_its_cache_directory(self):

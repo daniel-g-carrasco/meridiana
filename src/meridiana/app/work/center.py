@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The one owner of the heavy jobs (study 48, chapter 3): it takes them (`submit`, `adopt`), keeps only the last one of
 each slot, cancels, decides what a change of the project does to them (`changed`, the session's listener), hands their
-messages to the owner's thread a few milliseconds at a time (`pump`) and gives the bar its rows (`rows`).
+messages to the owner's thread a few milliseconds at a time (`pump`), gives the bar its rows (`rows`) and says how each
+of them ended before it goes (`subscribe_ends`).
 
 Every message of a process or a thread job comes in on the thread that read it and waits in a queue; only `pump`,
 on the owner's thread (the window's), calls back the job's owner. `post()` asks the owner for a `pump` soon (Qt: a
@@ -22,7 +23,7 @@ from meridiana.core.compute import memory as resources, processes
 from meridiana.i18n import _, number
 from meridiana.app.platform import log
 from meridiana.app.work.eta import Eta
-from meridiana.app.work.job import Handle, Kind
+from meridiana.app.work.job import ENDS, Handle, Kind
 from meridiana.app.work.process import call
 from meridiana.app.work.runner import Alarm, Runner
 
@@ -76,6 +77,7 @@ class Center:
         self._slots: dict[str, Handle] = {}
         self._runs: dict[int, tuple[Handle, int]] = {}
         self._listeners: list = []
+        self._end_listeners: list = []
         self._pieces: dict = {}             # name -> (call, args): the owner's own work, a piece per turn (piece)
         self._dirty = False
         self._closed = False
@@ -262,6 +264,13 @@ class Center:
         """`listener()` is told on the owner's thread that rows() changed."""
         self._listeners.append(listener)
 
+    def subscribe_ends(self, listener) -> None:
+        """`listener(handle)` is told on the owner's thread that a job of the bar is leaving it, with how it ended in
+        handle.state, one of job.ENDS: "unspecified" for an unknown result, "done", "failed" or "cancelled" (by the bar, by a change of the project, or by a
+        newer job in its slot). Told once, before the listeners of rows() and before the job's own on_done or
+        on_failed; never for a kind out of the bar (Kind.in_bar), nor when close() drops the jobs."""
+        self._end_listeners.append(listener)
+
     # the owner's thread
 
     def pump(self, budget: float = 0.003) -> bool:
@@ -342,6 +351,7 @@ class Center:
         self._runs.clear()
         self.runner.close()
         self._listeners.clear()
+        self._end_listeners.clear()
         resources.release_unused()
 
     # inside
@@ -472,8 +482,8 @@ class Center:
         if not handle.active:
             return
         job = self._jobs[handle.id]
-        self._drop(handle, "failed")
         handle.error = detail
+        self._drop(handle, "failed")
         log.complain(f"The job {handle.kind.name} failed", RuntimeError(detail))
         text = sentence.format(title=_(handle.title), error=detail if error is None else error, **values)
         if job.on_failed is not None:
@@ -490,13 +500,16 @@ class Center:
         job.runs = []
 
     def _drop(self, handle: Handle, state: str, stop: bool = True) -> None:
-        """The job out of the center: its processes stopped (the ones still on it), its row gone."""
+        """The job out of the center: its processes stopped (the ones still on it), its end told, its row gone."""
         if not handle.adopted and stop:
             self._stop_runs(handle)
         else:
             for run in self._jobs[handle.id].runs:
                 self._runs.pop(run, None)
         handle.state = state
+        if handle.kind is None or handle.kind.in_bar:
+            for listener in list(self._end_listeners):
+                self._call("end", listener, handle)
         self._handles.pop(handle.id, None)
         job = self._jobs.pop(handle.id, None)
         if job is not None and self._slots.get(job.slot) is handle:
@@ -540,9 +553,11 @@ class Center:
         self._feed(job)
         self._touch()
 
-    def _adopted_end(self, handle: Handle) -> None:
+    def _adopted_end(self, handle: Handle, state: str) -> None:
+        if state not in ENDS:
+            raise ValueError(f"state: {state!r}, not one of {ENDS}")
         if handle.active:
-            self._drop(handle, "done")
+            self._drop(handle, state)
             self._touch()
 
     def _tell_rows(self) -> None:

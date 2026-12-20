@@ -108,16 +108,18 @@ class PhaseToolbar(unittest.TestCase):
                 click(self.app, self.win, point(face))
                 self.assertTrue(job.active)
                 self.assertEqual(self.host.parts.controllers['plantActions'].dialog, '')
+                # the kit's split button (09/12/2026): with every entry of its menu busy the arrow is off and the menu
+                # does not open; the face's tooltip, read above, says how to stop the job
                 split.forceActiveFocus()
                 QTest.keyClick(self.win, Qt.Key.Key_Down)
-                wait_for(lambda split=split: split.property('menuOpened'), 3)
+                QTest.qWait(200)        # wait: a menu that opened would be up by now
+                self.assertFalse(split.property('menuOpened'))
+                self.assertFalse(item(split, split.objectName() + 'Arrow').isEnabled())
                 for command in ('strings_auto', 'strings_complete'):
                     entry = split.findChild(QObject, 'phaseMenu_' + command)
                     self.assertFalse(entry.property('enabled'))
                     self.assertEqual(entry.property('shortcutText'), tip.property('text'))
                 self.assertFalse(tooltips(split))
-                QTest.keyClick(self.win, Qt.Key.Key_Escape)
-                wait_for(lambda split=split: not split.property('menuOpened'), 3)
         status = item(self.win, 'statusProgress')
         wait_for(status.isVisible, 3)
         cancel = item(self.win, 'statusProgressCancel')

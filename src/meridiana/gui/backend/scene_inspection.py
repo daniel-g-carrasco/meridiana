@@ -2,18 +2,18 @@
 from __future__ import annotations
 
 import math
-import os
-import sys
-import tempfile
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QObject, Property, QProcess, QProcessEnvironment, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Property, Qt, QTimer, QUrl, Signal, Slot
 
 from meridiana.i18n import _, number
-from meridiana_ifc import ifc_mesh, inspection
+from meridiana.app.work.center import Center
+from meridiana_ifc import ifc_mesh, inspection, scene
+from meridiana_ifc.viewer_mesh import open_model
+from meridiana_ifc_qt.layers import Federation
 from .scene_context import IfcContext, prepared
 
 
@@ -22,29 +22,8 @@ def _token(entry):
 
 
 def hit(entries, origin, direction, near, far, *, with_normal=False):
-    origin, direction = np.asarray(origin, float), np.asarray(direction, float)
-    best = {}
-    for entry in entries:
-        geometry = entry['geometry']
-        index = geometry.ifc_index
-        if index is None:
-            continue
-        angle = math.radians(entry['turn'])
-        cosine, sine = math.cos(angle), math.sin(angle)
-        inverse = np.array([[cosine, 0., -sine], [0., 1., 0.], [sine, 0., cosine]])
-        local_origin = inverse @ (origin - entry['position'])
-        local_direction = inverse @ direction
-        found = index.cast(local_origin, local_direction, near, far, with_normal=with_normal)
-        if found is None:
-            continue
-        far, step = found[:2]
-        point = local_origin + local_direction * far
-        source_point = (entry['centre'] + np.array([point[0], -point[2], point[1]])).tolist()
-        best = dict(name=entry['name'], index=step, point=(origin + far*direction).tolist(),
-                    sourcePoint=source_point, token=_token(entry))
-        if with_normal:
-            best['normal'] = (inverse.T @ found[2]).tolist()
-    return best
+    pieces = (dict(e, index=e['geometry'].ifc_index, token=_token(e)) for e in entries)
+    return scene.hit(pieces, origin, direction, near, far, with_normal=with_normal)
 
 
 def details(entry, step, point):
@@ -60,18 +39,11 @@ def details(entry, step, point):
         cache = entry['cache']
         ref = dict(source=inspection.source_id(cache), instance=entry['instance'], revision=Path(cache).name,
                    step=int(step), globalId='', sourceKind='meshCache')
-    rows = [[_('Model'), entry['file']], ['STEP', f'#{step}']]
+    rows = inspection.identity(data, obj, entry['file'], step, _)
     if not data:
         rows.append([_('IFC properties'), _('Reimport the IFC to read its properties.')])
-    for label, value in [('GlobalId', obj.get('guid')), (_('Class'), obj.get('cls')),
-                         (_('Storey'), obj.get('storey')), (_('Description'), obj.get('description')),
-                         ('Tag', obj.get('tag')), ('IFC', data.get('schema'))]:
-        if value:
-            rows.append([label, str(value)])
     rows.append([_('IFC coordinates (m)'), '; '.join(number(v, 3) for v in point)])
-    for key in obj.get('sets', []):
-        name, values = data['sets'][key]
-        rows.extend([f'{name} · {prop}', str(value)] for prop, value in values.items())
+    rows.extend([name, value] for name, value, _source in inspection.values(data, obj))
     return dict(title=obj.get('name') or obj.get('cls') or f'#{step}', rows=rows,
                 reference=ref, sourcePoint=point, scenePoint=scene_point)
 
@@ -81,32 +53,49 @@ class Inspector(QObject):
     loadingChanged = Signal()
     layersChanged = Signal()
     opened = Signal()
-    prepared = Signal(object, object)
     previousReady = Signal(object, object)
 
     def __init__(self, scene):
         super().__init__(scene)
         self.scene = scene
-        self.layers = []
+        self._layers = Federation(self)
+        self.layers = self._layers.scene.layers
+        self._center = Center()
         self.previous = {}
         self.visible_previous = []
         self.previousReady.connect(self._previous_ready, Qt.ConnectionType.QueuedConnection)
-        self.origin = None
         self.queue = deque()
         self.selected = {}
         self._request = None
-        self._process = None
         self._closed = False
-        self._serial = 0
         self._pool = ThreadPoolExecutor(max_workers=1)
-        self._timer = QTimer(self, singleShot=True)
-        self._timer.timeout.connect(self._upload)
-        self._pending = None
-        self.prepared.connect(self._take, Qt.ConnectionType.QueuedConnection)
+        self._timer = QTimer(self, interval=20)
+        self._timer.timeout.connect(self._center.pump)
+
+    @Property(QObject, constant=True)
+    def ruler(self):
+        return self._layers.ruler if self._layers else None
+
+    @Property("QStringList", notify=layersChanged)
+    def models(self):
+        return [layer.label for layer in self.layers]
+
+    @Slot(int)
+    def removeModel(self, index):
+        if not self.loading and 0 <= index < len(self.layers):
+            removed = self._layers.remove(index)
+            if self.selected.get("reference", {}).get("instance") == removed:
+                self.select("", -1, [])
+            self._sync()
 
     @Property('QVariantMap', notify=selectionChanged)
     def selection(self):
         return self.selected
+
+    @Property("QVariantMap", notify=selectionChanged)
+    def selectionBounds(self):
+        ref = self.selected.get("reference")
+        return self._layers.scene.navigation_bounds(ref) if ref else {}
 
     @Property(bool, notify=loadingChanged)
     def loading(self):
@@ -135,8 +124,7 @@ class Inspector(QObject):
         self.selectionChanged.emit()
 
     def entries(self, project):
-        entries = [entry for layer, position, instance, label in self.layers
-                   for entry in layer.placed(position, 0., instance, label, instance)]
+        entries = list(self._layers.visible())
         refs = (project.resources or {}).get('ifc_previous_contexts') or []
         alive = {b.id for b in project.buildings}
         keys = set()
@@ -210,97 +198,59 @@ class Inspector(QObject):
         if self._closed or not self.queue:
             return
         path = self.queue.popleft()
-        self._serial += 1
-        temp = tempfile.TemporaryDirectory(prefix='prisma-ifc-')
-        self._request = (self._serial, path, temp)
+        self._request = self._center.submit(open_model, self._layers.start(path),
+                                            name=_("Open IFC"), on_event=self._event)
         self.loadingChanged.emit()
-        process = self._process = QProcess(self)
-        env = QProcessEnvironment.systemEnvironment()
-        src = str(Path(__file__).resolve().parents[3])
-        env.insert('PYTHONPATH', os.pathsep.join(filter(None, (src, env.value('PYTHONPATH')))))
-        process.setProcessEnvironment(env)
-        process.finished.connect(self._read)
-        process.errorOccurred.connect(self._process_error)
-        process.start(sys.executable, ['-m', 'meridiana_ifc.viewer_mesh', path, str(Path(temp.name) / 'mesh.npz')])
+        self._timer.start()
 
-    def _process_error(self, error):
-        if error == QProcess.ProcessError.FailedToStart:
-            self.scene._say(self._process.errorString())
-            self._finish()
-
-    def _read(self, code, _status):
-        request = self._request
-        if not request or self._closed:
-            return
-        if code:
-            lines = bytes(self._process.readAllStandardError()).decode(errors='replace').splitlines()
-            self.scene._say(lines[-1] if lines else _('Could not open the IFC model'))
-            self._finish()
-            return
-        def prepare():
-            try:
-                answer = prepared(ifc_mesh.load(Path(request[2].name) / 'mesh.npz'))
-            except Exception as error:
-                answer = str(error)
-            if not self._closed:
-                self.prepared.emit(request, answer)
-        self._pool.submit(prepare)
-
-    @Slot(object, object)
-    def _take(self, request, result):
-        if self._closed or request != self._request:
-            return
-        if isinstance(result, str):
-            self.scene._say(result)
-            self._finish()
-            return
-        layer = IfcContext(self)
-        layer._centre, pieces, layer.info = result
-        self._pending = layer, deque(pieces)
-        self._upload()
-
-    def _upload(self):
-        layer, pieces = self._pending
-        if pieces:
-            layer._piece(*pieces.popleft())
-            self._timer.start(0)
-            return
-        data = layer.info.catalogue
-        if self.origin is None:
-            ground = min(p[2][1] for p in layer._pieces) + layer._centre[2]
-            self.origin = [layer._centre[0], layer._centre[1], ground]
-        x, y, z = layer._centre - self.origin
-        prefix = 'ifc-layer-' + data['source'] + '-'
-        count = 1 + sum(instance.startswith(prefix) for _, _, instance, _ in self.layers)
-        self.layers.append((layer, [x, z, -y], prefix + str(count), data['file']))
-        self.scene._say()
+    def _sync(self):
         self.layersChanged.emit()
-        self.opened.emit()
+        if not self.scene._context:
+            self.scene.context_slots.retain([])
+
+    def _event(self, event):
+        kind = event["kind"]
+        if kind == "progress":
+            return
+        try:
+            if kind == "partial":
+                if self._layers.take(event["key"], event["data"]):
+                    self._sync()
+                    self.opened.emit()
+                else:
+                    self._layers.stage(self.scene.context_slots)
+                return
+            if kind == "completed" and self._layers.finish(event["result"]):
+                self.scene._say()
+                self._sync()
+                self.opened.emit()
+            else:
+                if self._layers.discard():
+                    self._sync()
+                self.scene._say(event.get("message") or _("Could not open the IFC model"))
+        except (TypeError, ValueError, RuntimeError, OSError, OverflowError, MemoryError) as error:
+            self.cancel()
+            self.scene._say(str(error))
+            return
         self._finish()
 
     def _finish(self):
-        if self._process is not None:
-            self._process.deleteLater()
-        self._process, self._pending, self._request = None, None, None
+        self._timer.stop()
+        self._request = None
         self.loadingChanged.emit()
         self._next()
 
     @Slot()
     def cancel(self):
         self.queue.clear()
-        self._timer.stop()
-        if self._pending:
-            layer, _ = self._pending
-            for geometry, *_ in layer._pieces:
-                geometry.deleteLater()
-        self._serial += 1
-        if self._process and self._process.state() != QProcess.ProcessState.NotRunning:
-            self._process.finished.disconnect(self._read)
-            self._process.kill()
-            self._process.waitForFinished(2000)
+        if self._request:
+            self._request.cancel()
+        if self._layers.discard() and not self._closed:
+            self._sync()
         self._finish()
 
     def close(self):
         self._closed = True
         self.cancel()
+        self._center.close()
         self._pool.shutdown(wait=True, cancel_futures=True)

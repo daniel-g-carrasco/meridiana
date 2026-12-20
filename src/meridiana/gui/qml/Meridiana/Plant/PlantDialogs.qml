@@ -22,7 +22,7 @@ Item {
         onRejected: root.actions.dismiss()
     }
     M.Dialog {
-        implicitWidth: M.ControlMetrics.dialogSize.pvsystReview.width
+        implicitWidth: M.AppMetrics.dialogSize.pvsystReview.width
         title: qsTr("Import from PVsyst…")
         visible: root.actions.dialog === "pvsyst_review"
         acceptText: qsTr("Yes"); rejectText: qsTr("No")
@@ -36,7 +36,7 @@ Item {
         modal: false
         closePolicy: catalogBackend.editing || keyboardAway ? C.Popup.NoAutoClose : C.Popup.CloseOnEscape
         title: qsTr("Catalogue")
-        implicitWidth: M.ControlMetrics.dialogSize.catalog.width; implicitHeight: M.ControlMetrics.dialogSize.catalog.height
+        implicitWidth: M.AppMetrics.dialogSize.catalog.width; implicitHeight: M.AppMetrics.dialogSize.catalog.height
         bodyScrolls: false
         visible: root.actions.dialog === "catalog"
         onClosed: if (root.actions.dialog === "catalog") root.actions.dismiss()
@@ -64,7 +64,7 @@ Item {
         id: storageDialog
         objectName: "plant-storage-dialog"
         title: qsTr("Storage"); rejectText: qsTr("Close")
-        implicitWidth: M.ControlMetrics.dialogSize.storage.width; implicitHeight: M.ControlMetrics.dialogSize.storage.height
+        implicitWidth: M.AppMetrics.dialogSize.storage.width; implicitHeight: M.AppMetrics.dialogSize.storage.height
         visible: root.actions.dialog === "storage"
         onClosed: if (root.actions.dialog === "storage") root.actions.dismiss()
         // R518: apply and remove on the window's row of buttons
@@ -115,7 +115,7 @@ Item {
         objectName: "plant-maker-dialog"
         title: qsTr("Size the inverter by itself")
         rejectText: qsTr("Cancel"); acceptText: qsTr("Choose")
-        implicitWidth: M.ControlMetrics.dialogSize.sizing.width
+        implicitWidth: M.AppMetrics.dialogSize.sizing.width
         visible: root.actions.dialog === "sizing"
         onOpened: makerSearch.forceActiveFocus()
         onClosed: if (root.actions.dialog === "sizing") root.actions.dismiss()
@@ -206,7 +206,7 @@ Item {
     M.Dialog {
         id: groupsDialog
         objectName: "plant-groups-dialog"
-        implicitHeight: M.ControlMetrics.dialogSize.groups.height
+        implicitHeight: M.AppMetrics.dialogSize.groups.height
         title: qsTr("Modules on each optimizer")
         acceptText: qsTr("Apply"); rejectText: qsTr("Cancel"); acceptEnabled: grouping.valid
         onAccepted: grouping.apply()

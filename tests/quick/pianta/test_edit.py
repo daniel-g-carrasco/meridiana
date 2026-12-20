@@ -84,7 +84,7 @@ class EditorTest(unittest.TestCase):
         self.assertEqual((e.tool, e.gesture.mode), ("move", "move"))
         self.assertEqual(self.session.undo.count(), 0)
         e.key("", "3;2")
-        e.key("Enter", modifiers={"ctrl"})
+        e.key("Enter", modifiers={"alt"})
         self.assertEqual(len(self.session.project.buildings), 2)
         self.assertEqual(self.session.undo.count(), 1)
         e.start_grip("rotate", (20, 20))
@@ -239,7 +239,7 @@ class EditorTest(unittest.TestCase):
         self.assertEqual(self.session.undo.count(), 1)
         self.assertEqual(self.session.project.buildings[0].footprint[0], [0.1, 0.01])
         e.click((0, 0))
-        e.click((50, 0), {"ctrl"})
+        e.click((50, 0), {"alt"})
         self.assertEqual(len(self.session.project.buildings), 2)
         self.assertNotEqual(e.selection, ("building", "b1"))
 
@@ -340,6 +340,26 @@ class EditorTest(unittest.TestCase):
         self.assertIsNotNone(self.session.project.buildings[-1].canopy)
         self.assertEqual(self.session.undo.count(), 2)
 
+    def test_pitch_rotation_matches_plan_preview(self):
+        import math
+        p = self.session.project
+        p.buildings[0].roof = model.Roof(type="mono", tilt=35, eave_side=0)
+        sf = p.subfields[0]
+        sf.params = {"mounting": "coplanar"}
+        sf.ring = [[15,7],[25,7],[25,13],[15,13]]
+        e = self.editor
+        e.set_phase("plant")
+        e.select("subfield", sf.id)
+        e.start_grip("rotate", (24,10))
+        end = (24, 10 + 4*math.cos(math.radians(35)))
+        e.move(end)
+        self.assertEqual(e.preview["degrees"], 45)
+        expected = e.preview["rings"][0]
+        e.click(end)
+        self.assertEqual(sf.ring, expected)
+        self.assertEqual(sf.params["pitch_turn"], 45)
+        self.assertEqual(len(p.subfields), 1)
+
     def test_rotation_steps_and_typed_angle(self):
         e = self.editor
         e.select("building", "b1")
@@ -347,7 +367,7 @@ class EditorTest(unittest.TestCase):
         e.set_tool("rotate")
         e.key("C")  # Create the gesture at the starting direction.
         e.key("C")
-        for mods, expected in [(set(), 15), ({"ctrl"}, 20), ({"shift"}, 0)]:
+        for mods, expected in [(set(), 20), ({"ctrl"}, 22), ({"shift"}, 0)]:
             import math
             e.move((20 + math.cos(math.radians(22)), 10 + math.sin(math.radians(22))), mods)
             self.assertEqual(e.preview["degrees"], expected)

@@ -64,8 +64,11 @@ class AidsWindow(unittest.TestCase):
         self.assertEqual([(item.x(), item.y()) for item in (compass, scale)], before)
         self.window.resize(round(bar.width()+compass.width()), 480)
         QTest.qWait(60)
-        self.assertGreater(compass.y(), bar.y()+bar.height())
-        self.assertLess(compass.y()+compass.height(), scale.y())
+        # Daniel 14/12/2026 (study «vista-spazio», A): North keeps its corner and the bar gives way to it, as a shorter
+        # row or as a column above the scale
+        self.assertEqual((compass.x(), compass.y()), (self.plan.width()-compass.width()-8, 8))
+        self.assertLessEqual(bar.x()+bar.width()+8, compass.x())
+        self.assertLessEqual(bar.y()+bar.height()+8, scale.y())
         self.window.resize(1000, 600)
         QTest.qWait(60)
         self.assertEqual(compass.y(), 8)

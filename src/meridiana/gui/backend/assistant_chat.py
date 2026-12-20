@@ -279,7 +279,7 @@ class AssistantChat(QObject):
         self._preparing = False
         self._preparation_text = ""
         self._preparation_key = None
-        self._preparation_job = None
+        self._preparation_provider = None
         self._pending_prepared = None
         self.startup_timer = QTimer(self)
         self.startup_timer.setSingleShot(True)
@@ -589,8 +589,6 @@ class AssistantChat(QObject):
             if self.wants_cloud():
                 tip += " " + _("(the project is reserved: never to the cloud)")
         self.view.set_where("cloud" if cloud else "local", label, tip)
-        if hasattr(self.host, "set_status"):
-            self.host.set_status(tip)
         configured = self.ready.available(self.cfg)
         self._provider_options = [{"id": "local", "text": _("Local model, on this PC"), "model": "",
                                    "checked": not self.wants_cloud(), "enabled": True}]
@@ -644,7 +642,8 @@ class AssistantChat(QObject):
 
     @Slot()
     def prepareLocal(self):
-        if self._closed or self.wants_cloud() or not self.cfg.assistant_local_model or self._preparing or self.busy:
+        if (self._closed or not self.cfg.assistant or self.wants_cloud()
+                or not self.cfg.assistant_local_model or self._preparing or self.busy):
             return
         provider = self.make_local()
         if not isinstance(provider, providers.OpenAICompatible) or provider.cloud:    # nothing leaves before consent
@@ -658,14 +657,14 @@ class AssistantChat(QObject):
         self._preparation_text = _("Preparing the model…")
         self.changed.emit()
         job = Work(lambda: preparation.prepare(provider, system, specs), lambda: "unavailable")
-        self._preparation_job = job
+        self._preparation_provider = provider
         job.signals.done.connect(self._prepared)
         self.pool.start(job, -1)
 
     def _prepared(self, result):
         self._preparing = False
-        self._preparation_job = None
-        if self._closed:
+        self._preparation_provider = None
+        if self._closed or not self.cfg.assistant:
             return
         self._preparation_text = (_("Not prepared: not enough free memory (or memory size unknown).")
                                   if result == "memory" else
@@ -678,7 +677,7 @@ class AssistantChat(QObject):
             self._start(*pending)
 
     def _opened(self, on):
-        if on:
+        if on and self.cfg.assistant:
             self.prepareLocal()
             if not self.cfg.assistant_introduced and not self.view.messages:
                 self.introduce()
@@ -701,14 +700,21 @@ class AssistantChat(QObject):
             self._set_voice(False)
         self.changed.emit()
 
+    def deactivate(self):
+        self.startup_timer.stop()
+        if self._preparation_provider is not None:
+            self._preparation_provider.cancel()
+        self._preparation_key = None
+        self._preparation_text = ""
+        self.stop()
+        self.speech_timer.stop()
+
     @Slot()
     def close(self):
         if self._closed:
             return
         self._closed = True
-        self.startup_timer.stop()
-        self.stop()
-        self.speech_timer.stop()
+        self.deactivate()
         self.voice.close()
         session = getattr(self.host, "session", None)
         if session is not None and self._session_changed in session.listeners:
@@ -965,7 +971,7 @@ class AssistantChat(QObject):
     def ask(self, text: str) -> None:
         """The designer asked: to the local model, or to Claude once the key, the reserve and the consent allow."""
         text = text.strip()
-        if not text or self.busy or self._closed:
+        if not text or self.busy or self._closed or not self.cfg.assistant:
             return
         self.setDraft("")
         self.view.note(text, "you")
@@ -1401,7 +1407,7 @@ class AssistantChat(QObject):
     def _surveyed(self, found) -> None:
         self.surveying = False
         self.survey_job = None
-        if self._closed:
+        if self._closed or not self.cfg.assistant:
             return
         self._drop_survey()
         choice = found.choice

@@ -23,29 +23,18 @@ Item {
     implicitHeight: body.implicitHeight
     height: implicitHeight
     function send(value, epoch) { return interactive && backend.commit(spec.id, value, epoch) }
-    GridLayout {
+    // the kit's one row of a label and its field (M.FormRow): the label on the line of the field's words
+    M.FormRow {
         id: body
         width: parent.width
-        columns: root.inlineField ? 2 : 1
-        columnSpacing: Theme.space.S
-        rowSpacing: Theme.space.S
-        Item {
-            visible: root.hasLabel
-            implicitHeight: label.implicitHeight
-            Layout.preferredWidth: root.inlineField ? root.labelWidth : -1
-            Layout.maximumWidth: root.inlineField ? root.width - root.fieldMinimum - Theme.space.S : root.width
-            Layout.fillWidth: !root.inlineField
-            M.Label {
-                id: label
-                text: root.spec.label
-                width: Math.min(parent.width, root.labelHint.width || parent.width)
-                wrapMode: Text.Wrap
-                // Centre the painted letters, including descenders, rather than the font's line box.
-                y: parent.height / 2 - M.ControlMetrics.textMiddleOffset(label)
-            }
-        }
+        label: root.hasLabel ? root.spec.label : ""
+        labelWidth: root.labelWidth
+        wrapWidth: root.labelHint.width || 0
+        fieldMinimum: root.fieldMinimum
+        stacked: root.hasLabel && !root.inlineField
+        stackGap: Theme.space.S
         RowLayout {
-            Layout.fillWidth: true
+            width: parent.width
             spacing: Theme.space.S
           Loader {
             id: loader

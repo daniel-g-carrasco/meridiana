@@ -247,6 +247,40 @@ class _Pass:
     profile_id: str = "it"
 
 
+# The seconds of the year's steps on the reference PC (i7-12700H, 20 threads), measured on a plant of 1249
+# modules in 4 arrays and 1313 obstacles (docs/prestazioni/2026-12-11-ombre-vicine.md). Only their proportions
+# matter: on a slower machine every step grows about alike, and the bar reads the pace as it goes.
+REFLECTION_S = 0.14             # a module's reflected light, its transfer terms made
+REFLECTION_KEPT_S = 0.009       # the same with the terms kept: the connected-modules pass
+CAST_S = 0.0025                 # one obstacle's shadows on one plane, in one process
+CAST_SPEEDUP = 5.0              # how much faster many planes go on the processes
+MEASURE_S = 0.007               # a module's shares under the shadows, on the processes
+NETWORK_S = 0.0005              # a module in the electrical network
+REST_S = 1.0                    # the checks, PVGIS's stored estimate, economics and sizing
+
+
+def year_plan(arrays: list[ArraySpec], losses: Losses) -> list:
+    """The steps of the hourly year and their estimated seconds (year_progress.Meter), in the order the pipeline
+    runs them: the pass of the laid modules, the one of the connected modules when it is made (its shadows are
+    kept), the electrical network and the rest. The keys are those _first_pass reports on."""
+    arrays = [a for a in arrays if a.modules > 0]
+    plan = []
+    for turn in (1, 2):
+        for i, a in enumerate(arrays):
+            placed = len(a.placed)
+            if a.reflectors is not None and a.panels is not None and placed and losses.albedo:
+                per_module = REFLECTION_S if turn == 1 else REFLECTION_KEPT_S
+                plan.append(((turn, i, "reflection"), per_module * placed))
+            casters = len(a.casters(losses.use_near))
+            if turn == 1 and casters and placed:
+                planes = len(nearshade.module_planes(a.placed, a.tilt, a.azimuth))
+                plan.append(((turn, i, "cast"), CAST_S * casters * max(1.0, planes / CAST_SPEEDUP)))
+                plan.append(((turn, i, "measure"), MEASURE_S * placed))
+    modules = sum(len(a.placed) for a in arrays)
+    plan += [(("network",), NETWORK_S * modules), (("rest",), REST_S)]
+    return plan
+
+
 def _local_index(*, timezone: str | None = None) -> pd.DatetimeIndex:
     import pandas as pd
     utc = pd.date_range(f"{REFERENCE_YEAR}-01-01 00:00", periods=8760, freq="h", tz="UTC")
@@ -471,7 +505,7 @@ def _first_pass(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | 
     per_array: list[_ArrayPass] = []
     weights = np.array([a.p_stc for a in arrays]) / p_stc
     for i, a in enumerate(arrays):
-        array_detail = detail.within(_("Array {n} of {total}").format(n=i + 1, total=len(arrays)))
+        array_detail = detail.within(_("Array {n} of {total}").format(n=i + 1, total=len(arrays))).stage(i)
         array_detail.report(_("Irradiance on the module plane"))
         surface_az = (180.0 + a.azimuth) % 360.0
         # 2. the transposition and 3. the far shading, as on a plane without modules
@@ -528,9 +562,13 @@ def _first_pass(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | 
             array_detail.report(_("Preparing the reflection geometry"))
             optical_scene = reflection.cached_scene(a.casters(losses.use_near) + a.reflectors)
             retained = sum(ap.module_ground_eff.nbytes for ap in per_array if ap.module_ground_eff is not None)
+            # A map worker shares its quota with every child. Keep its cohorts in this process:
+            # even closing the pool after the arrays left a 1.1 GiB peak on the example.
             ground, reflected_iam, module_ground_year, module_ground_eff = reflection.modules(
                 optical_scene, illuminated, a.tilt, a.azimuth, meteo, sun, losses, hor, a.module,
-                electrical=not map_only and a.generating_modules>0,reserved=retained, detail=array_detail)
+                electrical=not map_only and a.generating_modules > 0, reserved=retained,
+                workers=1 if map_only else None,
+                detail=array_detail.stage("reflection"))
             before = light.ground.sum()
             ground_lost = float(1 - ground.sum() / before) if before else 0.
         near = None

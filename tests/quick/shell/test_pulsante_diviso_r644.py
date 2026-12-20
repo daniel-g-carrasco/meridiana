@@ -148,7 +148,7 @@ class SplitButtonOn(unittest.TestCase):
             ground = next((i for i in items(button) if i.objectName() == button.objectName() + 'Ground'), None)
             self.assertIsNotNone(ground, 'the compact split uses the common ground')
             if command == 'background':
-                self.assertEqual(button.height(), 27)
+                self.assertEqual(button.height(), tokens.property('size')['CONTROL'])
             button.setProperty('checked', True)
             split = ground.property('split')
             self.point(QPointF(5, self.win.height()-5))
@@ -175,7 +175,8 @@ class SplitButtonOn(unittest.TestCase):
                 self.assertNotEqual(*self.halves(button, split)[:2])
                 mouse(self.app, self.win, QEvent.MouseMove, QPointF(5, self.win.height()-5), Qt.NoButton, Qt.LeftButton)
                 mouse(self.app, self.win, QEvent.MouseButtonRelease, QPointF(5, self.win.height()-5), Qt.LeftButton, Qt.NoButton)
-            QQmlExpression(QQmlEngine.contextForObject(button), button, 'menu.open()').evaluate()
+            # Use the arrow's normal opening path so the menu is anchored below the split control.
+            self.find(button.objectName() + 'Arrow').openMenu()
             pump(100)
             self.assertTrue(ground.property('menuOpen'))
             self.assertNotEqual(*self.halves(button, split)[:2])

@@ -72,6 +72,7 @@ class TheDragTurnsTheViewOnly(unittest.TestCase):
         """, QUrl.fromLocalFile(str(PREVIEW.with_name('PreviewGesture.qml'))))
         self.root = component.createWithInitialProperties({'backend': self.backend})
         self.assertIsNotNone(self.root, component.errorString())
+        self.addCleanup(self.root.setProperty, 'backend', None)
         self.view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
         self.view.setContent(QUrl(), component, self.root)
         self.view.show()
@@ -90,7 +91,7 @@ class TheDragTurnsTheViewOnly(unittest.TestCase):
                 self.assertEqual(self.drawing.cursor().shape(), Qt.CursorShape.OpenHandCursor)
                 initial_elevation = self.drawing.elevation
                 QTest.mousePress(self.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start)
-                self.assertEqual(self.drawing.cursor().shape(), Qt.CursorShape.ClosedHandCursor)
+                self.assertEqual(self.view.cursor().shape(), Qt.CursorShape.ClosedHandCursor)
                 for dy in (10, 25, 45, 70):
                     QTest.mouseMove(self.view, start + QPoint(0, dy))
                     pump(10)
@@ -107,7 +108,7 @@ class TheDragTurnsTheViewOnly(unittest.TestCase):
                 QTest.mousePress(self.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
                 self.drawing.ungrabMouse()
                 self.assertFalse(self.drawing.keepMouseGrab())
-                self.assertNotEqual(self.drawing.cursor().shape(), Qt.CursorShape.ClosedHandCursor)
+                self.assertNotEqual(self.view.cursor().shape(), Qt.CursorShape.ClosedHandCursor)
                 QTest.mouseRelease(self.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
                 preview = self.drawing.parentItem()
                 self.assertEqual(preview.property('editingSide'), '')

@@ -7,7 +7,7 @@
 unset QT_PLUGIN_PATH QML2_IMPORT_PATH QML_IMPORT_PATH
 export PYTHONPATH="/app/share/meridiana/src${PYTHONPATH:+:$PYTHONPATH}"
 case "$1" in
-    --version|-V|--help|-h|--kokoro-worker|--widgets|--tour|--tour=*|--self-test)
+    --version|-V|--help|-h|--kokoro-worker|--widgets|--tour|--tour=*|--self-test|--mcp)
         # answered by bin/meridiana without a window (the last three are gone: it says so)
         exec python3 /app/share/meridiana/bin/meridiana "$@" ;;
 esac

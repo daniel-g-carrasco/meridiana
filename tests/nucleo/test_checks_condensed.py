@@ -71,9 +71,6 @@ class Condensed(unittest.TestCase):
         # what is about one of them includes the row that stands for it
         self.assertEqual(checks.about(items, "subfield", "s3"), [0])
         self.assertEqual(checks.about(items, "subfield", "s9"), [])
-        # in the view «by object» it belongs to the project, not to one of the five
-        groups = checks.grouped(items, "object", checks.object_names(p))
-        self.assertEqual([g.key for g in groups], [("object", "site", "")])
         # calling it again changes nothing
         self.assertEqual(checks.condensed(items, p), items)
 

@@ -42,8 +42,8 @@ Window {
                 required property int index
                 anchors.fill: parent
                 a: root.points[index]; b: root.points[index+1]; ink: root.measureInk
-                thickness: root.current ? M.ControlMetrics.measureLine : 1.5
-                haloExtra: root.current ? M.ControlMetrics.measureHalo : 2
+                thickness: root.current ? M.AppMetrics.measureLine : 1.5
+                haloExtra: root.current ? M.AppMetrics.measureHalo : 2
                 haloInk: viewPaint.halo
                 haloOpacity: root.current ? 1 : root.variant === "D" ? 0 : .14
             }

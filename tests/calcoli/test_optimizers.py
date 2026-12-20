@@ -281,8 +281,11 @@ class TheProposal(unittest.TestCase):
         self.assertTrue(out.search_complete, out.search_reason)
         # a commercial table: within the power it allows connected (Daniel, 06/11/2026, R456 answer 1), DS-000105-IT
         # p. 3 for an SE25K unit: 15,750 W with one string, 18,500 W each with two or more; 27 modules at least (14
-        # optimizers). 100 = 37 + 36 on one unit (18,315 and 17,820 W) and 27 on the other (13,365 W): none left out
-        self.assertEqual(sorted(len(s.modules) for s in out.strings), [27, 36, 37])
+        # optimizers). Four strings would need 108 modules. The single string on the lighter unit can
+        # take at most 31 (32 x 495 > 15,750). The old split of 73 and 27 was valid but less balanced.
+        self.assertEqual(sorted(len(s.modules) for s in out.strings), [31, 32, 37])
+        self.assertEqual(sorted(out.inputs[1, k].power_w for k in (1, 2)), [15345, 34155])
+        self.assertEqual(len({key for s in out.strings for key in s.keys}), 100)
         self.assertTrue(all(s.plan.power_w <= s.plan.limit_w + 1e-6 for s in out.strings))
         self.assertEqual(len(out.left), 0)
         self.assertTrue(all(plant.acceptable(s) for s in out.strings), [s.why for s in out.strings])

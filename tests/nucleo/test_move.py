@@ -49,6 +49,52 @@ class WhatMovesWithWhat(unittest.TestCase):
         self.assertEqual(p.subfields[0].params["azimuth"], -60.0)     # 30° towards West, turned 90° to the left
         self.assertEqual(ring(p.subfields[1].ring), [[61, 1], [79, 1], [79, 9], [61, 9]])   # the other building's
 
+    def test_oblique_turn_keeps_the_first_row_after_relayout(self):
+        p = project()
+        p.building("b1").roof.tilt = 35
+        sf = p.subfields[0]
+        sf.ring = [[13,6],[27,6],[27,14],[13,14]]
+        sf.params = {"mounting": "coplanar"}
+        before = p.fill(sf)
+        self.assertEqual(len(before.modules), 33)
+        for degrees in (55, 82.9):
+            move.rotate(p, "subfield", sf.id, 20, 10, degrees)(p)
+            p = model.Project.from_json(p.to_json())
+            sf = p.subfields[0]
+            laid = p.fill(sf)
+            self.assertEqual([m.key for m in laid.modules], [m.key for m in before.modules])
+            self.assertTrue(all(abs(m.spin - sf.params["pitch_turn"]) < .001 for m in laid.modules))
+
+    def test_turn_in_the_pitch_preserves_lengths_and_module_normals(self):
+        for manual in (False, True):
+            p = project()
+            p.building("b1").roof.tilt = 35
+            sf = p.subfields[0]
+            sf.ring = [[15, 7], [25, 7], [25, 13], [15, 13]]
+            sf.params = {"mounting": "coplanar"}
+            before = p.fill(sf)
+            if manual:
+                sf.manual, sf.rows = True, [r.as_dict() for r in before.rows if r.places]
+            plane = p.surface_of(sf)
+            a = math.radians(35)
+            c = math.cos(a)
+            g = move.Gesture("subfield", sf.id, (20, 10))
+            g.to_rotate((24, 10), .01)
+            dest = (24, 10 + 4*c)
+            frame = move.rotation_frame(p, g.kind, sf.id)
+            self.assertEqual(g.angle(dest, move.angle_step(set()), frame), 45)
+            move.rotate(p, "subfield", sf.id, 20, 10, 90)(p)
+            self.assertAlmostEqual(sf.ring[0][0], 20 + 3/c, places=4)
+            self.assertAlmostEqual(sf.ring[0][1], 10 - 5*c, places=4)
+            after = model.Project.from_json(p.to_json())
+            modules = after.fill(after.subfields[0]).modules
+            self.assertTrue(modules)
+            self.assertEqual(len(modules), len(before.modules))
+            for mod in modules:
+                self.assertAlmostEqual(mod.tilt, plane.tilt, places=4)
+                self.assertAlmostEqual(mod.azimuth, plane.azimuth, places=4)
+                self.assertAlmostEqual(abs(mod.spin), 90, places=4)
+
     def test_a_sub_field_with_its_own_azimuth_turns_it_and_an_automatic_one_stays_automatic(self):
         p = project()
         move.rotate(p, "subfield", "s1", 20.0, 10.0, 30.0)(p)
@@ -291,7 +337,7 @@ class Gestures(unittest.TestCase):
         r = math.radians(32.0)
         pointer = (math.cos(r) * 5, math.sin(r) * 5)
         self.assertEqual(g.angle(pointer, move.angle_step(set())), 30.0)
-        self.assertEqual(g.angle(pointer, move.angle_step({"ctrl"})), 30.0)
+        self.assertEqual(g.angle(pointer, move.angle_step({"ctrl"})), 32.0)
         self.assertEqual(g.angle((0.0, 5.0), move.angle_step({"shift"})), 90.0)
         self.assertEqual(g.angle(pointer, 0.0), 32.0)                     # without snaps, to 0,1°
         g.type("-12,5")

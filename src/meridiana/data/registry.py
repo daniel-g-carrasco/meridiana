@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The local SQLite registry of clients, jobs, project series, folders, index and tasks (R150, R151)."""
 
 from __future__ import annotations
@@ -8,15 +9,17 @@ import re
 import sqlite3
 import tempfile
 import uuid
+import threading
+import time
 from contextlib import closing, contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import atomic
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 EXCHANGE_VERSION = 1
-MANIFEST_NAME = ".meridiana-commessa.json"
+MANIFEST_NAME = ".commessa.json"
 STATUSES = ("waiting", "in_progress", "delivered", "archived")
 PHASES = ("preliminary", "definitive", "executive", "construction")
 
@@ -91,27 +94,78 @@ class RegistryError(ValueError):
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def _path(path) -> str:
     return str(Path(path).expanduser().absolute())
 
 
+def shared_path() -> Path:
+    if os.environ.get("FLATPAK_ID"):
+        base = Path.home() / ".local/share"
+    elif os.name == "nt" and not os.environ.get("XDG_DATA_HOME"):
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    return base / "DanielGrasso" / "commesse.sqlite3"
+
+
+def _retry(connection, sql):
+    for attempt in range(6):
+        try:
+            return connection.execute(sql)
+        except sqlite3.OperationalError as error:
+            if getattr(error, "sqlite_errorcode", None) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                raise
+            if attempt == 5:
+                raise RegistryError("Registry busy. Try again.") from error
+            time.sleep(0.01 * (attempt + 1))
+
+
+_QUEUE = """
+CREATE TABLE imports (source TEXT PRIMARY KEY, backup TEXT NOT NULL);
+CREATE TABLE pending (path TEXT PRIMARY KEY, folder_id TEXT, job_id TEXT, token TEXT);
+"""
+
+
 class Registry:
-    def __init__(self, path: Path):
+    @classmethod
+    def open_shared(cls, legacy_prefix="", previous=None):
+        """Keep the shared database usable if a legacy record conflicts with a local edit."""
+        db = cls(shared_path(), background=True, legacy_prefix=legacy_prefix)
+        if previous is not None:
+            try:
+                db.migrate_from(previous)
+            except (OSError, sqlite3.Error, RegistryError) as error:
+                db.migration_error = str(error)
+        return db
+
+    def __init__(self, path: Path, *, background=False, legacy_prefix="", worker=False):
+        self.legacy_prefix = legacy_prefix
+        self.background = background
+        self._worker = None
+        self._again = threading.Event()
+        self._guard = threading.Lock()
+        self.warning = self.migration_error = ""
         self.path = Path(path)
         self.manifest_errors: dict[str, tuple[str, str]] = {}
         self.backup_path = self.path.with_name(self.path.name + ".bak")
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.connection = sqlite3.connect(self.path, isolation_level=None, timeout=30)
+        self.connection = sqlite3.connect(self.path, isolation_level=None, timeout=2 if worker else 0.15)
         self.connection.row_factory = sqlite3.Row
-        self.connection.execute("PRAGMA foreign_keys = ON")
-        self.connection.execute("PRAGMA journal_mode = WAL")
-        self.connection.execute("PRAGMA synchronous = FULL")
+        if worker:
+            return
         try:
+            self.connection.execute("PRAGMA foreign_keys = ON")
+            _retry(self.connection, "PRAGMA journal_mode = WAL")
+            self.connection.execute("PRAGMA synchronous = FULL")
+            _retry(self.connection, "BEGIN IMMEDIATE")
             self._migrate()
+            self.connection.commit()
             self.backup()
+            if self.background:
+                self.flush()
         except BaseException:
             self.close()
             raise
@@ -129,28 +183,103 @@ class Registry:
             tables = self.connection.execute("SELECT count(*) FROM sqlite_master WHERE type = 'table'").fetchone()[0]
             if tables:
                 raise RegistryError("an unversioned registry is not empty; no safe migration is known")
-        migrations = {0: _SCHEMA, 1: _INDEX_SCHEMA, 2: _TASK_SCHEMA}
+        migrations = {0: _SCHEMA, 1: _INDEX_SCHEMA, 2: _TASK_SCHEMA, 3: _QUEUE}
         while version < SCHEMA_VERSION:
             script = migrations.get(version)
             if script is None:
                 raise RegistryError(f"no migration from registry schema {version}")
-            self.connection.executescript(
-                f"BEGIN IMMEDIATE;\n{script}\nPRAGMA user_version = {version + 1};\nCOMMIT;")
+            for statement in script.split(";"):
+                if statement.strip():
+                    self.connection.execute(statement)
             version += 1
+            self.connection.execute(f"PRAGMA user_version = {version}")
 
     @contextmanager
     def _write(self):
-        manifests = self._manifest_states()
-        self.connection.execute("BEGIN IMMEDIATE")
+        db = self.connection
+        _retry(db, "BEGIN IMMEDIATE")
         try:
-            yield self.connection
+            before = self._manifest_states()
+            yield db
+            after = self._manifest_states()
+            for folder in before.keys() | after.keys():
+                if before.get(folder) != after.get(folder):
+                    fid, jid = (after.get(folder) or before[folder])[:2]
+                    db.execute("INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?)",
+                               (folder, fid, jid, uuid.uuid4().hex))
+            db.commit()
         except BaseException:
-            self.connection.rollback()
+            db.rollback()
             raise
-        else:
-            self.connection.commit()
+        self.warning = ""
+        try:
             self.backup()
-            self._sync_manifests(manifests)
+        except (sqlite3.Error, OSError) as error:
+            self.warning = str(error)
+        self.flush()
+
+    def migrate_from(self, source: Path):
+        """Keep the original, freeze a consistent copy and import all tables atomically once."""
+        source = Path(source).absolute()
+        if source == self.path.absolute() or not source.is_file():
+            return
+        key = str(source)
+        if self.connection.execute("SELECT 1 FROM imports WHERE source=?", (key,)).fetchone():
+            return
+        saved = self.path.with_name(f"before-{uuid.uuid4().hex}.sqlite3")
+        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as old:
+            version = old.execute("PRAGMA user_version").fetchone()[0]
+            if not 1 <= version <= SCHEMA_VERSION:
+                raise RegistryError("Unsupported registry version")
+            with closing(sqlite3.connect(saved)) as copy:
+                old.backup(copy)
+                if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise RegistryError("Invalid registry backup")
+        self.connection.execute("ATTACH DATABASE ? AS prior", (str(saved),))
+        try:
+            with self._write() as db:
+                if db.execute("INSERT OR IGNORE INTO imports VALUES (?, ?)", (key, str(saved))).rowcount:
+                    tables = ["clients", "jobs", "projects", "folders"]
+                    if version >= 2:
+                        tables.append("project_index")
+                    if version >= 3:
+                        tables.append("tasks")
+                    for table in tables:
+                        db.execute(f"INSERT INTO main.{table} SELECT * FROM prior.{table}")
+        except sqlite3.IntegrityError as error:
+            raise RegistryError(f"Registry conflict. Original preserved: {error}") from error
+        finally:
+            self.connection.execute("DETACH DATABASE prior")
+
+    def _check(self, table, key, expected):
+        row = self.connection.execute(f"SELECT updated FROM {table} WHERE id=?", (key,)).fetchone()
+        if not row or (expected and row[0] != expected):
+            raise RegistryError("Record changed. Reload before editing.")
+
+    def delete_job(self, job_id, expected=None):
+        with self._write() as db:
+            self._check("jobs", job_id, expected)
+            try:
+                db.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+            except sqlite3.IntegrityError as error:
+                raise RegistryError("Unlink folders, projects and tasks first.") from error
+
+    def unlink_folder(self, fid):
+        with self._write() as db:
+            db.execute("DELETE FROM folders WHERE id=?", (fid,))
+
+    def relocate(self, fid, directory):
+        with self._write() as db:
+            row = db.execute("SELECT * FROM folders WHERE id=?", (fid,)).fetchone()
+            if not row:
+                raise RegistryError("Folder not found")
+            old = Path(row["path"])
+            db.execute("UPDATE folders SET path=?, updated=? WHERE id=?", (_path(directory), _now(), fid))
+            for project in self.list_projects(row["job_id"]):
+                path = Path(project["path"])
+                if path.is_relative_to(old):
+                    target = _path(Path(directory) / path.relative_to(old))
+                    db.execute("UPDATE projects SET path=? WHERE id=?", (target, project["id"]))
 
     def backup(self, destination: Path | None = None) -> Path:
         """A consistent SQLite backup, written whole or not at all."""
@@ -223,6 +352,7 @@ class Registry:
         fields["updated"] = _now()
         assignments = ", ".join(f"{key} = ?" for key in fields)
         with self._write() as connection:
+            self._check("clients", client_id, changes.get("expected"))
             cursor = connection.execute(f"UPDATE clients SET {assignments} WHERE id = ?", (*fields.values(), client_id))
         if cursor.rowcount == 0:
             raise RegistryError("client not found")
@@ -231,10 +361,11 @@ class Registry:
     def archive_client(self, client_id: str) -> dict:
         return self.update_client(client_id, archived=True)
 
-    def delete_client(self, client_id: str) -> None:
-        if self.connection.execute("SELECT count(*) FROM jobs WHERE client_id = ?", (client_id,)).fetchone()[0]:
-            raise RegistryError("a client with jobs is archived, not deleted")
+    def delete_client(self, client_id: str, expected=None) -> None:
         with self._write() as connection:
+            self._check("clients", client_id, expected)
+            if connection.execute("SELECT 1 FROM jobs WHERE client_id = ?", (client_id,)).fetchone():
+                raise RegistryError("a client with jobs is archived, not deleted")
             connection.execute("DELETE FROM clients WHERE id = ?", (client_id,))
 
     def create_job(self, code: str, name: str, client_id: str, status: str = "waiting",
@@ -288,6 +419,7 @@ class Registry:
         assignments = ", ".join(f"{key} = ?" for key in fields)
         try:
             with self._write() as connection:
+                self._check("jobs", job_id, changes.get("expected"))
                 cursor = connection.execute(f"UPDATE jobs SET {assignments} WHERE id = ?", (*fields.values(), job_id))
                 if fields.get("reserved"):
                     connection.execute("UPDATE folders SET manifest_consent = 0 WHERE job_id = ?", (job_id,))
@@ -312,8 +444,10 @@ class Registry:
         return dict(self.connection.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone())
 
     def list_projects(self, job_id: str = "") -> list[dict]:
-        rows = self.connection.execute("SELECT * FROM projects ORDER BY modified DESC, title COLLATE NOCASE").fetchall()
-        return [dict(row) for row in rows if not job_id or row["job_id"] == job_id]
+        query = "SELECT * FROM projects" + (" WHERE job_id = ?" if job_id else "")
+        rows = self.connection.execute(query + " ORDER BY modified DESC, title COLLATE NOCASE, id",
+                                       (job_id,) if job_id else ())
+        return [dict(row) for row in rows]
 
     def project_at(self, path: Path) -> dict | None:
         row = self.connection.execute("SELECT * FROM projects WHERE path = ?", (_path(path),)).fetchone()
@@ -435,44 +569,89 @@ class Registry:
         return [self._folder_row(row) for row in rows if not job_id or row["job_id"] == job_id]
 
     def set_manifest_consent(self, folder_id: str, allowed: bool) -> dict:
-        row = self.connection.execute(
-            "SELECT folders.*, jobs.reserved FROM folders JOIN jobs ON jobs.id = folders.job_id WHERE folders.id = ?",
-            (folder_id,)).fetchone()
-        if row is None:
-            raise RegistryError("folder not found")
-        if allowed and row["reserved"]:
-            raise RegistryError("a reserved job never writes a folder manifest")
         with self._write() as connection:
+            row = connection.execute(
+                "SELECT jobs.reserved FROM folders JOIN jobs ON jobs.id = folders.job_id WHERE folders.id = ?",
+                (folder_id,)).fetchone()
+            if row is None:
+                raise RegistryError("folder not found")
+            if allowed and row["reserved"]:
+                raise RegistryError("a reserved job never writes a folder manifest")
             connection.execute("UPDATE folders SET manifest_consent = ?, updated = ? WHERE id = ?",
                                (int(allowed), _now(), folder_id))
-        return self._folder_row(self.connection.execute("SELECT * FROM folders WHERE id = ?", (folder_id,)).fetchone())
+            return self._folder_row(connection.execute("SELECT * FROM folders WHERE id = ?", (folder_id,)).fetchone())
 
-    def _manifest_states(self) -> dict[str, tuple[bool, str]]:
+    def _manifest_states(self):
         rows = self.connection.execute(
-            "SELECT folders.id, folders.path, folders.manifest_consent, jobs.reserved FROM folders "
-            "JOIN jobs ON jobs.id = folders.job_id").fetchall()
-        return {row["id"]: (bool(row["manifest_consent"] and not row["reserved"]), row["path"]) for row in rows}
+            "SELECT f.path, f.id, j.id, j.code, j.name, j.phase, c.name FROM folders f "
+            "JOIN jobs j ON j.id=f.job_id JOIN clients c ON c.id=j.client_id "
+            "WHERE f.manifest_consent AND NOT j.reserved").fetchall()
+        projects = {}
+        for row in rows:
+            if row[2] not in projects:
+                projects[row[2]] = self.list_projects(row[2])
+        return {r[0]: (*r[1:], projects[r[2]]) for r in rows}
 
-    def _sync_manifests(self, before: dict[str, tuple[bool, str]]) -> None:
-        after = self._manifest_states()
-        for folder_id in sorted(before.keys() | after.keys()):
-            allowed, folder = after.get(folder_id, (False, ""))
-            if allowed:
-                try:
-                    self.write_manifest(folder_id)
-                except OSError as error:
-                    self.manifest_errors[folder_id] = (folder, str(error))
-                else:
-                    self.manifest_errors.pop(folder_id, None)
-            elif before.get(folder_id, (False, ""))[0] or folder_id in self.manifest_errors:
-                previous = before.get(folder_id, (False, ""))[1]
-                failed = self.manifest_errors.get(folder_id, ("", ""))[0]
-                try:
-                    self.remove_manifest(folder_id, previous or failed or folder)
-                except OSError as error:
-                    self.manifest_errors[folder_id] = (previous or failed or folder, str(error))
-                else:
-                    self.manifest_errors.pop(folder_id, None)
+    def flush(self):
+        if not self.connection.execute("SELECT 1 FROM pending LIMIT 1").fetchone():
+            return
+        if not self.background:
+            self._drain()
+            return
+        with self._guard:
+            self._again.set()
+            if self._worker is None:
+                self._worker = threading.Thread(target=self._run, daemon=True)
+                self._worker.start()
+
+    def _run(self):
+        while True:
+            self._again.clear()
+            try:
+                with closing(Registry(self.path, worker=True, legacy_prefix=self.legacy_prefix)) as worker:
+                    worker.manifest_errors = self.manifest_errors
+                    worker._drain()
+            except (OSError, sqlite3.Error, RegistryError) as error:
+                self.warning = str(error)
+            with self._guard:
+                if not self._again.is_set():
+                    self._worker = None
+                    return
+
+    def _drain(self):
+        # Serialize disk publication across apps without holding the registry write lock.
+        with closing(sqlite3.connect(str(self.path) + ".publisher", timeout=10)) as lock:
+            lock.execute("BEGIN IMMEDIATE")
+            self._publish()
+
+    def _publish(self):
+        db = self.connection
+        for path, fid, jid, token in db.execute("SELECT * FROM pending").fetchall():
+            try:
+                active = db.execute(
+                    "SELECT f.id FROM folders f JOIN jobs j ON f.job_id=j.id "
+                    "WHERE f.path=? AND f.manifest_consent AND NOT j.reserved", (path,)).fetchone()
+                if active:
+                    self.write_manifest(active[0])
+                elif Path(path).is_dir():
+                    self.remove_manifest(fid, path, jid)
+                elif not db.execute("SELECT 1 FROM folders WHERE id=? AND path<>?", (fid, path)).fetchone():
+                    # Offline is not proof of removal. A deliberate relocation supersedes the missing old path.
+                    raise OSError("Folder unavailable")
+                db.execute("DELETE FROM pending WHERE token=?", (token,))
+            except (OSError, RegistryError) as error:
+                self.manifest_errors[fid] = (path, str(error))
+            else:
+                self.manifest_errors.pop(fid, None)
+
+    def request_manifest(self, directory, job_id):
+        """Queue only a previously authorized folder for conversion."""
+        with self._write() as db:
+            db.execute("INSERT OR REPLACE INTO pending SELECT path, id, job_id, ? FROM folders "
+                       "WHERE path=? AND job_id=? AND manifest_consent", (uuid.uuid4().hex, _path(directory), job_id))
+
+    def manifest_at(self, directory):
+        return folder_manifest(directory, self.legacy_prefix)
 
     def write_manifest(self, folder_id: str) -> Path:
         row = self.connection.execute(
@@ -486,20 +665,41 @@ class Registry:
             raise RegistryError("the folder has not consented to a job manifest")
         target = Path(row["path"]) / MANIFEST_NAME
         job = {key: row[key] for key in ("id", "code", "name", "phase")}
-        data = {"format": "meridiana-job-manifest", "version": EXCHANGE_VERSION,
+        data = {"format": "job-manifest", "version": EXCHANGE_VERSION,
                 "job": job, "projects": self.list_projects(job["id"])}
-        atomic.write_json(target, data)
+        if not target.parent.is_dir():
+            raise OSError("Folder unavailable")
+        existing = self.manifest_at(target.parent)
+        if existing and existing["job"]["id"] != job["id"]:
+            raise RegistryError("Folder belongs to another job")
+        client = self.client(row["client_id"])
+        if client is None:
+            raise RegistryError("Record changed. Reload before editing.")
+        data["client"] = client["name"]
+        if data != existing or not target.exists():
+            atomic.write_json(target, data, keep_backup=False)
         return target
 
-    def remove_manifest(self, folder_id: str, folder: str | Path | None = None) -> None:
+    def remove_manifest(self, folder_id: str, folder: str | Path | None = None, job_id=None) -> None:
         if folder is None:
             row = self.connection.execute("SELECT path FROM folders WHERE id = ?", (folder_id,)).fetchone()
             if row is None:
                 return
             folder = row["path"]
         target = Path(folder) / MANIFEST_NAME
-        target.unlink(missing_ok=True)
-        target.with_name(target.name + ".bak").unlink(missing_ok=True)
+        names = [target]
+        if self.legacy_prefix:
+            names.append(target.with_name("." + self.legacy_prefix + "-commessa.json"))
+        for name in names:
+            for file in (name, name.with_name(name.name + ".bak")):
+                try:
+                    file.stat()
+                except FileNotFoundError:
+                    continue
+                data = read_exchange(file, manifest=True, legacy_prefix=self.legacy_prefix)
+                if job_id and data["job"]["id"] != job_id:
+                    raise RegistryError("Folder belongs to another job")
+                file.unlink()
 
     def export_data(self) -> dict:
         jobs = [{key: value for key, value in row.items() if key != "client_name"}
@@ -507,7 +707,7 @@ class Registry:
         folders = [{**row, "manifest_consent": False} for row in self.list_folders()]
         tasks = [{key: row[key] for key in ("id", "text", "due", "done", "job_id", "project_id", "created", "updated")}
                  for row in self.list_tasks(include_done=True)]
-        return {"format": "meridiana-registry", "version": EXCHANGE_VERSION,
+        return {"format": "client-registry", "version": EXCHANGE_VERSION,
                 "clients": self.list_clients(include_archived=True), "jobs": jobs,
                 "projects": self.list_projects(), "folders": folders, "tasks": tasks}
 
@@ -659,9 +859,9 @@ def _validate_records(data: dict) -> None:
 
 
 def _validate_exchange(data: dict, manifest: bool = False) -> None:
-    expected = "meridiana-job-manifest" if manifest else "meridiana-registry"
+    expected = "job-manifest" if manifest else "client-registry"
     if not isinstance(data, dict) or data.get("format") != expected:
-        raise RegistryError("the file is not a Meridiana registry exchange")
+        raise RegistryError("the file is not a registry exchange")
     if data.get("version") != EXCHANGE_VERSION:
         raise RegistryError("the registry exchange version is not supported")
     if manifest:
@@ -675,10 +875,33 @@ def _validate_exchange(data: dict, manifest: bool = False) -> None:
     _validate_records(data)
 
 
-def read_exchange(path: Path, manifest: bool = False) -> dict:
+def read_exchange(path: Path, manifest: bool = False, legacy_prefix="") -> dict:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise RegistryError(f"the exchange file could not be read: {error}") from error
+    if legacy_prefix and isinstance(data, dict):
+        suffix = "job-manifest" if manifest else "registry"
+        if data.get("format") == legacy_prefix + "-" + suffix:
+            data["format"] = "job-manifest" if manifest else "client-registry"
     _validate_exchange(data, manifest=manifest)
+    if manifest:
+        job = data["job"]
+        if (not all(isinstance(job.get(k), str) and job[k].strip() for k in ("id", "code", "name"))
+                or not re.fullmatch(r"[0-9]{5}", job["code"]) or not isinstance(data.get("client", ""), str)):
+            raise RegistryError("Invalid job manifest")
     return data
+
+
+def folder_manifest(directory, legacy_prefix=""):
+    target = Path(directory) / MANIFEST_NAME
+    names = [target]
+    if legacy_prefix:
+        names.append(target.with_name("." + legacy_prefix + "-commessa.json"))
+    for name in names:
+        try:
+            name.stat()
+        except FileNotFoundError:
+            continue
+        return read_exchange(name, manifest=True, legacy_prefix=legacy_prefix if name != target else "")
+    return None

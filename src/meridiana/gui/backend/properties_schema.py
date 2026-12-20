@@ -456,7 +456,7 @@ def subfield_schema(s, session, sf):
             s.action('sun_all', _('Use for all sub-fields'))
             s.note('sun_note', _('No row shades the next one on that day between those hours. The standards leave this choice to the designer.'))
     s.outline(sf.ring)
-    s.section('defaults_own', _('Defaults for the next sub-fields'), 'subfield')
+    s.section('defaults_own', _('Default layout'), 'subfield')
     s.action('defaults_take', _('Use as defaults'),
              tip=_('The next sub-fields start from the module and the layout of this one.'))
     s.action('defaults_apply', _('Apply the defaults'),

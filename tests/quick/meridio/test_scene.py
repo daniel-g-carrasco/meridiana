@@ -90,7 +90,7 @@ class SceneTest(unittest.TestCase):
         self.assertEqual((root.property('avatarX'), root.property('avatarY')), start)
         self.assertFalse(root.property('opened'))
 
-    def test_docked_help_stays_and_disabled_character_only_visits(self):
+    def test_docked_help_stays_and_help_can_open_without_the_character(self):
         engine, window, root = self.scene(options={'reducedMotion': True})
         start = (root.property('avatarX'), root.property('avatarY'))
         root.setProperty('docked', True)
@@ -103,9 +103,10 @@ class SceneTest(unittest.TestCase):
         root.setProperty('assistantEnabled', False)
         self.assertFalse(root.property('characterVisible'))
         engine._assistant_help.request('site')
-        self.assertTrue(root.property('characterVisible'))
-        root.dismiss()
+        self.assertTrue(root.property('opened'))
         self.assertFalse(root.property('characterVisible'))
+        root.dismiss()
+        self.assertFalse(root.property('opened'))
 
     def test_resize_keeps_opposite_edges_and_minimum(self):
         _, window, root = self.scene(options={'reducedMotion': True})

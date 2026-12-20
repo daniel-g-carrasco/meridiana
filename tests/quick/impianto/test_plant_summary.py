@@ -111,6 +111,48 @@ class Bar(unittest.TestCase):
         self.assertIn(f'{used} usati', said['Ingressi'])
         self.assertIn('AC', said['Potenza'])
 
+    def test_r794_three_figures_and_a_line_only_for_what_is_wrong(self):
+        # Daniel 10/12/2026, the plan of the touches, point 5, variant A: the kWp laid, the kW AC and the DC/AC large,
+        # with what they are under them; a line more only for what is wrong
+        figures = {c['key']: c for c in self.summary.totals}
+        state = self.plant.state
+        self.assertEqual(list(figures), ['modules', 'inverters', 'ratio'])
+        self.assertEqual(figures['modules']['figure'], i18n.number(state.p_stc_w / 1000, 1))
+        self.assertEqual((figures['modules']['unit'], figures['inverters']['unit'], figures['ratio']['unit']),
+                         ('kWp', 'kW AC', 'DC/AC'))
+        ac = sum(u.spec.pac for u in state.units if u.entry >= 0 and u.spec.pac > 0)
+        self.assertEqual(figures['inverters']['figure'], i18n.number(ac / 1000, 1))
+        self.assertEqual(figures['ratio']['figure'], i18n.number(state.p_stc_w / ac, 2))
+        self.assertIn('ingressi su', figures['ratio']['caption'])
+        self.assertEqual(bool(figures['modules']['alarm']), bool(state.left), figures['modules'])
+        if state.left:
+            self.assertTrue(figures['modules']['alarm'].startswith('Scollegati ' + i18n.number(len(state.left), 0)))
+        for key in ('modules', 'inverters'):        # the tooltip still says all of it, the figure too
+            self.assertIn(figures[key]['figure'], figures[key]['tip'], key)
+
+    def test_r794_the_figures_stay_in_their_places_whatever_is_selected(self):
+        box = item(self.win, 'plant-summary')
+
+        def places():
+            out, pending = [], [box]
+            while pending:
+                o = pending.pop()
+                if o.objectName() == 'info-figure-value' and o.isVisible():
+                    p = o.mapToScene(o.boundingRect().topLeft())
+                    out.append((round(p.x(), 1), round(p.y(), 1)))
+                pending.extend(o.childItems())
+            return sorted(out)
+        before = places()
+        self.assertGreaterEqual(len(before), 2)
+        for select in (lambda: self.plant.selectString(0), lambda: self.plant.selectUnit(self.plant.units[0]['number']),
+                       self.plant.clear_choice):
+            self.plant.selectString(-1)
+            select()
+            pump(120)
+            now = places()
+            self.assertEqual(now[:2], before[:2], "the totals' figures never move")
+            self.assertEqual(len(now), len(before) + (1 if box.width() >= 590 and self.summary.selection else 0))
+
     def test_it_follows_a_string_deleted_and_taken_back(self):
         before = values(self.summary.totals)
         self.plant.deleteString(0)

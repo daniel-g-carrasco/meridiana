@@ -3,7 +3,7 @@ touchpad): one way of scrolling for every area (Controls/Scrolling.qml, made by 
 
 Measured before (22/11/2026, Qt 6.12, offscreen, synthetic events): a notch 72 px (3 lines of 24) in a glide of Qt's own; ten touchpad
 events of 12 px moved the content 71 px (Qt's Flickable lost the first ones) and it stopped dead when the fingers
-left. Here: a notch is ControlMetrics.wheelNotch (the system's lines times 24), the touchpad one to one and going on after the end of the gesture
+left. Here: a notch is ControlMetrics.wheelNotch (the system's lines times 24), the touchpad at GTK pace on Linux and one to one elsewhere and going on after the end of the gesture
 until it slows down, nothing going on with less motion, and every area that scrolls in the window has it."""
 import os
 import tempfile
@@ -18,7 +18,7 @@ from PySide6.QtQml import QQmlComponent
 from PySide6.QtQuick import QQuickView
 
 from meridiana.gui.backend.controls import install_controls
-from quick.gestures import pump
+from quick.gestures import TOUCHPAD_PACE as PACE, pump
 
 if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
     os.environ.setdefault("QSG_RENDER_LOOP", "basic")
@@ -138,10 +138,10 @@ class OneArea(unittest.TestCase):
         self.send(angle=-120)                   # the second adds to where the first is going
         self.assertAlmostEqual(self.still(), 3 * self.notch(), delta=.5)
 
-    def test_the_touchpad_moves_one_to_one_and_goes_on_after_the_fingers(self):
+    def test_the_touchpad_moves_at_platform_pace_and_goes_on_after_the_fingers(self):
         self.start()
         moved = self.fingers()
-        self.assertAlmostEqual(moved, 120, delta=.5, msg="the fingers' pixels, all of them")
+        self.assertAlmostEqual(moved, 120 * PACE, delta=.5, msg="the fingers' pixels, all of them")
         end = self.still()
         if self.reduced:
             self.assertAlmostEqual(end, moved, delta=.5, msg="with less motion it stops with the fingers")
@@ -177,7 +177,7 @@ class OneArea(unittest.TestCase):
         self.assertLess(burst, 1.6 * even + 30, f"bursts {burst:.0f} px against {even:.0f} one by one")
 
     def test_r751_windows_inertia_of_the_system_is_not_doubled(self):
-        # Windows' precision touchpad (backend/touchpad.WindowsTouchpad): the steps go on, smaller, after the fingers
+        # Windows' precision touchpad (meridiana_ifc_qt/touchpad.WindowsTouchpad): the steps go on, smaller, after the fingers
         # leave (the system's own coast) and the end comes WINDOWS_STREAM_MS after the last one: nothing more of ours
         self.start()
         self.send(phase=Qt.ScrollBegin)
@@ -204,7 +204,7 @@ class OneArea(unittest.TestCase):
             if phase == "ScrollEnd" and lifted is None:
                 lifted = self.y()
             self.send(pixel=pixel, angle=angle, phase=phases[phase], stamp=stamp[0] if stamp else 0)
-        fingers = -sum(e[2] for e in gesture)
+        fingers = -PACE * sum(e[2] for e in gesture)
         return fingers, lifted - first, (self.still() if settle else self.y()) - lifted
 
     def test_r752_fingers_during_the_coast_go_on_from_where_the_content_is(self):
@@ -220,9 +220,9 @@ class OneArea(unittest.TestCase):
             last = self.y()
             self.send(pixel=pixel, angle=angle, phase=Qt.ScrollUpdate)
             steps.append(self.y() - last)
-        self.assertEqual([round(x) for x in steps], [2, 5, 1], f"from {before:.0f}")
+        self.assertEqual(steps, [n * PACE for n in (2, 5, 1)], f"from {before:.0f}")
 
-    def test_r752_the_recorded_fingers_move_the_content_one_to_one(self):
+    def test_r752_the_recorded_fingers_move_the_content_at_platform_pace(self):
         # Qt on Wayland rounds each event's pixels and carries the rest to the next: a slow gesture has events of 0 px
         # (77 of 125 here) with only their angle; read as a wheel's angle they moved the content 2.7 times the fingers
         for name in ("slow", "fast", "quick"):

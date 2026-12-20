@@ -3,6 +3,7 @@ import QtQuick.Templates as T
 import Meridiana.Theme
 T.Slider {
     id: root
+    onPressedChanged: dragGrip.track(this, pressed, Qt.ArrowCursor)
     implicitWidth: horizontal ? 180 : Theme.size.COMPACT
     implicitHeight: horizontal ? Theme.size.COMPACT : 180
     hoverEnabled: true

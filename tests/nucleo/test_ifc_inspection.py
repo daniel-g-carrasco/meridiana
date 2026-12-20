@@ -33,6 +33,25 @@ END-ISO-10303-21;
 
 
 class Inspection(unittest.TestCase):
+    def test_streamed_properties_are_resolved_once_after_the_archive_is_gone(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.ifc"
+            floors(path)
+            scan = ifc_scan.scan(path, workers=1)
+            eager = inspection.catalogue(scan)
+            expected = list(inspection.values(eager, eager["objects"]["37"]))
+            with patch.object(inspection, "_member", wraps=inspection._member) as member:
+                data = inspection.catalogue(scan, deferred=True)
+                member.assert_not_called()
+        with patch.object(inspection, "_member", wraps=inspection._member) as member:
+            self.assertEqual(list(inspection.values(data, data["objects"]["137"])), [])
+            member.assert_not_called()
+            for _ in range(2):
+                self.assertEqual(list(inspection.values(data, data["objects"]["37"])), expected)
+            self.assertEqual(member.call_count, 2)
+
     def test_source_instance_revision(self):
         with tempfile.TemporaryDirectory() as folder:
             a, b = [Path(folder) / name for name in ('a.ifc', 'b.ifc')]
@@ -54,6 +73,22 @@ class Inspection(unittest.TestCase):
             self.assertIsNone(inspection.resolve({**ref, 'globalId': ''}, revised, 'first'))
             self.assertEqual(revised['sets']['151'][1]['Code'], 'L-04')
             self.assertEqual(revised['sets']['154'][1]['Height'], 500.)
+            obj = revised['objects']['337']
+            self.assertEqual((obj['building'], obj['storey']), ('Hall', 'Upper'))
+            self.assertEqual(list(inspection.values(revised, obj))[-1],
+                             ('Qto_Test · Height', '500.0 mm', '#154 · #153 · mm #1'))
+
+    def test_hidden_nearest_owner_in_one_batch_and_translated_copies(self):
+        from meridiana_ifc.stream import Instances
+
+        vertices = np.array([[0, 4, 0], [2, 4, 0], [0, 4, 2], [0, 1, 0], [2, 1, 0], [0, 1, 2]])
+        piece = inspection.PieceIndex(vertices, np.array([[0, 1, 2], [3, 4, 5]]),
+                                      np.array([[137, 0, 1], [37, 1, 1]]))
+        ray = np.array([.4, 5., .6]), np.array([0., -1., 0.]), 0., 10.
+        self.assertEqual(piece.cast(*ray, hidden={137}), (4., 37))
+        self.assertIsNone(piece.cast(*ray, hidden={37, 137}))
+        instances = Instances(piece, np.array([1, 2]), np.array([[0., 0., 0.], [0., -2., 0.]]))
+        self.assertEqual(instances.cast(*ray, hidden={1}), (3., 2))
 
     def test_two_imports_survive_project_reopening(self):
         from meridiana.app.exchange import ifc_cache, ifc_import, ifc_worker

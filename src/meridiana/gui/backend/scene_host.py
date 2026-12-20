@@ -49,6 +49,8 @@ Window {
         self.window = self.component.create()
         if self.window is None:
             raise RuntimeError('\n'.join(e.toString() for e in self.component.errors()))
+        from meridiana_ifc_qt.touchpad import install as install_touchpad
+        self.touchpad_pace, self.windows_touchpad = install_touchpad(self.window)
         self.window.setTitle(title)
         self.window.resize(width, height)
         self.view = self.window.property('view')        # the view of the window this host made (studio 39, 2.4)
