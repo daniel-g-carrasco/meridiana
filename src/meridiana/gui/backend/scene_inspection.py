@@ -148,8 +148,7 @@ class Inspector(QObject):
         for key in self.previous.keys() - keys:
             layer = self.previous.pop(key)
             if layer:
-                for geometry, *_ in layer._pieces:
-                    geometry.deleteLater()
+                layer.release_geometry()
         return entries
 
     def _prepare_previous(self, key):
@@ -173,8 +172,7 @@ class Inspector(QObject):
         pending = deque(pieces)
         def upload():
             if self._closed or key not in self.previous:
-                for geometry, *_ in layer._pieces:
-                    geometry.deleteLater()
+                layer.release_geometry()
                 return
             if pending:
                 layer._piece(*pending.popleft())

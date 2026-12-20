@@ -366,13 +366,17 @@ class IfcContext:
         return self._file is not None and (not self._pieces or bool(self._todo)) and not self.error \
             and self.came is not None
 
+    def release_geometry(self) -> None:
+        for geometry, *_rest in self._pieces:
+            geometry.deleteLater()
+        self._pieces = []
+
     def _load(self, path: str, skip=()) -> None:
         skip = tuple(int(x) for x in skip or ())
         if (path, skip) == self._file:
             return
-        for g, *_rest in self._pieces:
-            g.deleteLater()
-        self._pieces, self._file, self.error, self._todo = [], (path, skip), '', []
+        self.release_geometry()
+        self._file, self.error, self._todo = (path, skip), '', []
         self._loads += 1
         try:
             if self.came is None or not self.spread():

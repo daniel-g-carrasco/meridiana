@@ -36,7 +36,11 @@ WINDOWS_ONLY = {
         "nucleo.test_mcp_files.FileTests.test_kernel_reader_excludes_real_gui_save",
         "nucleo.test_mcp_files.FileTests.test_unverifiable_acl_entry_fails_closed",
     },
-    "common": {"mcp_comune.test_mcp_files.Folders.test_without_pywin32_the_allow_list_is_refused_on_windows"},
+    "common": {
+        "mcp_comune.test_mcp_files.Folders.test_without_pywin32_the_allow_list_is_refused_on_windows",
+        "mcp_comune.test_mcp_launch.Launcher.test_under_pythonw_the_launcher_hands_the_clients_pipes_to_the_app",
+        "mcp_comune.test_mcp_stdio.Windowless.test_the_server_answers_when_started_by_pythonw",
+    },
 }
 
 
