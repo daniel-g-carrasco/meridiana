@@ -68,9 +68,13 @@ Column {
                     M.ToolTip { visible: addHover.hovered; text: input.modelData.addTip || "" }
                 }
             }
-            M.Icon {
-                x: parent.width - Theme.icon.CONTROL - Theme.space.XS; y: (parent.height - height) / 2; width: Theme.icon.CONTROL; height: width; dimDisabled: false
-                iconName: "symbol:" + (input.modelData.level === "ok" ? "ok" : input.modelData.level === "warn" ? "warn" : input.modelData.level === "fail" ? "fail" : "info")
+            PlantCheckMark {
+                objectName: "plant-diagram-mark-" + input.modelData.mppt
+                backend: root.backend; inverter: input.modelData.unit; mppt: input.modelData.mppt
+                description: input.modelData.label
+                x: parent.width - Theme.icon.CONTROL - Theme.space.XS; y: (parent.height - height) / 2
+                width: Theme.icon.CONTROL; height: width
+                level: input.modelData.level
             }
         }
     }

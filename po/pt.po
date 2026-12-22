@@ -2587,15 +2587,6 @@ msgstr "Obter o clima"
 msgid "the typical year"
 msgstr "o ano típico"
 
-#: src/meridiana/app/pipeline.py:84
-#, python-brace-format
-msgid ""
-"{source}, fetched {date}. Global horizontal irradiation {ghi} kWh/m², mean "
-"temperature {t} °C (from {tmin} to {tmax} °C)."
-msgstr ""
-"{source}, obtido {date}. Irradiação horizontal global {ghi} kWh/m², temperatura média {t} °C (de "
-"{tmin} a {tmax} °C)."
-
 #: src/meridiana/app/pipeline.py:90
 msgid "the horizon"
 msgstr "o horizonte"
@@ -3011,14 +3002,6 @@ msgstr "Produção do sistema"
 #: src/meridiana/core/energy/simulate.py:444
 msgid "Position of the sun"
 msgstr "Posição do sol"
-
-#: src/meridiana/core/energy/simulate.py:445
-msgid ""
-"Every hour of the typical year, at the instant its irradiance represents "
-"(the hour plus the offset PVGIS declares), with refraction."
-msgstr ""
-"Cada hora do ano típico, no instante em que a sua irradiação representa (a hora mais o desfasamento "
-"declarado pelo PVGIS), com refração."
 
 #: src/meridiana/core/energy/simulate.py:447
 msgid "latitude"
@@ -4455,17 +4438,6 @@ msgstr "Instalação"
 #: src/meridiana/app/interface/help.py:57
 msgid "The energy of a typical year, hour by hour, with every loss."
 msgstr "A energia de um ano típico, hora a hora, com todas as perdas."
-
-#: src/meridiana/app/interface/help.py:58
-msgid ""
-"Meridiana computes the year hour by hour, from the sun on the modules to the "
-"meter, with the weather of the site from PVGIS. The figures of the variant "
-"are in the panel above; each tile has its «?», and «How it is computed» "
-"gives the formula and the source of every number."
-msgstr ""
-"A Meridiana calcula ano a ano, hora a hora, desde o sol nos módulos até ao medidor, com o clima do "
-"local proveniente do PVGIS. Os valores da variante estão no painel acima; cada tile tem o seu «?», "
-"e «Como é calculado» fornece a fórmula e a origem de cada número."
 
 #: src/meridiana/app/interface/help.py:63
 msgid "The site's consumption, hour by hour, from bills, a curve or a profile."
@@ -6219,15 +6191,6 @@ msgstr "a economia"
 msgid "site {name}: {lat}, {lon}, {alt} m"
 msgstr "localização {name}: {lat}, {lon}, {alt} m"
 
-#: src/meridiana/app/exchange/pvsyst/mapping.py:303
-#, python-brace-format
-msgid ""
-"weather: PVGIS's typical year of the site, not PVsyst's {file} (its monthly "
-"values stay with the results for the comparison)"
-msgstr ""
-"clima: ano típico do local do PVGIS, não do PVsyst {file} (os seus valores mensais mantêm-se nos "
-"resultados para comparação)"
-
 #: src/meridiana/app/exchange/pvsyst/mapping.py:314 src/meridiana/app/exchange/pvsyst/mapping.py:318
 #, python-brace-format
 msgid "from PVsyst {file}"
@@ -7621,6 +7584,7 @@ msgstr "O armazenamento faz parte da instalação"
 
 #: src/meridiana/core/rules/rules.py:544 src/meridiana/ui/assistant_chat.py:693
 #: src/meridiana/ui/help_box.py:47 src/meridiana/ui/help_box.py:241
+#: src/meridiana/gui/qml/Meridiana/Controls/WeatherSourceBadge.qml
 #, python-brace-format
 msgid "Source: {source}"
 msgstr "Origem: {source}"
@@ -10480,14 +10444,6 @@ msgstr "Endereço, município, coordenadas ou link"
 msgid "Search"
 msgstr "Pesquisar"
 
-#: src/meridiana/ui/new_project.py:113
-msgid ""
-"Suggestions come from ISTAT, the registry and recent projects. "
-"Search sends the address to OpenStreetMap Nominatim."
-msgstr ""
-"As sugestões provêm do ISTAT, do registo e de projetos recentes. A pesquisa envia o endereço para o "
-"OpenStreetMap Nominatim."
-
 #: src/meridiana/ui/new_project.py:126
 msgid "Optional project data"
 msgstr "Dados opcionais do projeto"
@@ -10632,23 +10588,6 @@ msgstr ""
 "Módulos bifaciais: a luz na face traseira não é calculada (o fator bifacial do módulo é lido e não "
 "utilizado); um módulo bifacial conta apenas a sua face frontal."
 
-#: src/meridiana/ui/pedigree.py:50
-msgid ""
-"Spectral correction: none (PVGIS counts about +1% for crystalline silicon in "
-"the Po valley)."
-msgstr "Correção espectral: nenhuma (o PVGIS conta cerca de +1% para silício cristalino no vale do Pó)."
-
-#: src/meridiana/ui/pedigree.py:51
-msgid ""
-"Degradation over the years and P50/P90: the production is the first year's "
-"(LID included); the yearly degradation acts in the economics only; no "
-"probability of exceedance (PVGIS gives the year-to-year spread of the "
-"irradiation)."
-msgstr ""
-"Degradação ao longo dos anos e P50/P90: a produção refere-se ao primeiro ano (incluindo LID); a "
-"degradação anual atua apenas na economia; não há probabilidade de excedência (o PVGIS fornece a "
-"dispersão ano a ano da irradiação)."
-
 #: src/meridiana/ui/pedigree.py:54
 msgid "Snow: none. Soiling: one share for the whole year, not month by month."
 msgstr "Neve: nenhuma. Sujeira: uma parte para todo o ano, não mês a mês."
@@ -10672,14 +10611,6 @@ msgstr ""
 #: src/meridiana/ui/pedigree.py:62
 msgid "Trackers: none, the modules are fixed."
 msgstr "Rastreadores: nenhum, os módulos são fixos."
-
-#: src/meridiana/ui/pedigree.py:63
-msgid ""
-"Weather: the PVGIS typical year only; no Meteonorm, no measured years, no "
-"weather file of PVsyst."
-msgstr ""
-"Clima: apenas o ano típico do PVGIS; sem Meteonorm, sem anos medidos, sem ficheiro meteorológico do "
-"PVsyst."
 
 #: src/meridiana/ui/pedigree.py:74
 msgid ""
@@ -10812,11 +10743,6 @@ msgstr "A manter o ortofoto para uso sem rede: {percent} %"
 #: src/meridiana/ui/plan_overlays.py:220
 msgid "Choose the background"
 msgstr "Escolher o fundo"
-
-#: src/meridiana/ui/plan_overlays.py:228
-#, python-brace-format
-msgid "{failed} is not reachable: using {replacement}."
-msgstr "{failed} não é acessível: a usar {replacement}."
 
 #: src/meridiana/ui/plant_page.py:40
 #, python-brace-format
@@ -11034,28 +10960,6 @@ msgid ""
 msgstr ""
 "Este estilo orbita apenas com um botão, sem tecla a manter: o pivó mostra-se apenas enquanto se "
 "orbita."
-
-#: src/meridiana/ui/preferences.py:102
-msgid ""
-"Meridiana sends nothing about you anywhere. Three services receive what they "
-"need to answer, and each can be switched off here; off, the program uses "
-"what is already in the cache and says so."
-msgstr ""
-"A Meridiana não envia nada sobre si para qualquer lugar. Três serviços recebem o necessário para "
-"responder e cada um pode ser desligado aqui; desligado, o programa usa o que já está em cache e "
-"diz-o."
-
-#: src/meridiana/ui/preferences.py:107
-msgid "Find the site: the address typed goes to OpenStreetMap's Nominatim"
-msgstr "Encontrar o local: o endereço digitado vai para o Nominatim do OpenStreetMap"
-
-#: src/meridiana/ui/preferences.py:110
-msgid ""
-"Weather and PVGIS estimate: the site's coordinates (five decimals) go to the "
-"European Commission's PVGIS"
-msgstr ""
-"Estimativa do Weather e PVGIS: as coordenadas do local (cinco decimais) vão para o PVGIS da "
-"Comissão Europeia"
 
 #: src/meridiana/ui/preferences.py:120
 msgid ""
@@ -11290,16 +11194,6 @@ msgstr "Longitude"
 #: src/meridiana/gui/backend/properties_schema.py:168
 msgid "Reserved"
 msgstr "Reservado"
-
-#: src/meridiana/gui/backend/properties_schema.py:170
-msgid ""
-"Meridio uses only the local model. MCP access requires the project to be on the "
-"allowlist and permitted by Privacy settings. Authorized clients may send data "
-"to external services, including the cloud."
-msgstr ""
-"O Meridiana utiliza apenas o modelo local. O acesso ao MCP exige que o projeto esteja na lista de "
-"permissão e autorizado pelas definições de Privacidade. Clientes autorizados podem enviar dados "
-"para serviços externos, incluindo a nuvem."
 
 #: src/meridiana/ui/properties.py:421
 msgid "Allow online maps: the area shown leaves this PC"
@@ -14150,9 +14044,6 @@ msgstr ""
 
 msgid "Reserved project"
 msgstr "Projeto reservado"
-
-msgid "Allow online map tiles for this project"
-msgstr "Permitir teselas de mapa online para este projeto"
 
 msgid "The inverters are being checked…"
 msgstr "Os inversores estão a ser verificados…"
@@ -17176,14 +17067,6 @@ msgstr "Menu do inversor"
 #: src/meridiana/ui/phasebar.py:480
 msgid "All of them: {names} (the right button too)"
 msgstr "Todos eles: {names} (incluindo o botão direito)"
-
-#: src/meridiana/ui/window.py:6602
-msgid "Checks closed, the count stays in the status bar"
-msgstr "Verificações fechadas; o contador mantém-se na barra de estado"
-
-#: src/meridiana/ui/window.py:6603
-msgid "Checks open again"
-msgstr "Verificações abertas novamente"
 
 #: src/meridiana/ui/window.py:6604
 msgid "plan and 3D side by side"
@@ -25217,3 +25100,222 @@ msgstr "Voltar à vista anterior"
 #: src/meridiana/gui/qml/Meridiana/View3D/SceneToolbar.qml
 msgid "Orientation cube"
 msgstr "Cubo de orientação"
+
+msgid "No connection to the map network."
+msgstr "Sem ligação ao servidor de mapas."
+
+msgid "The map service returned an invalid image."
+msgstr "O serviço de mapas devolveu uma imagem inválida."
+
+msgid "This map source needs a key."
+msgstr "Esta fonte de mapas requer uma chave."
+
+msgid "The map service is unavailable."
+msgstr "O serviço de mapas não está disponível."
+
+msgid "The chosen map does not cover this site."
+msgstr "O mapa escolhido não cobre este local."
+
+msgid "Reserved project. Map missing locally. Online maps share the area in view."
+msgstr "Projeto confidencial. Sem mapa local. O serviço online recebe a área visível."
+
+msgid "Allow maps for this project"
+msgstr "Permitir mapas para este projeto"
+
+msgid "Online maps are off in Settings. Map missing locally."
+msgstr "Mapas online desativados nas definições. Sem mapa local."
+
+msgid "Loading map…"
+msgstr "A carregar o mapa…"
+
+msgid "Reserved projects block online address search and cloud AI in Meridio. MCP access follows the allowlist and Privacy settings."
+msgstr "Os projetos reservados bloqueiam a pesquisa de moradas online e a IA na nuvem do Meridio. O acesso MCP segue a lista de projetos autorizados e as definições de privacidade."
+
+msgid "Local suggestions stay on this PC. Only an explicit online search sends the address to OpenStreetMap Nominatim."
+msgstr "As sugestões locais ficam neste PC. A morada só é enviada para o OpenStreetMap Nominatim quando inicia uma pesquisa online."
+
+msgid "Manage online maps and PVGIS for this project in Site Properties. The global switches are in Settings > Privacy."
+msgstr "Faça a gestão dos mapas online e do PVGIS deste projeto nas propriedades do local. Os controlos globais estão em Definições > Privacidade."
+
+msgid "These switches apply to all projects. Reserved projects need separate permissions for maps and PVGIS in New Project or Site Properties."
+msgstr "Estas definições aplicam-se a todos os projetos. Nos projetos reservados, autorize os mapas e o PVGIS separadamente em Novo projeto ou nas propriedades do local."
+
+msgid "Meridio asks before sending questions to a cloud provider. Authorized MCP clients can read project data and may send it elsewhere."
+msgstr "O Meridio pede autorização antes de enviar perguntas para um fornecedor na nuvem. Os clientes MCP autorizados podem ler os dados do projeto e enviá-los para outros serviços."
+
+msgid "Only an explicit online search sends the address to OpenStreetMap Nominatim."
+msgstr "A morada só é enviada para o OpenStreetMap Nominatim quando inicia uma pesquisa online."
+
+msgid "This project needs online map consent in Site Properties."
+msgstr "Este projeto requer autorização para mapas online nas propriedades do local."
+
+msgid "Offline. This part of the map is not on this PC."
+msgstr "Sem ligação. Esta parte do mapa não está neste computador."
+
+msgid "Allow PVGIS weather in this project's Properties to download weather."
+msgstr "Permita os dados meteorológicos do PVGIS nas propriedades do projeto para os descarregar."
+
+msgid "Check DNS and try again."
+msgstr "Verifique o DNS e tente novamente."
+
+msgid "Check the network and its certificates, then try again."
+msgstr "Verifique a rede e os respetivos certificados e tente novamente."
+
+msgid "Check the network connection and try again."
+msgstr "Verifique a ligação à rede e tente novamente."
+
+msgid "Check the proxy settings and try again."
+msgstr "Verifique as definições do proxy e tente novamente."
+
+msgid "Could not download PVGIS weather."
+msgstr "Não foi possível descarregar os dados meteorológicos do PVGIS."
+
+msgid "Could not download the PVGIS horizon."
+msgstr "Não foi possível descarregar o perfil do horizonte do PVGIS."
+
+msgid "Local weather data are available."
+msgstr "Estão disponíveis dados meteorológicos locais."
+
+msgid "PVGIS did not respond in time. Try again later."
+msgstr "O PVGIS não respondeu a tempo. Tente novamente mais tarde."
+
+msgid "PVGIS is temporarily unavailable. Try again later."
+msgstr "O PVGIS está temporariamente indisponível. Tente novamente mais tarde."
+
+msgid "PVGIS rejected the request. Check the site or try again later."
+msgstr "O PVGIS rejeitou o pedido. Verifique a localização do projeto ou tente novamente mais tarde."
+
+msgid "PVGIS returned incompatible or incomplete data. Try again later."
+msgstr "O PVGIS devolveu dados incompatíveis ou incompletos. Tente novamente mais tarde."
+
+msgid "The PVGIS cache could not be saved. Check access to the cache and try again."
+msgstr "Não foi possível guardar a cache do PVGIS. Verifique o acesso à cache e tente novamente."
+
+msgid "The cached PVGIS data are damaged."
+msgstr "Os dados do PVGIS na cache estão danificados."
+
+msgid "Try again."
+msgstr "Tente novamente."
+
+msgid "Details"
+msgstr "Detalhes"
+
+msgid "Allow maps"
+msgstr "Permitir mapas"
+
+msgid "EPW station {id}"
+msgstr "Estação EPW {id}"
+
+msgid "EPW weather station"
+msgstr "Estação meteorológica EPW"
+
+msgid "From EPW…"
+msgstr "De EPW…"
+
+msgid "Import weather from EPW"
+msgstr "Importar dados de EPW"
+
+msgid "January to December {year}, as declared in the file"
+msgstr "de janeiro a dezembro de {year}, segundo o ficheiro"
+
+msgid "January to December, source years unspecified"
+msgstr "de janeiro a dezembro, anos de origem não indicados"
+
+msgid "Local typical weather year"
+msgstr "Ano meteorológico típico local"
+
+msgid "PVGIS is down for maintenance. Try again later or import a local EPW file."
+msgstr "O PVGIS está em manutenção. Tente mais tarde ou importe um ficheiro EPW local."
+
+msgid "The EPW file contains invalid rows."
+msgstr "O ficheiro EPW contém linhas inválidas."
+
+msgid "The EPW file contains missing or invalid weather values."
+msgstr "Os dados meteorológicos do ficheiro EPW estão incompletos ou são inválidos."
+
+msgid "The EPW file could not be read."
+msgstr "Não foi possível ler o ficheiro EPW."
+
+msgid "The EPW file is too large."
+msgstr "O ficheiro EPW é demasiado grande."
+
+msgid "The EPW file must contain one complete hourly year in calendar order."
+msgstr "O ficheiro EPW deve conter um ano completo de dados horários por ordem cronológica."
+
+msgid "The EPW header must describe one hourly period from January to December."
+msgstr "O cabeçalho EPW deve indicar um único período de janeiro a dezembro com dados horários."
+
+msgid "The offline map is incomplete. Download the missing tiles."
+msgstr "O mapa offline está incompleto. Transfira os mosaicos em falta."
+
+msgid "The site coordinates are invalid."
+msgstr "As coordenadas do local são inválidas."
+
+msgid "Use a local hourly weather file in this project, without contacting PVGIS"
+msgstr "Usar neste projeto um ficheiro meteorológico horário local sem contactar o PVGIS"
+
+msgid "synthetic typical weather year"
+msgstr "ano meteorológico típico sintético"
+
+msgid "{station}, {period}, {distance} km from the site"
+msgstr "{station}, {period}, a {distance} km do local"
+
+msgid "Degradation over the years and P50/P90: the production is the first year's (LID included); the yearly degradation acts in the economics only. The model does not calculate the probability of exceedance."
+msgstr "A produção refere-se ao primeiro ano e inclui a LID. A degradação anual só afeta o cálculo económico. O modelo não calcula a probabilidade de excedência (P50/P90)."
+
+msgid "Every hour of the typical year, at the instant its irradiance represents (the hour plus the weather data's time offset), with refraction."
+msgstr "A cada hora do ano típico, no instante a que se refere a irradiância (hora mais desfasamento dos dados meteorológicos), com refração."
+
+msgid "PVsyst weather file {file} was not imported. Its monthly values remain available for comparing results."
+msgstr "O ficheiro meteorológico do PVsyst {file} não foi importado. Os valores mensais continuam disponíveis para comparar resultados."
+
+msgid "Spectral correction is not modelled."
+msgstr "A correção espectral não é modelada."
+
+msgid "{source}. Global horizontal irradiation {ghi} kWh/m², mean temperature {t} °C (from {tmin} to {tmax} °C)."
+msgstr "{source}. Irradiação global horizontal {ghi} kWh/m², temperatura média {t} °C (de {tmin} a {tmax} °C)."
+
+msgid "Use PVGIS or import a local EPW year. Check the weather source above before computing. Each result has a help button. How it is computed shows the formula and source."
+msgstr "Use o PVGIS ou importe um ano de um ficheiro EPW local. Verifique a origem no topo antes de calcular. Cada resultado tem um botão de ajuda. A explicação do cálculo mostra a fórmula e a origem."
+
+msgid "Using {replacement}. {failed} is unavailable."
+msgstr "A usar {replacement}. {failed} não está disponível."
+
+msgid "PVGIS is available again. Keep the EPW or switch and recalculate."
+msgstr "O PVGIS está novamente disponível. Mantenha o EPW ou mude para o PVGIS e recalcule."
+
+msgid "PVGIS has replaced the EPW. Undo restores the previous weather."
+msgstr "O PVGIS substituiu o EPW. Anular repõe os dados meteorológicos anteriores."
+
+msgid "EPW backup from OneBuilding"
+msgstr "EPW de recurso do OneBuilding"
+
+msgid "PVGIS is unavailable. Using the OneBuilding EPW until you choose to switch."
+msgstr "O PVGIS está indisponível. O EPW do OneBuilding será usado até mudar de fonte."
+
+msgid "EPW station"
+msgstr "Estação EPW"
+
+msgid "If PVGIS fails, use an EPW from OneBuilding. The station reveals the area."
+msgstr "Se o PVGIS falhar, usar um EPW do OneBuilding. A estação revela a zona."
+
+msgid "PVGIS receives the site coordinates. Turning this off also blocks OneBuilding. Allow EPW backup in Site Properties."
+msgstr "O PVGIS recebe as coordenadas do local. Desativá-lo também bloqueia o OneBuilding. Autorize o EPW de recurso nas propriedades do local."
+
+msgid "Use PVGIS"
+msgstr "Usar PVGIS"
+
+msgid "Keep EPW"
+msgstr "Manter EPW"
+
+msgid "The OneBuilding service is unavailable or did not return a usable file."
+msgstr "O OneBuilding está indisponível ou devolveu um ficheiro inutilizável."
+
+msgid "The OneBuilding station catalog is invalid."
+msgstr "O catálogo de estações do OneBuilding é inválido."
+
+msgid "The downloaded archive does not contain a valid OneBuilding EPW file."
+msgstr "O arquivo descarregado não contém um EPW válido do OneBuilding."
+
+msgid "OneBuilding has no weather station with a verified period within 30 km."
+msgstr "O OneBuilding não tem estações meteorológicas com período verificado num raio de 30 km."

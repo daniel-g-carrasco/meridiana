@@ -24,6 +24,7 @@ Card 1.0 Card.qml
 Section 1.0 Section.qml
 FoldBody 1.0 FoldBody.qml
 Pill 1.0 Pill.qml
+WeatherSourceBadge 1.0 WeatherSourceBadge.qml
 LengthPill 1.0 LengthPill.qml
 SpanLabel 1.0 SpanLabel.qml
 PillPlace 1.0 PillPlace.js

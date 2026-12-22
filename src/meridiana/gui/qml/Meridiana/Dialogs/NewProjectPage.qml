@@ -57,7 +57,7 @@ Item {
                     }
                     M.Button {
                         text: root.backend ? root.backend.labels.search : ""
-                        enabled: root.backend && !root.backend.state.reserved
+                        enabled: root.backend && Boolean(root.backend.state.geocodingAllowed)
                         onClicked: root.backend.search()
                     }
                 }
@@ -122,7 +122,20 @@ Item {
                     width: parent.width
                     backend: root.backend
                     visible: root.backend && root.backend.kind === "new"
-                    fields: backend ? backend.fields.filter(f => f.group === "privacy") : []
+                    fields: backend ? backend.fields.filter(f => f.group === "privacy"
+                        && (f.key === "reserved" || f.key === "epw_consent" || root.backend.state.reserved)) : []
+                }
+                M.ReadableText {
+                    width: parent.width
+                    visible: root.backend && root.backend.kind === "site" && root.backend.state.reserved
+                    text: root.backend ? root.backend.labels.siteConsent : ""
+                    textStyle: "secondary"; wrapMode: Text.WordWrap
+                }
+                M.ReadableText {
+                    width: parent.width
+                    text: root.backend ? root.backend.state.reservedPolicy || "" : ""
+                    visible: text.length > 0
+                    textStyle: "secondary"; wrapMode: Text.WordWrap
                 }
                 M.CheckBox {
                     objectName: "new_optional"

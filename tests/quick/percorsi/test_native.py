@@ -107,6 +107,11 @@ class NativeJourney(unittest.TestCase):
     def test_ctrl_z_undoes(self):
         self.assertEqual(self.seen['after_ctrl_z'], 0)
 
+    def test_model_opens_checks_only_on_request_and_keeps_them_when_resized(self):
+        self.assertFalse(self.seen['model_checks_default'])
+        self.assertTrue(self.seen['checks_when_small'])
+        self.assertTrue(self.seen['checks_after_back'])
+
     def test_a_check_row_stays_on_one_line(self):
         self.assertEqual(set(self.seen['check_row_heights']), {34})
 

@@ -44,7 +44,8 @@ Rectangle {
     readonly property bool none: toggle && text === "0"
     readonly property string paintState: !counting ? "" : !toggle ? (checked ? "on" : hovered || down ? "hover" : "rest")
                                          : checked && !none ? "on" : "off"
-    implicitWidth: counting ? Math.max(paint.width, minWidth) : variant === "badge" ? badgeText.implicitWidth + 2*Theme.space.M + 2 : 0
+    readonly property real badgePadding: 2 * Theme.space.M + 2
+    implicitWidth: counting ? Math.max(paint.width, minWidth) : variant === "badge" ? badgeText.implicitWidth + badgePadding : 0
     implicitHeight: variant === "view" ? Theme.size.CONTROL : Theme.size.CHIP
     radius: counting ? height / 2 : Theme.radius.CONTROL
     opacity: counting && text === "0" ? .55 : 1
@@ -56,6 +57,8 @@ Rectangle {
     Rectangle { visible: root.toggle && !root.none; anchors.fill: parent; radius: parent.radius
         color: root.down ? Theme.colors.press : root.hovered ? Theme.colors.hover : "transparent" }
     Label { id: badgeText; visible: root.variant === "badge"; anchors.centerIn: parent; textStyle: "control"; text: root.text
+        width: Math.min(implicitWidth, Math.max(0, root.width - root.badgePadding))
+        elide: Text.ElideRight
         color: root.state === "done" ? Theme.colors.select_fg : root.state === "stale" ? Theme.colors.text : root.state === "todo" ? Theme.colors.text2 : Theme.colors[root.tone] || Theme.colors.muted }
     // r23-unita: the symbol asked only when shown (a view pill, as the plan's scale, asked it hidden: an image for
     // nothing, and a warning in an engine without the icon provider, pianta/test_aids)

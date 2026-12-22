@@ -488,8 +488,12 @@ class Center:
         text = sentence.format(title=_(handle.title), error=detail if error is None else error, **values)
         if job.on_failed is not None:
             self._call(f"{handle.kind.name}.on_failed", job.on_failed, handle.kind, text)
+        self.warn(job.slot or handle.kind.name, text)
+
+    def warn(self, slot, text):
+        """Show a retryable problem even when part of the result was usable."""
         if self.tell is not None:
-            self.failed_slot = job.slot or handle.kind.name
+            self.failed_slot = slot
             self._call("tell", self.tell, text)
 
     def _stop_runs(self, handle: Handle, keep: float = 0.0) -> None:

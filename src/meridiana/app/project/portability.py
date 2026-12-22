@@ -8,9 +8,8 @@ import copy
 import hashlib
 from pathlib import Path
 
-from meridiana.data import atomic
+from meridiana.app import year_weather
 from meridiana.app.report import reports
-from meridiana.core.energy import meteo
 
 RESOURCE_LIMIT = 64 << 20
 
@@ -85,16 +84,13 @@ def embed(project, path: Path, cache_dir: Path | None = None, report_profile: di
     if report_profile is not None:
         resources["report_profile"] = _embedded_profile(report_profile)
     if cache_dir is not None:
-        weather = dict(getattr(project, "climate", {}) or resources.get("weather") or {})
-        typical = meteo._cache_file(Path(cache_dir), "tmy", project.site.lat, project.site.lon)
-        if typical.exists():
-            weather["tmy"], _notice = atomic.read_json(typical)
-        horizon = meteo._cache_file(Path(cache_dir), "horizon", project.site.lat, project.site.lon)
-        if horizon.exists():
-            weather["horizon"], _notice = atomic.read_json(horizon)
-        elif typical.exists():
-            weather.pop("horizon", None)
-        resources["weather"] = weather
+        weather = year_weather.capture(project, cache_dir)
+        if project.climate and "tmy" in weather:
+            # One copy, in the field the project already uses. Never save a second year from a different source.
+            project.climate = weather
+            resources.pop("weather", None)
+        else:
+            resources["weather"] = weather
     project.resources = resources
 
 

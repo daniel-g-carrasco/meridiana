@@ -336,6 +336,9 @@ native.key('esc'); spin(0.2)
 host.shell.trigger('default_layout'); spin(0.8)
 seen['restored_left_x'] = find(win, name='leftPanel').x() if find(win, name='leftPanel') is not None else None
 
+seen['model_checks_default'] = find(win, name='checksPanel') is not None
+host.shell.trigger('panel_checks'); spin(0.6)
+
 # D16: a row under the pointer lights, on Checks and on the Project tree.
 def lit_pixels(item):
     native.move(*away); spin(0.3)
@@ -445,8 +448,8 @@ if tree_row is not None:
         seen['tree_row_kept'] = False
     session.select('site', ''); spin(0.2)
 
-# D23: a smaller window: said, with its Undo.
-win.resize(1280, 800); spin(0.8)
+# D23: a narrow window groups the side panels, without closing Checks.
+win.resize(900, 800); spin(0.8)
 seen['small_notice'] = find(win, name='statusHint').property('text')
 seen['small_undo'] = find(win, name='arrangeUndo') is not None
 seen['small_checks'] = find(win, name='checksPanel') is not None
@@ -697,7 +700,9 @@ class Corrections(unittest.TestCase):
         self.assertIn('forma', self.seen['small_notice'])
         self.assertTrue(self.seen['small_undo'])
         self.assertTrue(self.seen['small_checks_after_undo'])
-        self.assertTrue(self.seen['back_checks'])
+        self.assertFalse(self.seen['model_checks_default'])
+        self.assertTrue(self.seen['small_checks'])
+        self.assertFalse(self.seen['back_checks'])
 
     def test_d22_right_button_on_a_title(self):
         self.assertTrue(self.seen['title_menu'], self.seen)

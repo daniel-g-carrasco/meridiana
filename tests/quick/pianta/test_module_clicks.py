@@ -58,7 +58,7 @@ class ModuleClicks(unittest.TestCase):
         self.assertEqual(self.e.selected_module, ('s1', first.key))
         self.c.markClick('subfield', 's1', *mate.centre)
         self.assertEqual(self.e.selected_module, ('s1', mate.key))
-        self.assertEqual(shown, [('subfield', 's1')])               # its checks shown once, as the mark did
+        self.assertEqual(shown, [('subfield', 's1')] * 2)           # a second click can reopen closed checks
         self.c.markClick('building', 'b1', *mate.centre)
         self.assertEqual(self.e.selection[0], 'building')
 

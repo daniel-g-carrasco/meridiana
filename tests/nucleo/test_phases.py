@@ -136,7 +136,7 @@ class ThePhases(unittest.TestCase):
         erase = ["tool_erase_string", "tool_erase_inverter_strings", "tool_erase_inverter"]      # R299
         added += ["report_logo", "report_profile"]                       # R331: the signature, from the Report
         menu = ["measure_distance", "measure_height", "measure_clear"]   # study 46: Measure's menu
-        added += menu + ["fixed_rack", "row_new_area"]
+        added += menu + ["fixed_rack", "row_new_area", "import_epw"]
         added += erase + ["tool_select", "tool_move", "tool_rotate"]     # R295: Edit in the Plant as well
         self.assertEqual(sorted([c for cs in before.values() for c in cs] + added),
                          sorted(c for cs in now.values() for c in cs))
@@ -150,6 +150,7 @@ class ThePhases(unittest.TestCase):
         model[model.index("tool_measure") + 1:model.index("tool_measure") + 1] = menu
         self.assertEqual(now["model"], model)
         self.assertEqual(now["plant"], added[-3:] + layout + before["plant"][:-1] + erase + before["plant"][-1:])
+        before["production"].insert(2, "import_epw")
         for pid in ("production", "consumption", "economics"):
             self.assertEqual(now[pid], before[pid])
         report = before["report"][:2] + ["report_logo", "report_profile"] + before["report"][2:]

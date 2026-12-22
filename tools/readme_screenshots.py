@@ -60,7 +60,7 @@ def capture(folder, out, live=False):
     from PySide6.QtQml import QQmlEngine, QQmlExpression
     from meridiana import i18n
     from meridiana.app import jobs, pipeline
-    from meridiana.core.energy import meteo
+    from meridiana.app import weather as weather_api
     from meridiana.gui.application import QuickWindow, create_app
     from _fixtures import FakePvgis
     from quick.gestures import item, pump, wait_for
@@ -72,8 +72,8 @@ def capture(folder, out, live=False):
     project = demo()
     cache = folder / "weather"
     with FakePvgis():
-        meteo.typical_year(project.site.lat, project.site.lon, cache)
-        meteo.horizon(project.site.lat, project.site.lon, cache)
+        weather_api.typical_year(project.site.lat, project.site.lon, cache)
+        weather_api.horizon(project.site.lat, project.site.lon, cache)
     # From this point requests fail rather than falling back to a live service.
     offline = patch("requests.sessions.Session.request", side_effect=RuntimeError("Offline capture"))
     with (contextlib.nullcontext() if live else offline):

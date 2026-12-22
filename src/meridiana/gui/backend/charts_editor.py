@@ -7,7 +7,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QRunnable, QThreadPool
 
-from meridiana.core.energy import consumption as cons
+from meridiana.core.energy import consumption as cons, meteo
+from meridiana.app import year_weather
 from meridiana.core.rules import registry
 from meridiana.app.platform import log
 from meridiana.i18n import _
@@ -19,7 +20,7 @@ from meridiana.gui.backend.profiles import registry as profiles
 
 # the topics the result pages' fields follow (the production's also the layouts, `layout:<id>`)
 PRODUCTION = frozenset({'file', 'restored', 'project:variants', 'project:regulatory_profile', 'project:site',
-                        'project:consumption', 'project:economics', 'project:energy', 'energy', 'project:subfields'})
+                        'project:consumption', 'project:economics', 'project:energy', 'energy', 'weather', 'project:subfields'})
 
 
 class CurveSignals(QObject):
@@ -84,6 +85,16 @@ class ResultEditor(QObject):
         energy = self.session.energy or {}
         text = energy.get('meteo_text') or _('Not fetched yet.')
         first, second = energy.get('meteo_brief') or (text, '')
+        # Announce the selected year even before the next computation publishes a summary.
+        raw = year_weather.embedded(self.session.project)[1]
+        if raw is not None:
+            source = meteo._tmy_source(raw['meta']).label
+            if meteo.is_epw(raw):
+                first, _separator, second = source.partition(', ')
+            if not text.startswith(source):
+                text = source
+                if not meteo.is_epw(raw):
+                    first, second = source, ''
         losses = Losses.from_dict((self.session.project.energy or {}).get('losses'))
         return dict(text=text, first=first, second=second, horizon=losses.use_horizon, near=losses.use_near,
                     horizonLabel=_('Shading of the far horizon'), nearLabel=_('Shading of the obstacles of the scene'),

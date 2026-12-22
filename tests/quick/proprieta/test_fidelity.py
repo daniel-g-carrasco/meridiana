@@ -107,6 +107,22 @@ class Fidelity(unittest.TestCase):
             self.assertEqual(host.shell.noticeKind, 'error')
             self.assertEqual(clipboard.setText.call_args_list, [call(notes)] * 3)
 
+            # A row coming from a wide title must not keep its old x below a narrow title.
+            panel = item(window, 'checksPanel')
+            panel.setProperty('floating', True)
+            panel.setProperty('floatHeight', 300)
+            page = item(window, 'checks-page')
+            for n, width in enumerate((620, 290, 620), start=4):
+                with self.subTest(width=width, copy=n):
+                    panel.setProperty('floatWidth', width)
+                    wait_for(lambda width=width: abs(panel.width()-width) < 1, seconds=5)
+                    pump(200)
+                    self.assertEqual(page.property('headFits'), width > 290)
+                    self.assertTrue(panel.contains(button.mapToItem(panel, button.boundingRect().center())))
+                    click(self.app, window, point(button))
+                    pump()
+                    self.assertEqual(clipboard.setText.call_args_list, [call(notes)] * n)
+
     def test_c3_header_help_and_fold_leave_no_empty_card(self):
         engine = QQmlApplicationEngine()
         install_controls(engine)
@@ -200,6 +216,10 @@ Window { visible: true; width: 380; height: 300
                 # QTest.qWait can retain the GIL while native 3D waits for a
                 # Python callback. Use the application's event loop, as the pilot.
                 wait_for(lambda: host.window.isExposed() and host.window.property('modelInspector') is not None, seconds=5)
+                # Modelling starts without Checks. Open it through the same command as the user.
+                if not item(host.window, 'checksPanel').property('opened'):
+                    host.window.runCommand('panel_checks')
+                wait_for(lambda: item(host.window, 'checks-page').height() > 100)
                 for name in ('properties-page', 'checks-page', 'project-tree-page'):
                     page = next((item for item in visual_items(host.window) if item.objectName() == name), None)
                     self.assertIsNotNone(page, name + ' must actually load in the window: ' + '\n'.join(host.warnings))

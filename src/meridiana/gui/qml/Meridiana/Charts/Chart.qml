@@ -626,10 +626,15 @@ Rectangle {
     // R740: the kit's empty state, its sign, a short title, why, and the command that gives what is missing
     M.EmptyState {
         objectName: "chartEmpty"; anchors.fill: drawing; visible: root.isEmpty; iconName: "sun"
-        title: root.emptyTitle || services.labels.empty
-        description: root.emptyTitle ? "" : root.chartData.message || ""
-        actionText: root.chartData.action ? services.labels[root.chartData.action] || services.labels.calculate : ""
-        onTriggered: root.actionRequested(root.chartData.action)
+        readonly property bool weather: root.isEmpty && root.chartData.action === "fetch_pvgis"
+                                       && typeof work !== "undefined" && !!work
+        readonly property var prompt: weather ? work.weatherPrompt || ({}) : ({})
+        job: weather && work.slots ? work.slots.weather_auto || ({}) : ({})
+        busyText: job.title || ""
+        title: prompt.text ? services.labels.empty : root.emptyTitle || services.labels.empty
+        description: prompt.text || (root.emptyTitle ? "" : root.chartData.message || "")
+        actionText: prompt.label || (root.chartData.action ? services.labels[root.chartData.action] || services.labels.calculate : "")
+        onTriggered: root.actionRequested(prompt.action || root.chartData.action)
     }
     Text { anchors { bottom: parent.bottom; left: parent.left; margins: 10 } text: root.error; visible: !!text
         color: root.colors.text; font.family: Theme.fontFamily; font.pixelSize: root.textSize }

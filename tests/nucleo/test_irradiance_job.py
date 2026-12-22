@@ -27,6 +27,7 @@ from meridiana.app.session import ProjectSession
 from meridiana.app.sun_map import SunMap, round_edges
 from meridiana.app.work.center import Center
 from meridiana.core.energy import irradiance_map as im
+from meridiana.app import weather as weather_api
 from meridiana.core.energy import meteo, system
 from meridiana.core.energy.simulate import _first_pass
 from meridiana.i18n import _
@@ -148,6 +149,7 @@ class TheJob(Base):
         self.assertLess(last_coarse, first_fine, "every preview before the first finest level")
         # the figures of irradiance_map called directly, to the bit
         m = pipeline.weather_of(p, self.weather)
+        self.assertEqual(plan["weather_source"], m.source.label)
         light = im.prepare(m, system.losses_of(p))
         results = {k: r for k, r in jobs.layout_of(p)[0].items() if not isinstance(r, Exception)}
         by_id = {s["id"]: s for s in plan["surfaces"]}
@@ -195,6 +197,8 @@ class TheJob(Base):
         self.assertEqual(replay, counts)
         original = {key: level for key, level in got2["events"] if key in ids}
         self.assertEqual({m[2] for m in messages if m[0] == "partial"}, set(ids) | {ij.PLAN, ij.MODULES})
+        self.assertEqual(next(m[3]["weather_source"] for m in messages if m[0] == "partial" and m[2] == ij.PLAN),
+                         plan["weather_source"])
         for message in messages:
             if message[0] == "partial" and message[2] in ids:
                 level = message[3]
@@ -436,8 +440,8 @@ class TheWeather(Base):
             self.assertEqual(len(pvgis.asked), 2)
             # the same map as with the weather in the cache before: the year's own fetch of the same answers
             ready = Path(tempfile.mkdtemp(dir=self.folder.name, prefix="ready-"))
-            meteo.typical_year(*site, ready)
-            meteo.horizon(*site, ready)
+            weather_api.typical_year(*site, ready)
+            weather_api.horizon(*site, ready)
         again = self.sun(ready, settings=None)
         again.set_on(True)
         self.assertTrue(self.until(lambda: self.finished(again)), again.error)
@@ -459,8 +463,9 @@ class TheWeather(Base):
             sm.set_on(True)
             self.assertTrue(self.until(lambda: self.finished(sm)))
             sentence = _("The weather of the site could not be fetched from PVGIS: check the network and try again.")
-            self.assertEqual(sm.error, sentence)
-            self.assertEqual(self.told, [sentence], "one sentence in the status bar")
+            self.assertTrue(sm.error.startswith(sentence))
+            self.assertIn("PVGIS 5.3: CONNECTION", sm.error)
+            self.assertEqual(self.told, [sm.error], "one notice in the status bar")
             self.assertEqual(sm.surfaces, {})
             asked = len(pvgis.asked)
             self.assertEqual(asked, 2, "PVGIS 5.3 and then 6, once each")
@@ -490,7 +495,7 @@ class TheWeather(Base):
             self.assertEqual(self.center.rows(), [])
             self.assertEqual((sm.error, self.told), ("", []), "Cancel is not an error")
 
-    def test_the_site_moved_halfway_the_old_weather_stays_the_map_is_of_the_new_site(self):
+    def test_the_site_moved_halfway_cancels_the_old_weather_and_fetches_for_the_new_site(self):
         old, new = (45.5226, 9.03), (45.5326, 9.03)
         with FakePvgis() as pvgis:
             pvgis.hold(old[0])
@@ -502,14 +507,13 @@ class TheWeather(Base):
             def move(p):
                 p.site.lat = new[0]
             self.session.edit("Move the site", move)
-            self.assertEqual(weather.state, "settling", "the weather's job restarts after the quiet (on_change)")
+            self.assertEqual(weather.state, "cancelled")
             self.assertTrue(self.until(lambda: any(params.get("lat") == new[0] for _u, params in pvgis.asked), 30),
                             "fetched again for the new site")
             pvgis.release()
             self.assertTrue(self.until(lambda: self.finished(sm)), sm.error)
             self.assertEqual(sm.error, "")
-            self.assertTrue(self.until(lambda: meteo.cached(*old, self.cache), 30),
-                            "what was fetched for the old site stays in the cache")
+            self.assertFalse(meteo.cached(*old, self.cache), "the cancelled request leaves no cache entry")
             self.assertTrue(meteo.cached(*new, self.cache))
             self.assertEqual(sum(1 for url, params in pvgis.asked if url.endswith("tmy") and params["lat"] == old[0]), 1,
                              "the old site's fetch not asked again")
@@ -525,7 +529,6 @@ class TheWeather(Base):
             light = im.prepare(pipeline.weather_of(q, self.cache), system.losses_of(q),
                                pipeline.horizon_of(q, self.cache, fetch=False))
             return {s.id: im.key_of(light, s, im.grid_of(s, ij.FINE)) for s in im.surfaces_of(p, results)}
-        self.assertNotEqual(keys(old[0]), keys(new[0]))
         self.assertEqual({sid: s.key for sid, s in sm.surfaces.items()}, keys(new[0]))
 
     def test_without_the_consent_one_sentence_and_no_network(self):

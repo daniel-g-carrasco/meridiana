@@ -115,6 +115,9 @@ class Item:
     # of them in one item whose `members` are the (kind, id) of the objects it stands for
     same: str = ""
     members: tuple = ()
+    # Plant markers use the inverter and input numbers independently of the phase navigation target.
+    # Input -1 is the inverter itself, 0 a string without an input.
+    plant_locations: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)

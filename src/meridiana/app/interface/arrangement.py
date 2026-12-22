@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 
 BAND = 40                   # px: study 27, principle 4
-LOW_WINDOW = 900            # below it no words under the icons, and the Checks panel closes (H)
+LOW_WINDOW = 900            # below it no words under the icons (H)
 NARROW = 1000               # below it the side panels share a side
 ONE_VIEW = 480              # an area narrower than this shows one view at a time (V2), a lower one when stacked would be
                             # too flat as well
@@ -49,7 +49,7 @@ class Arrangement:
     bar: str = UNDER                # UNDER, BESIDE, ICONS
     trailing_in_bar: bool = True    # what stands at the end of this phase's bar, in it or above the page
     panels: str = "apart"           # the side panels: "apart", or "together" on one side
-    checks_open: bool = True
+    checks_open: bool = False
     views: str = "side"             # plan and 3D: "side", "stacked", or "one" at a time
 
 
@@ -66,6 +66,10 @@ def shape_of(width: int, height: int, previous: str | None = None) -> str:
         return "vertical"
     was_wide = None if previous is None else previous == "wide"
     return "wide" if _at_least(width, NARROW, was_wide) and _at_least(height, LOW_WINDOW, was_wide) else "medium"
+
+
+def checks_default(phase: str) -> bool:
+    return phase == "plant"
 
 
 def arrangement(width: int, height: int, phase: str, choices: Choices) -> Arrangement:
@@ -98,7 +102,7 @@ def arrangement(width: int, height: int, phase: str, choices: Choices) -> Arrang
     row = pins.get("row", "names" if names else "numbers")
     apart = _at_least(width, NARROW, None if was is None else was.panels == "apart")
     panels = pins.get("panels", "apart" if apart else "together")
-    checks_open = pins.get("checks_open", tall)
+    checks_open = pins.get("checks_open", checks_default(phase))
     # the area the views have: from the numbers, not measured, so that the answer cannot depend on what it changes
     left, right = choices.columns
     columns = left + right if panels == "apart" else max(left, right)
@@ -121,7 +125,7 @@ def _views(area_w: int, area_h: int, panels: str, was: Arrangement | None) -> st
 
 
 # what a change of arrangement is said for: the rest (the row, what stands at the bar's end) follows the room and hides nothing
-SAID = ("panels", "checks_open", "views", "bar")
+SAID = ("panels", "views", "bar")
 
 
 def changes(before: Arrangement, after: Arrangement) -> tuple:

@@ -26,6 +26,7 @@ PUMP_MS = 3             # what one turn may take of the window's thread
 # seventeen pieces of a layout came 50 ms apart and the deletion ended 0,56 s later than before (measured on screen,
 # 14/11/2026). The window has between two turns as long as the last one took, and never less than this.
 REST_MS = 4
+WEATHER_CHECK_MS = 30 * 60 * 1000  # one quiet check per half hour while using a station backup
 ERROR_MS = 30000        # a failed job's sentence stays this long in the status bar (as an error nobody caught)
 YEAR_TITLE = N_("Production")       # the year on its way: its steps are the phase («Production  the sun (2 of 8)»)
 WAIT_TITLE = N_("Computing…")       # the bridge busy without the year: the wait before a year (the checks are a
@@ -86,6 +87,7 @@ class WorkBackend(QObject):
     # reads busyCommands (on rowsChanged a step of a job re-read them all, 99 ms on the window, test_weather_free)
     busyChanged = Signal()
     slotsChanged = Signal()
+    weatherChanged = Signal()
     noticed = Signal(str, str)      # a job failed: its sentence for the status bar, and the command that retries it
     # a job leaving the bar: its row's id and how it ended (app/work/job.py ENDS), for the tick of a job that ended
     # well (Shell/WorkBar.qml, the kit 11/12/2026); "" when the owner of an adopted row did not say (finish)
@@ -99,6 +101,7 @@ class WorkBackend(QObject):
         self._rows = []
         self._slots = {}
         self._last = 0.0
+        self.weather = None
         self.year = None                # the year's progress, adopted while the bridge says it is busy
         self.center = Center(self._post, tell=self._tell)
         self.center.subscribe(self._refresh)
@@ -138,7 +141,29 @@ class WorkBackend(QObject):
             self.timer.start(rest_after((time.perf_counter() - start) * 1000))
 
     def _tell(self, text):
-        self.noticed.emit(text, RETRY_COMMANDS.get(self.center.failed_slot, ''))
+        action = RETRY_COMMANDS.get(self.center.failed_slot, '')
+        if action == 'fetch_pvgis':
+            text = text.partition('\n')[0]
+        self.noticed.emit(text, action)
+
+    @Property('QVariantMap', notify=weatherChanged)
+    def weatherPrompt(self):
+        # Shared by empty Production and Economics charts. No network request or consent change here.
+        if self.weather is None:
+            return {}
+        from meridiana.app import weather_job
+        configured = self.weather.network()
+        refusal = weather_job.refusal(self.session.project, configured)
+        if refusal:
+            return dict(text=refusal, action=self.weatherSettings,
+                        label=_('Properties') if configured else _('Privacy'))
+        if self.weather.error:
+            return dict(text=self.weather.error.partition('\n')[0], action='fetch_pvgis', label=_('Try again'))
+        return {}
+
+    @property
+    def weatherSettings(self):
+        return 'weather_site' if self.weather.network() else 'weather_settings'
 
     # what the bar shows
 
@@ -272,10 +297,49 @@ def install(engine, session, cache, window):
     cfg, shell = getattr(window, 'cfg', None), getattr(window, 'shell', None)
     if cache is not None and cfg is not None:
         # The year waits for this slot before choosing its weather inputs (R670).
-        from meridiana.app.weather_auto import Auto
+        from meridiana.app import weather_job
+        from meridiana.app.weather_auto import Auto, FAILED_TOPIC
+
+        def show_weather(text, action):
+            if shell is None or (shell.noticeAction != 'fetch_pvgis'
+                                 and (shell.noticeKind.startswith('error') or shell.noticeKind == 'busy')):
+                return
+            shell.show_notice(text, 0 if action else 15000, 'weather', action)
+
         auto = Auto(session, backend.center, getattr(getattr(window, 'bridge', None), 'cache', None) or cache,
-                    lambda: bool(getattr(cfg, 'network_pvgis', True)))
+                    lambda: bool(getattr(cfg, 'network_pvgis', True)),
+                    recompute=getattr(bridge, 'recompute', None), notice=show_weather)
+        retry = QTimer(backend)
+        retry.setInterval(WEATHER_CHECK_MS)
+        retry.timeout.connect(auto.check_return)
+        retry.start()
+        closes.append(retry.stop)
+        backend.weather = auto
         closes.append(auto.close)
+        if shell is not None:
+            def remind_when_free():
+                if not shell.notice and auto.offer_pending:
+                    auto.remind()
+
+            def notice_changed():
+                if auto.offer_pending and not shell.notice:
+                    # Let both status buttons finish their command after dismissing the current message.
+                    QTimer.singleShot(0, backend, remind_when_free)
+
+            shell.noticeChanged.connect(notice_changed)
+
+            def update_weather_notice(topics):
+                if topics.intersection(weather_job.PERMISSION_TOPICS | {'file', 'project:site', 'weather', FAILED_TOPIC}):
+                    backend.weatherChanged.emit()
+                if (shell.noticeKind == 'weather' and not auto.candidate
+                        and topics.intersection(weather_job.PERMISSION_TOPICS | {'file', 'project:site', 'weather'})):
+                    shell.dismissNotice()
+                if shell.noticeAction in ('fetch_pvgis', 'weather_site', 'weather_settings') and (
+                    'file' in topics or 'project:site' in topics or 'weather' in topics
+                    or (weather_job.PERMISSION_TOPICS.intersection(topics) and not auto.error)
+                ):
+                    shell.dismissNotice()
+            session.subscribe(update_weather_notice, at_once=True)
     if cache is not None:
         # the IFC reader writes under the window's own caches (DialogsBackend.paths.cache), inside this root
         paths = getattr(window, 'paths', None)

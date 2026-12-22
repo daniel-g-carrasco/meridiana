@@ -557,6 +557,7 @@ class PlanMapBackend(QObject):
             legend = {'visible': True, 'title': f"{data['title']} ({data['unit']})",
                       'tones': theme_colors.sun_tones(len(edges) - 1, sun.quantity != 'loss'),
                       'scale': sun.scale, 'limits': [number(e, digits) for e in edges],
+                      'weather_source': data['weather_source'],
                       'notes': [', '.join(data['planes'])] if data['planes'] else []}
         if legend != self._legend:
             self._legend = legend

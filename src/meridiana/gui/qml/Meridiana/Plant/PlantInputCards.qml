@@ -31,7 +31,9 @@ GridLayout {
             border.width: Theme.focusRing(input) ? Theme.line.HAIR : 0
             border.color: Theme.colors.focus
             HoverHandler { id: cardHover }
-            TapHandler { onTapped: root.backend.selectInput(input.modelData.unit, input.modelData.mppt) }
+            TapHandler {
+                onTapped: point => { if (!mark.hit(input, point.position)) root.backend.selectInput(input.modelData.unit, input.modelData.mppt) }
+            }
             M.ToolTip { visible: cardHover.hovered && text !== ""; text: input.modelData.tip || "" }
             Column {
                 id: column
@@ -42,13 +44,14 @@ GridLayout {
                     height: Math.max(title.implicitHeight, Theme.icon.CONTROL, add.visible ? add.height : 0)
                     M.CopyLabel { id: title; x: Theme.space.S; width: mark.x - Theme.space.XS - x; height: parent.height
                         text: input.modelData.label; textStyle: "strong"; elide: Text.ElideRight }
-                    Item {
+                    PlantCheckMark {
                         id: mark
-                        // The mark takes 0.9 of its square, as ui/marks.MarkIcon.
+                        objectName: "plant-input-mark"
+                        backend: root.backend; inverter: input.modelData.unit; mppt: input.modelData.mppt
+                        description: input.modelData.label
                         x: (add.visible ? add.x - Theme.space.XS : parent.width) - width; y: (parent.height - height) / 2
                         width: Theme.icon.CONTROL; height: width
-                        M.Icon { objectName: "plant-input-mark"; anchors.centerIn: parent; width: Theme.icon.CONTROL; height: width; dimDisabled: false
-                            iconName: "symbol:" + (input.modelData.level === "ok" ? "ok" : input.modelData.level === "warn" ? "warn" : input.modelData.level === "fail" ? "fail" : "info") }
+                        level: input.modelData.level
                     }
                     M.Button {
                         id: add; objectName: "add-string"

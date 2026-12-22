@@ -67,6 +67,7 @@ def tips():
         'fit': _('The selection framed in the view with the focus; everything when nothing is selected'),
         'strings': _('Each string as a line through its modules, in a colour of its own; always shown in the Plant phase'),
         'compute': _('Production, consumption, balance and economics of the variant in hand, with the weather in the cache or fetched'),
+        'import_epw': _('Use a local hourly weather file in this project, without contacting PVGIS'),
         'fetch_pvgis': _('The typical year and the horizon of the site from PVGIS, then the computation'),
         'inverter_catalog': _('Choose a module, inverter or battery from the catalogue'),
         'inverter_auto': _('Meridiana chooses the inverters of one brand for the modules laid: fewer inverters, then fewer models, then the DC/AC ratio closest to the one wanted; every module in a valid string. They replace the inverters in the list (one undo step)'),

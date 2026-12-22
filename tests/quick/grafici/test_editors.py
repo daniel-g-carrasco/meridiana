@@ -155,26 +155,29 @@ class ResultEditorsTest(unittest.TestCase):
 
     def test_curve_import_preserves_dst_instants_in_the_reopened_project(self):
         import pandas as pd
+        from _fixtures import clear_sky_meteo, write_cache
+        from meridiana.app import year_weather
         from meridiana.core.energy import consumption
 
         session, editor = self.editor('consumption')
         variant = session.project.add_variant('Alternative')
         site = session.project.site
-        session.project.climate = {"tmy": {"meta": {"inputs": {
-            "location": {"latitude": site.lat, "longitude": site.lon},
-            "meteo_data": {"radiation_db": "synthetic"},
-        }}}}
-        weather = session.weather_mark()
-        self.assertTrue(weather[0])
-        before = copy.deepcopy(session.project.to_json())
         index = pd.date_range("2025-01-01", periods=8760, freq="h", tz="UTC").tz_convert("Europe/Rome")
         readings = {"2025-10-26T02:00:00+02:00": 1.0, "2025-10-26T02:00:00+01:00": 4.0}
         rows = [[t.isoformat(), readings.get(t.isoformat(), 0.0)] for t in index]
         with tempfile.TemporaryDirectory() as folder:
+            # Embed a complete year as the project would. Reopening must keep it independently of the cache.
+            cache = Path(folder) / "weather"
+            write_cache(clear_sky_meteo(site.lat, site.lon), cache)
+            session.project.climate = year_weather.capture(session.project, cache)
+            weather = session.weather_mark()
+            self.assertIsNotNone(weather)
+            self.assertTrue(weather[0])
+            before = copy.deepcopy(session.project.to_json())
             path = Path(folder) / 'curve.csv'
             path.write_text('timestamp;kWh\n' + '\n'.join(f'{t};{v}' for t, v in rows), encoding='utf8')
             self.assertTrue(editor.importCurve(QUrl.fromLocalFile(str(path))))
-            _setup.wait_until(self.app, lambda: not editor.busy)
+            self.assertTrue(_setup.wait_until(self.app, lambda: not editor.busy))
             self.assertFalse(editor.error, editor.error)
             self.assertEqual(session.project.consumption['measured'], rows)
             session.undo.undo()

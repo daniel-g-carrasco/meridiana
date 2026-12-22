@@ -27,7 +27,7 @@ from pathlib import Path
 
 from meridiana.data import frames
 
-VERSION = 5          # finite optical geometry, with hourly per-module reflected light in the heavy frame
+VERSION = 6          # weather provenance belongs to the calculation, including EPW and synthetic years
 KEEP = 20
 FOLDER = "years"
 _UNREADABLE = (OSError, EOFError, ValueError, AttributeError, ImportError, IndexError, TypeError, MemoryError,

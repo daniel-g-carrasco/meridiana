@@ -235,7 +235,7 @@ class LoaderTests(unittest.TestCase):
             got = []
             loader.tileReady.connect(lambda *args: got.append(args))
             threads = []
-            with mock.patch.object(plan_tiles, 'QImage', side_effect=lambda *args:
+            with mock.patch.object(plan_tiles.plan_decode, 'QImage', side_effect=lambda *args:
                                    (threads.append(threading.current_thread()), QImage(*args))[1]):
                 loader.request('osm', 17, 1, 2)
                 loader.request('osm', 17, 1, 2)

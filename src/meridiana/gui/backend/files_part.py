@@ -88,7 +88,7 @@ class FilePart(QObject):
         self.index.updated.connect(self.files.refreshCatalogue)
         if getattr(host, 'bridge', None) is not None:
             self.files.weather_cache = host.bridge.cache
-        self.settings = SettingsBackend(self.cfg, self.paths.config_file, host.theme)
+        self.settings = SettingsBackend(self.cfg, self.paths.config_file, host.theme, session=session)
         self.settings.setDataDirectory(self.paths.data)
         # R598: the IFC reading and the report on the window's jobs' center, shown by its one bar
         self.settings.center = getattr(work, 'center', None)     # R731 (11): Meridio's services' rows
@@ -258,6 +258,10 @@ class FilePart(QObject):
         self.settings_changed('shortcuts', bindings)
 
     def settings_changed(self, key, _value):
+        if key == 'network_pvgis':
+            self.session.changed('settings:network_pvgis')
+        if key in ('network_tiles', 'network_geocoding'):
+            self.dialogs.refresh_privacy()
         if self.root is not None:
             # R23 F6 (docs/studio/39): asked of the window with the shell's signals (Workbench.qml applies them); Meridio's
             # settings reach him through assistant_part (layerSettings: the old `layer` here was gone since r21-f6c)

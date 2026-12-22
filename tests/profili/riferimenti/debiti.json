@@ -274,13 +274,6 @@
   },
   {
     "path": "core/energy/simulate.py",
-    "symbol": "<module>",
-    "text": "production meets the consumption hour by hour, bands F1/F2/F3 and daylight saving time included.",
-    "count": 1,
-    "reason": "Scanner collision with keyboard shortcuts, historical task labels or geometry vertex identifiers; no energy-band classification or national decision."
-  },
-  {
-    "path": "core/energy/simulate.py",
     "symbol": "ArraySpec",
     "text": "azimuth: float                  # CEI 82-25/1: from South, + towards West",
     "count": 1,

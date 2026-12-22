@@ -60,7 +60,7 @@ NAMES = {
     "erase_string": "trash", "erase_inverter_strings": "stack-minus", "erase_inverter": "plugs",
     "strings_clear": "broom", "trash": "trash",
     # production, variants, consumption
-    "compute": "play", "fetch_pvgis": "cloud-arrow-down", "new_variant": "copy", "compare_variants": "git-diff",
+    "compute": "play", "fetch_pvgis": "cloud-arrow-down", "import_epw": "file-arrow-down", "new_variant": "copy", "compare_variants": "git-diff",
     "consumption_base": "chart-bar", "import_curve": "curva-di-carico",
     # the report and what it exports
     "report_logo": "image", "image": "image", "report_profile": "signature", "export_report": "file-doc",

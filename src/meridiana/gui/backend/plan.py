@@ -186,6 +186,8 @@ class PlanController(QObject):
         self._side, self._side_value = None, ''
         self._mpp = .02
         self._maps = None
+        self._map_cfg = None
+        self._map_project = None
         self._source_editor = None
         self._nav = []
         self._closed = False
@@ -210,7 +212,8 @@ class PlanController(QObject):
         if cache is not None:
             from .plan_tiles import MapController
             site = self.session.project.site
-            self._maps = MapController(Path(cache), origin=geo.Origin(site.lat, site.lon), offline=True)
+            self._maps = MapController(Path(cache), origin=geo.Origin(site.lat, site.lon))
+            self._maps.loader.sync_access = self._sync_map_access
             self._maps.configure(underlays=self.session.project.underlays)
             from .plan_sources import MapSourcesController
             self._source_editor = MapSourcesController(config.Config(), site=(site.lat, site.lon),
@@ -636,15 +639,12 @@ class PlanController(QObject):
     @Slot(str, str, float, float)
     def markClick(self, kind, oid, x, y):
         """A click on a check's mark at (x, y). A mark of a sub-field lies on its modules, and the hover shows the module
-        under it (R529): the click takes that module, as anywhere else; the first time it also shows the sub-field's
-        checks, as the mark did. A mark on anything else selects what it marks."""
+        under it (R529): the click takes that module, as anywhere else, and reveals the sub-field's
+        checks. A mark on anything else selects what it marks."""
         hit = self.editor.pick((x, y))
         if self._tool == 'select' and kind == 'subfield' and hit[0] == 'module' and hit[1] == oid:
-            found = self.editor.anchor()
-            known = found is not None and found[:2] == ('subfield', oid)
             self.click(x, y, 0)
-            if not known:
-                self.markClicked.emit(kind, oid)
+            self.markClicked.emit(kind, oid)
             return
         self.selectMark(kind, oid)
 
@@ -1132,6 +1132,8 @@ class PlanController(QObject):
     def _changed(self, topics):
         if self._closed:
             return
+        if self._maps and topics & {'project:privacy', 'project:site', 'restored', 'file'}:
+            self._sync_map_access()
         if 'file' in topics:
             self.measuring.project_replaced()
             self._module_tips = {}
@@ -1141,6 +1143,8 @@ class PlanController(QObject):
             if self.shadow_scheduler.options is not None and topics & {'project:geometry', 'restored', 'file'}:
                 self.shadow_scheduler.request(self.shadow_scheduler.options)
         elif not (self._running and topics == {'selection'}):      # _run draws them once at its end
+            if self._maps and 'project:privacy' in topics:
+                self.refresh_map_access()
             if 'project:energy' in topics:
                 # R732: the strings changed by a command (a proposal, «Choose automatically», an undo): their scene is
                 # made off the window as a new scale's (R706); the plan keeps the one it has until it comes
@@ -1190,6 +1194,8 @@ class PlanController(QObject):
         return True
 
     def refresh(self, overlays=True):
+        if self._maps:
+            self._sync_map_access()
         self.editor.set_results(self.session.good_results())
         self.drawing.set_project(self.session.project)
         self.drawing.set_results(self.session.good_results())
@@ -1226,8 +1232,7 @@ class PlanController(QObject):
         self._site_mark()
         self._move_snapper.set_references(self._scene['segments'])
         if self._maps:
-            site = self.session.project.site
-            self._maps.configure(origin=geo.Origin(site.lat, site.lon), underlays=self.session.project.underlays)
+            self._maps.configure(underlays=self.session.project.underlays)
             self._keep_area()
         self.sceneChanged.emit()
         if objects:
@@ -1236,6 +1241,32 @@ class PlanController(QObject):
             self.modulesChanged.emit()
         if overlays:
             self._overlays()
+
+    def use_map_config(self, cfg):
+        self._map_cfg = cfg
+        self.refresh_map_access()
+
+    def refresh_map_access(self):
+        if self._maps and not self._closed:
+            self._maps.configure()
+            self._keep_area()
+
+    def _sync_map_access(self):
+        """Read the live project and preferences even in listeners that run before this controller."""
+        if self._closed:
+            return
+        project = self.session.project
+        configured = self._map_cfg is not None and self._map_cfg.network_tiles
+        from .plan_maps import map_block
+        reason = map_block(project, configured)
+        site = (project.site.lat, project.site.lon)
+        origin = self._maps.state.origin
+        moved = site != (origin.lat, origin.lon)
+        replaced = project is not self._map_project
+        self._map_project = project
+        changed = self._maps.set_access(reason, geo.Origin(*site) if moved else origin, replaced=replaced)
+        if self._source_editor and changed:
+            self._source_editor.reset_transport(site, reason)
 
     def _keep_area(self):
         """R516: once the project has its site, the orthophoto of the drawing and around it kept for the plan
@@ -1497,13 +1528,20 @@ class PlanController(QObject):
             self._maps.configure(custom_sources=options['sources'])
         if 'source' in options:
             self._maps.setSource(options['source'])
-            self._keep_area()
         if 'veil' in options:
             self._maps.setVeil(float(options['veil']))
         if 'sources' in options or 'source' in options:
+            self._keep_area()
             if self._source_editor:
                 self._source_editor.load_preferences(self._maps.choice, options.get('sources', self._source_editor._custom))
             self.mapChanged.emit()
+
+    @Slot()
+    def allowProjectMaps(self):
+        """Explicit opt-in from the plan, undoable just like the check in Site properties."""
+        if self._maps and self._maps.blocked_by == 'project' and self.session.project.reserved:
+            self.session.edit(_('Allow maps for this project'),
+                              lambda p: setattr(p, 'network_consent', p.consent_for('tiles', True)))
 
     @Slot('QVariantMap')
     def chooseMapOptions(self, options):

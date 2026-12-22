@@ -156,7 +156,8 @@ def phases() -> list[Phase]:
         Phase("production", 3, _("Production"), (
             Group("compute", _("Computation"), (
                 T("compute", _("Compute"), primary=True),
-                T("fetch_pvgis", _("From PVGIS")))),
+                T("fetch_pvgis", _("From PVGIS")),
+                T("import_epw", _("From EPW…")))),
             Group("compare", _("Comparison"), (
                 T("new_variant", _("New variant")),
                 T("pvgis_side", _("PVGIS beside"), planned="17c"),
@@ -206,7 +207,7 @@ def small_bar(group: str) -> dict:
         "strings": {"labels": ["strings_auto", "strings_manual", "tool_erase_string"]},
         "export": {"labels": ["export_report", "export_dxf", "export_ifc", "export_csv", "save_revision", "copy_notes"],
                    "families": [["export_report", "export_dxf", "export_ifc", "export_csv"]]},
-        "compute": {"labels": ["compute", "fetch_pvgis"]},
+        "compute": {"labels": ["compute", "fetch_pvgis", "import_epw"]},
         "compare": {"labels": ["new_variant", "compare_variants"]},
         "data": {"labels": ["consumption_base", "import_curve"]},
         "signature": {"labels": ["report_logo", "report_profile"]},

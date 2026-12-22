@@ -49,6 +49,7 @@ def middle(name, share=0.5):
     return q.x(), q.y()
 
 
+host.shell.trigger('panel_checks'); spin(0.6)
 handle = find(win, name='checksTitleDrag')
 start = handle.mapToScene(QPointF(handle.width()/2, handle.height()/2))
 native.move(start.x(), start.y())

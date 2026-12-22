@@ -37,11 +37,6 @@ DEBITI: dict[str, str] = {
     "core/model/model.py -> data/project_archive": "Project.load opens the .mer: C7a",
     "core/model/model.py -> app/project/portability": "Project.save takes the resources inside: C7a",
     "core/model/model.py -> app/report/reports": "Project.save keeps the report's settings portable: C7a",
-    # the weather: the download from PVGIS and its cache inside the core (2.5, n. 10-11): to app/weather.py, C7b
-    "core/energy/meteo.py -> data/atomic": "the weather's cache written by the core: C7b",
-    "core/energy/meteo.py -> requests": "PVGIS asked from the core: C7b",
-    "core/energy/pvgis.py -> data/atomic": "the PVGIS cache written by the core: C7b",
-    "core/energy/pvgis.py -> requests": "PVGIS asked from the core: C7b",
     # the catalogue looked up by the computations (2.5, n. 12-17): the records passed by app, as in Neistar, C7d
     "core/energy/optimizers.py -> data/catalog/rules": "the makers' rules read by the core: C7d",
     "core/energy/optimizers.py -> data/catalog": "the catalogue searched by the core: C7d",

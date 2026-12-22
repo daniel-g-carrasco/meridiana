@@ -15,6 +15,7 @@ from PySide6.QtQml import QQmlEngine, QQmlComponent, QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QSignalSpy
 
+from meridiana.core.energy.consumption import Context
 from meridiana.core.model import model
 from meridiana.app.pipeline import EnergyResult
 from meridiana.app.session import ProjectSession
@@ -64,7 +65,8 @@ class ResultController(unittest.TestCase):
         self.settled()
         self.assertEqual(published, [(False, False, False)])
         self.assertEqual(
-            self.controller.production, {**charts_data.production(self.real.sim, self.real.pvgis), "stale": False}
+            {key: value for key, value in self.controller.production.items() if key != "weather_source"},
+            {**charts_data.production(self.real.sim, self.real.pvgis), "stale": False},
         )
         before = self.controller.revision
         with patch.object(charts_data, "production", side_effect=AssertionError("getter recalculated")):
@@ -100,6 +102,38 @@ class ResultController(unittest.TestCase):
         self.assertEqual(self.controller.production["status"], "Recorded missing weather")
         self.assertFalse(self.controller.consumption["empty"])
         self.assertTrue(self.controller.economics["empty"])
+
+    def test_weather_source_belongs_to_the_published_year(self):
+        from _fixtures import clear_sky_meteo, write_cache
+
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            project = model.Project()
+            project.site.lat, project.site.lon = 45.5226, 9.03
+            session = ProjectSession(project, weather_cache=cache)
+            self.controller.attach_session(session)
+            result = self.payload()
+            self.assertTrue(session.energy_done(session.energy_asked(), result.as_dict()))
+            self.settled()
+            label = self.real.sim.weather_source.label
+            self.assertEqual(self.controller.production["weather_source"], label)
+            self.assertEqual(self.controller.economics["weather_source"], label)
+            self.assertNotIn("weather_source", self.controller.consumption)
+            self.assertNotIn("weather_source", self.controller.storage)
+
+            write_cache(clear_sky_meteo(), cache)
+            session.changed("weather")
+            self.assertTrue(self.controller.stale)
+            self.controller.update_error("Refresh failed")
+            self.assertEqual(self.controller.production["weather_source"], label)
+            self.assertEqual(self.controller.economics["weather_source"], label)
+            self.controller.update_error("")
+            result.context = Context(production_kwh=self.real.sim.energy_kwh)
+            self.assertTrue(session.energy_done(session.energy_asked(), result.as_dict()))
+            self.settled()
+            self.assertEqual(self.controller.consumption["weather_source"], label)
+            session.new()
+            self.assertNotIn("weather_source", self.controller.production)
 
     def test_calculated_basis_survives_edits_and_is_never_read_from_live_plant(self):
         from meridiana.core.energy.calculation_basis import CalculationBasis
@@ -315,6 +349,10 @@ Window {
         self.assertEqual(value.property("text") + " " + unit.property("text"),
                          self.controller.production["tiles"][0]["value"])
         page = window.findChild(QObject, "page")
+        badge = window.findChild(QObject, "weather-source-badge")
+        self.assertIsNotNone(badge)
+        self.assertIn(self.real.sim.weather_source.label, badge.property("text"))
+        self.assertLess(badge.property("width"), badge.property("implicitWidth"))
         spy = QSignalSpy(self.controller.actionRequested)
         page.actionRequested.emit("compute")
         self.assertEqual(spy.at(0), ["compute"])

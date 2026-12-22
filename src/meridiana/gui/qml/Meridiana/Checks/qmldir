@@ -1,2 +1,3 @@
 module Meridiana.Checks
 ChecksPage 1.0 ChecksPage.qml
+CheckCount 1.0 CheckCount.qml

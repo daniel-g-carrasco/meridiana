@@ -766,6 +766,9 @@ def read_results(host, state: State, section: str) -> Outcome:
                                      "basis": _("the array's annual irradiance after far shading")}
                                     for a in sim.arrays],
                "notes": list(sim.notes)}
+        source = getattr(sim, "weather_source", None)
+        if source is not None:
+            out["weather_source"] = source.label
         if monthly:
             out["monthly_kwh"] = monthly
         pvgis = energy.get("pvgis")

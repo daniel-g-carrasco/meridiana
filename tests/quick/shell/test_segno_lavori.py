@@ -27,7 +27,7 @@ def shown(win, name):
         node = pending.pop()
         if node.objectName() == name and node.isVisible() and in_current_phase(win, node):
             return node
-        pending.extend(node.childItems())
+        pending.extend(reversed(node.childItems()))
     return None
 
 
@@ -135,6 +135,183 @@ class SignOfJobs(unittest.TestCase):
         for page in pages:
             self.assertTrue(any(key == page['source'] and width == 800 for key, width, _ in report_pages.drawn))
 
+
+    def test_weather_permission_actions_and_safe_details_in_the_window(self):
+        from unittest.mock import patch
+        import requests
+        from PySide6.QtCore import QCoreApplication
+        from quick.gestures import click, item, wait_for_layout
+
+        project = capannone()
+        project.reserved = True
+        get = self.enterContext(patch('requests.get', side_effect=requests.exceptions.ProxyError(
+            'Proxy refused private data (secret) for https://example.invalid/?lat=12.3456')))
+        host = self.window(project)
+        shell, session, win = host.shell, host.bridge.session, host.window
+        settings = host.parts.controllers['settings']
+
+        def press(name):
+            wait_for_layout(win)
+            button = item(win, name)
+            self.assertTrue(button.isVisible())
+            click(QCoreApplication.instance(), win, button.mapToScene(button.boundingRect().center()))
+            pump(150)
+
+        settings.setValue('network_pvgis', False)
+        shell.trigger('fetch_pvgis')
+        self.assertEqual(shell.noticeAction, 'weather_settings')
+        self.assertFalse(item(win, 'shellCommandDialog').property('visible'))
+        press('statusNoticeAction')
+        wait_for(lambda: win.property('fileOpen'))
+        self.assertEqual(host.parts.controllers['files'].section, 'preferences:privacy')
+        shell.fileOpenRequested.emit(False)
+        pump(350)
+        settings.setValue('network_pvgis', True)
+        shell.trigger('fetch_pvgis')
+        self.assertEqual(shell.noticeAction, 'weather_site')
+        press('statusNoticeAction')
+        self.assertTrue(session.project.reserved)
+        self.assertFalse(session.project.network_consent)
+        get.assert_not_called()
+        session.edit('Weather', lambda p: setattr(p, 'network_consent', p.consent_for('pvgis', True)))
+        shell.trigger('fetch_pvgis')
+        wait_for(lambda: shell.noticeAction == 'fetch_pvgis', 8)
+        self.assertEqual(get.call_count, 2)
+        self.assertIn('proxy', shell.notice.lower())
+        notice = shell.notice
+        press('statusNoticeDetails')
+        self.assertTrue(item(win, 'shellCommandDialog').property('visible'))
+        self.assertIn('PVGIS 5.3', host.tasks.message)
+        self.assertIn('PVGIS 6', host.tasks.message)
+        for word in ('secret', 'private', 'example.invalid', '12.3456'):
+            self.assertNotIn(word, notice)
+            self.assertNotIn(word, host.tasks.message)
+
+    def test_returning_pvgis_offers_a_choice_without_replacing_the_epw(self):
+        import os
+        from unittest.mock import patch
+        from PySide6.QtCore import QCoreApplication
+        from calcoli.test_epw import write_epw
+        from quick.gestures import click, item, wait_for_layout
+        from _fixtures import FakePvgis
+        from meridiana.app import weather_auto, weather_job
+        from meridiana.core.energy import epw, meteo
+
+        project = capannone()
+        project.reserved = True
+        project.network_consent = project.consent_for("epw", True)
+        service = self.enterContext(FakePvgis(fail=True))
+        host = self.window(project)
+        session, shell, win = host.bridge.session, host.shell, host.window
+        path = host.bridge.cache / 'station.epw'
+        write_epw(path)
+        raw = epw.read(path, project.site.lat, project.site.lon)
+        raw['meta'].update(provider='OneBuilding', period=[2011, 2025])
+        self.enterContext(patch.object(weather_job, '_station', return_value=raw))
+        self.enterContext(patch.dict(os.environ, {weather_auto.OFF: ''}))
+
+        def press(name):
+            wait_for_layout(win)
+            button = item(win, name)
+            self.assertTrue(button.isVisible())
+            click(QCoreApplication.instance(), win, button.mapToScene(button.boundingRect().center()))
+            pump(150)
+
+        session.edit('PVGIS', lambda p: setattr(p, 'network_consent', p.consent_for('pvgis', True)))
+        wait_for(lambda: 'OneBuilding' in shell.notice, 12)
+        self.assertTrue(meteo.station_backup(session.project.climate['tmy']))
+        service.fail = False
+        shell.show_notice("Different error", 0, "error")
+        host.work.weather.check_return()
+        wait_for(lambda: host.work.weather.candidate is not None, 15)
+        self.assertEqual(shell.notice, "Different error")
+        shell.dismissNotice()
+        wait_for(lambda: shell.noticeAction == 'use_pvgis', 5)
+        shell.show_notice("Another task", 0, "busy")
+        shell.dismissNotice()
+        wait_for(lambda: shell.noticeAction == 'use_pvgis', 5)
+        self.assertTrue(meteo.station_backup(session.project.climate['tmy']))
+        host.bridge._checks_failed('Calculation error')
+        wait_for_layout(win)
+        self.assertEqual(item(win, 'statusHint').property('text'), 'Calculation error')
+        self.assertFalse(item(win, 'statusKeepEpw').isVisible())
+        self.assertFalse(item(win, 'statusNoticeAction').isVisible())
+        host.bridge._checks_failed('')
+        press('statusKeepEpw')
+        self.assertFalse(shell.noticeAction)
+        self.assertTrue(meteo.station_backup(session.project.climate['tmy']))
+        shell.trigger('fetch_pvgis')
+        wait_for(lambda: shell.noticeAction == 'use_pvgis', 5)
+        press('statusNoticeAction')
+        self.assertEqual(session.project.climate['tmy']['meta']['version'], '5.3')
+        session.undo.undo()
+        self.assertTrue(meteo.station_backup(session.project.climate['tmy']))
+
+    def test_import_a_local_epw_offline_and_undo_without_granting_network_access(self):
+        from unittest.mock import patch
+        from calcoli.test_epw import write_epw
+        from PySide6.QtCore import QUrl
+        from meridiana.app import pipeline
+
+        project = capannone()
+        project.reserved = True
+        project.network_consent = {}
+        get = self.enterContext(patch('requests.get', side_effect=AssertionError('unexpected network request')))
+        host = self.window(project)
+        host.shell.trigger('phase_production')
+        session = host.bridge.session
+        path = host.bridge.cache / 'private-example.epw'
+        write_epw(path)
+        host.tasks.importEpw(QUrl.fromLocalFile(str(path)).toString())
+        wait_for(lambda: 'tmy' in session.project.climate, 10)
+        state = shown(host.window, 'meteoState')
+        self.assertIsNotNone(state)
+        self.assertIn('EPW', state.property('text'))
+        year = pipeline.weather_of(session.project, host.bridge.cache, network=False)
+        self.assertIn('123456', year.source.label)
+        self.assertIn('km', year.source.label)
+        self.assertNotIn('private', year.source.label)
+        self.assertIn('December', year.source.label)
+        self.assertEqual(len(year.data), 8760)
+        session.undo.undo()
+        self.assertNotIn('tmy', session.project.climate)
+        session.undo.redo()
+        self.assertTrue(pipeline.weather_at_hand(session.project, host.bridge.cache))
+        self.assertEqual(session.project.network_consent, {})
+        get.assert_not_called()
+
+    def test_economics_replaces_a_json_failure_with_a_safe_weather_action(self):
+        from unittest.mock import patch
+        from PySide6.QtCore import QCoreApplication
+        from quick.gestures import click, wait_for_layout
+        import requests
+
+        project = capannone()
+        project.reserved = True
+        project.network_consent = project.consent_for('pvgis', True)
+        error = requests.exceptions.JSONDecodeError('Expecting value', '<html>private</html>', 0)
+        get = self.enterContext(patch('requests.get', side_effect=error))
+        host = self.window(project)
+        win = host.window
+        host.shell.trigger('phase_economics')
+        results = host.parts.controllers['results']
+        results.update_results(dict(missing_sim='weather', error_sim='Weather missing'))
+        wait_for(lambda: shown(win, 'emptyStateAction') is not None
+                 and shown(win, 'emptyStateAction').property('text') == 'Fetch the weather', 5)
+        wait_for_layout(win)
+        button = shown(win, 'emptyStateAction')
+        at = button.mapToScene(button.boundingRect().center())
+        self.assertTrue(win.contentItem().boundingRect().contains(at))
+        click(QCoreApplication.instance(), win, at)
+        wait_for(lambda: host.shell.noticeAction == 'fetch_pvgis', 8)
+        self.assertEqual(get.call_count, 2)
+        wait_for(lambda: shown(win, 'emptyStateAction').property('text') == 'Try again', 3)
+        self.assertIn('incompatible', host.shell.notice)
+        self.assertEqual(shown(win, 'chartEmpty').property('description'), host.shell.notice)
+        for word in ('MeteoError', 'Expecting value', 'private', 'PVGIS 5.3', 'RESPONSE'):
+            self.assertNotIn(word, host.shell.notice)
+        self.assertIn('PVGIS 5.3', host.work.weather.error)
+        self.assertFalse(host.warnings, host.warnings)
 
     def test_a_failed_job_offers_its_retry_not_save_as(self):
         """R734: the sentence of a failed job stays until closed, with «Try again» when the job has one (the weather

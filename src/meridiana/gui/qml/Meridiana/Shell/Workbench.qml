@@ -5,6 +5,7 @@ import QtQuick.Shapes
 import QtQml.Models
 import Casa.Shell as Casa
 import Meridiana.Theme
+import Meridiana.Checks as Checks
 import Meridiana.Controls as M
 import Meridiana.Plan as P
 import "../../.." as Prototype
@@ -105,7 +106,7 @@ T.ApplicationWindow {
         viewOfPhase[viewPhase]=viewMode; viewPhase=phase
         viewMode=viewOfPhase[phase] || "both"
     }
-    onPhaseChanged: { phaseChanging(); M.Help.close(); followView(); pagePreloader.defer(); workspace.arrangementChanged(); arrangeTimer.restart(); phaseSelected(phase) }
+    onPhaseChanged: { checksRevealed = false; phaseChanging(); M.Help.close(); followView(); pagePreloader.defer(); workspace.arrangementChanged(); arrangeTimer.restart(); phaseSelected(phase) }
     property bool fileOpen: false
     property bool fileShown: false
     // R537: something to save (the « *» of the title, app.py _retitle, measured once per change): the dot on File
@@ -158,12 +159,7 @@ T.ApplicationWindow {
         target: shell
         function onViewModeRequested(mode) { root.viewMode = mode }
         function onFileOpenRequested(opened) { root.fileOpen = opened }
-        function onPanelRequested(id) {
-            const p = workspace.panels.find(p => p.panelId === id)
-            if (!p) return
-            p.opened = true
-            workspace.selectPanel(id)
-        }
+        function onPanelRequested(id) { workspace.revealPanel(id) }
         function onFocusRequested(name) { const item = root.findNamed(name); if (item) item.forceActiveFocus(Qt.ShortcutFocusReason) }
         function onToolbarModeRequested(mode) { root.toolbarMode = mode }
         function onToolbarPositionRequested(place) { root.toolbarPosition = place }
@@ -263,11 +259,19 @@ T.ApplicationWindow {
     property var arrangementInfo: ({})
     property var shapeLayouts: ({})
     // R628: with the sizes given by hand to the windows, by their kind (M.DialogSizes)
-    function savedLayout() { return {layout: cleanScreen && cleanLayout ? cleanLayout : workspace.snapshot(), shapes: shapeLayouts, dialogs: M.DialogSizes.sizes} }
-    // R549: the saved state comes with Project and Properties shown on their sides (shell_state.at_start); Checks as
-    // the window's height wants it, as at the first start
-    function restoreLayout(state) { arrange(); shapeLayouts=state.shapes; workspace.put(state.layout,false); checks.opened=arrangementInfo.checks_open
-        M.DialogSizes.sizes = state.dialogs || ({}) }
+    property var checksChoices: ({})
+    property bool checksRevealed: false
+    function savedLayout() {
+        return {layout: cleanScreen && cleanLayout ? cleanLayout : workspace.snapshot(),
+                shapes: shapeLayouts, dialogs: M.DialogSizes.sizes, checksChoices: checksChoices}
+    }
+    function restoreLayout(state) {
+        checksChoices = state.checksChoices
+        arrange()
+        shapeLayouts = state.shapes
+        workspace.put(state.layout, false)
+        M.DialogSizes.sizes = state.dialogs || ({})
+    }
     property string viewsArrangement: arrangementInfo.views || "side"
     onWidthChanged: arrangeTimer.restart()
     onHeightChanged: arrangeTimer.restart()
@@ -281,18 +285,17 @@ T.ApplicationWindow {
     function arrange() {
         if(fileOpen || cleanScreen) return
         const was=arrangementInfo, before=was.shape ? workspace.snapshot() : null
-        const next=shell.layoutFor(width,height,phase,{previous:was,toolbar:toolbarMode==="icons" ? "icons" : "text",needs:phaseHeader.layoutNeeds,columns:[workspace.leftExtent,workspace.rightExtent],checks:workspace.bottomExtent,pins:shapePins[was.shape || ""] || {}})
+        const pins=Object.assign({},shapePins[was.shape || ""],{checks_open:workspace.hasBottomChecks})
+        const next=shell.layoutFor(width,height,phase,{previous:was,toolbar:toolbarMode==="icons" ? "icons" : "text",needs:phaseHeader.layoutNeeds,columns:[workspace.leftExtent,workspace.rightExtent],checks:workspace.bottomExtent,pins:pins})
         let remembered=false
         if(next.shape!==was.shape) {
             if(was.shape) shapeLayouts[was.shape]=before
             if(shapeLayouts[next.shape]) { workspace.put(shapeLayouts[next.shape]); remembered=true; sideProject(next.panels,false) }
             else {
                 sideProject(next.panels,true)
-                checks.opened=next.checks_open
                 workspace.selectPanel("properties")
             }
         } else {
-            if(next.checks_open!==was.checks_open) checks.opened=next.checks_open
             if(next.panels!==was.panels) sideProject(next.panels,true)
         }
         arrangementInfo=next
@@ -353,7 +356,7 @@ T.ApplicationWindow {
         Repeater { model: workspace.panels
             M.MenuItem { required property var modelData; text: modelData.title; checkable: true
                 checked: modelData.opened && modelData.phaseAllowed; enabled: modelData.phaseAllowed
-                onTriggered: { modelData.opened=!modelData.opened; if(modelData.opened) workspace.selectPanel(modelData.panelId); else workspace.arrangementChanged() } }
+                onTriggered: { workspace.setPanelOpen(modelData, !modelData.opened); if (modelData.opened) workspace.selectPanel(modelData.panelId) } }
         }
         M.MenuItem { text: L.tools; checkable: true; checked: root.toolsShown; onTriggered: root.toolsShown=!root.toolsShown }
     }
@@ -384,7 +387,10 @@ T.ApplicationWindow {
         else if(command.startsWith("panel_")) workspace.togglePanel(command.substring(6))
         else if(command==="default_layout") workspace.restore()
         else if(command==="clean_screen") {
-            if(!cleanScreen) { cleanLayout=workspace.snapshot(); workspace.panels.forEach(p=>p.opened=false); cleanScreen=true }
+            if(!cleanScreen) {
+                cleanLayout=workspace.snapshot(); cleanScreen=true; checksRevealed=false
+                workspace.panels.filter(p=>p!==checks).forEach(p=>p.opened=false)
+            }
             else { cleanScreen=false; workspace.put(cleanLayout); arrangeTimer.restart() }
             workspace.arrangementChanged()
         }
@@ -393,7 +399,7 @@ T.ApplicationWindow {
         else if(command==="preferences") fileOpen=true
         else if(command==="toolbar_small") toolbarMode=toolbarMode==="small" ? "auto" : "small"
         else if(command==="toolbar_text") toolbarMode=toolbarMode==="icons" ? "auto" : "icons"
-        else if(command==="focus_checks") { checks.opened=true; workspace.selectPanel("checks") }
+        else if(command==="focus_checks") workspace.revealPanel("checks")
           else if(command==="focus_properties") { properties.opened=true; workspace.selectPanel("properties"); properties.forceActiveFocus() }
         else if(command==="assistant") helpOpen=!helpOpen
         else if(command==="context_help") contextHelp()
@@ -707,7 +713,7 @@ T.ApplicationWindow {
         function snapshot() { return {stacks:JSON.parse(JSON.stringify(stacks)),weights:Object.assign({},weights),left:leftExtent,right:rightExtent,bottom:bottomExtent,selected:Object.assign({},selected),view:root.viewMode,
             panels:panels.map(p=>({id:p.panelId,zone:p.zone,opened:p.opened,x:p.floatX,y:p.floatY,width:p.floatWidth,height:p.floatHeight}))} }
         function put(state, animate=true) { if(!state) return; settling=animate; stacks=state.stacks || {left:[],right:[],bottom:[]}; weights=state.weights || {}; leftExtent=state.left;rightExtent=state.right;bottomExtent=state.bottom;selected=state.selected;root.viewMode=state.view
-            state.panels.forEach(s=>{ const p=panels.find(p=>p.panelId===s.id);if(!p) return;p.zone=s.zone;p.opened=s.opened;p.floatX=s.x;p.floatY=s.y;p.floatWidth=s.width;p.floatHeight=s.height })
+            state.panels.forEach(s=>{ const p=panels.find(p=>p.panelId===s.id);if(!p) return;p.zone=s.zone;if(p!==checks) p.opened=s.opened;p.floatX=s.x;p.floatY=s.y;p.floatWidth=s.width;p.floatHeight=s.height })
             arrangementChanged(); if(animate) settleTimer.restart(); else settleTimer.stop() }
         signal arrangementChanged()
         onArrangementChanged: revision++
@@ -733,6 +739,8 @@ T.ApplicationWindow {
             const slots=target===dragTarget ? liveSlots : makeSlots(target)
             return slots[zone] || slots.center
         }
+        readonly property bool hasBottomChecks: checks.opened && checks.zone === "bottom"
+        onHasBottomChecksChanged: arrangeTimer.restart()
         function makeSlots(target) {
             // Whole pixels: the 3D renders to a texture, and a texture at a fraction is resampled and blurred.
             const l=has("left",target) ? Math.round(Math.min(leftExtent,width*0.32)) : 0
@@ -748,7 +756,31 @@ T.ApplicationWindow {
                     bottom:Qt.rect(0,height-b,width-r-rg,b), center:Qt.rect(l+lg,0,width-l-lg-r-rg,height-b-bg)}
         }
         function selectPanel(id) { const p=panels.find(p => p.panelId===id); const next=Object.assign({},selected); next[p.zone]=id; selected=next; arrangementChanged() }
-        function togglePanel(id) { const p=panels.find(p => p.panelId===id); if(p) { if(p.opened && !p.selected) selectPanel(id); else p.opened=!p.opened; if(p.opened) selectPanel(id); arrangementChanged() } }
+        function setPanelOpen(panel, opened) {
+            if (panel === checks) {
+                root.checksChoices = Object.assign({}, root.checksChoices, {[root.phase]: opened})
+                root.checksRevealed = opened && root.cleanScreen
+            } else {
+                panel.opened = opened
+            }
+            arrangementChanged()
+        }
+        function revealPanel(id) {
+            const panel = panels.find(p => p.panelId === id)
+            if (!panel) return
+            if (panel === checks) {
+                if (!checks.opened) root.checksRevealed = true
+            } else {
+                panel.opened = true
+            }
+            selectPanel(id)
+        }
+        function togglePanel(id) {
+            const panel = panels.find(p => p.panelId === id)
+            if (!panel) return
+            if (!panel.opened || panel.selected) setPanelOpen(panel, !panel.opened)
+            if (panel.opened) selectPanel(id)
+        }
         // R549 (Daniel 08/11/2026, as VS Code): each button of the status bar is a side, the left, the bottom, the right,
         // whatever cards stand there; its picture always says the truth. Shown, it hides all the cards of its side,
         // a group of tabs as a whole (the tab in front is kept in `selected`); the side empty, it brings back the
@@ -759,12 +791,12 @@ T.ApplicationWindow {
         readonly property var homeCards: ({left:root.phase==="report" ? "contents" : "project",bottom:"checks",right:"properties"})
         function toggleEdge(zone) {
             const here=panels.filter(p=>p.opened && p.phaseAllowed && !p.floating && p.zone===zone)
-            if(here.length) { collapsedEdges[zone]=here.map(p=>p.panelId); here.forEach(p=>p.opened=false) }
+            if(here.length) { collapsedEdges[zone]=here.map(p=>p.panelId); here.forEach(p=>setPanelOpen(p,false)) }
             else {
                 // hidden by this button and not opened elsewhere since; when none is left, the side's own card
                 let back=(collapsedEdges[zone] || []).map(id=>panels.find(p=>p.panelId===id)).filter(p=>p && !p.opened)
                 if(!back.length) back=panels.filter(p=>p.panelId===homeCards[zone])
-                back.forEach(p=>{ if(p.zone!==zone) { unstack(p.panelId); p.zone=zone; settling=true; settleTimer.restart() } p.opened=true })
+                back.forEach(p=>{ if(p.zone!==zone) { unstack(p.panelId); p.zone=zone; settling=true; settleTimer.restart() } setPanelOpen(p,true) })
                 if(back.length===1) selectPanel(back[0].panelId)
             }
             arrangementChanged()
@@ -783,16 +815,21 @@ T.ApplicationWindow {
             return {shown:false,titles:back.map(p=>p.title)}
         }
         function restore() {
-            if(layoutUndo.running && previousLayout) { layoutUndo.stop(); put(previousLayout); previousLayout=null; shell.layoutRestored(true); return }
-            previousLayout=snapshot(); layoutUndo.restart(); cancelDrag()
+            if(layoutUndo.running && previousLayout) {
+                layoutUndo.stop(); root.checksChoices=previousChecksChoices
+                put(previousLayout); previousLayout=null; shell.layoutRestored(true); return
+            }
+            previousLayout=snapshot(); previousChecksChoices=root.checksChoices; layoutUndo.restart(); cancelDrag()
+            root.checksChoices={}; root.checksRevealed=false
             root.cleanScreen=false; root.shapeLayouts={}; root.shapePins={}; stacks={left:[],right:[],bottom:[]}; weights={}
             settling=true; project.zone="left"; properties.zone="right"; checks.zone="bottom"
-            panels.forEach(p => p.opened=true)
+            panels.filter(p => p!==checks).forEach(p => p.opened=true)
             leftExtent=shell.metrics.leftWidth; rightExtent=shell.metrics.rightWidth; bottomExtent=shell.metrics.checksHeight
             selected={left:"project",right:"properties",bottom:"checks"}; arrangementChanged(); settleTimer.restart()
             shell.layoutRestored(false)
         }
         property var previousLayout: null
+        property var previousChecksChoices: ({})
         Timer { id: layoutUndo; interval: 15000; onTriggered: workspace.previousLayout=null }
         function floatPanel(id) { const p=panels.find(p => p.panelId===id); p.floatX=p.x; p.floatY=p.y; p.floatWidth=p.width; p.floatHeight=p.height; p.zone="floating"; arrangementChanged() }
         function beginDrag(panel, pos) {
@@ -984,6 +1021,8 @@ T.ApplicationWindow {
                 }
             } }
         DockPanel { id: checks; objectName: "checksPanel"; panelId: "checks"; zone: "bottom"; title: checksLoader.item && checksLoader.item.panelTitle!==undefined ? checksLoader.item.panelTitle : L.checks; workspace: root.workspaceItem
+            opened: root.checksRevealed || (!root.cleanScreen
+                && (root.checksChoices[root.phase] ?? shell.checksDefault(root.phase)))
             flush: true
             // R793: the one page of the checks is the part's (Checks/ChecksHost.qml); a window without it has none
             Loader { id: checksLoader; objectName: "checksPartLoader"; anchors.fill: parent; source: root.partSources.checks || "" } }
@@ -1288,6 +1327,8 @@ T.ApplicationWindow {
     // window's content, so a card carried, floating or docked low is drawn over its words, never under them (the
     // window has no background item: below the content there is only its colour).
     footer: Casa.StatusBar {
+        id: statusLine
+        readonly property string currentAction: backend.error ? "" : shell.noticeAction
         z: -1
         Keys.onPressed: event => root.altPressed(event)
         Keys.onReleased: event => root.altReleased(event)
@@ -1303,9 +1344,46 @@ T.ApplicationWindow {
         measure: ["model","plant"].includes(root.phase) && !root.fileOpen && root.planItem && root.planItem.measureText!==undefined ? root.planItem.measureText : ""
         // R486: Meridio's button ends where the cards do
         endMargin: Theme.layout.EDGE
-        noticeButtons: M.Button { objectName: "statusNoticeAction"; flat: true; textStyle: "status"; text: L.retry; visible: shell.noticeAction !== ""; padding: Theme.space.S
-            onClicked: { const command = shell.noticeAction; shell.dismissNotice(); shell.trigger(command) } }
+        noticeButtons: [
+            M.Button { objectName: "statusNoticeEpw"; flat: true; textStyle: "status"; text: shellTasks.labels.epw
+                visible: statusLine.currentAction === "fetch_pvgis" || statusLine.currentAction.startsWith("weather_")
+                padding: Theme.space.S; onClicked: shell.trigger("import_epw") },
+            M.Button { objectName: "statusNoticeDetails"; flat: true; textStyle: "status"; text: L.details
+                visible: statusLine.currentAction === "fetch_pvgis" || statusLine.currentAction.startsWith("weather_")
+                padding: Theme.space.S; onClicked: shellTasks.noticeDetails() },
+            M.Button { objectName: "statusKeepEpw"; flat: true; textStyle: "status"; text: shellTasks.labels.keepEpw
+                visible: statusLine.currentAction === "use_pvgis"
+                padding: Theme.space.S; onClicked: { shell.trigger("keep_epw"); shell.dismissNotice() } },
+            M.Button { objectName: "statusNoticeAction"; flat: true; textStyle: "status"
+                text: statusLine.currentAction === "use_pvgis" ? shellTasks.labels.usePvgis
+                    : statusLine.currentAction === "weather_settings" ? L.privacy : statusLine.currentAction === "weather_site" ? L.properties : L.retry
+                visible: statusLine.currentAction !== ""; padding: Theme.space.S
+                onClicked: { const command = statusLine.currentAction; shell.dismissNotice(); shell.trigger(command) } }
+        ]
         buttons: [
+            Row {
+                id: statusChecks
+                visible: !checks.visible && !root.fileShown && !!checksLoader.item
+                spacing: Theme.space.XXS
+                readonly property var backend: checksLoader.item ? checksLoader.item.backend : null
+                readonly property var counts: backend ? backend.counts : ({})
+                readonly property var words: backend ? backend.labels : null
+                Repeater {
+                    model: statusChecks.words ? statusChecks.words.levelOrder : []
+                    Checks.CheckCount {
+                        required property string modelData
+                        level: modelData
+                        number: statusChecks.counts[level] || 0
+                        words: statusChecks.words
+                        visible: number > 0
+                        objectName: "status-checks-" + level
+                        onClicked: {
+                            workspace.revealPanel("checks")
+                            statusChecks.backend.showLevel(level)
+                        }
+                    }
+                }
+            },
             // an assistant trusted for the session (Help > Connect an assistant, backend/mcp_link.py): a sign while it
             // lasts, a click ends it (the kit's, review B3 of 11/12/2026)
             // Reserve the slot for the lifetime of the link. Granting or revoking trust must not move the panels.

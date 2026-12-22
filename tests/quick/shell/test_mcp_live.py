@@ -134,6 +134,9 @@ class LiveWindowTest(unittest.TestCase):
         def positions():
             return [point(item(self.win, name)) for name in ("statusPanelLeft", "statusHelp", "statusMeridio")]
 
+        # The first checks arrive asynchronously. In Model their counters share the status
+        # bar. Compare the padlock before and after consent with the same counters present.
+        wait_for(lambda: item(self.win, "status-checks-info").isVisible(), seconds=20)
         wait_for_layout(self.win)
         idle = positions()
         with self.client(code) as client:

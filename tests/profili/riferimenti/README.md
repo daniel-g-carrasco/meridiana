@@ -158,6 +158,14 @@ frozen form. Report insertions are checked in place before the older R661 paths 
 line in the report has to belong to its matching record step. The original digests still cover the complete
 report bodies and all hourly vectors, with no dependency on the private acquisition files at runtime.
 
+For release 0.2.5 the interface bank checks the bilingual weather help and the unchecked OneBuilding
+fallback after the Reserved field. Layout and rule fixtures have no wired-plant locations, so
+each of their check items must carry exactly an empty `plant_locations` list. The four pipeline
+cases check the synthetic weather provenance in the result and both report templates, the sun
+step's explanation, and the edited model limits. The report notes are checked before restoring the
+historical report indices for the worked examples. The digests of the frozen bodies and every
+hourly vector still apply.
+
 `debiti-iniziali.json` is the immutable initial census; `debiti.json` is the active, exact debt list. Each entry
 has a path, symbol/JSON pointer, complete exact string, count and reason. Both additions and paid entries left
 in the active list fail. The active list must remain a subset of the original. Only the three layers'

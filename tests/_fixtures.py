@@ -339,6 +339,7 @@ class FakePvgis:
         r = requests.Response()
         r.status_code, r._content, r.url, r.reason = 200, body, url, "OK"
         r.headers["Content-Type"] = "application/json"
+        r._content_consumed = True
         r.encoding = "utf-8"
         return r
 

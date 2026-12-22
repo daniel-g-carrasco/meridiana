@@ -9,5 +9,7 @@ M.MapLegend {
     title: data.title || ""
     limits: data.limits || []
     notes: data.notes || []
+    weatherSource: data.weather_source || ""
+    weatherSourceWidth: parent ? Math.max(0, parent.width - 4 * Theme.space.M) : 0
     colors: (data.tones || []).map(t => Theme.colors.sun_map[data.scale + "_" + t])
 }

@@ -300,6 +300,7 @@ class Formats(unittest.TestCase):
                 self.assertEqual(p.name, "Capannone Rho")
                 self.assertEqual([b.name for b in p.buildings], ["Capannone"])
                 self.assertEqual(len(p.subfields), 1)
+                self.assertEqual(p.online_allowed("epw", True), version == 38)
                 if version == 34:
                     self.assertTrue(p.subfields[0].fixed_rack)
                     self.assertEqual(p.fill(p.subfields[0]).count, 12)

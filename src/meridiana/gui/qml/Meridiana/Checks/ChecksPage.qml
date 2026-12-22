@@ -31,59 +31,53 @@ Rectangle {
     // the counts stand in the head's row when they fit beside the title, else in a row of their own above the table
     readonly property bool headFits: !!titlePanel && titleWidth + headTools.implicitWidth <= titlePanel.headRow.width
     function drop() { backend.selectRow(-1) }
+    function positionRow(index) {
+        const at = table.displayOf(rowOf(index))
+        if (at >= 0) table.view.positionViewAtIndex(at, ListView.Contain)
+    }
     Connections {
         target: typeof shell !== "undefined" ? shell : null
         function onEscapeRequested() { root.drop() }
     }
     Connections {
         target: root.backend
-        function onScrollRequested(index) { const at = table.displayOf(root.rowOf(index)); if (at >= 0) table.view.positionViewAtIndex(at, ListView.Contain) }
+        function onScrollRequested(index) { root.positionRow(index) }
         function onRevealRequested(index) {
-            Qt.callLater(function() { if (root.visible) table.forceActiveFocus() })
+            Qt.callLater(function() {
+                if (root.visible && root.backend.currentIndex === index) {
+                    root.positionRow(index)
+                    table.forceActiveFocus()
+                }
+            })
         }
     }
     Row {
         id: headTools
         objectName: "checks-counts"
-        parent: root.headFits ? root.titlePanel.headRow.parent : narrowRow
-        x: root.headFits ? root.titlePanel.headRow.width - width : 0
-        y: root.headFits ? (parent.height - height) / 2 : 0
-        z: 100
-        spacing: Theme.space.XS
+        // CardLayout reserves the width of extra controls and keeps the drag area on the title.
+        parent: root.headFits ? root.titlePanel.headRow : narrowRow
+        // The title Row sets x. Clear it when moving below the title in a narrow card.
+        onParentChanged: if (parent === narrowRow) x = 0
+        spacing: M.ControlMetrics.headGap
+        readonly property var counts: root.backend.counts
+        readonly property var words: root.backend.labels
         Repeater {
-            model: ["fail", "warn", "info", "ok"]
-            M.Button {
-                id: count
+            model: headTools.words.levelOrder
+            CheckCount {
                 required property string modelData
-                readonly property int number: root.backend.counts[modelData] || 0
-                readonly property bool shown: root.backend.shownLevels.indexOf(modelData) >= 0
-                objectName: "checks-filter-" + modelData
-                flat: true
-                height: Theme.size.CHIP
-                leftPadding: Theme.space.XS; rightPadding: Theme.space.S
-                enabled: number > 0                 // R664: nought to count, not a button
-                focusPolicy: Qt.TabFocus
-                textShown: false
-                text: number.toString()
-                // R664: what the click does, and how many
-                tip: (shown ? root.backend.labels.hideLevel : root.backend.labels.showLevel)
-                     .replace("{level}", root.backend.labels.levels[modelData]) + " (" + number + ")"
-                Accessible.checkable: true
-                Accessible.checked: shown
-                contentItem: Row {
-                    spacing: M.AppMetrics.markGap
-                    // lit: the sign in its colour and the number in the text's; hidden: both faded, as a level off
-                    opacity: count.number === 0 ? .45 : count.shown ? 1 : .5
-                    M.CheckMark { objectName: "checks-count-sign-" + count.modelData; level: count.modelData
-                        width: Theme.icon.CONTROL; height: Theme.icon.CONTROL; anchors.verticalCenter: parent.verticalCenter }
-                    M.Label { text: count.text; textStyle: count.shown ? "body" : "secondary"; anchors.verticalCenter: parent.verticalCenter
-                        font.features: {"tnum": 1} }
-                }
-                onClicked: root.backend.toggleLevel(modelData)
+                level: modelData
+                number: headTools.counts[level] || 0
+                words: headTools.words
+                height: Theme.size.CONTROL
+                filter: true
+                shown: root.backend.shownLevels.indexOf(level) >= 0
+                objectName: "checks-filter-" + level
+                signName: "checks-count-sign-" + level
+                onClicked: root.backend.toggleLevel(level)
             }
         }
         M.Button { objectName: "checks-notes"; iconName: "copy_notes"; flat: true; anchors.verticalCenter: parent.verticalCenter
-            compact: true; focusPolicy: Qt.TabFocus
+            width: Theme.size.CONTROL; height: width; compact: true; focusPolicy: Qt.TabFocus
             tip: root.backend.labels.copyNotesTip; onClicked: root.backend.copyNotes() }
     }
     ColumnLayout {
@@ -93,9 +87,8 @@ Rectangle {
         // The table meets the frame. Notices and controls keep the title margin.
         readonly property real inset: root.titlePanel?.flush ? root.titlePanel.bodyMargin : 0
         // the counts, when the head is too narrow for them beside the title
-        Item { id: narrowRow; Layout.fillWidth: true; visible: !root.headFits
-            Layout.leftMargin: columns.inset; Layout.rightMargin: columns.inset
-            implicitHeight: visible ? headTools.height : 0 }
+        Item { id: narrowRow; implicitHeight: headTools.height; Layout.fillWidth: true; visible: !root.headFits
+            Layout.leftMargin: columns.inset; Layout.rightMargin: columns.inset }
         M.Label {
             Layout.fillWidth: true
             Layout.leftMargin: columns.inset; Layout.rightMargin: columns.inset

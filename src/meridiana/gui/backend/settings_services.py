@@ -8,8 +8,10 @@ from PySide6.QtCore import QObject, Property, QRunnable, QThreadPool, QUrl, Sign
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from meridiana.app.maps import capabilities
+from meridiana.core.model.model import Project
 from meridiana.i18n import _
 
+from .plan_maps import map_block, map_refusal
 from .work import finish
 
 
@@ -52,9 +54,13 @@ class SettingsServices(QObject):
     changed = Signal()
     downloadProgress = Signal(int, int)
 
-    def __init__(self, backend):
+    def __init__(self, backend, session=None):
         super().__init__(backend)
         self.backend = backend
+        self.session = session
+        self._empty_project = Project() if session is None else None
+        if session is not None:
+            session.subscribe(self._project_changed, at_once=True)
         self.net = QNetworkAccessManager(self)
         self._reply = None
         self._caps = {}
@@ -142,9 +148,24 @@ class SettingsServices(QObject):
     def localModels(self):
         return deepcopy(self._models)
 
+    def _map_block(self):
+        project = self.session.project if self.session is not None else self._empty_project
+        return map_block(project, self.backend.cfg.network_tiles)
+
+    def _cancel_capabilities(self):
+        reply, self._reply = self._reply, None
+        if reply is not None:
+            reply.abort()
+            self._map_status = ''
+            self.changed.emit()
+
+    def _project_changed(self, topics):
+        if {'file', 'project'} <= topics or ('project:privacy' in topics and self._map_block()):
+            self._cancel_capabilities()
+
     def _settings_changed(self, key, value):
-        if key == 'network_tiles' and not value and self._reply is not None:
-            self._reply.abort()
+        if key == 'network_tiles' and self._map_block():
+            self._cancel_capabilities()
         if key == 'map_sources':
             addresses = {source.get('key'): source.get('capabilities') or source.get('url') for source in value}
             obsolete = [source for source, (address, _caps) in self._caps.items() if addresses.get(source) != address]
@@ -158,8 +179,8 @@ class SettingsServices(QObject):
     def readCapabilities(self, index):
         if self._closed:
             return False
-        if not self.backend.cfg.network_tiles:
-            self._map_status = _('The map servers are switched off in Settings > Privacy.')
+        if reason := self._map_block():
+            self._map_status = map_refusal(reason)
             self.changed.emit()
             return False
         if self._reply is not None or not 0 <= index < len(self.backend.cfg.map_sources):
@@ -187,15 +208,16 @@ class SettingsServices(QObject):
         return True
 
     def _map_finished(self, reply, key, address):
+        reply.deleteLater()
+        if self._reply is not reply:
+            return
         self._reply = None
-        if self._closed:
-            reply.deleteLater()
+        if self._closed or self._map_block():
             return
         if reply.error() == QNetworkReply.NetworkError.NoError:
             self.accept_capabilities(key, address, bytes(reply.readAll()))
         else:
-            self._map_status = _('The server did not answer: {error}').format(error=reply.errorString())
-        reply.deleteLater()
+            self._map_status = _('The server did not answer: {error}').format(error=reply.error().name)
         self.changed.emit()
 
     def accept_capabilities(self, key, address, data):
@@ -395,8 +417,7 @@ class SettingsServices(QObject):
         self.cancelDownload()
         for name in list(self._rows):
             self._end(name)
-        if self._reply is not None:
-            self._reply.abort()
+        self._cancel_capabilities()
         for job, receiver in ((self._survey, self._local_finished), (self._test, self._test_finished),
                               (self._download, self._download_finished)):
             if job is not None:

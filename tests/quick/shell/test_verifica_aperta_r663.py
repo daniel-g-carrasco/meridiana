@@ -86,6 +86,27 @@ class CheckOpened(unittest.TestCase):
         self.assertEqual(checks.currentIndex, 1)
         return checks
 
+    def test_plan_reveals_mark_even_after_manual_close(self):
+        checks = self.host.parts.controllers['checks']
+        self.win.showPhase('model')
+        choices = self.win.property('checksChoices')
+        prev_choices = choices.toVariant() if hasattr(choices, 'toVariant') else dict(choices)
+        self.addCleanup(self.win.setProperty, 'checksChoices', prev_choices)
+        checks.show_items([Item('fail', 'rules', 'Unrelated failure'),
+                           Item('fail', 'layout', 'Marked building', target=('building', 'b1'))])
+        if self.find('checksPanel') is not None:
+            self.win.runCommand('panel_checks')
+            wait_for(lambda: self.find('checksPanel') is None, 5)
+        for _attempt in range(2):
+            self.assertFalse(self.find('checksPanel'))
+            self.host.plan.selectMark('building', 'b1')
+            wait_for(lambda: self.find('checksPanel') is not None, 5)
+            self.assertEqual(checks.currentIndex, 1)
+            self.assertEqual(self.host.bridge.session.selection, ('building', 'b1'))
+            self.assertEqual(self.win.property('phase'), 'model')
+            self.win.runCommand('panel_checks')
+            wait_for(lambda: self.find('checksPanel') is None, 5)
+
     def test_mark_keeps_other_messages_visible(self):
         checks = self.open_fixture()
         # the object's check first (R793, in place of «This object»), the other one still there

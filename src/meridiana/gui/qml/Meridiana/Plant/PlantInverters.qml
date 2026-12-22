@@ -264,6 +264,11 @@ Column {
                 onValueEdited: value => root.backend.setEnergy("t_min", value) }
         }
         M.ReadableText { width: parent.width; wrapMode: Text.Wrap; text: root.plantData.conditionsText || ""; textStyle: "secondary"; visible: text !== "" }
+        M.WeatherSourceBadge {
+            weatherSource: root.plantData.weather_source || ""
+            availableWidth: parent.width
+            state: root.backend.calculateDirty ? "stale" : ""
+        }
     }
 
     // The sub-field selected, for the proposal

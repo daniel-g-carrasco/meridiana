@@ -5,7 +5,7 @@
 
 What it writes in <out dir>:
 - tiles.jsonl, one line per event of the tile loader, with the time from the start: asked (from disk or queued),
-  sent (attempt), answered (ok or error, milliseconds, the server's words), retried, failed, read again by Qt
+  sent (attempt), answered (ok or error, milliseconds, network error code), retried, failed, read again by Qt
   after the memory let it go (reread), let go by the memory (evicted), the plan moved to another source (failover);
 - samples.jsonl, every 250 ms: source on show, tiles wanted, loaded, missing, in flight, queued, in memory;
 - gestures.jsonl, one line per gesture: frames (count, worst interval, intervals over 50 ms), blocks of the window's
@@ -64,12 +64,12 @@ def instrument(journal: Journal):
 
     original_request = L.request
 
-    def request(self, key, z, x, y, ahead=False):
+    def request(self, key, z, x, y, ahead=False, **kwargs):
         tile = (key, z, x, y)
         busy = tile in self.retrying or tile in self.in_flight.values() or tile in self.decoding or tile in self.queued
         path = self._path(*tile)
         on_disk = path.exists()
-        original_request(self, key, z, x, y, ahead)
+        original_request(self, key, z, x, y, ahead, **kwargs)
         if not busy:
             journal.write('tiles', event='asked', tile=tile, ahead=ahead, disk=on_disk,
                           renew=tile in self.renewing)
@@ -83,7 +83,10 @@ def instrument(journal: Journal):
         for reply, tile in self.in_flight.items():
             if reply not in before:
                 sent_at[tile] = time.perf_counter()
-                journal.write('tiles', event='sent', tile=tile, attempt=self.attempts.get(tile, 0),
+                attempt = self.attempts.get(tile, 0)
+                if attempt:
+                    journal.write('tiles', event='retried', tile=tile, attempt=attempt)
+                journal.write('tiles', event='sent', tile=tile, attempt=attempt,
                               in_flight=len(self.in_flight))
     L._pump = pump
 
@@ -97,33 +100,33 @@ def instrument(journal: Journal):
             mime = str(reply.header(QNetworkRequest.KnownHeaders.ContentTypeHeader) or '')
             ms = round((time.perf_counter() - sent_at.pop(tile, time.perf_counter())) * 1000)
             ok = error == QNetworkReply.NetworkError.NoError and mime.startswith('image/')
-            words = '' if ok else (reply.errorString() if error != QNetworkReply.NetworkError.NoError else
-                                   bytes(reply.peek(300)).decode('utf8', 'replace'))
             sent_at_done.add(tile)
-            journal.write('tiles', event='answered', tile=tile, ok=ok, ms=ms, mime=mime,
-                          attempt=self.attempts.get(tile, 0), words=words[:200],
+            journal.write('tiles', event='answered', tile=tile, ok=ok, ms=ms, image=mime.startswith('image/'),
+                          attempt=self.attempts.get(tile, 0), network_error=error.value,
                           wanted=self.wanted is None or tile in self.wanted)
         original_done(self, reply)
     L._done = done
 
-    def decode_run(self):
-        """The decoder's steps written one by one: which one stays (R539)."""
-        import threading
-        from PySide6.QtGui import QImage
-        journal.write('tiles', event='decode-begin', tile=self.tile, thread=threading.get_ident())
-        image = QImage(str(self.path))
-        journal.write('tiles', event='decode-image', tile=self.tile, null=image.isNull())
-        self.signals.done.emit(self.tile, image)
-        journal.write('tiles', event='decode-emitted', tile=self.tile)
     if os.environ.get('TOUR_DECODE_STEPS'):
-        plan_tiles._Decode.run = decode_run
+        import threading
+        from meridiana.gui.backend import plan_decode
 
-    original_retry = L._retry
+        original_read = plan_decode.read_cached
+        original_run = plan_decode.ReadTile.run
 
-    def retry(self, tile):
-        journal.write('tiles', event='retried', tile=tile, attempt=self.attempts.get(tile, 0))
-        original_retry(self, tile)
-    L._retry = retry
+        def read_cached(path):
+            image = original_read(path)
+            journal.write('tiles', event='decode-image', thread=threading.get_ident(), null=image.isNull())
+            return image
+
+        def decode_run(self):
+            thread = threading.get_ident()
+            journal.write('tiles', event='decode-begin', tile=self.tile, thread=thread)
+            original_run(self)
+            journal.write('tiles', event='decode-emitted', tile=self.tile, thread=thread)
+
+        plan_decode.read_cached = read_cached
+        plan_decode.ReadTile.run = decode_run
 
     # No method of the loader that a worker's signal reaches is replaced: a replaced _decoded stopped the decoders
     # (07/11/2026, the first tours: the queued call never came and the next emit stayed). The loader's own signals

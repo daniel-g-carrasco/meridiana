@@ -34,28 +34,35 @@ Surface {
 
     function button(tool) { return tool && tool.item !== undefined && tool.item !== null ? tool.item : tool }
     function stays(tool) { return tool && tool.toolRank !== undefined && tool.visible }
-    function along(tool, across) { return Math.ceil(across ? tool.implicitWidth : tool.implicitHeight) }
-    // the lengths of the tools kept, along the row (across) or the column: the frame, the tools, a hair between two
+    // A Loader with toolCompactMenu swaps its split and square buttons with the bar's orientation.
+    // Measure both layouts from the kit metrics so the choice never depends on which button is loaded.
+    function extent(tool, vertical, crossAxis = false) {
+        const width = crossAxis ? vertical : !vertical
+        if (tool.toolCompactMenu === true)
+            return Math.ceil(ControlMetrics.viewButton + (width && !vertical ? ControlMetrics.viewArrow : 0))
+        return Math.ceil(width ? tool.implicitWidth : tool.implicitHeight)
+    }
+    // the lengths of the tools kept, along the row or the column: the frame, the tools, a hair between two
     // tools and one more between two groups, and «…» when something is left out
-    function measure(units, kept, across, withMore) {
+    function measure(units, kept, vertical, withMore) {
         let total = 2 * root.inset, count = 0, previous = null
         for (const unit of units) {
             if (!kept.has(unit)) continue
             for (const tool of unit.tools) {
                 if (previous) total += root.gap + (previous.toolGroup !== tool.toolGroup ? root.rule + root.gap : 0)
-                total += root.along(tool, across)
+                total += root.extent(tool, vertical)
                 previous = tool
                 count++
             }
         }
-        if (withMore) total += (previous ? 2 * root.gap + root.rule : 0) + root.along(more, across)
+        if (withMore) total += (previous ? 2 * root.gap + root.rule : 0) + root.extent(more, vertical)
         return {total, count}
     }
-    function best(units, ranked, room, across, menuOnly) {
+    function best(units, ranked, room, vertical, menuOnly) {
         for (let k = units.length; k >= 0; k--) {
             const kept = new Set(ranked.slice(0, k))
             const left = k < units.length || menuOnly
-            const size = measure(units, kept, across, left)
+            const size = measure(units, kept, vertical, left)
             if (size.total <= room || k === 0) return {kept, count: size.count, left}
         }
     }
@@ -74,8 +81,8 @@ Surface {
             }
         }
         const ranked = units.slice().sort((a, b) => a.rank - b.rank || a.order - b.order)
-        const row = best(units, ranked, roomWidth, true, menuOnly.length > 0)
-        const column = best(units, ranked, roomHeight, false, menuOnly.length > 0)
+        const row = best(units, ranked, roomWidth, false, menuOnly.length > 0)
+        const column = best(units, ranked, roomHeight, true, menuOnly.length > 0)
         const vertical = column.count > row.count
         const chosen = vertical ? column : row
         const placed = [], stowed = [], rules = []
@@ -88,8 +95,8 @@ Surface {
                     if (previous.toolGroup !== tool.toolGroup) { rules.push(at); at += rule + gap }
                 }
                 placed.push({tool, at})
-                at += along(tool, !vertical)
-                thickness = Math.max(thickness, along(tool, vertical))
+                at += extent(tool, vertical)
+                thickness = Math.max(thickness, extent(tool, vertical, true))
                 previous = tool
             }
         }
@@ -104,8 +111,8 @@ Surface {
         if (chosen.left) {
             if (previous) { at += gap; rules.push(at); at += rule + gap }
             moreAt = at
-            at += along(more, !vertical)
-            thickness = Math.max(thickness, along(more, vertical))
+            at += extent(more, vertical)
+            thickness = Math.max(thickness, extent(more, vertical, true))
         }
         const length = at + inset, side = thickness + 2 * inset
         return {vertical, placed, stowed, entries, rules, moreAt, width: vertical ? side : length, height: vertical ? length : side}

@@ -31,6 +31,7 @@ class DockingTest(unittest.TestCase):
         self.win.setFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.win.show()
         self.win.resize(1600, 960)
+        self.win.showPhase('plant')
         results, keys, _ = jobs.layout_of(self.host.bridge.session.project)
         self.host.bridge.accept_layout(0, results, keys)
         pump(100)
@@ -144,12 +145,19 @@ class DockingTest(unittest.TestCase):
         self.win = self.host.window
         self.win.setFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.win.show(); self.win.resize(1600, 960)
+        # This profile was saved by the placeholder window in Plant, which opens on the plan.
+        self.win.runCommand('view_both')
+        self.win.runCommand('focus_checks')
         controller = self.host.engine.incubationController()
         wait_for(lambda: controller.incubatingObjectCount() == 0, seconds=10)
         pump(300)
         self.workspace = item(self.win, 'workspace')
         scene, host = item(self.win, 'viewport3d'), item(self.win, 'view3dHost')
+        self.assertTrue(host.isVisible())
+        self.assertGreater(host.width(), 0)
+        self.assertGreater(host.height(), 0)
         before = (scene.width(), scene.height(), host.width(), host.height())
+        self.assertEqual(before[:2], before[2:])
         end = self.carry('checks', 100, 40)
         wait_for(lambda: self.workspace.property('dragTarget') is not None, seconds=2)
         pump(450)
@@ -331,7 +339,6 @@ class DockingTest(unittest.TestCase):
         pump(600)                       # the window's own arrangement after its resize (Workbench.arrange), done
         for zone, moved, front in (('bottom', 'rightPanel', 'checksPanel'), ('right', 'checksPanel', 'rightPanel')):
             with self.subTest(zone):
-                item(self.win, 'checksPanel').setProperty('opened', True)    # closed at the start in a low window
                 item(self.win, moved).setProperty('zone', zone)
                 QMetaObject.invokeMethod(self.workspace, 'arrangementChanged')
                 panel = item(self.win, front)

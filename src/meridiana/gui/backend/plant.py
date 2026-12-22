@@ -84,6 +84,7 @@ class PlantBackend(QObject):
     wiringChanged = Signal(object)
     drawRequested = Signal(int, int, int)
     showStringRequested = Signal(int)
+    checkRequested = Signal(int, int, str)
     calculateRequested = Signal()
     catalogRequested = Signal(str, int)
     favouritesChanged = Signal('QStringList')
@@ -472,9 +473,14 @@ class PlantBackend(QObject):
         self.builds.ask()
         self.notify('stateChanged')
 
-    def _present(self, state, _mark):
+    def _present(self, state, mark):
         self.state = state
         self._data = present(state, self.session.project)
+        if state.year:
+            _photo, _layouts, energy, _key = mark
+            source = getattr(energy.get("sim"), "weather_source", None)
+            if source and source.label:
+                self._data["weather_source"] = source.label
         if self._selected >= len(state.strings):
             self._selected = -1
         if not any(u.number == self._working for u in state.units):
@@ -838,6 +844,15 @@ class PlantBackend(QObject):
         self._working = unit
         self._chosen_input, self._unit_chosen = [], True
         self.selectionChanged.emit()
+
+    @Slot(int, int, str)
+    def revealCheck(self, unit, mppt, level):
+        if mppt == 0:
+            orphan = next((row for row in input_cards(self._data, unit) if row['mppt'] == 0), None)
+            if orphan is None:
+                return
+            unit = self._data['strings'][orphan['strings'][0]]['inverter']
+        self.checkRequested.emit(unit, mppt, level)
 
     @Slot(int, int)
     def selectInput(self, unit, mppt):

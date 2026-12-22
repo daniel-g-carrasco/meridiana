@@ -1,6 +1,7 @@
 """Vector symbols and checks' marks for Quick; all geometry stays in symbol_shapes."""
 
 from meridiana.app.interface import symbol_shapes
+from meridiana.core.rules.checks import LEVELS
 from meridiana.i18n import number
 
 
@@ -14,18 +15,15 @@ def symbol_record(name: str, dark: bool = False) -> dict:
                 signColour=colour if forbidden else symbol_shapes.LIGHT_SIGN, evenOdd=forbidden, dark=dark)
 
 
-WORST = ("fail", "warn", "info", "ok")          # core.rules.checks.LEVELS, the worst first
-
-
 def marks_summary(scene: list[dict]) -> dict:
     """The checks' marks from far, summed up on the site's drop (R714): the worst one's symbol and the number of
     checks of every mark; {} without marks."""
     if not scene:
         return {}
-    worst = min(scene, key=lambda m: WORST.index(m['level']) if m['level'] in WORST else len(WORST))
+    worst = min(scene, key=lambda m: LEVELS.index(m['level']) if m['level'] in LEVELS else len(LEVELS))
     count = sum(int(m.get('count') or 1) for m in scene)
     row = symbol_record(symbol_shapes.LEVEL.get(worst['level'], 'info'))
-    row.update(level=worst['level'], count=count, countText=number(count, 0))
+    row.update(level=worst['level'], target=worst['target'], count=count, countText=number(count, 0))
     return row
 
 

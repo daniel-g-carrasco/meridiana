@@ -9,7 +9,7 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from meridiana.core.model.model import Project
 from meridiana.gui.application import QuickWindow, create_app
 from quick.aiuti.differential import connected_fixture
-from quick.gestures import drag, item, mouse, point, pump
+from quick.gestures import drag, item, mouse, point, pump, wait_for
 
 PHASES = ('model', 'plant', 'production', 'consumption', 'economics', 'report')
 PANELS = {'left': 'leftPanel', 'right': 'rightPanel', 'bottom': 'checksPanel'}
@@ -44,6 +44,9 @@ def window(folder, proof=True):
 def prepare(host, phase):
     host.shell.trigger('phase_' + phase)
     root = host.window
+    # Checks now starts open only in Plant. Exercise its edge in every phase as before.
+    wait_for(lambda: root.property('phase') == phase)
+    root.runCommand('focus_checks')
     ws = item(root, 'workspace')
     ws.setProperty('leftExtent', 300)
     ws.setProperty('rightExtent', 340)

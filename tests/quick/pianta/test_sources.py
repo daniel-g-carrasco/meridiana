@@ -204,11 +204,11 @@ class SourceTests(unittest.TestCase):
     def test_qml_component_loads_with_complete_editor_fields(self):
         from PySide6.QtCore import QObject, QUrl
         from PySide6.QtQml import QQmlComponent, QQmlEngine
-        from meridiana.gui.backend.tokens import install_theme
+        from meridiana.gui.backend.controls import install_controls
         page, _store = self.page()
         engine = self.engine = QQmlEngine()
         QQmlEngine.setObjectOwnership(page, QQmlEngine.CppOwnership)
-        install_theme(engine)
+        install_controls(engine)
         self.addCleanup(engine.deleteLater)
         component = self.component = QQmlComponent(engine, QUrl.fromLocalFile(str(
             _setup.ROOT / "src/meridiana/gui/qml/Meridiana/Plan/MapSources.qml")))
@@ -236,11 +236,11 @@ class SourceWindowTests(unittest.TestCase):
         from PySide6.QtGui import QKeyEvent
         from PySide6.QtQuick import QQuickView
         from PySide6.QtTest import QSignalSpy, QTest
-        from meridiana.gui.backend.tokens import install_theme
+        from meridiana.gui.backend.controls import install_controls
         page, store = self.page()
         i18n.setup("it")
         self.view = view = QQuickView()
-        install_theme(view.engine(), {"theme": "light"})
+        install_controls(view.engine(), {"theme": "light"})
         warnings = []
         view.engine().warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
         view.setInitialProperties({"backend": page})
@@ -312,7 +312,7 @@ class SourceWindowTests(unittest.TestCase):
         self.assertEqual(secret.property("text"), "")
         self.assertNotIn("secret", json.dumps(page.choice()))
         photo("xyz-complete-light")
-        install_theme(view.engine(), {"theme": "dark"})
+        install_controls(view.engine(), {"theme": "dark"})
         photo("xyz-complete-dark")
         view.resize(480, 720)
         photo("xyz-narrow-dark")

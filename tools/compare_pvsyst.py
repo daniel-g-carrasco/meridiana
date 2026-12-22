@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from meridiana.data import catalog  # noqa: E402
+from meridiana.app import weather as weather_api  # noqa: E402
 from meridiana.core.energy import meteo  # noqa: E402
 from meridiana.core.energy.components import InverterSpec, ModuleSpec  # noqa: E402
 from meridiana.core.energy.pedigree import Source  # noqa: E402
@@ -182,7 +183,7 @@ def inputs(case: dict):
 def run(case: dict, cache: Path) -> dict:
     arrays, inverter, losses, horizon = inputs(case)
     site = case["site"]
-    m = scaled(meteo.typical_year(float(site["lat"]), float(site["lon"]), cache), case["monthly"]["rows"])
+    m = scaled(weather_api.typical_year(float(site["lat"]), float(site["lon"]), cache), case["monthly"]["rows"])
     sim = simulate(m, arrays, inverter, losses, horizon)
     chain = {c.key: c for c in sim.chain}
     area_node = {"ghi", "poa", "soiling"}

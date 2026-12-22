@@ -20,6 +20,7 @@ class ShellTasks(QObject):
     changed = Signal()
     showDialog = Signal(str)
     exportRequested = Signal(str)
+    epwRequested = Signal()
     variantDialog = Signal(str, str)
 
     def __init__(self, host):
@@ -44,6 +45,7 @@ class ShellTasks(QObject):
         openDraft='Open GitHub draft', copyDraft='Copy draft', environment='Include application and system versions',
         preview='Preview of the shared text',
         intro='Review this draft before sharing it. The browser opens a GitHub draft; you decide whether to submit it. Reports there are public.',
+        epw='Import weather from EPW', usePvgis='Use PVGIS', keepEpw='Keep EPW',
         csv='Export the hourly series', ifc='Export the model as IFC4',
         ifcAll='IFC4, the whole model (*.ifc)', ifcPlant='IFC4, the plant alone (*.ifc)',
         ifcOriginal="IFC, the plant added to the architect's model it came from (*.ifc)",
@@ -54,11 +56,17 @@ class ShellTasks(QObject):
 
     def bind(self):
         self.host.shell.variantRequested.connect(self.variantAction)
+        self.host.shell.register_menu_action('weather_settings',
+                                             lambda: self.host.plan.preferencesRequested.emit('privacy'))
+        self.host.shell.register_menu_action('weather_site', self.weather_site)
+        self.host.shell.register_menu_action('keep_epw', lambda: self.host.work.weather.keep_epw())
+        self.host.shell.register_menu_action('use_pvgis', lambda: self.host.work.weather.accept_pvgis())
         if 'files' in self.host.parts.installed:
             self.host.shell.register_command('new_variant', lambda: self.variantAction('new'))
         for command, handler in {
             'compare_variants': self.compare,
             'fetch_pvgis': self.fetch,
+            'import_epw': self.epwRequested.emit,
             'export_csv': lambda: self.export('csv'),
             'export_ifc': lambda: self.export('ifc'),
             'export_dxf': lambda: self.export('dxf'),
@@ -141,13 +149,38 @@ class ShellTasks(QObject):
         self._what = what if kind == 'dxf' else what if what in ('plant', 'original') else 'all'
         self.start(kind, str(path))
 
-    def fetch(self):
-        project = self.host.bridge.session.project
-        if not project.online_allowed('pvgis', self.host.cfg.network_pvgis):
-            self.tell(_('PVGIS is off in Settings > Privacy: computing with the weather already in the cache.'))
-            self.showDialog.emit('message')
+    @Slot(str)
+    def importEpw(self, url):
+        from .files import local_path
+
+        try:
+            path = local_path(url)
+        except ValueError as error:
+            self.host.shell.show_notice(str(error))
             return
-        self.start('climate')
+        self.host.work.weather.import_epw(path, self.host.shell.show_notice)
+
+    def fetch(self):
+        weather = self.host.work.weather
+        if weather is not None:
+            message = weather.fetch()
+            if message:
+                action = self.host.work.weatherSettings
+                self.host.shell.show_notice(message, 0, 'error-job', action)
+
+    def weather_site(self):
+        self.host.shell.trigger('phase_model')
+        self.host.bridge.session.select('site', '')
+        self.host.window.runCommand('focus_properties')
+
+    @Slot()
+    def noticeDetails(self):
+        # The full safe sentence is also available on a narrow status bar without hovering.
+        weather = self.host.work.weather
+        full = weather.error if weather and self.host.shell.noticeAction == 'fetch_pvgis' else ''
+        self._message = full or self.host.shell.notice
+        self.changed.emit()
+        self.showDialog.emit('message')
 
     def start(self, kind, target=''):
         if self._busy:
@@ -166,7 +199,6 @@ class ShellTasks(QObject):
                 self.tell(str(error))
                 return
         session = self.host.bridge.session
-        self._generation = session.generation
         self.temporary = tempfile.TemporaryDirectory(prefix='shell-job-', dir=self.host.bridge.cache)
         folder = Path(self.temporary.name)
         payload = (kind, session.photo(), session.known_layouts(), session.energy,
@@ -205,12 +237,6 @@ class ShellTasks(QObject):
                                              for i, s in enumerate(self.figures)})
                           for key, label, digits, better in compare.rows()]
             self.tell(_('All the variants are computed.'))
-        elif self._job == 'climate':
-            session = self.host.bridge.session
-            if session.generation == self._generation:
-                session.edit(_('Weather from PVGIS'), lambda p: setattr(p, 'climate', result['climate']))
-                self.host.bridge.recompute()
-            self.tell(_('Compute'))
         else:
             try:
                 self._export_stage.replace(self._export_target)
@@ -265,7 +291,6 @@ class ShellTasks(QObject):
 
 
 def work(folder):
-    from meridiana.data import atomic
     from meridiana import i18n
     from meridiana.app import jobs
     i18n.setup_as_window()
@@ -279,12 +304,6 @@ def work(folder):
             from meridiana.app.session import ProjectSession
             session = ProjectSession(project)
             result = {'figures': [session.variant_figures(project.to_json(), v['id'], cache) for v in project.variants]}
-        elif kind == 'climate':
-            from meridiana.core.energy import meteo
-            lat, lon = project.site.lat, project.site.lon
-            meteo.typical_year(lat, lon, cache, refresh=True)
-            meteo.horizon(lat, lon, cache, refresh=True)
-            result = {'climate': {name: atomic.read_json(meteo._cache_file(cache, name, lat, lon))[0] for name in ('tmy', 'horizon')}}
         else:
             # Export into the private job directory first. A cancelled export
             # never leaves a partial file beside the user's project.

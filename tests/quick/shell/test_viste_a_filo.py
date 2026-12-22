@@ -212,6 +212,27 @@ class FlushViews(unittest.TestCase):
         self.assertTrue(seen[200][0], 'a tall narrow plan: the column holds more than the row')
         self.assertEqual(seen[200][1:], (10, 0))
 
+    def test_column_keeps_row_thickness_and_the_background_menu(self):
+        bar = item(self.win, 'planViewBar')
+        self.share(420)
+        self.assertFalse(bar.property('vertical'))
+        thickness = bar.height()
+        self.share(200)
+        self.assertTrue(bar.property('vertical'))
+        self.assertEqual(bar.width(), thickness)
+        button = item(self.win, 'planView-background')
+        side = button.width()
+        self.assertEqual(side, button.height())
+        at = button.mapToScene(button.boundingRect().center())
+        click(self.app, self.win, at)
+        menu = item(self.win, 'backgroundMenu')
+        wait_for(lambda: menu.property('visible'), 3)
+        click(self.app, self.win, at)
+        wait_for(lambda: not menu.property('visible'), 3)
+        self.share(420)
+        self.assertFalse(bar.property('vertical'))
+        self.assertGreater(item(self.win, 'planView-background').width(), side)
+
     def test_scene_tools_cube_and_north(self):
         bar, cube, north = item(self.win, 'sceneToolbar'), item(self.win, 'viewCube'), item(self.win, 'sceneNorth')
         room = self.split.property('room')

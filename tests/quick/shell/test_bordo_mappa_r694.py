@@ -5,11 +5,12 @@ import unittest
 from pathlib import Path
 
 import _setup
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QObject, QPointF, QRectF
 
 from _fixtures import capannone
+from meridiana.core.rules.types import Item
 from meridiana.gui.application import QuickWindow, create_app
-from quick.gestures import drag, item, point, pump, wait_for
+from quick.gestures import click, drag, item, point, pump, wait_for, wait_for_layout
 from quick.aiuti.avvisi import real
 
 setUpModule = _setup.keep_global_state
@@ -19,6 +20,44 @@ class ViewMargins(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = create_app()
+
+    def reopen_from_status_counts(self, host, width, height):
+        win = host.window
+        checks = host.parts.controllers['checks']
+        checks.feed.leave(checks._came)
+        levels = ('fail', 'warn', 'info', 'ok')
+        checks.show_items([Item(level, 'layout', level, target=('building', 'b1')) for level in levels])
+        checks.setLevels(['warn'])
+        win.showPhase('production')
+        wait_for(lambda: win.property('phase') == 'production', 5)
+        panel = item(win, 'checksPanel')
+        buttons = [item(win, 'status-checks-' + level) for level in levels]
+        for narrow in (840, win.minimumWidth()):
+            win.resize(narrow, 640)
+            for index, button in enumerate(buttons):
+                with self.subTest(width=narrow, level=levels[index]):
+                    wait_for_layout(win)
+                    window = QRectF(0, 0, win.width(), win.height())
+                    right = 0
+                    for count in buttons:
+                        rect = count.mapRectToScene(count.boundingRect())
+                        self.assertTrue(count.isVisible() and count.isEnabled(), count.objectName())
+                        self.assertFalse(rect.isEmpty(), count.objectName())
+                        self.assertTrue(window.contains(rect), (count.objectName(), rect, window))
+                        self.assertGreaterEqual(rect.left(), right, count.objectName())
+                        right = rect.right()
+                    click(self.app, win, point(button))
+                    wait_for(panel.isVisible, 5)
+                    self.assertEqual(checks.currentIndex, index)
+                    self.assertEqual(win.property('phase'), 'production')
+                    self.assertIn('warn', checks.shownLevels)
+                    wait_for_layout(win)
+                    close = panel.findChild(QObject, 'cardClose')
+                    click(self.app, win, point(close))
+                    wait_for(lambda: not panel.isVisible(), 5)
+        win.showPhase('model')
+        win.resize(width, height)
+        wait_for(lambda: win.property('phase') == 'model', 5)
 
     def test_views_fill_the_card_after_resize_close_reopen_and_move(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -65,7 +104,9 @@ class ViewMargins(unittest.TestCase):
                         self.assertAlmostEqual(margin, 0, delta=0.01)
 
             try:
+                self.reopen_from_status_counts(host, 1600, 960)
                 for mode in ('plan', '3d', 'both'):
+                    win.runCommand('focus_checks')
                     win.setProperty('viewMode', mode)
                     pump(500)
                     measure(mode, 'initial')

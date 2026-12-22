@@ -24,14 +24,15 @@ from pathlib import Path
 import numpy as np
 
 from meridiana import __version__
-from meridiana.app import jobs, pipeline, sun_map_image, sun_map_store, weather_job
+from meridiana.app import jobs, sun_map_image, sun_map_store, weather_job, year_weather
 from meridiana.app.exchange import ifc_shade
 from meridiana.app.platform import log
 from meridiana.app.work import store
 from meridiana.app.work.job import GIB, Kind, Refused, mine
 from meridiana.core.compute import resources
 from meridiana.core.energy import irradiance_map as im
-from meridiana.core.energy import meteo, nearshade, system
+from meridiana.app import weather as weather_api
+from meridiana.core.energy import nearshade, system
 from meridiana.core.rules import registry
 from meridiana.i18n import N_, language
 
@@ -57,7 +58,7 @@ LEFT_OUT = "memory"
 KIND = Kind(name="sun_map", title=N_("Sun map"), run="meridiana.app.irradiance_job:run", where="process", processes=3,
             memory=2 * GIB, keep_warm=60.0, low_priority=True, on_change="restart",
             topics=("project:geometry", "project:subfields", "project:site", "project:energy", "project:variants",
-                    "layout"))
+                    "layout", "weather"))
 
 
 WEATHER = "weather"     # what a result says is missing: {"missing": WEATHER, "site": (lat, lon)}
@@ -140,26 +141,19 @@ def _project(request: dict, kept: dict):
 
 def _weather(project, folder: Path, kept: dict, network: bool = False):
     """(Meteo, Horizon or None) of the site, without the network: _Missing when it is not on this PC and may be
-    fetched, NoWeather when it may not (the year's rule, weather_job.refusal). The horizon as the year takes it
-    (pipeline.horizon_of): a horizon that cannot be read is left out, as the year leaves it."""
-    losses = system.losses_of(project)
-    climate, embedded = pipeline._embedded(project)
-    key = (project.site.lat, project.site.lon, str(folder), losses.use_horizon,
-           None if embedded is None else _digest((embedded, climate.get("horizon") if losses.use_horizon else None)))
+    fetched, NoWeather when it may not (weather_job.refusal). The map uses the same validated snapshot as the year."""
+    typical, far = year_weather.Weather().inputs(project, folder)
+    if typical is None:
+        why = weather_job.refusal(project, network)
+        if why:
+            raise NoWeather(weather_job.with_local(why, project, folder, False))
+        raise _Missing()
+    lat, lon = project.site.lat, project.site.lon
+    key = (lat, lon, year_weather.mark(typical, far))
 
     def make():
-        if not pipeline.weather_at_hand(project, folder):
-            why = weather_job.refusal(project, network)
-            if why:
-                raise NoWeather(why)
-            raise _Missing()
-        m = pipeline.weather_of(project, folder)
-        hor = None
-        if losses.use_horizon:
-            try:
-                hor = pipeline.horizon_of(project, folder, fetch=False)
-            except meteo.MeteoError as error:
-                log.complain("The sun map goes on without the horizon", error)
+        m = weather_api.typical_year(lat, lon, folder, embedded=typical.raw, network=False)
+        hor = weather_api.horizon(lat, lon, folder, embedded=far.raw, network=False) if far is not None else None
         return m, hor
     return _kept(kept, "weather", key, make)
 
@@ -295,7 +289,8 @@ def run(request: dict, ctx):
         if folder_store is not None and len(results) == len(kept["layouts"]):
             m, horizon = _weather(project, folder, kept, request.get("network", False))
             photo = request["photo"] | {"modified": None}
-            index_key = resources.fingerprint("sun-map-plan-1", __version__, im.VERSION, im.MINUTES, language(),
+            index_key = resources.fingerprint("sun-map-plan-2", __version__, im.VERSION, im.MINUTES, language(),
+                                              m.source.label,
                                               photo, shading, registry.identity(project),
                                               im.light_key(m, system.losses_of(project), horizon),
                                               [key for key, _layout in kept["layouts"].values()],
@@ -314,6 +309,7 @@ def run(request: dict, ctx):
     figures = modules_key(light, arrays) if arrays else None
     plan = plan_of(parts, step, light.day, figures)
     plan["external_shading"] = shading is not None
+    plan["weather_source"] = light.meteo.source.label
     ctx.partial(PLAN, plan)
     if index_key is not None and ctx.share[0] == 0:
         sun_map_store.save(folder_store, index_key, plan, parts)

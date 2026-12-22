@@ -1,32 +1,18 @@
-"""The weather of the site: a typical year from PVGIS (the European Commission's service, no key needed)
-and the profile of the far horizon. Both are kept raw inside the project and mirrored in the cache: once fetched,
-the project opens and computes without the network, and the source with its date stays in the pedigree.
+"""Weather model, solar time offsets, validation and provenance for local and PVGIS data.
 
-The typical year is asked without the horizon (usehorizon=0): the horizon is applied by Meridiana, as its
-own step of the loss chain, so the far shading shows as a loss and not as less sun. PVGIS gives the
-irradiance of each hour at a representative instant a few minutes after the full hour (the
-"irradiance_time_offset" of its metadata, about 0.18 h for SARAH-3): the sun is placed at that instant.
-
-When PVGIS 5.3 does not answer (on 22/10/2026 it answered "This url is blocked" from Daniel's office) the
-typical year and the horizon come from PVGIS 6, the new API of the same service (a beta, said in the
-source). Its hourly values are means of the hour that starts at their time stamp (checked against the clear
-sky: the best match), so the sun is placed half an hour later; it gives the direct normal and the global,
-and the diffuse is their difference.
+The application handles downloads in meridiana.app.weather. Timestamps are UTC.
 """
 
 from __future__ import annotations
 
-import json
 import math
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from meridiana.data import atomic
-from meridiana.i18n import _
+from meridiana.i18n import _, number
 from .pedigree import Source
 
 if TYPE_CHECKING:
@@ -34,9 +20,13 @@ if TYPE_CHECKING:
 
 PVGIS_URL = "https://re.jrc.ec.europa.eu/api/v5_3/"
 PVGIS6_URL = "https://photovoltaic-geographic-information-system.ec.europa.eu/api/v6/"
+EPW_VERSION = "epw"
+TMY_YEAR = 1990
+YEAR_HOURS = 8760
 COLUMNS = ("ghi", "dni", "dhi", "temp_air", "wind_speed", "pressure", "relative_humidity")
 MOVE_M = 250.0                    # below PVGIS's meaningful spatial resolution, no new download (R196)
-DATABASES = {"SARAH-3", "SARAH-2", "ERA5", "synthetic"}
+PVGIS_DATABASES = {"SARAH-3", "SARAH-2", "ERA5", "PVGIS-SARAH3", "PVGIS-SARAH2", "PVGIS-ERA5"}
+DATABASES = PVGIS_DATABASES | {"synthetic"}
 
 
 def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -45,36 +35,116 @@ def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 6371000.0 * 2 * math.asin(min(1.0, math.sqrt(h)))
 
 
+def _coordinates(lat, lon) -> tuple[float, float]:
+    lat, lon = float(lat), float(lon)
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ValueError
+    return lat, lon
+
+
+def _epw_site(meta) -> tuple[float, float]:
+    site = meta["site"]
+    if not isinstance(site, (list, tuple)) or len(site) != 2:
+        raise ValueError
+    return _coordinates(*site)
+
+
+def _public_station_id(value) -> str:
+    """Only numeric station identifiers are carried over, never free text from the file."""
+    if (isinstance(value, str) and len(value) in (5, 6) and value.isascii() and value.isdecimal()
+            and value not in {"00000", "000000", "99999", "999999"}):
+        return value
+    return ""
+
+
+def is_epw(raw: dict | None) -> bool:
+    """Identify an embedded EPW record; use usable() to check its selected site."""
+    meta = raw.get("meta") if isinstance(raw, dict) else None
+    return isinstance(meta, dict) and meta.get("version") == EPW_VERSION
+
+
+def station_backup(raw: dict | None) -> bool:
+    """A downloaded station year is temporary. An imported file is a deliberate choice."""
+    return is_epw(raw) and raw["meta"].get("provider") == "OneBuilding"
+
+
 def usable(raw: dict | None, lat: float, lon: float, kind: str = "tmy") -> bool:
     """Whether embedded or cached data still belong to this site and a database Meridiana knows."""
     if not isinstance(raw, dict):
         return False
     try:
         if kind == "tmy":
-            inputs = raw["meta"]["inputs"]
+            meta = raw["meta"]
+            inputs = meta["inputs"]
             place = inputs["location"]
+            station = _coordinates(place["latitude"], place["longitude"])
+            site = _coordinates(lat, lon)
+            if is_epw(raw):
+                return _epw_site(meta) == site
             metadata = inputs.get("meteo_data", {})
+            if not isinstance(metadata, dict):
+                return False
             databases = {metadata.get("radiation_db"), metadata.get("meteo_db")} - {None}
-            return (distance_m(float(place["latitude"]), float(place["longitude"]), lat, lon) <= MOVE_M
-                    and bool(databases) and databases <= DATABASES)
+            return distance_m(*station, *site) <= MOVE_M and bool(databases) and databases <= DATABASES
         return True
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         return False
-
-
-def capture(project, cache_dir: Path) -> None:
-    """Put the site's downloaded raw data in the project, so the file is autonomous (R150, R196)."""
-    climate = dict(getattr(project, "climate", {}) or {})
-    for kind in ("tmy", "horizon"):
-        path = _cached_path(cache_dir, kind, project.site.lat, project.site.lon)
-        if path is not None:
-            raw, _notice = atomic.read_json(path)
-            climate[kind] = raw
-    project.climate = climate
 
 
 class MeteoError(Exception):
     """The weather could not be had: no network, the service refused, a damaged cache."""
+
+
+class ServiceUnavailable(MeteoError):
+    """The service is behind the Commission's maintenance page."""
+
+
+class RedirectRejected(MeteoError):
+    """An unexpected redirect stops the attempt without another request."""
+
+    def __init__(self, status):
+        super().__init__(f"HTTP {status}")
+
+
+class CacheWriteError(MeteoError):
+    """A validated response could not be stored."""
+
+
+class FetchError(MeteoError):
+    """Safe diagnostics only: never retain the request or the service's reply."""
+
+    def __init__(self, *attempts):
+        self.attempts = attempts
+        self.redirect_rejected = any(reason.startswith("HTTP 3") for _, reason in attempts)
+        super().__init__("; ".join(f"PVGIS {version}: {reason.upper()}" for version, reason in attempts))
+
+
+def _check_data(raw):
+    values = {column: np.asarray(raw["columns"][column], dtype=float) for column in COLUMNS}
+    if any(v.shape != (YEAR_HOURS,) or not np.isfinite(v).all() for v in values.values()):
+        raise ValueError
+    meta = raw["meta"]
+    location = meta["inputs"]["location"]
+    if (not all(math.isfinite(float(location[key])) for key in ("latitude", "longitude", "elevation"))
+            or not math.isfinite(float(location.get("irradiance_time_offset", 0.0)))
+            or not isinstance(meta["inputs"].get("meteo_data", {}), dict)
+            or not isinstance(raw["fetched"], str)):
+        raise ValueError
+    if is_epw(raw):
+        _epw_site(meta)
+        _coordinates(location["latitude"], location["longitude"])
+        minutes = meta["utc_offset_minutes"]
+        if type(minutes) is not int or not -720 <= minutes <= 840:
+            raise ValueError
+    return values
+
+
+def tmy_usable(raw):
+    try:
+        _check_data(raw)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+    return True
 
 
 @dataclass
@@ -157,10 +227,44 @@ def _cached_path(cache_dir: Path, kind: str, lat: float, lon: float) -> Path | N
 
 
 def _tmy_source(meta: dict) -> Source:
-    inputs = meta.get("inputs", {}) if isinstance(meta, dict) else {}
+    version = meta.get("version")
+    inputs = meta.get("inputs", {})
+    if version == EPW_VERSION:
+        station = inputs["location"]
+        distance = distance_m(*_coordinates(station["latitude"], station["longitude"]), *_epw_site(meta))
+        station_id = _public_station_id(meta.get("station_id"))
+        if station_backup({"meta": meta}):
+            # The public catalogue also assigns alphanumeric codes. Never echo an arbitrary file label.
+            code = meta.get("catalog_station", station_id)
+            name = "EPW OneBuilding TMYx"
+            if _public_station_id(code) or (
+                    isinstance(code, str) and len(code) == 6 and code.isascii() and code.isalnum()
+                    and code.isupper() and any(c.isdigit() for c in code)):
+                name += " " + code
+        else:
+            name = _("EPW station {id}").format(id=station_id) if station_id else _("EPW weather station")
+        year = meta.get("period_year")
+        span = meta.get("period")
+        if (isinstance(span, list) and len(span) == 2 and all(type(n) is int for n in span)
+                and 1 <= span[0] <= span[1] <= 9999):
+            period = f"{span[0]}-{span[1]}"
+        elif type(year) is int and 1 <= year <= 9999:
+            period = _("January to December {year}, as declared in the file").format(year=year)
+        else:
+            period = _("January to December, source years unspecified")
+        label = _("{station}, {period}, {distance} km from the site").format(
+            station=name, period=period, distance=number(distance / 1000, 1))
+        return Source("data", label)
     md = inputs.get("meteo_data", {})
+    databases = {md.get("radiation_db"), md.get("meteo_db")} - {None}
+    if version == "synthetic" or "synthetic" in databases:
+        return Source("data", _("synthetic typical weather year"))
+    legacy_pvgis = (version is None and bool(databases) and databases <= PVGIS_DATABASES
+                    and (bool(meta.get("months_selected")) or databases != {"ERA5"}))
+    if version not in ("5.3", "6") and not legacy_pvgis:
+        return Source("data", _("Local typical weather year"))
     years = f"{md.get('year_min', '?')}-{md.get('year_max', '?')}"
-    if meta.get("version") == "6":
+    if version == "6":
         label = _("PVGIS 6 (beta), typical year from {radiation} + {weather}, months of {years}").format(
             radiation=md.get("radiation_db", "?"), weather=md.get("meteo_db", "?"), years=years)
         return Source("data", label, PVGIS6_URL + "meteorological/typical-meteorological-year")
@@ -172,133 +276,28 @@ def _tmy_source(meta: dict) -> Source:
 def _from_cache(raw: dict) -> Meteo:
     import pandas as pd
     try:
-        index = pd.date_range("1990-01-01 00:00", periods=8760, freq="h", tz="UTC")
-        data = pd.DataFrame({c: np.asarray(raw["columns"][c], dtype=float) for c in COLUMNS}, index=index)
+        values = _check_data(raw)
         meta = raw["meta"]
         loc = meta["inputs"]["location"]
-        return Meteo(data=data, latitude=float(loc["latitude"]), longitude=float(loc["longitude"]),
+        origin = pd.Timestamp(year=TMY_YEAR, month=1, day=1, tz="UTC")
+        lat, lon = float(loc["latitude"]), float(loc["longitude"])
+        if is_epw(raw):
+            lat, lon = _epw_site(meta)
+            origin += pd.Timedelta(minutes=(-meta["utc_offset_minutes"]) % 60)
+        index = pd.date_range(origin, periods=YEAR_HOURS, freq="h")
+        data = pd.DataFrame(values, index=index)
+        return Meteo(data=data, latitude=lat, longitude=lon,
                      elevation=float(loc["elevation"]), time_offset_h=float(loc.get("irradiance_time_offset", 0.0)),
                      source=_tmy_source(meta), fetched=raw["fetched"])
-    except (KeyError, TypeError, ValueError) as error:
-        raise MeteoError(f"damaged weather cache: {error}") from error
-
-
-def typical_year(lat: float, lon: float, cache_dir: Path, refresh: bool = False, timeout: float = 60,
-                 embedded: dict | None = None) -> Meteo:
-    """The PVGIS typical year of the site, from the project, the cache or the service."""
-    if embedded is not None:
-        return _from_cache(embedded)
-    path = _cache_file(cache_dir, "tmy", lat, lon)
-    near = None if refresh else _cached_path(cache_dir, "tmy", lat, lon)
-    if near is not None:
-        try:
-            raw, _notice = atomic.read_json(near)
-            return _from_cache(raw)
-        except (OSError, ValueError, MeteoError):
-            pass                                  # fetched again below
-    import requests
-    from .dependencies import load_pvlib
-    get_pvgis_tmy = load_pvlib().iotools.get_pvgis_tmy
-    try:
-        data, meta = get_pvgis_tmy(lat, lon, usehorizon=False, url=PVGIS_URL, timeout=timeout, coerce_year=1990)
-    except requests.RequestException as error:
-        try:
-            data, meta = _tmy_v6(lat, lon, timeout)
-        except (requests.RequestException, MeteoError, KeyError, TypeError, ValueError) as error6:
-            raise MeteoError(f"PVGIS 5.3: {error}; PVGIS 6: {error6}") from error6
-    if len(data) != 8760 or any(c not in data.columns for c in COLUMNS):
-        raise MeteoError(f"PVGIS answered {len(data)} hours with columns {list(data.columns)}")
-    raw = {"meta": meta, "fetched": date.today().isoformat(),
-           "columns": {c: [round(float(v), 3) for v in data[c].to_numpy()] for c in COLUMNS}}
-    atomic.write_json(path, raw, keep_backup=False)
-    return _from_cache(json.loads(json.dumps(raw)))
-
-
-def _get_json(url: str, params: dict, timeout: float):
-    import requests
-    r = requests.get(url, params=params, timeout=timeout,
-                     headers={"User-Agent": "Meridiana (PV design; https://github.com/daniel-g-carrasco/meridiana)"})
-    r.raise_for_status()
-    return r.json()
-
-
-def _tmy_v6(lat: float, lon: float, timeout: float) -> tuple[pd.DataFrame, dict]:
-    """The typical year from PVGIS 6, as PVGIS 5.3 gives it: 8760 hours of 1990 in UTC, the columns of
-    COLUMNS, and metadata saying where it came from and that the sun belongs half an hour later."""
-    import pandas as pd
-    from .dependencies import load_pvlib
-    pvlib = load_pvlib()
-    raw = _get_json(PVGIS6_URL + "meteorological/typical-meteorological-year",
-                    {"latitude": lat, "longitude": lon}, timeout)
-    tmy = raw["typical_meteorological_year"]
-    names = {"ghi": "mean_global_horizontal_irradiance", "dni": "mean_direct_normal_irradiance",
-             "temp_air": "mean_dry_bulb_temperature", "wind_speed": "mean_wind_velocity",
-             "pressure": "mean_surface_pressure", "relative_humidity": "mean_relative_humidity"}
-    stamps = pd.to_datetime(tmy[names["ghi"]]["time"])
-    frame = pd.DataFrame({c: np.asarray(tmy[k]["values"], dtype=float) for c, k in names.items()})
-    frame["month"], frame["day"], frame["hour"] = stamps.month, stamps.day, stamps.hour
-    frame = frame[~((frame.month == 2) & (frame.day == 29))].sort_values(["month", "day", "hour"])
-    index = pd.date_range("1990-01-01 00:00", periods=8760, freq="h", tz="UTC")
-    if len(frame) != 8760:
-        raise MeteoError(f"PVGIS 6 answered {len(frame)} hours")
-    data = frame[list(names)].set_axis(index).interpolate(limit=3).fillna(0.0)
-    elevation = float(_get_json(PVGIS6_URL + "topography/elevation", {"latitude": lat, "longitude": lon},
-                                timeout).get("elevation", 0.0))
-    sun = pvlib.solarposition.get_solarposition(index + pd.Timedelta(minutes=30), lat, lon, altitude=elevation)
-    cos_z = np.clip(np.cos(np.radians(sun.zenith.to_numpy())), 0.0, None)
-    data["dni"] = np.clip(data.dni.to_numpy(), 0.0, None)
-    data["ghi"] = np.clip(data.ghi.to_numpy(), 0.0, None)
-    data["dhi"] = np.clip(data.ghi.to_numpy() - data.dni.to_numpy() * cos_z, 0.0, data.ghi.to_numpy())
-    years = [int(y) for y in (raw.get("source_years") or {}).values()] or [0]
-    meta = {"version": "6", "inputs": {
-        "location": {"latitude": lat, "longitude": lon, "elevation": elevation, "irradiance_time_offset": 0.5},
-        "meteo_data": {"radiation_db": "SARAH-3", "meteo_db": "ERA5", "year_min": min(years), "year_max": max(years)}}}
-    return data[list(COLUMNS)], meta
-
-
-def horizon(lat: float, lon: float, cache_dir: Path, refresh: bool = False, timeout: float = 30,
-            embedded: dict | None = None) -> Horizon:
-    """The far horizon seen from the site, from the project, the cache or PVGIS."""
-    path = _cache_file(cache_dir, "horizon", lat, lon)
-    raw = embedded
-    near = None if refresh or raw is not None else _cached_path(cache_dir, "horizon", lat, lon)
-    if raw is None and near is not None:
-        try:
-            raw, _notice = atomic.read_json(near)
-        except (OSError, ValueError):
-            raw = None
-    if raw is None:
-        import requests
-        from .dependencies import load_pvlib
-        get_pvgis_horizon = load_pvlib().iotools.get_pvgis_horizon
-        try:
-            series, _meta = get_pvgis_horizon(lat, lon, url=PVGIS_URL, timeout=timeout)
-            raw = {"fetched": date.today().isoformat(), "azimuth": [float(a) for a in series.index],
-                   "elevation": [float(e) for e in series.to_numpy()]}
-        except requests.RequestException as error:
-            try:
-                profile = _get_json(PVGIS6_URL + "topography/horizon-profile",
-                                    {"latitude": lat, "longitude": lon, "angle_output_units": "Degrees"},
-                                    timeout)["horizon_profile"]
-                raw = {"fetched": date.today().isoformat(), "version": "6",
-                       "azimuth": [float(a) for a in profile["azimuth"]],
-                       "elevation": [float(e) for e in profile["horizon_height"]]}
-            except (requests.RequestException, KeyError, TypeError, ValueError) as error6:
-                raise MeteoError(f"PVGIS 5.3: {error}; PVGIS 6: {error6}") from error6
-        atomic.write_json(path, raw, keep_backup=False)
-    az, el = _horizon_angles(raw)
-    if raw.get("version") == "6":
-        return Horizon(az, el, Source("data", _("PVGIS 6 (beta), horizon from the terrain model, fetched {date}").format(
-            date=raw["fetched"]), PVGIS6_URL + "topography/horizon-profile"))
-    return Horizon(az, el, Source("data", _("PVGIS 5.3, horizon from the terrain model, fetched {date}").format(
-        date=raw["fetched"]), PVGIS_URL + "printhorizon"))
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise MeteoError(_("The cached PVGIS data are damaged.")) from None
 
 
 def _horizon_angles(raw):
     try:
         az, el = np.asarray(raw["azimuth"], float), np.asarray(raw["elevation"], float)
-    except (KeyError, TypeError, ValueError) as error:
-        raise MeteoError(_("damaged horizon profile")) from error
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise MeteoError(_("damaged horizon profile")) from None
     if ("fetched" not in raw or az.ndim != 1 or az.shape != el.shape or az.size < 2
             or not (np.isfinite(az).all() and np.isfinite(el).all())):
         raise MeteoError(_("damaged horizon profile"))

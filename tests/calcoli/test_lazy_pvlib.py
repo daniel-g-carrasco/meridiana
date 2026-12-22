@@ -20,7 +20,8 @@ class ConcurrentImport(unittest.TestCase):
             from pathlib import Path
             from types import SimpleNamespace
             import requests
-            from meridiana.core.energy import meteo, stringing
+            from meridiana.app import weather as weather_api
+            from meridiana.core.energy import stringing
 
             assert 'pvlib' not in sys.modules
             root_entered = threading.Event()
@@ -48,17 +49,22 @@ class ConcurrentImport(unittest.TestCase):
                         return spec
             sys.meta_path.insert(0, Finder())
             errors, values = [], []
-            class NetworkReached(Exception):
-                pass
-            def no_network(*args, **kwargs):
-                raise NetworkReached()
-            requests.get = no_network
+            # Exercise the actual delayed pvlib import, now after the HTTP response has been checked.
+            import gzip
+            def recorded(*args, **kwargs):
+                reply = requests.Response()
+                reply.status_code = 200
+                reply._content_consumed = True
+                reply._content = gzip.decompress(Path(sys.argv[1]).read_bytes())
+                reply.headers["Content-Type"] = "application/json"
+                return reply
+            requests.get = recorded
             def weather():
                 try:
                     with tempfile.TemporaryDirectory() as directory:
-                        meteo.typical_year(45, 9, Path(directory))
-                except NetworkReached:
-                    values.append('weather')
+                        year = weather_api.typical_year(45.5226, 9.03, Path(directory))
+                        assert len(year.data) == 8760
+                        values.append('weather')
                 except BaseException as error:
                     errors.append(repr(error))
             def sizing():
@@ -80,7 +86,8 @@ class ConcurrentImport(unittest.TestCase):
             print('concurrent imports passed')
         ''')
         env = {**os.environ, "PYTHONPATH": str(_setup.ROOT / "src")}
-        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+        sample = _setup.REFERENCES / 'pvgis53-tmy-rho.json.gz'
+        out = subprocess.run([sys.executable, "-c", code, str(sample)], capture_output=True, text=True,
                              env=env, timeout=50, check=False)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("concurrent imports passed", out.stdout)

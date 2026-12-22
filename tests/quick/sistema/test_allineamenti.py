@@ -40,6 +40,7 @@ def run_case(test, theme, scale, group='geometry'):
 def survey():
     os.environ['MERIDIANA_WORKERS'] = '1'
     import numpy as np
+    from PySide6.QtCore import QObject
     from shiboken6 import isValid
     from _fixtures import inverter_record, mixed
     from meridiana.app import jobs, pipeline
@@ -166,6 +167,13 @@ def survey():
                     if category == 'truncated':
                         if '/checks-row-' in name or '/reportOutline:' in name or '/mapCredit:' in name:
                             reason = 'Compact summary: full text in the details, outline tooltip or map attribution.'
+                        elif any(tag in name for tag in ('/weather-source-badge:', '/meteoState:', '/statusHint:')):
+                            # Compact bars may elide only if their tooltip actually contains this text.
+                            owner = a if a.objectName() == 'statusHint' else a.parentItem()
+                            full = str(a.property('text'))
+                            if any(tip.inherits('QQuickToolTip') and full in str(tip.property('text'))
+                                   for tip in owner.children()):
+                                reason = 'Full text available in the tooltip of the compact control.'
                         elif any('/editor:' + key + ':' in name for key in ('fire.activity', 'module', 'profile', 'zone')) \
                                 or '/editor:thermal.' in name:
                             reason = 'Selected value is fully readable in the opened choice; widening needs a design choice.'
@@ -301,13 +309,14 @@ def survey():
                         panel.setProperty('opened', True)
                     scroll_pages(f'{theme}/{phase}')
                     if phase == 'model':
-                        from PySide6.QtCore import QObject
                         win.setProperty('menuOpen', True)
                         pump(200)
-                        objects = [*win.findChildren(QObject),
-                                   *(child for n in items(win.contentItem()) for child in n.children())]
-                        menus = list({n.objectName(): n for n in objects
-                                      if n.objectName().startswith('mainMenuPopup_')}.values())
+                        # Query each button by name. A broad QObject scan can wrap visual children
+                        # as plain QObjects before PySide has walked the Quick tree.
+                        buttons = [n for n in items(win.contentItem()) if n.objectName().startswith('mainMenu_')]
+                        menus = [n.findChild(QObject, 'mainMenuPopup_' + n.objectName().removeprefix('mainMenu_'))
+                                 for n in buttons]
+                        assert all(menus), 'each menu button must own its popup'
                         assert menus, 'the actual main menus are present'
                         for menu in menus:
                             menu.open()

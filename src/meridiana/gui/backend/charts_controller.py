@@ -43,6 +43,14 @@ def _pages(result):
         basis = charts_data.calculation_basis(result['basis'])
         for page in pages.values():
             page['basis'] = basis
+    source = getattr(sim, "weather_source", None)
+    if source and source.label:
+        context = result.get("context")
+        if getattr(context, "production_kwh", None) is not None and not pages["consumption"]["empty"]:
+            pages["consumption"]["weather_source"] = source.label
+        for kind in ("production", "economics"):
+            if not pages[kind]["empty"]:
+                pages[kind]["weather_source"] = source.label
     return pages
 
 

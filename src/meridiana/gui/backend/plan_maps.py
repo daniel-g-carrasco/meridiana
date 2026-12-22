@@ -11,7 +11,7 @@ from meridiana.app.maps import tiles, worldmap
 from meridiana.app.interface import view_colours
 from meridiana.i18n import _
 
-FAR_MPP, NEAR_MPP = 2000.0, 1500.0
+FAR_MPP, NEAR_MPP, WORLD_MPP = 2000.0, 1500.0, 250.0
 FAILOVER_THRESHOLD, FAILOVER_COOLDOWN = 3, 180.0
 # R540, never a bare band: under the view's tiles lies a backdrop two zooms coarser over three times the view (a view
 # more on every side, about half the tiles of the view itself), and a tile still on its way is stood in for by the
@@ -107,6 +107,31 @@ def world_geometry(origin, equal_earth):
                 border=view_colours.WORLD['border'], label=view_colours.WORLD['label'])
 
 
+def map_block(project, configured):
+    if project.online_allowed('tiles', configured):
+        return ''
+    return 'project' if configured else 'settings'
+
+
+def map_refusal(reason):
+    if reason == 'project':
+        return _('This project needs online map consent in Site Properties.')
+    if reason == 'offline':
+        return _('Offline. This part of the map is not on this PC.')
+    return _('The map servers are switched off in Settings > Privacy.')
+
+
+def tile_problem(reason):
+    """No server text here. It can contain a signed URL, a key or the tile coordinates."""
+    if reason == 'connection':
+        return _('No connection to the map network.')
+    if reason == 'invalid':
+        return _('The map service returned an invalid image.')
+    if reason == 'no key':
+        return _('This map source needs a key.')
+    return _('The map service is unavailable.')
+
+
 class PlanMaps:
     """The designer's choice stays separate from the available source and its transient failures."""
 
@@ -127,10 +152,16 @@ class PlanMaps:
         self.choose()
 
     def set_catalogue(self, custom_sources):
+        before = self.sources
         self.sources = tiles.catalogue(custom_sources)
-        self.loaded.clear()
-        self.unavailable.clear()
-        self.choose()
+        replaced = {key for key, old in before.items()
+                    if key not in self.sources or self.sources[key].cache_name != old.cache_name}
+        for images in (self.loaded, self.under):
+            for tile in list(images):
+                if tile[0] in replaced:
+                    del images[tile]
+        self.retry()
+        return replaced
 
     def set_source(self, choice):
         self.choice = choice
@@ -155,6 +186,8 @@ class PlanMaps:
             key = self._replacement(key)
         elif key == self.fallback_from:
             self.fallback_from = ''
+        chosen = self.sources.get(self.choice)
+        self.outside = bool(chosen and not chosen.covers(self.origin.lon, self.origin.lat))
         if self.source != key:
             self.failures.clear()
         self.source = key
@@ -178,6 +211,9 @@ class PlanMaps:
         view_zoom = tiles.zoom_for(self.mpp / self.dpr, self.origin.lat, source.last_zoom)
         z = max(source.min_zoom, view_zoom)
         far = view_zoom < source.min_zoom       # R539: coarser than the source has: its nearest level, near the site
+        # A pan can leave the coverage of the source chosen for the site.
+        if (source.area or source.bbox) and not source.covers(*self.origin.to_lonlat((w + e) / 2, (s + n) / 2)):
+            self.outside = True
         self.wanted = self._cover(self.bounds, z, limit=FAR_PHOTO_TILES if far else 400)
         # Around: half a view further on each side at this zoom, and the zoom above over the view (one step out):
         # a pan or a zoom out finds them in memory. Zooming in asks four times the tiles: not fetched in advance.
@@ -258,7 +294,7 @@ class PlanMaps:
 
     @property
     def attribution(self):
-        if self.equal_earth or (self.mpp >= 250 and not self.loaded):
+        if self.equal_earth or (self.mpp >= WORLD_MPP and not self.loaded):
             return 'Natural Earth'
         # During replacement every still visible mosaic retains its legal credit.
         keys = list(dict.fromkeys([tile[0] for tile in self.loaded] + [tile[0] for tile in self.under]
@@ -270,9 +306,39 @@ class PlanMaps:
         if not self.fallback_from:
             return ''
         old, new = self.sources.get(self.fallback_from), self.sources.get(self.source)
-        return _('{failed} is not reachable: using {replacement}.').format(
+        return _('Using {replacement}. {failed} is unavailable.').format(
             failed=tiles.display_name(old) if old else self.fallback_from,
             replacement=tiles.display_name(new) if new else _('No background'))
+
+    def notice(self, blocked_by, failure, area_incomplete=False):
+        """One message for the view. A missing tile outside it never interrupts the drawing."""
+        def offer(kind='', text='', action='', label=''):
+            return dict(kind=kind, text=text, action=action, label=label)
+
+        if self.choice == tiles.NONE or self.equal_earth:
+            return offer()
+        if self.outside or (not self.wanted and not self.fallback_from and self.mpp < WORLD_MPP):
+            return offer('coverage', _('The chosen map does not cover this site.'), 'choose')
+        missing = self.wanted - self.loaded.keys()
+        if missing and blocked_by:
+            if blocked_by == 'offline':
+                return offer('offline', map_refusal(blocked_by), 'choose')
+            if blocked_by == 'project':
+                return offer('project', _('Reserved project. Map missing locally. Online maps share the area in view.'),
+                             'allow', _('Allow maps for this project')) | {'compact': _('Allow maps')}
+            return offer('settings', _('Online maps are off in Settings. Map missing locally.'), 'privacy', _('Privacy'))
+        if self.fallback_from or self.failures:
+            kind = failure or 'service'
+            if kind == 'no key':
+                return offer(kind, tile_problem(kind), 'maps', _('Map sources'))
+            replaced = bool(self.fallback_from and self.source != tiles.NONE and kind == 'service')
+            text = self.fallback_message if replaced else tile_problem(kind)
+            return offer(kind, text, 'retry', _('Retry')) | {'replaced': replaced}
+        if area_incomplete and not blocked_by:
+            return offer('area', _('The offline map is incomplete. Download the missing tiles.'), 'retry', _('Retry'))
+        if missing and self.wanted.isdisjoint(self.loaded) and self.mpp < WORLD_MPP:
+            return offer('loading', _('Loading map…'))
+        return offer()
 
     @property
     def veil_visible(self):

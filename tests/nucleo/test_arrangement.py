@@ -34,7 +34,7 @@ class TheCasesOfTheStudy(unittest.TestCase):
     def test_the_wide_window_is_the_reference(self):
         a = self.one(1920, 1080)
         self.assertEqual((a.shape, a.row, a.bar, a.panels, a.checks_open, a.views),
-                         ("wide", "names", UNDER, "apart", True, "side"))
+                         ("wide", "names", UNDER, "apart", False, "side"))
 
     def test_the_laptop_keeps_its_words_beside_the_icons_and_closes_the_checks(self):
         a = self.one(1366, 768)
@@ -44,12 +44,12 @@ class TheCasesOfTheStudy(unittest.TestCase):
     def test_the_monitor_turned_has_the_views_one_above_the_other(self):
         a = self.one(1080, 1920)
         self.assertEqual((a.shape, a.row, a.bar, a.panels, a.checks_open, a.views),
-                         ("vertical", "names", UNDER, "apart", True, "stacked"))
+                         ("vertical", "names", UNDER, "apart", False, "stacked"))
 
     def test_the_tablet_upright_has_numbers_icons_and_the_panels_together(self):
         a = self.one(800, 1280)
         self.assertEqual((a.shape, a.row, a.bar, a.panels, a.checks_open, a.views),
-                         ("vertical", "numbers", ICONS, "together", True, "stacked"))
+                         ("vertical", "numbers", ICONS, "together", False, "stacked"))
 
     def test_half_a_screen(self):
         a = self.one(960, 1080)
@@ -123,9 +123,15 @@ class NothingJumps(unittest.TestCase):
     def test_the_band_is_what_it_says(self):
         tall = arrangement(1400, 1000, "model", choices())
         low = arrangement(1400, 899, "model", choices(previous=tall))
-        self.assertFalse(low.checks_open)
-        self.assertFalse(arrangement(1400, 900 + BAND - 1, "model", choices(previous=low)).checks_open)
-        self.assertTrue(arrangement(1400, 900 + BAND, "model", choices(previous=low)).checks_open)
+        self.assertFalse(low.tall)
+        self.assertFalse(arrangement(1400, 900 + BAND - 1, "model", choices(previous=low)).tall)
+        self.assertTrue(arrangement(1400, 900 + BAND, "model", choices(previous=low)).tall)
+
+    def test_checks_default_depends_on_phase_regardless_of_height(self):
+        for height in (768, 1080):
+            for phase in ("model", "plant", "production", "consumption", "economics", "report"):
+                with self.subTest(height=height, phase=phase):
+                    self.assertEqual(arrangement(1400, height, phase, choices()).checks_open, phase == "plant")
 
     def test_the_answer_does_not_depend_on_what_it_changes(self):
         """Asked again with its own answer as the one before, it says the same thing: no loop of the window with itself."""
@@ -144,7 +150,7 @@ class TheUsersChoiceWins(unittest.TestCase):
         wide = arrangement(1920, 1080, "model", choices())
         low = arrangement(1366, 768, "model", choices(previous=wide))
         moved = changes(wide, low)
-        self.assertEqual(moved, ("checks_open", "bar"))
+        self.assertEqual(moved, ("bar",))
         pins = pinned({}, wide, moved)
         back = arrangement(1366, 768, "model", choices(previous=low, pins=pins))
         self.assertEqual(changes(wide, back), ())

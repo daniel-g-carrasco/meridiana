@@ -20,6 +20,7 @@ from meridiana.core.model.settings import EconomicsSettings
 from meridiana.core.rules import registry
 from meridiana.i18n import _, number
 from . import bands
+from .meteo import YEAR_HOURS
 
 if TYPE_CHECKING:
     import pandas as pd             # imported where it is used: 0,4 s at the window's start otherwise (task 18c)
@@ -153,8 +154,31 @@ def dispatch_many(surplus: np.ndarray, batteries: list[Battery]) -> tuple[np.nda
             np.ascontiguousarray(soc_t.T).reshape(shape))
 
 
+def on_load_hours(production, target):
+    """Align a shifted EPW year (hourly series or register) with the consumption intervals."""
+    import pandas as pd
+
+    source = production.index
+    if (len(source) == len(target) == YEAR_HOURS
+            and isinstance(source, pd.DatetimeIndex) and isinstance(target, pd.DatetimeIndex)
+            and source.tz is not None and target.tz is not None):
+        phase = source[0] - target[0]
+        hour = pd.Timedelta(hours=1)
+        if (pd.Timedelta(0) < phase < hour and ((source - phase) == target).all()
+                and ((target[1:] - target[:-1]) == hour).all()):
+            # A typical year repeats across the boundary. Split each interval's energy by its
+            # overlap with the two load hours, at constant power within the original interval.
+            values = production.fillna(0.0)
+            share_next = phase / hour
+            aligned = values * (1 - share_next) + np.roll(values.to_numpy(), 1, axis=0) * share_next
+            aligned.index = target
+            return aligned
+    return production
+
+
 def _arrays(production: pd.Series, load: pd.Series) -> tuple[np.ndarray, np.ndarray]:
     """The hourly production and consumption on the load's hours, kWh."""
+    production = on_load_hours(production, load.index)
     return production.reindex(load.index).fillna(0.0).to_numpy(), load.to_numpy()
 
 

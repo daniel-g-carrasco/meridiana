@@ -2564,9 +2564,9 @@ def _check(project, groups: list[Group], cond: Conditions, out: Plant, p_dc_hour
         slot.power_w = sum(_string_power(x, modules) for x in mine)
         if not unit.checkable:
             slot.level = "warn"
+            slot.why = _("to be checked: the inverter has no MPPT window (choose one from the catalogue)")
             for x in mine:
-                x.state, x.why = "check", _("to be checked: the inverter has no MPPT window (choose one from the "
-                                            "catalogue)")
+                x.state, x.why = "check", slot.why
             continue
         facings = [tuple(sorted({orientations[(sf, key)] for sf, key, _c in x.modules})) for x in mine if x.modules]
         # one string over more exposures is the check of faces.py (R433); this rule is of the parallel strings

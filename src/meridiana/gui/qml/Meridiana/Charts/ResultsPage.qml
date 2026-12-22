@@ -94,6 +94,11 @@ M.ScrollPage {
             topPadding: root.margin
             bottomPadding: root.margin
             spacing: M.ControlMetrics.cardMargin
+        M.WeatherSourceBadge {
+            weatherSource: root.pageData.weather_source || ""
+            availableWidth: figures.width
+            state: root.stale ? "stale" : ""
+        }
         Copy {
             width: parent.width
             text: root.pageData.basis ? root.pageData.basis.text : ""

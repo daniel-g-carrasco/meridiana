@@ -257,6 +257,7 @@ class QuickWindow:
         self.work = self.parts.install(work.install).controllers['work']
         from meridiana.gui.backend import plan_map       # the sun map (study 45), on the jobs' center just made
         self.sun_map = self.parts.install(plan_map.install).controllers['sunMap']
+        self.sun_map.sun.weather_auto = self.work.weather
         self.warnings = []
         self.engine.warnings.connect(lambda errors: self.warnings.extend(e.toString() for e in errors))
         context = self.engine.rootContext()

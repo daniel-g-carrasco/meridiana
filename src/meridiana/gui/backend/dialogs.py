@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import html
 import json
-import datetime
 import math
 import re
 import threading
@@ -48,6 +47,10 @@ IMPORT_SLOT = "import_preview"
 UPDATE_DOWNLOAD = N_("Downloading the update")
 from meridiana.app.maps import geocoding
 from meridiana.gui.backend.work import finish
+
+from .properties_schema import consent_fields, reserved_policy
+
+CONSENT_KEYS = {"maps_consent": "tiles", "pvgis_consent": "pvgis", "epw_consent": "epw"}
 
 
 class _Signals(QObject):
@@ -111,6 +114,9 @@ class DialogsBackend(QObject):
         self.preferred_canopy = ""      # R564: the canopy whose menu asked for «Modules on a canopy…»
         self.preferred_rack = ""
         self.session, self.cfg, self.paths = session, cfg or config.Config(), paths
+        self._draft = None
+        self._preview_requested = False
+        session.subscribe(self.project_privacy_changed, at_once=True)
         # R598: the IFC reading is a job of the window's jobs' center (work.py); a dialog made without one (the tests,
         # the File page alone) has a center of its own, made at the first reading
         self.center, self._own_work = center, None
@@ -210,7 +216,8 @@ class DialogsBackend(QObject):
                 "newLead": "Start from the place. Type an address, a municipality, coordinates or a map link; then check the point on the map.",
                 "queryHint": "Address, municipality, coordinates or link",
                 "coordinatesHelp": "Latitude, longitude: 45.5226, 9.0300. Paste coordinates or a full map link above, or paste both coordinates into Latitude.",
-                "privacy": "Suggestions come from ISTAT, the registry and recent projects. Search sends the address to OpenStreetMap Nominatim.",
+                "privacy": "Local suggestions stay on this PC. Only an explicit online search sends the address to OpenStreetMap Nominatim.",
+                "siteConsent": "Manage online maps and PVGIS for this project in Site Properties. The global switches are in Settings > Privacy.",
                 "zoomIn": "Zoom in",
                 "zoomOut": "Zoom out",
                 "shortcutsSearch": "Search a command or a key",
@@ -285,21 +292,21 @@ class DialogsBackend(QObject):
                 address="",
                 name="",
                 reserved=False,
-                maps_consent=False,
+                **dict.fromkeys(CONSENT_KEYS, False),
                 client_id="",
                 job_id="",
                 networkLocked=False,
                 tilesAllowed=False,
             )
+            self._draft = model.Project() if kind == "new" else None
+            privacy_fields = consent_fields()
             self._fields = [
                 field("name", _("Project name"), help=_("Identifies the project in the window and the report.")),
                 choice("client_id", _("Client"), [], help=_("Links the project to a client in the registry.")),
                 choice("job_id", _("Job"), [], help=_("Links the project file and its revisions to a job.")),
                 field("reserved", _("Reserved project"), "bool", group="privacy", helpId="privacy.reserved"),
-                field(
-                    "maps_consent", _("Allow online map tiles for this project"), "bool",
-                    group="privacy", helpId="privacy.tiles",
-                ),
+                *(field(key, privacy_fields[service], "bool", group="privacy")
+                  for key, service in CONSENT_KEYS.items()),
                 field("distributor", _("Distributor"), help=_("Names the grid operator for the connection.")),
                 field("pod", "POD", help=_("Identifies the electricity supply point.")),
                 numeric("voltage_v", _("Supply voltage"), 0, 1e6, "V", 0, special=_("not stated"),
@@ -352,14 +359,12 @@ class DialogsBackend(QObject):
                 self._state.update(
                     query=site.address,
                     reserved=self.session.project.reserved,
-                    maps_consent=bool(
-                        self.session.project.network_consent.get("tiles")
-                    ),
                 )
-                self._take(CoordinateReading(site.lat, site.lon, "place"), site.address)
+                self._take(CoordinateReading(site.lat, site.lon, "place"), site.address, preview=False)
             elif self._map is not None:
                 self._map.reset()
             self.refreshRegistry("")
+            self._privacy()
         elif kind == "canopy":
             self._state.update(asdict(canopies.Spec()), title=_("Parking canopy"))
             self._state.update(modules=False, stack=1, module_columns=3, portrait=False, gap=0.02)
@@ -566,7 +571,9 @@ class DialogsBackend(QObject):
             self._ifc_reader = None
         self._ifc_unpack = None
         if self._map is not None:
-            self._map.pause()
+            self._map.reset()
+        self._draft = None
+        self._preview_requested = False
         self._busy = False
         self._ifc_found = self._ifc_plan = self._pv_project = self._pv_result = None
         self._kind = ""
@@ -622,8 +629,11 @@ class DialogsBackend(QObject):
         elif key == "client_id":
             self._state["job_id"] = ""
             self.refreshRegistry("")
-        elif key in ("job_id", "reserved", "maps_consent"):
-            self._privacy()
+        elif self._draft is not None and key in CONSENT_KEYS:
+            service = CONSENT_KEYS[key]
+            self._draft.network_consent = self._draft.consent_for(service, bool(value))
+            if service == "tiles" and value and self.candidate:
+                self._preview_requested = True
         elif self._kind == "template" and key == "shape":
             self._template_fields(value)
         elif self._kind in ("template", "canopy", "fixed-rack"):
@@ -650,27 +660,53 @@ class DialogsBackend(QObject):
         if locked:
             self._state["reserved"] = True
         self._state["networkLocked"] = locked
+        project = self._privacy_project()
+        if self._draft is not None:
+            project.reserved = bool(self._state["reserved"])
+        self._state["reserved"] = project.reserved
+        self._state["geocodingAllowed"] = project.online_allowed("geocoding", self.cfg.network_geocoding)
+        self._state["reservedPolicy"] = reserved_policy() if project.reserved else ""
         self._state["tilesAllowed"] = bool(
-            self.candidate
-            and self.cfg.network_tiles
-            and (not self._state["reserved"] or self._state["maps_consent"])
+            self.candidate and self._preview_requested
+            and project.online_allowed("tiles", self.cfg.network_tiles)
         )
-        if self._state["reserved"]:
+        if not self._state["geocodingAllowed"]:
             self._abort_geocoding()
             self.online_places = []
             self._state["onlinePlaces"] = []
         if self._map is not None:
             self._map.set_allowed(self._state["tilesAllowed"])
 
-    def _take(self, point, address):
+    def _privacy_project(self):
+        return self._draft if self._draft is not None else self.session.project
+
+    def project_privacy_changed(self, topics):
+        if self._kind in ("new", "site") and {"file", "project"} <= topics:
+            self.cancel()
+        elif self._kind == "site" and "project:privacy" in topics:
+            self.refresh_privacy()
+
+    def refresh_privacy(self):
+        if self._kind in ("new", "site"):
+            self._privacy()
+            self.changed.emit()
+
+    @Slot()
+    def browsePreview(self):
+        if self._kind in ("new", "site") and not self._preview_requested:
+            self._preview_requested = True
+            self.refresh_privacy()
+
+    def _take(self, point, address, *, preview=True):
         self.candidate = point
         self._coordinate_error = ""
         self._state.update(
             latitude=point.lat, longitude=point.lon, address=address.strip(), valid=True
         )
-        self._privacy()
+        self._preview_requested = preview
         if self._map is not None:
             self._map.set_point(point.lat, point.lon)
+        self._privacy()
 
     @Slot(float, float)
     def pickLocation(self, lat, lon):
@@ -699,19 +735,18 @@ class DialogsBackend(QObject):
 
     @Slot()
     def search(self):
-        if self.candidate and self.candidate.format != "place":
+        if self._kind not in ("new", "site") or (self.candidate and self.candidate.format != "place"):
             return
+        project = self._privacy_project()
         text = self._state.get("query", "").strip()
         if not text:
             self._status = _("Write a place first.")
         elif self._coordinate_error and self._coordinate_shaped(text):
             self._status = self._coordinate_error
-        elif self._state.get("reserved"):
+        elif not project.online_allowed("geocoding", self.cfg.network_geocoding):
             self._status = _(
                 "A reserved project never sends names or addresses. Use local suggestions, coordinates or a click on the offline map."
-            )
-        elif not self.cfg.network_geocoding:
-            self._status = _(
+            ) if project.reserved else _(
                 "The online search is off in Settings > Privacy. Local suggestions and coordinates still work."
             )
         elif not self.throttle.allow():
@@ -734,9 +769,11 @@ class DialogsBackend(QObject):
                 if self._reply is not reply:
                     return
                 self._reply = None
-                if generation == self._generation and not self._state.get("reserved"):
+                if generation == self._generation and self._privacy_project().online_allowed(
+                    "geocoding", self.cfg.network_geocoding
+                ):
                     ok = reply.error() == QNetworkReply.NetworkError.NoError
-                    self.show_answer(bytes(reply.readAll()) if ok else None, reply.errorString())
+                    self.show_answer(bytes(reply.readAll()) if ok else None, reply.error().name)
 
             reply.finished.connect(finished)
             self._status = _("Searching with OpenStreetMap Nominatim…")
@@ -988,11 +1025,6 @@ class DialogsBackend(QObject):
                     if self.registry and self._state["job_id"]
                     else None
                 )
-                consent = (
-                    {"tiles": datetime.date.today().isoformat()}
-                    if self._state["reserved"] and self._state["maps_consent"]
-                    else {}
-                )
                 values = {k: self._state[k] for k in asdict(model.Network())}
                 data = dict(
                     name=self._state["name"].strip(),
@@ -1001,10 +1033,12 @@ class DialogsBackend(QObject):
                     ),
                     reserved=self._state["reserved"],
                     network=model.Network(**values),
-                    network_consent=consent,
+                    network_consent={k: v for k, v in self._draft.network_consent.items()
+                                     if self._draft.reserved or k == "epw"},
                     client_id=job["client_id"] if job else self._state["client_id"],
                     job_id=self._state["job_id"],
                 )
+                self.cancel(emit=False)
                 self.created.emit(data)
             elif self._kind == "site":
                 if self.candidate is None:
@@ -1092,6 +1126,8 @@ class DialogsBackend(QObject):
             self._status = str(error)
             self.changed.emit()
             return False
+        if self._kind == "site":
+            self.cancel(emit=False)
         self.closed.emit()
         return True
 
@@ -1750,7 +1786,7 @@ class DialogsBackend(QObject):
             from .dialogs_map import DialogMap
 
             self._map = DialogMap(self)
-            self._privacy()
             if self.candidate:
                 self._map.set_point(self.candidate.lat, self.candidate.lon)
+            self._privacy()
         return self._map

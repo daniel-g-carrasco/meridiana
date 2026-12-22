@@ -10,7 +10,7 @@ variables) from them.
 import sys
 from pathlib import Path
 
-__version__ = "0.2.4"
+__version__ = "0.2.5"
 
 WINDOWS = sys.platform == "win32"
 

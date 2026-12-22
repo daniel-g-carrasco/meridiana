@@ -188,6 +188,13 @@ componenti e le pagine; `paper/` la relazione su carta; `style/` scale, tema, ic
 
 ## 4. Rilascio e pacchetti
 
+### 0.2.5 (22/12/2026)
+
+Il formato 38 aggiunge il consenso facoltativo per OneBuilding. I progetti precedenti si aprono con
+il servizio disattivato. Per mantenere la compatibilità con le versioni precedenti conservare
+una copia separata prima di salvare. I risultati indicano la fonte meteo. La pianta applica
+i permessi al cambio di progetto. Le Verifiche si possono richiamare dai simboli e dai conteggi.
+
 ### 0.2.4 (20/12/2026)
 
 Il tag avvia il workflow di rilascio. Lo stesso flusso costruisce i pacchetti Windows e richiama

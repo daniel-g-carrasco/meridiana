@@ -42,7 +42,7 @@ class SettingsBackend(QObject):
     commandRequested = Signal(str)
     listened = Signal(str)          # the WAV of «Listen» once written (R492); played by `play`
 
-    def __init__(self, cfg, config_path=None, theme=None, parent=None):
+    def __init__(self, cfg, config_path=None, theme=None, parent=None, *, session=None):
         super().__init__(parent)
         self.cfg = cfg
         self.config_path = Path(config_path) if config_path is not None else None
@@ -74,7 +74,7 @@ class SettingsBackend(QObject):
         self.stateChanged.connect(self._forget_values)
         from .settings_services import SettingsServices
         self.center = None              # the window's jobs' center, set by the File part (Meridio's services' rows)
-        self._services = SettingsServices(self)
+        self._services = SettingsServices(self, session)
         self._apply_theme()
 
     @Property(QObject, constant=True)
@@ -225,7 +225,8 @@ class SettingsBackend(QObject):
                     openShortcuts=_('Keyboard shortcuts…'),
                     use=_('Use'), none=_('No key'), shortcutSearch=_('Search a command or a key'),
                     keyboardNote=_('Single letters work everywhere except while writing in a field. On a laptop the F keys may need Fn (or Fn+Esc to lock it).'),
-                    privacyLead=_('Meridiana sends nothing about you anywhere. Three services receive what they need to answer, and each can be switched off here; off, the program uses what is already in the cache and says so.'),
+                    privacyLead=_('These switches apply to all projects. Reserved projects need separate permissions for maps and PVGIS in New Project or Site Properties.'),
+                    privacyAssistant=_('Meridio asks before sending questions to a cloud provider. Authorized MCP clients can read project data and may send it elsewhere.'),
                     reportLead=_('Meridiana has no name in it: what you write here stays in the settings of this PC and is printed only on the reports signed with that profile.'),
                     addProfile=_('New profile'), addMap=_('New source'), remove=_('Remove'),
                     profiles=_('Profiles'), sources=_('Your sources'), builtin=_("The program's sources"),

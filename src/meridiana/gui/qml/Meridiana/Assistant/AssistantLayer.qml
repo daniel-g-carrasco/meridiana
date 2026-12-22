@@ -64,6 +64,14 @@ Item {
         if (r.x !== highlightRect.x || r.y !== highlightRect.y || r.width !== highlightRect.width || r.height !== highlightRect.height)
             highlightRect = r
     }
+    // Returning from Plant, the property editor can move after the first frame of the tour step.
+    // Reuse the placement of a resized bubble once its target has settled as well.
+    onHighlightRectChanged: {
+        if (page === "tour" && highlightItem && highlightRect.width > 0 && temporary) {
+            avoidRect = highlightRect
+            Qt.callLater(root.placeBesideAgain)
+        }
+    }
     // R555 (11): the corners of the item highlighted, read from it (top-left, top-right, bottom-right, bottom-left), so
     // that the highlight's are concentric: its own highlightRadii (the phase tab), else its four corners, its radius,
     // its background's radius, else square

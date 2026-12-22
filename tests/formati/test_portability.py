@@ -99,6 +99,55 @@ class AutonomousProject(unittest.TestCase):
         loaded, _notice = model.Project.load(second, cache_dir=self.folder / "empty")
         self.assertEqual(Path(loaded.report["attachments"][0]["path"]).read_bytes(), b"invented attachment bytes")
 
+    def test_an_explicit_epw_survives_both_a_different_cache_and_a_damaged_one(self):
+        from calcoli.test_epw import write_epw
+        from meridiana.core.energy import epw
+
+        project = capannone()
+        source = self.folder / "local.epw"
+        write_epw(source)
+        raw = epw.read(source, project.site.lat, project.site.lon)
+        project.climate = {"tmy": raw}
+        cache = self.folder / "cache"
+        write_cache(clear_sky_meteo(), cache)
+        for damaged, suffix in ((False, ".meridiana"), (True, ".mer")):
+            with self.subTest(damaged=damaged):
+                if damaged:
+                    meteo._cache_file(cache, "tmy", project.site.lat, project.site.lon).write_text("{")
+                saved = self.folder / ("local" + suffix)
+                project.save(saved, cache_dir=cache)
+                reopened, _notice = model.Project.load(saved, cache_dir=self.folder / "empty")
+                self.assertEqual(reopened.climate["tmy"], raw)
+                self.assertNotIn("tmy", reopened.resources.get("weather", {}))
+                self.assertIn("EPW", pipeline.weather_of(reopened, cache, network=False).source.label)
+
+    def test_a_save_with_new_horizon_keeps_the_session_and_file_in_sync(self):
+        from meridiana.app import session
+        from calcoli.test_epw import write_epw
+        from meridiana.core.energy import epw
+
+        project = capannone()
+        source = self.folder / "hourly.epw"
+        write_epw(source)
+        project.climate = {"tmy": epw.read(source, project.site.lat, project.site.lon)}
+        cache = self.folder / "cached"
+        horizon = {"fetched": "2026-01-01", "azimuth": [0.0, 180.0], "elevation": [1.0, 2.0]}
+        atomic.write_json(meteo._cache_file(cache, "horizon", project.site.lat, project.site.lon), horizon)
+        editor = session.ProjectSession(project)
+        save = self.folder / "sample.mer"
+        written = session.project_from(editor.photo())
+        key = editor.state_key()
+        written.save(save, cache_dir=cache)
+        self.assertTrue(editor.adopt_save(project, written, save, key, session.saved_parts(written)))
+        self.assertEqual(editor.project.climate.get("horizon"), horizon)
+        self.assertEqual(editor.photo()["climate"].get("horizon"), horizon)
+        self.assertFalse(editor.dirty())
+        old = session.project_from(editor.photo())
+        editor.edit("Change weather", lambda p: setattr(p, "climate", {}))
+        self.assertFalse(editor.adopt_save(project, old, save, key, session.saved_parts(old)))
+        self.assertEqual(editor.project.climate, {})
+        self.assertEqual(editor.photo()["climate"], {})
+
     def test_new_site_weather_does_not_keep_the_old_site_horizon(self):
         p = capannone()
         first_cache = self.folder / "first-cache"

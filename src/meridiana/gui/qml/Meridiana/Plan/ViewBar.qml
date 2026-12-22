@@ -17,12 +17,14 @@ M.ViewTools {
     Repeater {
         model: bar.backend.viewTools
         delegate: Loader {
+            id: toolLoader
             required property var modelData
             readonly property int toolRank: modelData.rank
             readonly property string toolGroup: String(modelData.group)
             readonly property string toolPair: modelData.pair
             readonly property bool toolToggle: modelData.command === "snaps" || modelData.command === "ortho"
-            sourceComponent: modelData.command === "background" ? splitControl : plainControl
+            readonly property bool toolCompactMenu: modelData.command === "background"
+            sourceComponent: toolCompactMenu && !bar.vertical ? splitControl : plainControl
             Component {
                 id: splitControl
                 M.SplitButton {
@@ -44,7 +46,12 @@ M.ViewTools {
                     checked: modelData.command === "snaps" ? bar.backend.snapsEnabled
                         : modelData.command === "ortho" ? bar.backend.orthoEnabled
                         : modelData.command === "view_" + bar.viewMode
-                    onClicked: { bar.plan.forceActiveFocus(); bar.backend.viewAction(modelData.command) }
+                    menu: toolLoader.toolCompactMenu ? bar.backgroundMenu : null
+                    Keys.onDownPressed: event => { if (menu) openMenu(); else event.accepted = false }
+                    onClicked: {
+                        bar.plan.forceActiveFocus()
+                        if (!toolLoader.toolCompactMenu) bar.backend.viewAction(modelData.command)
+                    }
                 }
             }
         }

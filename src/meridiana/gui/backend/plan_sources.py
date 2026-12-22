@@ -16,6 +16,8 @@ from meridiana.app.maps import capabilities, tiles
 from meridiana.app.assistant import keys
 from meridiana.i18n import _
 
+from .plan_maps import map_refusal
+
 KEYS = "meridiana-maps"
 USER_AGENT = b"Meridiana (photovoltaic design; map capabilities)"
 
@@ -52,6 +54,7 @@ class MapSourcesController(QObject):
         self._reply, self._jobs, self._serial, self._busy = None, {}, 0, False
         self._downloads, self._oversize = {}, set()
         self._closed = False
+        self._blocked_by = ""
         self.net = QNetworkAccessManager(self)
         self._refresh()
 
@@ -130,6 +133,18 @@ class MapSourcesController(QObject):
         if reply is not None:
             reply.abort()
         self._busy = False
+        self._downloads.clear()
+        self._oversize.clear()
+
+    def reset_transport(self, site, reason=""):
+        self._blocked_by = reason
+        self._cancel()
+        self._read_state = ''
+        if self.site != site:
+            self.site = site
+            self._refresh()
+        else:
+            self.changed.emit()
 
     @Slot()
     def close(self):
@@ -237,7 +252,7 @@ class MapSourcesController(QObject):
         if not address:
             self._read_state = _("Paste the address of the service first.")
         elif not self.network():
-            self._read_state = _("The map servers are switched off in Settings > Privacy.")
+            self._read_state = map_refusal(self._blocked_by)
         elif source.get("kind") not in {"wms", "wmts"}:
             return
         else:
@@ -254,31 +269,32 @@ class MapSourcesController(QObject):
         self.changed.emit()
 
     def _chunk(self, reply, serial):
-        data = bytes(reply.readAll())
         if serial not in self._downloads:
             return
-        self._downloads[serial].extend(data)
+        self._downloads[serial].extend(bytes(reply.readAll()))
         if len(self._downloads[serial]) > capabilities.MAX_BYTES:
             self._oversize.add(serial)
             self._downloads.pop(serial, None)
             reply.abort()
 
     def _finished(self, reply, serial):
+        allowed = self.network()
+        if self._closed or serial != self._serial:
+            reply.deleteLater()
+            return
         if reply.isOpen():
             self._chunk(reply, serial)
         data = bytes(self._downloads.pop(serial, b""))
         oversized = serial in self._oversize
         self._oversize.discard(serial)
-        ok, message = reply.error() == QNetworkReply.NetworkError.NoError, reply.errorString()
+        ok, message = reply.error() == QNetworkReply.NetworkError.NoError, reply.error().name
         reply.deleteLater()
-        if self._closed or serial != self._serial:
-            return
         self._reply = None
-        if oversized or not self.network():
+        if oversized or not allowed:
             self._busy = False
             self._read_state = (_("Not readable: {why}").format(
                 why=f"the document is larger than {capabilities.MAX_BYTES // 1_000_000} MB") if oversized else
-                _("The map servers are switched off in Settings > Privacy."))
+                map_refusal(self._blocked_by))
             self.changed.emit()
             return
         if not ok:
@@ -293,11 +309,12 @@ class MapSourcesController(QObject):
     @Slot(int, object, str)
     def _parsed(self, serial, caps, error):
         self._jobs.pop(serial, None)
+        allowed = self.network()
         if self._closed or serial != self._serial:
             return
         self._busy = False
-        if not self.network():
-            self._read_state = _("The map servers are switched off in Settings > Privacy.")
+        if not allowed:
+            self._read_state = map_refusal(self._blocked_by)
             self.changed.emit()
             return
         if error:

@@ -139,7 +139,9 @@ native.key('1', ('ctrl',)); spin(0.6); seen['ctrl_1'] = win.property('phase')
 native.key('tab', ('ctrl',)); spin(0.6); seen['ctrl_tab'] = win.property('phase')
 native.key('1', ('ctrl',)); spin(0.4)
 
-# The checks table.
+# Checks are initially hidden in Model. Open them before testing the rows.
+seen['model_checks_default'] = find(win, name='checksPanel') is not None
+host.shell.trigger('panel_checks'); spin(0.6)
 rows = [find(win, name=f'checks-row-{i}') for i in range(3)]
 seen['check_row_heights'] = [r.height() for r in rows if r is not None]
 
@@ -152,7 +154,7 @@ native.release(); spin(0.6)
 # Under a tab the other panel is not visible: find only sees visible items.
 seen['carried_panels_overlap'] = find(win, name='leftPanel') is None or find(win, name='rightPanel') is None
 
-# A smaller window and back: the checks must come back.
+# Resizing preserves the user's choice for this phase.
 win.resize(1280, 800); spin(0.8)
 seen['checks_when_small'] = find(win, name='checksPanel') is not None
 win.resize(1600, 960); spin(0.8)

@@ -19,6 +19,7 @@ from meridiana.app import year_weather
 from meridiana.app.platform import log
 from meridiana.i18n import _, number
 from meridiana.core.energy import consumption as consumption_model
+from meridiana.app import weather as weather_api
 from meridiana.core.energy import economics, faces, meteo, plant, pvgis, system
 from meridiana.core.energy.simulate import simulate, with_network, year_plan
 from meridiana.core.rules import registry
@@ -68,31 +69,25 @@ class Interrupted(Exception):
     two steps, so between two requests to PVGIS; nothing to show and nothing to say."""
 
 
-_embedded = year_weather.embedded
-
-
 def weather_at_hand(project, cache: Path, refresh: bool = False) -> bool:
     """Whether the typical year of the site is in the project or in the cache: had without the network."""
-    _climate, embedded = _embedded(project, refresh)
-    return embedded is not None or meteo.cached(project.site.lat, project.site.lon, cache)
+    return not refresh and year_weather.Weather().typical(project, cache) is not None
 
 
-def weather_of(project, cache: Path, refresh: bool = False):
-    """The typical year of the site (meteo.Meteo): the one in the project, else the cache's, else PVGIS's (the
-    network: ask weather_at_hand first when it is not allowed). MeteoError when it could not be had."""
-    _climate, embedded = _embedded(project, refresh)
-    return meteo.typical_year(project.site.lat, project.site.lon, cache, refresh=refresh, embedded=embedded)
+def weather_of(project, cache: Path, refresh: bool = False, *, network=True, **options):
+    """The typical year from the project, cache or, when allowed, PVGIS."""
+    local = None if refresh else year_weather.Weather().typical(project, cache)
+    return weather_api.typical_year(project.site.lat, project.site.lon, cache, refresh=refresh,
+                              embedded=local.raw if local else None, network=network, **options)
 
 
-def horizon_of(project, cache: Path, fetch: bool, refresh: bool = False):
-    """The horizon of the site (meteo.Horizon): the one in the project with its typical year, else the cache's, else
-    (`fetch`) PVGIS's; None when it is not at hand and the network is not allowed. MeteoError when it could not be
-    had."""
+def horizon_of(project, cache: Path, fetch: bool, refresh: bool = False, **options):
+    """The horizon from the project, cache or, when allowed, PVGIS."""
     lat, lon = project.site.lat, project.site.lon
     far = None if refresh else year_weather.Weather().horizon(project, cache)
     if far is not None:
-        return meteo.horizon(lat, lon, cache, embedded=far.raw)
-    return meteo.horizon(lat, lon, cache, refresh=True) if fetch else None
+        return weather_api.horizon(lat, lon, cache, embedded=far.raw)
+    return weather_api.horizon(lat, lon, cache, refresh=refresh, **options) if fetch else None
 
 
 def compute(project, results: dict, cache: Path, fetch: bool, progress=None, refresh: bool = False, *, detail=None,
@@ -106,6 +101,7 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
     overall(fraction) is told the share of the whole hourly year done, which only rises (year_progress.Meter), just
     before the detail that moved it.
     `fetch` allows the network. `refresh` downloads again even when the project or cache already has the data."""
+    fetch = project.online_allowed("pvgis", fetch)
     step = progress or (lambda *_a: None)
     out = EnergyResult()
     lat, lon = project.site.lat, project.site.lon
@@ -124,15 +120,8 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
         out.missing_sim = "weather"
         return out
     step(0, STEPS, _("the typical year"))
-    m = weather_of(project, cache, refresh) if fetch else meteo.typical_year(lat, lon, cache, embedded=typical.raw)
-    s = m.summary
-    out.meteo_text = _("{source}, fetched {date}. Global horizontal irradiation {ghi} kWh/m², mean "
-                       "temperature {t} °C (from {tmin} to {tmax} °C).").format(
-        source=m.source.label, date=m.fetched, ghi=number(s["ghi_kwh_m2"], 0, grouping=True),
-        t=number(s["t_mean"], 1), tmin=number(s["t_min"], 1), tmax=number(s["t_max"], 1))
-    out.meteo_brief = (_("{source}, fetched {date}").format(source=m.source.label.split(",")[0], date=m.fetched),
-                       _("{ghi} kWh/m² a year, mean {t} °C").format(ghi=number(s["ghi_kwh_m2"], 0, grouping=True),
-                                                                    t=number(s["t_mean"], 1)))
+    m = weather_of(project, cache, refresh) if fetch else weather_api.typical_year(lat, lon, cache, embedded=typical.raw)
+    out.meteo_text, out.meteo_brief = _weather_presentation(m)
     losses = system.losses_of(project)
     hor = None
     step(1, STEPS, _("the horizon"))
@@ -141,9 +130,11 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
             if fetch:
                 hor = horizon_of(project, cache, fetch=True, refresh=refresh)
             elif far is not None:
-                hor = meteo.horizon(lat, lon, cache, embedded=far.raw)
+                hor = weather_api.horizon(lat, lon, cache, embedded=far.raw)
         except meteo.MeteoError as error:
             out.notes.append(str(error))
+            if isinstance(error, meteo.FetchError) and error.redirect_rejected:
+                fetch = False
     if not arrays:
         out.error_sim = _("Lay the modules of a sub-field first: the production is computed on the modules laid.")
         out.missing_sim = "modules"
@@ -236,7 +227,7 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
         estimate = None
         for a in generating_arrays:
             step(3, STEPS, _("PVGIS's estimate") if fetch else _("Checking for a stored PVGIS estimate"))
-            estimate = pvgis.pvcalc(lat, lon, a.p_stc / 1000.0, a.tilt, a.azimuth,
+            estimate = weather_api.pvcalc(lat, lon, a.p_stc / 1000.0, a.tilt, a.azimuth,
                                     system.pvgis_loss(losses, inverter.eta, a.module), cache,
                                     building=a.thermal != "open", network=fetch, horizon=losses.use_horizon)
             yearly += estimate.yearly_kwh
@@ -264,6 +255,20 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
     out.battery_kwh = battery.usable_kwh if battery is not None else 0.0
     out.basis = basis_of(sim, battery=battery, battery_units=settings.battery_units, econ=out.econ)
     return out
+
+
+def _weather_presentation(weather: meteo.Meteo) -> tuple[str, tuple[str, str]]:
+    """Use the same unabridged provenance in the report, hourly export and Production bar."""
+    source = weather.source.label
+    if weather.fetched and weather.source.ref.startswith((meteo.PVGIS_URL, meteo.PVGIS6_URL)):
+        source = _("{source}, fetched {date}").format(source=source, date=weather.fetched)
+    summary = weather.summary
+    ghi = number(summary["ghi_kwh_m2"], 0, grouping=True)
+    t = number(summary["t_mean"], 1)
+    text = _("{source}. Global horizontal irradiation {ghi} kWh/m², mean "
+             "temperature {t} °C (from {tmin} to {tmax} °C).").format(
+        source=source, ghi=ghi, t=t, tmin=number(summary["t_min"], 1), tmax=number(summary["t_max"], 1))
+    return text, (source, _("{ghi} kWh/m² a year, mean {t} °C").format(ghi=ghi, t=t))
 
 
 def compute_or_say(project, results: dict, cache: Path, fetch: bool, progress=None,

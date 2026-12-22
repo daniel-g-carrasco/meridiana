@@ -301,8 +301,8 @@ def to_project(prj: ProjectFile, variants: list[Variant]) -> tuple[model.Project
     rep.read.append(_("site {name}: {lat}, {lon}, {alt} m").format(name=p.site.address or "?", lat=number(site.lat, 4),
                                                                lon=number(site.lon, 4), alt=number(site.altitude, 0)))
     if prj.met_file:
-        rep.approximated.append(_("weather: PVGIS's typical year of the site, not PVsyst's {file} (its monthly values "
-                                  "stay with the results for the comparison)").format(file=prj.met_file))
+        rep.approximated.append(_("PVsyst weather file {file} was not imported. Its monthly values remain available "
+                                  "for comparing results.").format(file=prj.met_file))
     base = prj.path.parent
     for k, v in enumerate(variants):
         sub = Report()

@@ -46,11 +46,6 @@ Item {
         }
         return null
     }
-    function panel(id) {
-        const panels = workbench && workbench.workspaceItem ? workbench.workspaceItem.panels : []
-        for (let i = 0; i < panels.length; i++) if (panels[i].panelId === id) return panels[i]
-        return null
-    }
     readonly property alias assistantEnabled: assistantUI.assistantEnabled
     function setEnabled(on) { assistantHostBackend.setEnabled(on) }
     function toggle() {
@@ -74,7 +69,7 @@ Item {
         function onLayerSettingsChanged() { host.applySettings() }
         function onPhaseRequested(phase) { if (host.workbench) host.workbench.showPhase(phase) }
         function onFileOpenRequested() { if (host.workbench) host.workbench.fileOpen = true }
-        function onChecksOpenRequested() { const p = host.panel("checks"); if (p) p.opened = true }
+        function onChecksOpenRequested() { if (host.workbench) host.workbench.workspaceItem.revealPanel("checks") }
         function onPropertiesSectionRequested(section) {
             host.pendingSection = section
             host.inspectorReady()

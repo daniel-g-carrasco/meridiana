@@ -22,6 +22,7 @@ dependencies = [
     "numpy>=1.26",
     "pandas>=2.2",
     "requests>=2.31",
+    "urllib3>=2",
     "pvlib==0.16.1",
     "scipy>=1.15",
     "matplotlib>=3.9",

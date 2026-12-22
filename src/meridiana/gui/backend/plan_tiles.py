@@ -16,16 +16,13 @@ from the disk instead of coming back empty; the area of a project is kept ahead 
 
 from __future__ import annotations
 
-import itertools
-import os
-import tempfile
 import time
 from collections import deque
 from pathlib import Path
-from threading import RLock
+from threading import Event, RLock
 from uuid import uuid4
 
-from PySide6.QtCore import (QAbstractListModel, QByteArray, QModelIndex, QObject, Property, QRunnable, QThreadPool,
+from PySide6.QtCore import (QAbstractListModel, QByteArray, QModelIndex, QObject, Property,
                             QTimer, QUrl, Qt, Signal, Slot)
 from PySide6.QtGui import QImage
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
@@ -37,185 +34,21 @@ from meridiana.app.maps import tiles
 from meridiana.core.compute import resources
 from meridiana.i18n import _
 from .image_cache import post_to_window
-from .plan_maps import PlanMaps, underlay_record
+from . import plan_decode
+from .plan_decode import tile_path
+from .plan_maps import WORLD_MPP, PlanMaps, tile_problem, underlay_record
 
 
 USER_AGENT = f"Meridiana/{__version__} (+https://github.com/daniel-g-carrasco/meridiana)".encode()
 MAX_IN_FLIGHT = 6
 RETRIES = (0.25, 2.0)           # under another address each time (R516): the first one need not wait
-DECODERS = 2                    # threads that read and decode the cached tiles
-# r23-unita: one tile decoded at a time in the whole process. A run of tests/quick/pianta stopped for good (1 in 13,
-# 08/11/2026) with the window's thread in AreaDownload._finished (QImage.fromData) and both decoders in _Decode.run
-# (QImage(path), then the emit): PySide's QImage.fromData keeps the GIL for most of a decode (measured: another Python
-# thread ran about 20 % of the call; QImage(path) lets it go for all of it), so a decode on the window's thread that
-# waits inside Qt for a decoder, while the decoders wait for the GIL, never ends. Under this lock no two decodes meet;
-# waiting for it lets the GIL go. Decoding stays off the window's thread for the cache (the reason of the pool).
-DECODE_LOCK = RLock()
 KEYS = f"{SLUG}-maps"           # the keyring's service of the designer's map keys (assistant/keys.py)
-
-
-def decode(data: bytes) -> QImage:
-    """A tile arrived from the network, decoded on this thread under DECODE_LOCK (never beside a decoder)."""
-    with DECODE_LOCK:
-        return QImage.fromData(data)
-
-
-PREMULTIPLIED = QImage.Format.Format_ARGB32_Premultiplied
-
-
-def ready(image: QImage) -> QImage:
-    """r24-fasi: an image in the format the scene graph uploads (premultiplied ARGB), converted on the thread that
-    decoded it, not when the Image takes it on the window's thread."""
-    if image.isNull() or image.format() == PREMULTIPLIED:
-        return image
-    return image.convertToFormat(PREMULTIPLIED)
-
-
-def store_and_decode(path: Path, data: bytes) -> QImage:
-    """r24-fasi (studio 41, S3): a tile arrived from the network, written next to its place, decoded from the file and
-    put in its place only when it is an image (an old one on disk stays when the server answers junk); on a decoders'
-    thread. QImage(path) lets the GIL go for all of the decode, QImage.fromData does not (DECODE_LOCK): the window's
-    thread is not stopped by the tiles of a pan. A disk that refuses (full, read-only): decoded from the bytes, not
-    kept, as before."""
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-    except OSError as error:
-        log.complain("tile cache", error)
-        return decode(data)
-    with DECODE_LOCK:
-        image = ready(QImage(tmp))
-    try:
-        if image.isNull():
-            os.unlink(tmp)
-        else:
-            os.replace(tmp, path)
-    except OSError as error:
-        log.complain("tile cache", error)
-    return image
-
-
-def tile_path(cache_dir: Path, source, z: int, x: int, y: int) -> Path:
-    """Where a tile of `source` (a Source, or a key) is kept under the cache folder (paths.cache)."""
-    name = source.cache_name if hasattr(source, 'cache_name') else str(source)
-    return Path(cache_dir) / "tiles" / name / str(z) / str(x) / f"{y}.img"
-
-
-def store_tile(path: Path, data: bytes) -> bool:
-    """Written whole or not at all; False when the disk refused (a full disk, a read-only cache)."""
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.replace(tmp, path)
-        return True
-    except OSError as error:
-        log.complain("tile cache", error)
-        return False
-
-
-class _DecodeHub(QObject):
-    """Where the decoders hand their images back, one for the process, on the window's thread, never destroyed while
-    the program runs; it gives each image to the loader that asked it, if that loader is still there.
-
-    r21-unita: each loader had its QThreadPool and each job its signals object, connected to the loader. A loader
-    destroyed without close() (a test that leaves it to Python's collector, a parent deleted) destroyed its pool
-    with the GIL held: ~QThreadPool waits for its jobs, a job needs the GIL to emit, so the window's thread stopped
-    for ever (the hang of tests/quick/pianta in the whole folder), or the job emitted to a loader half destroyed
-    (an access violation): of ten runs of a probe that drops loaders while they decode, eight crashed and one
-    stopped. Now the pool and the
-    hub outlive every loader, and a job knows its loader only by a number."""
-
-    done = Signal(int, object, QImage)      # the loader's number, the tile (key, z, x, y), its image (null if none)
-    arrived = Signal(int, object, QImage)   # the same for a tile come from the network (_Arrived)
-
-    def __init__(self):
-        super().__init__()
-        import weakref
-        self.loaders = weakref.WeakValueDictionary()
-        self.done.connect(self._deliver)
-        self.arrived.connect(self._deliver_arrived)
-
-    @Slot(int, object, QImage)
-    def _deliver(self, number, tile, image):
-        loader = self.loaders.get(number)
-        if loader is None:
-            return
-        import shiboken6
-        if shiboken6.isValid(loader):
-            loader._decoded(tile, image)
-
-    @Slot(int, object, QImage)
-    def _deliver_arrived(self, number, tile, image):
-        loader = self.loaders.get(number)
-        if loader is None:
-            return
-        import shiboken6
-        if shiboken6.isValid(loader):
-            loader._arrived(tile, image)
-
-
-_HUB = None
-_POOL = None
-_NUMBERS = itertools.count(1)     # a loader's number, never given twice
-
-
-def _decoders():
-    """The hub and the decoders' pool of the process, made on the window's thread at the first tile read."""
-    global _HUB, _POOL
-    if _HUB is None:
-        _HUB = _DecodeHub()
-        _POOL = QThreadPool()
-        _POOL.setMaxThreadCount(DECODERS)
-        import atexit
-        atexit.register(_drain)
-    return _HUB, _POOL
-
-
-def _drain():
-    """At the interpreter's end, before the module lets the hub and the pool go: the jobs not started are dropped,
-    those running end (waitForDone lets the GIL go). Without it a job still queued met a hub already deleted, and the
-    pool destroyed with the GIL held stopped the end of the process."""
-    if _POOL is not None:
-        _POOL.clear()
-        _POOL.waitForDone()
-
-
-class _Decode(QRunnable):
-    """A tile of the cache read and decoded away from the window's thread (a QImage may be made off the GUI
-    thread, a QPixmap may not): the 15 tiles of an opening cost it 75-113 ms, one by one (task 18c, step 9)."""
-
-    def __init__(self, number: int, tile: tuple, path: Path):
-        super().__init__()
-        self.number, self.tile, self.path = number, tile, path
-
-    def run(self):
-        with DECODE_LOCK:
-            image = ready(QImage(str(self.path)))
-        _HUB.done.emit(self.number, self.tile, image)
-
-
-class _Arrived(QRunnable):
-    """r24-fasi (studio 41, S3): a tile come from the network written to the cache and decoded on a decoders' thread
-    (store_and_decode); before, both were done in TileLoader._done on the window's thread, 6-27 ms at each reply,
-    the worst frame of a pan 83 ms on the Dell."""
-
-    def __init__(self, number: int, tile: tuple, path: Path, data: bytes):
-        super().__init__()
-        self.number, self.tile, self.path, self.data = number, tile, path, data
-
-    def run(self):
-        image = store_and_decode(self.path, self.data)
-        self.data = b""
-        _HUB.arrived.emit(self.number, self.tile, image)
 
 
 class TileLoader(QObject):
     tileReady = Signal(str, int, int, int, QImage)       # source key, z, x, y, image
     tileFailed = Signal(str, int, int, int, str)
+    cacheMiss = Signal()
 
     def __init__(self, cache_dir: Path, parent=None, sources: dict | None = None):
         super().__init__(parent)
@@ -227,27 +60,55 @@ class TileLoader(QObject):
         self.queued: set = set()
         self.in_flight: dict = {}
         self.attempts: dict = {}
+        self.missing = set()           # confirmed local misses for the current offline view
         self.decoding: set = set()      # tiles of the cache being read in the decoders' threads
         self.arriving: dict = {}        # tiles come from the network being kept and decoded there: tile -> mime
-        hub, self.decoders = _decoders()          # the process's: they outlive the loader (_DecodeHub)
-        self.number = next(_NUMBERS)
-        hub.loaders[self.number] = self
+        self.number, self.decoders = plan_decode.register(self)
         self._offline = False           # Preferences and project privacy: the cache only, nothing asked to servers
-        self.retrying = set()
+        self.retrying = {}
+        self.cancelled = Event()
+        self.sync_access = lambda: None
         self.renewing = set()           # shown from the disk, asked again because their source ages them (R516)
         self.wanted = None
         self.closed = False
 
     @property
     def offline(self) -> bool:
+        self.sync_access()
         return self._offline
 
     @offline.setter
     def offline(self, value: bool) -> None:
-        self._offline = bool(value)
-        if self._offline:
-            for reply in list(self.in_flight):
-                reply.abort()
+        self.set_offline(value)
+
+    def set_offline(self, value: bool, *, reset=False) -> None:
+        changed = self._offline != value
+        self._offline = value
+        if reset or (changed and value):
+            self.cancel_pending()
+        elif changed:
+            self.missing.clear()
+
+    def cancel_pending(self):
+        """Invalidate replies, decoder results and delayed sends before abort can deliver a signal."""
+        self.cancelled.set()
+        self.cancelled = Event()
+        self.number, self.decoders = plan_decode.register(self, self.number)
+        replies = tuple(self.in_flight)
+        self.in_flight.clear()
+        self.queue.clear()
+        self.queued.clear()
+        self.decoding.clear()
+        self.missing.clear()
+        self.arriving.clear()
+        self.attempts.clear()
+        self.renewing.clear()
+        for timer in self.retrying.values():
+            timer.stop()
+            timer.deleteLater()
+        self.retrying.clear()
+        for reply in replies:
+            reply.abort()
 
     def _path(self, key: str, z: int, x: int, y: int) -> Path:
         return tile_path(self.cache_dir.parent, self.sources.get(key) or key, z, x, y)
@@ -255,13 +116,13 @@ class TileLoader(QObject):
     def read(self, tile) -> QImage:
         """A tile read from the disk now, on this thread (MapImages, for a tile on show the memory let go)."""
         try:
-            with DECODE_LOCK:
-                return ready(QImage(str(self._path(*tile))))
+            return plan_decode.read_cached(self._path(*tile))
         except (TypeError, ValueError):
             return QImage()
 
     def request(self, key: str, z: int, x: int, y: int, ahead: bool = False, *, cache_missing=False) -> None:
         """`ahead`: a tile the view does not show yet (R466), queued behind those it does."""
+        offline = self.offline
         tile = (key, z, x, y)
         if (self.closed or tile in self.retrying or tile in self.in_flight.values() or tile in self.decoding
                 or tile in self.arriving):
@@ -275,11 +136,11 @@ class TileLoader(QObject):
         if source is None:
             return
         path = self._path(*tile)
-        if self.offline:
+        if offline:
             # Offline tiles have no expiry. Let the existing disk reader handle a missing or invalid file as well.
-            if not cache_missing:
+            if not cache_missing and tile not in self.missing:
                 self.decoding.add(tile)
-                self.decoders.start(_Decode(self.number, tile, path), 0 if ahead else 1)
+                self.decoders.start(plan_decode.ReadTile(self.number, tile, path), 0 if ahead else 1)
             return
         age = None
         if not cache_missing:
@@ -292,7 +153,7 @@ class TileLoader(QObject):
             if not source.fresh(age):
                 self.renewing.add(tile)
             self.decoding.add(tile)
-            self.decoders.start(_Decode(self.number, tile, path), 0 if ahead else 1)
+            self.decoders.start(plan_decode.ReadTile(self.number, tile, path), 0 if ahead else 1)
             return
         if ahead:
             self.queue.append(tile)
@@ -313,7 +174,10 @@ class TileLoader(QObject):
                 self.queue.append(tile)         # behind the tiles still missing
                 self.queued.add(tile)
                 self._pump()
-        elif not self.offline and tile not in self.queued and tile not in self.in_flight.values():
+        elif self.offline:
+            self.missing.add(tile)
+            self.cacheMiss.emit()
+        elif tile not in self.queued and tile not in self.in_flight.values():
             self.renewing.discard(tile)
             self.queue.append(tile)
             self.queued.add(tile)
@@ -322,6 +186,7 @@ class TileLoader(QObject):
     def keep_only(self, wanted: set) -> None:
         """Forget queued tiles the view no longer needs (it moved on)."""
         self.wanted = set(wanted)
+        self.missing.intersection_update(wanted)
         self.queue = deque(t for t in self.queue if t in wanted)
         self.queued = set(self.queue)
 
@@ -335,7 +200,7 @@ class TileLoader(QObject):
                 continue
             secret = self._key(source)
             if source.needs_key and not secret:
-                self.tileFailed.emit(*tile, "no key for this source in the system's keyring")
+                self.tileFailed.emit(*tile, 'no key')
                 continue
             req = QNetworkRequest(QUrl(source.tile_url(z, x, y, key=secret, attempt=self.attempts.get(tile, 0))))
             req.setRawHeader(b"User-Agent", USER_AGENT)
@@ -351,22 +216,37 @@ class TileLoader(QObject):
         self._done(self.sender())
 
     def _done(self, reply: QNetworkReply) -> None:
+        self.sync_access()
         tile = self.in_flight.pop(reply, None)
+        if tile is None:
+            reply.deleteLater()
+            return
         data = bytes(reply.readAll())
         mime = str(reply.header(QNetworkRequest.KnownHeaders.ContentTypeHeader) or "")
         error = reply.error()
-        why = reply.errorString() if error != QNetworkReply.NetworkError.NoError else f"not an image ({mime})"
+        # Do not forward Qt's errorString: it may include the request URL.
+        errors = QNetworkReply.NetworkError
+        if error == errors.NoError:
+            why = 'invalid'
+        elif error in (errors.NetworkSessionFailedError, errors.TemporaryNetworkFailureError,
+                       errors.HostNotFoundError, errors.ProxyNotFoundError, errors.ProxyConnectionRefusedError):
+            why = 'connection'
+        else:
+            why = 'service'
         reply.deleteLater()
-        if tile is None:
-            return
         if error == QNetworkReply.NetworkError.NoError and mime.startswith("image/") and not self.closed:
-            # kept on disk and decoded on a decoders' thread (_Arrived), the rest in _arrived; a tile the view
+            # kept on disk and decoded on a decoders' thread (StoreTile), the rest in _arrived; a tile the view
             # no longer wants is kept on disk all the same (R516), it was paid for
             self.arriving[tile] = why
-            self.decoders.start(_Arrived(self.number, tile, self._path(*tile), data), 1)
+            self.decoders.start(plan_decode.StoreTile(self.number, tile, self._path(*tile), data, self.cancelled), 1)
         else:
             self._settle(tile, QImage(), why)
         self._pump()
+
+    def _received(self, number, tile, image):
+        self.sync_access()
+        if number == self.number:
+            self._arrived(tile, image)
 
     def _arrived(self, tile: tuple, image: QImage) -> None:
         tile = tuple(tile)
@@ -390,19 +270,27 @@ class TileLoader(QObject):
         n = self.attempts.get(tile, 0)
         if n < len(RETRIES):
             self.attempts[tile] = n + 1
-            self.retrying.add(tile)
-            QTimer.singleShot(int(RETRIES[n] * 1000), self, lambda t=tile: self._retry(t))
+            timer = self.retrying[tile] = QTimer(self, singleShot=True)
+            timer.tile = tile
+            timer.timeout.connect(self._retry)
+            timer.start(int(RETRIES[n] * 1000))
         else:
             self.attempts.pop(tile, None)
             if tile in self.renewing:
                 # an old tile is on show: it stays, and is asked again the next time it is wanted
                 self.renewing.discard(tile)
             else:
-                self.tileFailed.emit(*tile, self._masked(tile[0], why))
+                self.tileFailed.emit(*tile, why)
 
-    def _retry(self, tile):
-        self.retrying.discard(tile)
-        if self.closed or self.offline or (self.wanted is not None and tile not in self.wanted):
+    @Slot()
+    def _retry(self):
+        tile = self.sender().tile
+        offline = self.offline
+        timer = self.retrying.pop(tile, None)
+        if timer is None:
+            return
+        timer.deleteLater()
+        if self.closed or offline or (self.wanted is not None and tile not in self.wanted):
             self.attempts.pop(tile, None)
             self.renewing.discard(tile)
             return
@@ -415,7 +303,7 @@ class TileLoader(QObject):
         """Stop requests before destroying an engine; no queued retry can revive them."""
         self.closed = True
         self.keep_only(set())
-        self.offline = True
+        self.set_offline(True, reset=True)
         self.decoders.waitForDone()
 
     def _key(self, source) -> str:
@@ -432,11 +320,6 @@ class TileLoader(QObject):
                 self.keys[source.key] = ""
         return self.keys[source.key]
 
-    def _masked(self, key: str, text: str) -> str:
-        """What is said of a failure without the key in it (Qt's message carries the address)."""
-        from meridiana.app.assistant.keys import masked
-        secret = self.keys.get(key, "")
-        return text.replace(secret, masked(secret)) if secret else text
 
 class MapImages(QQuickImageProvider):
     """Decoded images shared with QML without re-reading or re-encoding a tile on the GUI thread. They stay in
@@ -466,10 +349,19 @@ class MapImages(QQuickImageProvider):
             image = self.reread(tile)
             if not image.isNull():
                 with self.lock:
+                    if self.by_id.get(identifier) != tile:
+                        return QImage()
                     self.cache.put(tile, (identifier, image))
         size.setWidth(image.width())
         size.setHeight(image.height())
         return image
+
+    def forget(self, keys):
+        with self.lock:
+            for identifier, tile in list(self.by_id.items()):
+                if tile[0] in keys:
+                    self.by_id.pop(identifier)
+                    self.cache.pop(tile, None)
 
     def pin(self, tiles):
         """The tiles on show: the last to leave the memory."""
@@ -553,9 +445,12 @@ class MapController(QObject):
         super().__init__(parent)
         self.state = PlanMaps(origin, sources=sources)
         self.loader = TileLoader(cache_dir, self, sources=self.state.sources)
+        self._manual_offline = offline
+        self._access_block = ''
         self.loader.offline = offline
         self.loader.tileReady.connect(self._ready)
         self.loader.tileFailed.connect(self._failed)
+        self.loader.cacheMiss.connect(self._publish)
         self.provider = MapImages(reread=self.loader.read)
         self.state.memory = self._memory_url        # the stand-ins of the tiles on their way (R540)
         self.provider_name = 'planmaps' + uuid4().hex
@@ -572,6 +467,9 @@ class MapController(QObject):
         self.area = None                # the area of the project kept ahead (plan_offline.AreaDownload), R516
         self._area_key = None
         self._offline_text = ''
+        self._failure = ''
+        self._project_number = 0
+        self._notice = self.state.notice('', '')
 
     @Property('QVariantList', notify=extentChanged)
     def extent(self):
@@ -600,19 +498,65 @@ class MapController(QObject):
         from .underlays import PROVIDER, UnderlayImages     # study 56: the underlays' pyramids, with the map
         engine.addImageProvider(PROVIDER, UnderlayImages())
 
+    @property
+    def blocked_by(self):
+        self.loader.sync_access()
+        return self._access_block or ('offline' if self._manual_offline else '')
+
+    def set_access(self, reason, origin, *, replaced=False):
+        changed = reason != self._access_block
+        self._access_block = reason
+        moved = self._set_origin(origin)
+        if replaced:
+            self._project_number += 1
+        if replaced or moved or changed:
+            if not moved:
+                self.state.retry()
+            self._failure = ''
+            self._stop_background()
+            self.loader.set_offline(bool(reason) or self._manual_offline, reset=True)
+        return replaced or moved or changed
+
+    def _set_origin(self, origin):
+        if origin is None or origin == self.state.origin:
+            return False
+        self.state.origin = origin
+        self.state.loaded.clear()
+        self.state.under.clear()
+        self.state.retry()
+        return True
+
+    def _stop_background(self):
+        self._ahead.stop()
+        self._stop_area()
+
+    def _stop_area(self):
+        area, self.area = self.area, None
+        self._area_key = None
+        self._offline_text = ''
+        if area is not None:
+            area.stop()
+            area.deleteLater()
+
     def configure(self, *, origin=None, custom_sources=None, offline=None, underlays=None):
-        if origin is not None and origin != self.state.origin:
-            self.state.origin = origin
-            self.state.loaded.clear()
-            self.state.unavailable.clear()
+        self.loader.sync_access()
+        if self._set_origin(origin):
+            self._stop_background()
+            self.loader.cancel_pending()
         if custom_sources is not None:
-            self.state.set_catalogue(custom_sources)
+            replaced = self.state.set_catalogue(custom_sources)
+            if replaced:
+                self._stop_background()
+                self.loader.cancel_pending()
+                self.provider.forget(replaced)
+                self._failure = ""
             self.loader.sources = self.state.sources
             self.loader.keys.clear()
-        if offline is not None:
-            self.loader.offline = offline
-            if offline and self.area is not None and not self.area.finished:
-                self.area.stop()
+        if offline is not None and self._manual_offline != offline:
+            self._manual_offline = offline
+            if offline:
+                self._stop_background()
+            self.loader.set_offline(bool(self._access_block) or offline, reset=True)
         if underlays is not None:
             self._underlays = [underlay_record(item) for item in underlays]
         self.state.choose()
@@ -621,6 +565,7 @@ class MapController(QObject):
 
     @Slot(float, float, float, float, float, float)
     def updateView(self, west, south, east, north, mpp, dpr=1):
+        self.loader.sync_access()
         previous = self.state.bounds
         self.state.set_view((west, south, east, north), mpp, dpr)
         if previous != self.state.bounds:
@@ -630,12 +575,19 @@ class MapController(QObject):
 
     @Slot(str)
     def setSource(self, choice):
+        self.loader.sync_access()
         self.state.set_source(choice)
         self._refresh()
         self._fetch_ahead()
 
     @Slot()
     def retryBackground(self):
+        self.loader.sync_access()
+        self._failure = ''
+        self.loader.missing.clear()
+        if self.area is not None and self.area.finished and self.area.failed:
+            self._stop_area()
+            self.keepArea(self._area_bounds)
         self.state.retry()
         self._refresh()
         self._fetch_ahead()
@@ -643,9 +595,14 @@ class MapController(QObject):
     def _fetch_ahead(self):
         """The tiles around the view and one zoom out, asked once per view, behind those on show (R466): a moment
         after the view settles, so their 100-200 looks at the disk cache never delay the tiles on show."""
-        self._ahead.start()
+        if self.state.around and not self.loader.offline:
+            self._ahead.start()
+        else:
+            self._ahead.stop()
 
     def _ask_ahead(self):
+        if self.loader.offline:
+            return
         for tile in self.state.around:
             if tile not in self.provider:
                 self.loader.request(*tile, ahead=True)
@@ -657,8 +614,7 @@ class MapController(QObject):
 
     @Slot()
     def close(self):
-        if self.area is not None:
-            self.area.stop()
+        self._stop_background()
         self.loader.close()
 
     def keepArea(self, bounds):
@@ -667,17 +623,21 @@ class MapController(QObject):
         near: from then on the plan works without network. Only for a source whose licence allows it
         (Source.bulk), never with the network off; a run cut short goes on from where it was next time."""
         from . import plan_offline
+        if self.loader.offline:
+            return
         source = self.sources_photo()
-        if source is None or not source.bulk or self.loader.offline:
+        if source is None or not source.bulk:
+            self._stop_area()
             return
         area = plan_offline.area_tiles(source, self.state.origin, bounds)
         key = (source.cache_name, frozenset(area))
         if key == self._area_key and self.area is not None:
             return
-        if self.area is not None:
-            self.area.stop()
+        self._stop_area()
         self._area_key = key
-        self.area = plan_offline.AreaDownload(self.cache_dir, source, area, self)
+        self._area_bounds = bounds
+        self.area = plan_offline.AreaDownload(self.cache_dir, source, area, self,
+                                              network=lambda: not self.loader.offline)
         self.area.progress.connect(self._area_progress)
         # a moment after the plan opened: the tiles on show come first
         QTimer.singleShot(int(plan_offline.START_DELAY * 1000), self.area, self.area.start)
@@ -693,9 +653,12 @@ class MapController(QObject):
             percent=int(100 * done / max(1, total)))
         if text != self._offline_text:
             self._offline_text = text
-            self.changed.emit()
+            self._publish()
+        elif done >= total:
+            self._publish()
 
     def _refresh(self):
+        self.loader.sync_access()
         state = self.state
         self.loader.keep_only(state.wanted | state.around | state.backdrop)
         # What the memory already holds is on show at once: nothing is read or asked again (R466).
@@ -710,20 +673,14 @@ class MapController(QObject):
         self._tiles = state.records()
         self.provider.pin(set(state.loaded) | set(state.under))
         self._model.set_records(self._tiles)
-        if state.mpp >= 250:
+        if state.mpp >= WORLD_MPP:
             world_key = (state.origin, state.equal_earth)
             if world_key != self._world_key:
                 self._world = state.world()
                 self._world_key = world_key
-        # A camera movement transforms retained QML items. Notify only when their
-        # data changes, otherwise the underlay delegates are recreated.
-        published = (self._underlays, self._world, self.attribution,
-                     self.fallbackMessage, self.equalEarth, self.worldVisible,
-                     self.veil, self.sourceKey, self.choice, self.retryText, self._offline_text)
-        if published != self._published:
-            self._published = published
-            self.changed.emit()
+        self._publish()
         visible, backdrop = state.wanted - state.loaded.keys(), state.backdrop - state.under.keys()
+        visible -= state.failures
         if not (visible or backdrop):
             return
         # A new profile has no tile cache. Check the directory once for this view, including the coarse backdrop.
@@ -731,10 +688,29 @@ class MapController(QObject):
         if cache_missing and self.loader.offline:
             return
         for tile in visible:
+            if tile not in state.wanted:  # a missing key can cause synchronous failover
+                return
             self.loader.request(*tile, cache_missing=cache_missing)
         # asked last, so first in the queue: the few coarse tiles that keep the bands away (R540)
         for tile in backdrop:
             self.loader.request(*tile, cache_missing=cache_missing)
+
+    def _publish(self):
+        # A camera movement transforms retained QML items. Notify only when their
+        # data changes, otherwise the underlay delegates are recreated.
+        reason = self.blocked_by
+        # A local read is asynchronous. Do not ask for consent while cached tiles are arriving.
+        if reason and self.state.wanted.isdisjoint(self.loader.missing) and self.loader.cache_dir.is_dir():
+            reason = ''
+        incomplete = self.area is not None and self.area.finished and self.area.failed
+        self._notice = self.state.notice(reason, self._failure, incomplete)
+        self._notice['project'] = self._project_number
+        published = (self._notice, self._underlays, self._world, self.attribution,
+                     self.fallbackMessage, self.equalEarth, self.worldVisible,
+                     self.veil, self.sourceKey, self.choice, self._offline_text)
+        if published != self._published:
+            self._published = published
+            self.changed.emit()
 
     def _ready(self, key, z, x, y, image):
         tile = (key, z, x, y)
@@ -749,10 +725,17 @@ class MapController(QObject):
         self._refresh()
 
     def _failed(self, key, z, x, y, why):
-        if self.state.failed((key, z, x, y)):
+        tile = (key, z, x, y)
+        if tile not in self.state.wanted:
+            return
+        self._failure = why
+        if self.state.failed(tile):
             self._refresh()
-        self.error.emit(why)
+        else:
+            self._publish()
+        self.error.emit(tile_problem(why))
 
+    notice = Property('QVariantMap', lambda self: self._notice, notify=changed)
     tileParts = Property('QVariantList', lambda self: self._tiles, notify=changed)
     tileModel = Property(QObject, lambda self: self._model, constant=True)
     underlays = Property('QVariantList', lambda self: self._underlays, notify=changed)
@@ -760,9 +743,8 @@ class MapController(QObject):
     attribution = Property(str, lambda self: self.state.attribution, notify=changed)
     fallbackMessage = Property(str, lambda self: self.state.fallback_message, notify=changed)
     equalEarth = Property(bool, lambda self: self.state.equal_earth, notify=changed)
-    worldVisible = Property(bool, lambda self: self.state.mpp >= 250, notify=changed)
+    worldVisible = Property(bool, lambda self: self.state.mpp >= WORLD_MPP, notify=changed)
     veil = Property(float, lambda self: self.state.veil if self.state.veil_visible else 0, notify=changed)
     sourceKey = Property(str, lambda self: self.state.source, notify=changed)
     choice = Property(str, lambda self: self.state.choice, notify=changed)
-    retryText = Property(str, lambda self: _('Retry'), notify=changed)
     offlineText = Property(str, lambda self: self._offline_text, notify=changed)

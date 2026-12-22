@@ -20,6 +20,14 @@ Use **Sun map** (I) in the View menu or in the Analysis group in Modelling and P
 
 Drawing and measurement lines use a thin stroke, with the same light halo on light and dark backgrounds, and small points. Length pills follow the line with normal text weight and stay upright. In the 3D view, solids cover measurements and the span being drawn: a fully hidden measurement also hides its pill; when a sufficiently long portion remains visible, the pill sits on that portion.
 
+<a id="verifiche-e-disposizione-dei-pannelli"></a>
+
+## Checks and panel layout
+
+**Checks** starts open in **Plant**. When the panel is closed, click a count in the status bar to see the first entry at that level. In the plan, the 3D view and Plant, click an object's error or warning symbol to see the corresponding check. These shortcuts keep the current phase and open the panel until you switch phases. To keep the panel open or closed in a phase, use its panel command or close button.
+
+Meridiana remembers the choice per phase and the layout for each window shape. **Project** and **Properties** always appear on startup. Windows that are already open do not update each other's layout.
+
 <a id="il-sito"></a>
 
 ## The site
@@ -32,7 +40,13 @@ The site is the drawing's origin, with latitude and longitude. The sun, the weat
 
 **File > New** starts with the place. In the single field you can enter an address, a municipality, coordinates or a map link. While you type, suggestions come only from the ISTAT municipalities included in the program and recent projects on the PC. **Search** queries OpenStreetMap's Nominatim only when you press it. Accepted formats are decimal degrees, degrees-minutes-seconds, degrees and decimal minutes, Google Maps, OpenStreetMap and Apple links, UTM WGS84 or ED50, and Gauss-Boaga Roma40. The recognised format and datum appear below the field; ambiguous text is rejected with a reason. Check the marker on the map or click the point, then press **Create and draw**.
 
-Optional data are visible below the site field. Tick **Optional project data** to fill in the details you have. The tooltip for each row explains its purpose. For voltage and power, clear the field or enter zero to return to “not stated”. The voltage proposes the technical rule CEI 0-21 or 0-16; these data do not change the sun or the weather. A **Reserved project** never sends names or addresses to Nominatim and does not use Claude. Its coordinates stay on the PC until you give two separate consents, for map tiles and PVGIS weather, on the New page or in the site's Properties. **Find the site…**, in an existing project, follows the same rule.
+Optional data are visible below the site field. Tick **Optional project data** to fill in the details you have. The tooltip for each row explains its purpose. For voltage and power, clear the field or enter zero to return to “not stated”. The voltage proposes the technical rule CEI 0-21 or 0-16; these data do not change the sun or the weather.
+
+**Reserved project** keeps address searches and attachments used by Meridio on this PC. In New and in the site Properties, allow maps and PVGIS separately. The map provider receives the area in view and zoom level. PVGIS receives site coordinates. You can revoke each permission and save the choice in the project. Clearing Reserved restores the general settings, including address searches that send the text you enter to Nominatim.
+
+In **File > Settings > Privacy**, turn services off for all projects. Project consent cannot turn a disabled service back on. Check MCP access separately. An authorized assistant may send project data it reads to external services.
+
+If tiles are missing, the plan explains why and lets you take action while continuing to draw. Reuse local data, change the map or import an image. Choose **None** for the background to hide these notices.
 
 <a id="passo-delle-file-dal-sole"></a>
 

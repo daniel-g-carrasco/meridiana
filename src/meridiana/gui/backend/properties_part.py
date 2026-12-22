@@ -52,6 +52,9 @@ class Inspectors(QObject):
             self.host.plan.edgePicked.connect(self.edge_picked)
             self.host.plan.pointsPicked.connect(self.points_picked)
             self.host.plan.markClicked.connect(self.show_check_mark)
+        plant = self.host.parts.controllers.get('plant')
+        if plant is not None:
+            plant.checkRequested.connect(self.show_plant_check)
         self.phase_changed()
         self.publish()
 
@@ -134,6 +137,13 @@ class Inspectors(QObject):
     def show_check_mark(self, kind, oid):
         self.show_panel('checks')
         self.checks.show_mark(kind, oid)
+
+    @Slot(int, int, str)
+    def show_plant_check(self, unit, mppt, level):
+        index = self.checks.plant_mark_index(unit, mppt, level)
+        if index is not None:
+            self.show_panel('checks')
+            self.checks.reveal_item(index)
 
     @Slot('QVariantList')
     def focus(self, target):

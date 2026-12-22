@@ -32,9 +32,11 @@ def _input(raw):
 
 
 @lru_cache(maxsize=8)
-def _read(path, stamp):
+def _read(path, stamp, kind):
     try:
-        return _input(atomic.read_json(path)[0])
+        raw, _notice = atomic.read_json(path)
+        valid = meteo.tmy_usable if kind == "tmy" else meteo.horizon_usable
+        return _input(raw) if valid(raw) else None
     except (OSError, ValueError):
         return None
 
@@ -48,7 +50,7 @@ def _cached(project, cache, kind):
             stat = path.stat()
         except OSError:
             return None
-        return _read(path, (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino))
+        return _read(path, (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino), kind)
     return None
 
 
@@ -63,12 +65,21 @@ class Weather:
             return None
         previous = self._embedded.get(kind)
         if previous is None or previous.raw is not raw:
-            previous = self._embedded[kind] = _input(raw)
+            valid = meteo.tmy_usable if kind == "tmy" else meteo.horizon_usable
+            previous = self._embedded[kind] = _input(raw) if valid(raw) else None
         return previous
+
+    def typical(self, project, cache):
+        _climate, tmy = embedded(project)
+        from_project = self._from_project("tmy", tmy)
+        if from_project is not None:
+            return from_project
+        local = _cached(project, cache, "tmy")
+        return local if local and meteo.usable(local.raw, project.site.lat, project.site.lon) else None
 
     def inputs(self, project, cache):
         climate, tmy = embedded(project)
-        typical = self._from_project("tmy", tmy) or _cached(project, cache, "tmy")
+        typical = self.typical(project, cache)
         far = None
         if typical is not None and system.losses_of(project).use_horizon:
             far = self._horizon(project, cache, climate if tmy is not None else {})
@@ -80,10 +91,15 @@ class Weather:
 
     def _horizon(self, project, cache, climate):
         far = self._from_project("horizon", climate.get("horizon"))
-        if far is not None and meteo.horizon_usable(far.raw):
-            return far
-        far = _cached(project, cache, "horizon")
-        return far if far is not None and meteo.horizon_usable(far.raw) else None
+        return far or _cached(project, cache, "horizon")
+
+
+def capture(project, cache):
+    """Use exactly the offline inputs the computation would select, including an optional valid horizon."""
+    reader = Weather()
+    typical = reader.typical(project, cache)
+    far = reader.horizon(project, cache)
+    return {name: item.raw for name, item in (("tmy", typical), ("horizon", far)) if item is not None}
 
 
 def mark(typical, horizon):

@@ -114,12 +114,18 @@ class PanelsAtStart(unittest.TestCase):
         self.settle(1422, 828)
         self.assertTrue(self.shown_on('leftPanel', 'left'))
 
-    def test_a_tall_start_opens_checks_and_the_saved_closed_cards_come_back(self):
+    def test_legacy_layout_keeps_geometry_and_uses_phase_defaults(self):
         self.start(CLOSED)
         self.settle(1600, 960)
         self.assertTrue(self.shown_on('leftPanel', 'left'))
         self.assertTrue(self.shown_on('rightPanel', 'right'))
-        self.assertTrue(self.card('checksPanel').isVisible())
+        checks = self.card('checksPanel')
+        self.assertFalse(checks.isVisible())
+        self.win.showPhase('plant')
+        self.settle(1422, 828)
+        self.assertTrue(checks.isVisible())
+        self.win.showPhase('model')
+        self.assertFalse(checks.property('opened'))
 
     def test_the_start_from_the_launcher_resized_at_once_with_the_saved_state_left_dirty(self):
         # as the launcher starts it: no project on the command line (path None), the sample project, Daniel's state
@@ -136,6 +142,7 @@ class PanelsAtStart(unittest.TestCase):
 
     def test_each_button_is_its_side_whatever_cards_stand_there(self):
         self.start()
+        self.win.showPhase('plant')
         self.settle(1600, 960)
         project, properties, checks = self.card('leftPanel'), self.card('rightPanel'), self.card('checksPanel')
         workspace = self.card('workspace')

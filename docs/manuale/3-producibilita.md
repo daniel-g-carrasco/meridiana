@@ -12,7 +12,21 @@ di produzione. La stima PVGIS di confronto segue i moduli collegati.
 
 ## Il meteo del sito
 
+Il badge **Fonte** sopra i risultati indica l'anno meteo usato per calcolarli. Passa il puntatore sul badge per leggere il dettaglio, compresi periodo e, per i file EPW, stazione e distanza dal sito. Se cambi meteo, le cifre in attesa di ricalcolo conservano la fonte precedente. Lo stesso badge compare nel Bilancio economico, nei Consumi stimati a partire dalla produzione, nelle condizioni di Impianto ricavate dall'anno e nella legenda della mappa del sole.
+
 ### PVGIS
+
+In Producibilità scegli **Da PVGIS** per aggiornare i dati. Meridiana prova prima la versione stabile 5.3 e, se necessario, la 6 beta per anno tipo e orizzonte. Se il servizio è in manutenzione o la connessione manca, puoi usare i dati validi già disponibili per il sito. Apri **Dettagli** nella barra di stato per distinguere il problema e usa **Riprova** quando il servizio torna disponibile.
+
+Con **Da EPW…** scegli un file locale con 8.760 valori orari per ciascuna grandezza, da gennaio a dicembre. L’importazione non richiede un consenso di rete e si può annullare. Controlla la stazione, la distanza dal sito e il periodo nella barra di Producibilità e nella relazione. Se il file non dichiara gli anni di origine, Meridiana lo indica. Un anno tipo può combinare mesi di anni diversi.
+
+Per usare un anno di riserva, attiva **OneBuilding** in **Nuovo progetto** o nelle **Proprietà del sito**. L'opzione è inizialmente disattivata per tutti i progetti. Per un progetto riservato occorre anche il consenso a PVGIS. Se disattivi il meteo nelle impostazioni di riservatezza, entrambi i servizi restano spenti.
+
+Se PVGIS non fornisce l'anno tipo e il sito non ha già dati utilizzabili, Meridiana cerca sul PC la stazione più vicina nel catalogo europeo OneBuilding (climate.onebuilding.org). Al servizio chiede l'archivio della stazione, che rivela la zona. Le coordinate precise del sito servono solo per la ricerca locale in questo catalogo. Il limite di 30 km è un criterio di selezione del programma. Controlla che la stazione rappresenti il sito, soprattutto in presenza di dislivelli, coste o rilievi. Se preferisci un'altra fonte puoi sempre scegliere un EPW locale.
+
+Quando è in uso l'EPW di riserva e i consensi sono attivi, Meridiana ricontrolla PVGIS alla riapertura e ogni 30 minuti. Con **Mantieni EPW** i risultati restano invariati. Con **Usa PVGIS** si passa all'anno disponibile e si ricalcola. Con **Annulla** si ripristinano i dati di prima. Puoi richiamare la scelta con **Da PVGIS**. Un EPW importato manualmente non avvia il controllo periodico.
+
+Il file di progetto conserva l’anno importato per il sito scelto. L’orizzonte è un dato separato. Per i fusi con frazioni d’ora il bilancio divide l’energia tra le ore dei consumi in base alla durata di sovrapposizione, assumendo costante la potenza media di ogni intervallo.
 
 PVGIS è il servizio del Centro comune di ricerca (JRC) della Commissione europea. Dà l'anno meteo tipo del sito (ora per ora: irraggiamento, temperatura, vento) e l'orizzonte lontano, con le montagne e le colline che nascondono il sole basso. Si scaricano una volta e restano nella cache: senza rete Meridiana calcola con ciò che ha già. Al salvataggio entrano anche nel file del progetto, che così si apre e si calcola su un altro PC senza scaricarli di nuovo. Se cambi il sito, il meteo del posto precedente non viene usato. La rete verso PVGIS si spegne in File > Impostazioni > Riservatezza.
 

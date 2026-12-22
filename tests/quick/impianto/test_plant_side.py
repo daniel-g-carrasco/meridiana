@@ -16,7 +16,7 @@ from meridiana.gui.application import QuickWindow, create_app
 from meridiana.gui.backend import plant_presenter as presenter
 from quick import confini
 from quick.aiuti import riferimenti
-from quick.gestures import click, item, key, point, pump, wait_for, wheel
+from quick.gestures import click, item, key, point, pump, wait_for, wait_for_layout, wheel
 from quick.aiuti.differential import connected_fixture
 
 setUpModule = _setup.keep_global_state
@@ -68,6 +68,114 @@ class Words(unittest.TestCase):
                 self.assertEqual(said['room'], slot is None or not slot.allowed or len(strings) < slot.allowed)
                 self.assertTrue(said['tip'].startswith(words.get(said['level'], i18n._('empty'))), said['tip'])
                 self.assertIn(str(unit.number), said['addTip'])
+
+
+class CheckMarks(unittest.TestCase):
+    def open_plant(self, project):
+        self.app = create_app()
+        results, keys, _laid = jobs.layout_of(project)
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        host = QuickWindow(project, Path(folder.name), real_views=True, theme={'reducedMotion': True})
+        self.addCleanup(self.close_plant, host)
+        host.bridge.configure_background(enabled=False)
+        host.bridge.accept_layout(host.bridge.session.generation, results, keys)
+        self.win = host.window
+        _setup.show_fixture(self.win)
+        host.shell.trigger('phase_plant')
+        self.plant = host.parts.controllers['plant']
+        self.checks = host.parts.controllers['checks']
+        self.actions = host.parts.controllers['plantActions']
+        wait_for(lambda: self.win.property('phase') == 'plant' and not self.plant.busy and len(self.plant.units) == 2, 60)
+        self.actions.openSection('inverter')
+        self.panel = item(self.win, 'checksPanel')
+        wait_for(lambda: item(self.win, 'inverter-card-2', required=False) is not None, 10)
+
+    def close_plant(self, host):
+        host.close()
+        self.app.processEvents()
+        self.assertEqual(host.warnings, [])
+
+    def folds(self):
+        return [item(self.win, f'inverter-card-{n}').property('expanded') for n in (1, 2)]
+
+    def check_symbol(self, name, level, location, *, input_card=None):
+        def find_mark():
+            if input_card is None:
+                return item(self.win, name, required=False)
+            card = item(self.win, input_card, required=False)
+            pending = [card] if card is not None else []
+            while pending:
+                node = pending.pop()
+                if node.objectName() == name:
+                    return node
+                pending.extend(node.childItems())
+            return None
+
+        if self.panel.property('opened'):
+            self.win.runCommand('panel_checks')
+        wait_for(lambda: not self.panel.isVisible())
+        wait_for_layout(self.win)
+        wait_for(lambda: find_mark() is not None)
+        page = item(self.win, 'plant-page')
+        mark = find_mark()
+        y = mark.mapToItem(page, QPointF()).y()
+        page.setProperty('contentY', max(0, page.property('contentY') + y - page.height()/2))
+        wait_for_layout(self.win)
+        mark = find_mark()
+        self.assertEqual(mark.property('level'), level)
+        self.assertTrue(mark.property('actionable'))
+        selection = self.plant.working, self.plant.selected, self.plant.chosenInput, self.plant.draftInput
+        folds = self.folds()
+        click(self.app, self.win, point(mark))
+        wait_for(self.panel.isVisible)
+        self.assertGreaterEqual(self.checks.currentIndex, 0)
+        chosen = self.checks.items[self.checks.currentIndex]
+        self.assertEqual(chosen.level, level)
+        self.assertIn(location, chosen.plant_locations)
+        self.assertIn(level, self.checks.shownLevels)
+        self.assertEqual((self.plant.working, self.plant.selected, self.plant.chosenInput, self.plant.draftInput), selection)
+        self.assertEqual(self.folds(), folds)
+        self.assertEqual(self.win.property('phase'), 'plant')
+
+    def test_error_symbols_reveal_their_plant_check_without_changing_the_card(self):
+        project = connected_fixture()
+        project.energy['inverters'][0]['record']['dc_voltage_max_v'] = 300
+        self.open_plant(project)
+        wait_for(lambda: sum(row['level'] == 'fail' and row['area'] == 'strings'
+                             for row in self.checks.rows) >= 4, 60)
+        self.assertFalse(self.folds()[1])
+        self.check_symbol('plant-inverter-mark-2', 'fail', (2, 1))
+        self.check_symbol('plant-input-mark', 'fail', (1, 2), input_card='plant-input-1-2')
+        self.actions.setStringsView('diagram')
+        wait_for(lambda: item(self.win, 'plant-diagram-mark-2', required=False) is not None)
+        self.check_symbol('plant-diagram-mark-2', 'fail', (1, 2))
+
+    def test_yellow_symbols_reveal_only_a_matching_warning(self):
+        project = connected_fixture()
+        inverter = project.energy['inverters'][0]
+        record = inverter['record']
+        project.energy['inverters'] = [
+            dict(inverter, count=1, record=dict(record, dc_current_max_per_mppt_a=[26, 1])),
+            dict(inverter, count=1, record=dict(record, mppt_voltage_min_v=0)),
+        ]
+        project.energy['strings']['runs'][0]['modules'].append('s1/removed')
+        self.open_plant(project)
+        wait_for(lambda: any(row.level == 'warn' and (1, 2) in row.plant_locations for row in self.checks.items), 60)
+        self.checks.setLevels(['fail'])
+        self.check_symbol('plant-inverter-mark-1', 'warn', (1, 2))
+        self.assertEqual(self.checks.shownLevels, ['fail', 'warn'])
+        self.check_symbol('plant-input-mark', 'warn', (1, 1), input_card='plant-input-1-1')
+        self.check_symbol('plant-input-mark', 'warn', (1, 2), input_card='plant-input-1-2')
+        self.actions.setStringsView('diagram')
+        wait_for(lambda: item(self.win, 'plant-diagram-mark-2', required=False) is not None)
+        self.check_symbol('plant-diagram-mark-2', 'warn', (1, 2))
+
+        self.check_symbol('plant-inverter-mark-2', 'warn', (2, 1))
+        self.plant.selectUnit(2)
+        self.actions.setStringsView('cards')
+        self.check_symbol('plant-input-mark', 'warn', (2, 1), input_card='plant-input-2-1')
+        self.assertIn('MPPT', self.checks.items[self.checks.currentIndex].text)
 
 
 class Panel(unittest.TestCase):

@@ -104,6 +104,24 @@ class PlantWords(unittest.TestCase):
         cls.project = capannone()
         cls.results, cls.keys, _ = jobs.layout_of(cls.project)
 
+    def test_annual_conditions_keep_the_source_of_the_plant_in_hand(self):
+        from quick.grafici.fixtures import build_results
+
+        session = ProjectSession(copy.deepcopy(self.project))
+        session.results, session.layout_keys = self.results, self.keys
+        backend = PlantBackend(session)
+        self.addCleanup(backend.close)
+        self.assertTrue(_setup.wait_until(self.app, lambda: backend.state is not None and not backend.busy, 60))
+        self.assertNotIn("weather_source", backend.data)
+
+        sim = build_results().sim
+        self.assertTrue(session.energy_done(session.energy_asked(), {"sim": sim}))
+        source = sim.weather_source.label
+        self.assertTrue(_setup.wait_until(self.app, lambda: backend.data.get("weather_source") == source, 60))
+        self.assertTrue(session.energy_done(session.energy_asked(), {}))
+        self.assertEqual(backend.data["weather_source"], source)
+        self.assertTrue(_setup.wait_until(self.app, lambda: "weather_source" not in backend.data, 60))
+
     def test_the_words_of_the_plant_come_without_its_lists_and_the_cards_have_their_strings(self):
         session = ProjectSession(copy.deepcopy(self.project))
         session.results, session.layout_keys = self.results, self.keys

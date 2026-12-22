@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from meridiana.app import irradiance_job as job
-from meridiana.app import weather_job
+from meridiana.app import pipeline, weather_auto, weather_job
 from meridiana.app.platform import disk_cap, log
 from meridiana.app.work import store as work_store
 from meridiana.core.compute import resources
@@ -141,6 +141,10 @@ class SunMap:
         self.weather, self.store = Path(weather), (Path(store) if store else None)
         self.on = False
         self.keep_drawing = False
+        self.weather_auto = None
+        self._weather_allowed = self.session.project.online_allowed('pvgis', self._network())
+        self._waiting_weather = False
+        self._weather_interactive = False
         self.weather_handle = None                          # the weather's job, while the map waits for it
         self._fetched: tuple | None = None                  # the site whose weather that job fetched last
         self.quantity = _choice(getattr(settings, "sun_map_quantity", "loss"), QUANTITIES)
@@ -152,6 +156,7 @@ class SunMap:
         self.scale = _choice(getattr(settings, "sun_map_scale", "amber"), SCALES)
         self.handle = None
         self.plan_id: bytes | None = None
+        self.weather_source = ""
         self._external_shading = False
         self.surfaces: dict[str, SurfaceMap] = {}           # in the plan's order
         self.modules: dict[str, list] = {}                  # surface id -> the arrays laid on it (job._modules)
@@ -198,10 +203,9 @@ class SunMap:
         reuse_drawing = ready and (not on or self.keep_drawing)
         self.on = on
         if on:
-            self._fetched = None                            # a new gesture: the weather may be fetched again
             self.changing = self._report_dirty and bool(self.surfaces)
             if not ready or self._external_shading:
-                self.request()
+                self.request(interactive=True)
         else:
             self._cancel()
             self.changing = False
@@ -233,7 +237,7 @@ class SunMap:
             self.day = day
             self.done = False
             if self.on:
-                self.request()
+                self.request(interactive=True)
 
     def set_step(self, step: float) -> None:
         step = float(step)
@@ -241,11 +245,14 @@ class SunMap:
             self.step = step
             self.done = False
             if self.on:
-                self.request()
+                self.request(interactive=True)
 
-    def request(self, settle: bool = False):
+    def request(self, settle: bool = False, *, interactive=False):
         """The map's job sent to the Center (only the last one counts); `settle`: after the kind's quiet (a change
         of the project). The Handle. While the weather's job runs the map waits for it: asked when it is done."""
+        if interactive:
+            self._weather_interactive = True
+            self._fetched = None
         self.error, self.done, self.counts = "", False, []
         if self.weather_handle is not None and self.weather_handle.active:
             return self.handle
@@ -346,12 +353,14 @@ class SunMap:
         digits = 0 if self.quantity != "hours" or all(float(e).is_integer() for e in edges) else 1
         rows = [_("from {low} to {high} {unit}").format(low=number(lo, digits), high=number(hi, digits), unit=unit)
                 for lo, hi in zip(edges[:-1], edges[1:], strict=True)]
-        surfaces = modules = False
-        for sid in self.surfaces:
+        surfaces = modules = has_results = False
+        for sid, surface in self.surfaces.items():
             a, b = self.layers(sid)
             surfaces, modules = surfaces or a, modules or b
+            has_results = has_results or surface.shown is not None or surface.free is not None
         planes = ([_("plane of the pitch")] if surfaces else []) + ([_("plane of the modules")] if modules else [])
         return {"quantity": self.quantity, "title": title, "unit": unit, "edges": tuple(edges), "rows": rows,
+                "weather_source": self.weather_source if has_results or self.modules else "",
                 "scale": self.scale, "planes": planes, "stale": self.changing or any(s.stale for s in self.surfaces.values()),
                 "partial": any(s.shown is None or not s.fine for s in self.surfaces.values()) or self.busy}
 
@@ -417,11 +426,23 @@ class SunMap:
         """The weather's job, then the map again (_fetched_weather). Once per site and gesture: a map that still
         finds missing the weather just fetched for its site says so instead of fetching it again."""
         if self._fetched is not None and tuple(site) == self._fetched:
+            if self.weather_auto is not None:
+                self._failed(None, self.weather_auto.error or _("Try again."))
+                return
             self._failed(None, _("The weather of the site was fetched but the sun map could not read it: see the "
                                  "log."))
-            log.complain("The sun map", RuntimeError(f"the weather fetched for {site} is still missing in {self.weather}"))
+            log.complain("The sun map", RuntimeError("fetched weather is still missing"))
             if getattr(self.center, "tell", None) is not None:
                 self.center.tell(self.error)
+            return
+        interactive, self._weather_interactive = self._weather_interactive, False
+        if self.weather_auto is not None:
+            handle = self.weather_auto.look(interactive=interactive)
+            self._waiting_weather = handle is not None
+            if handle is None:
+                self._failed(None, self.weather_auto.error or _("Try again."))
+            else:
+                self._fetched = tuple(site)
             return
         self.weather_handle = self.center.submit(weather_job.KIND, build=self._weather_build,
                                                  on_done=self._fetched_weather, on_failed=self._failed)
@@ -461,13 +482,17 @@ class SunMap:
         self._external_shading = plan.get("external_shading", False)
         was_dirty = self._report_dirty
         self._report_dirty = False
+        source = plan.get("weather_source", "")
+        source_changed = source != self.weather_source
+        self.weather_source = source
         if plan["id"] == self.plan_id:
-            if self.changing or was_dirty:             # the change touched no surface's figures
+            if self.changing or was_dirty or source_changed:             # the change touched no surface's figures
                 self.changing = False
                 self._tell({EVERYTHING})
             return
         self.changing = False
-        before = self.surfaces
+        # A new source must never label figures left over from a different one.
+        before = {} if source_changed else self.surfaces
         self.plan_id, self.surfaces = plan["id"], {}
         for item in plan["surfaces"]:
             s = SurfaceMap(item["id"], item["name"], item["building"], item["modules"], item["key"], item["tilt"],
@@ -485,7 +510,7 @@ class SunMap:
                 s.free, s.day_free = old.free, old.day_free
             self.surfaces[s.id] = s
         self.modules_wanted = plan.get("modules")
-        if self.modules_wanted is None:                 # no module laid any more
+        if self.modules_wanted is None or (source_changed and self.modules_key != self.modules_wanted):
             self.modules, self.modules_key, self._module_index = {}, None, None
         self._classes.clear()
         self._edges.clear()
@@ -518,6 +543,7 @@ class SunMap:
             self._fetch(missing["site"])
             return
         self._fetched = None
+        self._weather_interactive = False
         self.done, self.changing = True, False
         self.counts = results
         # R777: the surfaces a process could not fit in its memory, said once (the others are coloured)
@@ -529,10 +555,13 @@ class SunMap:
         self._tell({EVERYTHING})
 
     def _failed(self, _kind, message: str) -> None:
+        self._weather_interactive = False
         self.error, self.changing = message, False
         self._tell({EVERYTHING})
 
     def _cancel(self) -> None:
+        self._weather_interactive = False
+        self._waiting_weather = False
         for handle in (self.handle, self.weather_handle):
             if handle is not None and handle.active:
                 self.center.cancel(handle)
@@ -540,12 +569,36 @@ class SunMap:
     def _changed(self, topics: set) -> None:
         """The session's listener: another project forgets the plan; a change of what the map is made of, while
         no job is in hand, asks for it again after the quiet (one in hand is restarted by the Center)."""
-        affects_map = job.KIND.follows(topics)
+        if "file" in topics:
+            self._waiting_weather = False
+            self._weather_interactive = False
+            self._fetched = None
+        if self._waiting_weather and self.on:
+            if weather_auto.FAILED_TOPIC in topics and self.weather_auto.error:
+                self._waiting_weather = False
+                if pipeline.weather_at_hand(self.session.project, self.weather):
+                    self.request()
+                else:
+                    self._failed(None, self.weather_auto.error)
+                return
+            if "weather" in topics:
+                self._waiting_weather = False
+        permission_changed = False
+        if weather_job.PERMISSION_TOPICS.intersection(topics) or "file" in topics:
+            allowed = self.session.project.online_allowed("pvgis", self._network())
+            permission_changed = allowed != self._weather_allowed
+            self._weather_allowed = allowed
+            if permission_changed:
+                self._fetched = None
+                if self.weather_handle is not None and self.weather_handle.active:
+                    self.weather_handle.cancel()
+        affects_map = job.KIND.follows(topics) or permission_changed or "file" in topics
         had_report = not self._report_dirty
         if affects_map or "file" in topics:
             self._report_dirty = True
         if "file" in topics:
             self.plan_id, self.surfaces, self.modules, self.modules_key = None, {}, {}, None
+            self.weather_source = ""
             self.modules_wanted = None
             self._module_index = None
             self._classes.clear()

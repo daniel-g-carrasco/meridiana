@@ -104,10 +104,9 @@ def limits() -> list[str]:
     return [
         _("Bifacial modules: the light on the rear face is not computed (the bifaciality factor of the module is "
           "read and not used); a bifacial module counts as its front face."),
-        _("Spectral correction: none (PVGIS counts about +1% for crystalline silicon in the Po valley)."),
+        _("Spectral correction is not modelled."),
         _("Degradation over the years and P50/P90: the production is the first year's (LID included); the yearly "
-          "degradation acts in the economics only; no probability of exceedance (PVGIS gives the year-to-year "
-          "spread of the irradiation)."),
+          "degradation acts in the economics only. The model does not calculate the probability of exceedance."),
         _("Snow: none. Soiling: one share for the whole year, not month by month."),
         _("MV transformer, MV lines, auxiliaries and the inverters' night consumption: none (1.5-2% on ground-mounted "
           "plants with an MV connection)."),
@@ -117,7 +116,6 @@ def limits() -> list[str]:
           "constraints. The conversion curve is PVWatts calibrated to the catalogued efficiency, not the full "
           "OND efficiency map; firmware, start-up hysteresis and dynamic MPPT tracking are not simulated."),
         _("Trackers: none, the modules are fixed."),
-        _("Weather: the PVGIS typical year only; no Meteonorm, no measured years, no weather file of PVsyst."),
         _("Irradiance-level loss is an estimate based on one-diode parameters fitted to a few datasheet points, "
           "unless parameters are available in the module's PVsyst file."),
         _("Electrical shading reconstructs sampled current-voltage curves of differently illuminated cell groups, "

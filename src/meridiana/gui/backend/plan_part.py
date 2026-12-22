@@ -6,6 +6,21 @@ from .parts import Part
 
 def install(engine, session, cache, window):
     controller = window.plan
+    settings = window.parts.controllers.get('settings')
+    if settings is not None:
+        def setting(key, value):
+            if key in ('background', 'veil', 'map_sources'):
+                controller.configureMaps({{'background': 'source', 'map_sources': 'sources'}.get(key, key): value})
+            elif key == 'network_tiles':
+                controller.refresh_map_access()
+
+        controller.configureMaps(dict(source=settings.cfg.background, veil=settings.cfg.veil,
+                                      sources=settings.cfg.map_sources))
+        controller.use_map_config(settings.cfg)
+        settings.changed.connect(setting)
+        controller.mapPreferencesChanged.connect(lambda options: [settings.setValue(
+            {'source': 'background', 'sources': 'map_sources'}.get(k, k), v) for k, v in options.items()
+            if k in ('source', 'sources', 'veil')])
 
     # R23 F6 (docs/studio/39-contratto-backend-qml.md): the plan's status comes from Workbench.qml (shell.planStatus),
     # its view mode is bound there (PlanHost.viewMode); the window's state is asked with the shell's request signals
@@ -66,20 +81,6 @@ def install(engine, session, cache, window):
             if files is not None and hasattr(files, 'selectSection'):
                 files.selectSection('preferences:' + section)
         controller.preferencesRequested.connect(open_preferences)
-
-        settings = window.parts.controllers.get('settings')
-        if settings is not None:
-            def setting(key, value):
-                if key in ('background', 'veil', 'map_sources'):
-                    controller.configureMaps({{'background': 'source', 'map_sources': 'sources'}.get(key, key): value})
-                elif key == 'network_tiles':
-                    controller.configureMaps({'offline': not value or session.project.reserved})
-            settings.changed.connect(setting)
-            for key in ('background', 'veil', 'map_sources', 'network_tiles'):
-                setting(key, getattr(settings.cfg, key))
-            controller.mapPreferencesChanged.connect(lambda options: [settings.setValue(
-                {'source': 'background', 'sources': 'map_sources'}.get(k, k), v) for k, v in options.items()
-                if k in ('source', 'sources', 'veil')])
 
     commands = {name: lambda n=name: controller.viewAction(n)
                 for name in ('snaps', 'ortho', 'strings', 'view_align', 'fit', 'zoom_in', 'zoom_out')}

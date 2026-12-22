@@ -168,7 +168,8 @@ class FidelityTest(unittest.TestCase):
     def test_restore_again_recovers_the_previous_layout(self):
         workspace = item(self.win, 'workspace')
         workspace.setProperty('leftExtent', 350)
-        item(self.win, 'checksPanel').setProperty('opened', False)
+        self.win.showPhase('plant')
+        self.win.runCommand('panel_checks')
         self.win.runCommand('default_layout')
         pump(400)
         self.assertAlmostEqual(item(self.win, 'leftPanel').width(), 310, delta=1)
@@ -178,11 +179,15 @@ class FidelityTest(unittest.TestCase):
         self.assertAlmostEqual(item(self.win, 'leftPanel').width(), 350, delta=1)
         self.assertFalse(item(self.win, 'checksPanel').isVisible())
 
-    def test_restart_restores_sizes_grouping_and_closed_panels(self):
+    def test_restart_restores_geometry_and_manual_checks_choices(self):
         workspace = item(self.win, 'workspace')
         workspace.setProperty('rightExtent', 410)
         item(self.win, 'leftPanel').setProperty('zone', 'right')
-        item(self.win, 'checksPanel').setProperty('opened', False)
+        self.win.runCommand('panel_checks')        # Model: open by hand
+        self.win.showPhase('plant')
+        self.win.runCommand('panel_checks')        # Plant: close by hand
+        self.win.showPhase('production')
+        self.win.runCommand('focus_checks')        # reveal for this visit only
         workspace.arrangementChanged.emit()
         self.host.close()
         pump(30)
@@ -196,7 +201,9 @@ class FidelityTest(unittest.TestCase):
         pump(450)
         self.assertEqual(item(self.win, 'workspace').property('rightExtent'), 410)
         self.assertAlmostEqual(item(self.win, 'rightPanel').width(), 410, delta=1)
-        # R549: every start shows Project on the left and Properties on the right (shell_state.at_start), and the
-        # Checks as the window's height wants them (960 px: open)
         self.assertEqual(item(self.win, 'leftPanel').property('zone'), 'left')
-        self.assertTrue(item(self.win, 'checksPanel').isVisible())
+        checks = item(self.win, 'checksPanel')
+        self.assertTrue(checks.isVisible())
+        for phase in ('plant', 'production', 'model'):
+            self.win.showPhase(phase)
+            self.assertEqual(checks.property('opened'), phase == 'model', phase)

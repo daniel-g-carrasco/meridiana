@@ -5,7 +5,7 @@ Python's collector destroyed its pool with the GIL held (~QThreadPool waits for 
 emit), so the window's thread stopped for ever (tests/quick/pianta stopped in test_map_offline, in the whole folder
 only), or the job emitted to a loader half destroyed (an access violation). A probe that drops loaders while they
 decode crashed in eight runs out of ten, and stopped once. Now the pool and the hub that hands the images back
-belong to the process (plan_tiles._DecodeHub)."""
+belong to the process (plan_decode._DecodeHub)."""
 
 import os
 import subprocess

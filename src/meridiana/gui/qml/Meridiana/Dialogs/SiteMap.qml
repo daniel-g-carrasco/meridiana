@@ -14,9 +14,12 @@ Rectangle {
     property real metresPerPixel: 40075016.686 * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * cy)))) / scale
     color: map ? map.colours.ocean : Theme.colors.card
     clip: true
-    function refresh() {
-        if (map)
+    function refresh(browse = false) {
+        if (map) {
             map.viewport(cx, cy, zoom, width, height);
+            if (browse)
+                backend.browsePreview();
+        }
         canvas.requestPaint();
     }
     onWidthChanged: fetch.restart()
@@ -136,11 +139,11 @@ Rectangle {
                 let y = root.cy + (event.y - height / 2) / root.scale;
                 root.backend.pickLocation(Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI, x * 360 - 180);
             }
-            root.refresh();
+            root.refresh(true);
         }
         onWheel: event => {
             root.zoom = Math.max(2, Math.min(19, root.zoom + (event.angleDelta.y > 0 ? 1 : -1)));
-            root.refresh();
+            root.refresh(true);
         }
     }
     Row {
@@ -153,7 +156,7 @@ Rectangle {
             tip: root.backend ? root.backend.labels.zoomIn : ""
             onClicked: {
                 root.zoom = Math.min(19, root.zoom + 1);
-                root.refresh();
+                root.refresh(true);
             }
         }
         M.Button {
@@ -161,7 +164,7 @@ Rectangle {
             tip: root.backend ? root.backend.labels.zoomOut : ""
             onClicked: {
                 root.zoom = Math.max(2, root.zoom - 1);
-                root.refresh();
+                root.refresh(true);
             }
         }
     }

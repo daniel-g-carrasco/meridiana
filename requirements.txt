@@ -17,6 +17,8 @@ shapely>=2.1
 numpy>=1.26
 pandas>=2.2
 requests>=2.31
+# The weather transport uses the response stream and DNS errors directly.
+urllib3>=2
 pvlib==0.16.1
 scipy>=1.15
 matplotlib>=3.9

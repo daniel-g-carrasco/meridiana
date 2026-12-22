@@ -22,8 +22,8 @@ then, for all the arrays together, the inverter (PVWatts efficiency curve, Dobos
 at the nominal AC power, the AC wiring (ohmic too, scaled with the square of the AC power) and the
 unavailability.
 
-The typical year is placed on a real calendar (REFERENCE_YEAR) in Italian local time, so that the
-production meets the consumption hour by hour, bands F1/F2/F3 and daylight saving time included.
+The typical year is placed on a real calendar (REFERENCE_YEAR) in local time, keeping the start
+of each production interval. The balance distributes its energy over the load's hours.
 """
 
 from __future__ import annotations
@@ -176,6 +176,12 @@ class Simulation:
     stages: dict = field(default_factory=dict, repr=False, compare=False)
     example: dict = field(default_factory=dict, repr=False, compare=False)
 
+    @property
+    def weather_source(self) -> Source | None:
+        """The weather used for this year, kept with the calculation record."""
+        sun = self.record.find("sun")
+        return sun.inputs[0].source if sun is not None and sun.inputs else None
+
 
 @dataclass
 class _ArrayPass:
@@ -234,7 +240,7 @@ class _Pass:
     inverter: InverterSpec
     losses: Losses
     hor: Horizon | None
-    index: object                   # the local calendar of the reference year
+    index: object                   # local time at the start of each production interval
     hours: int
     p_stc: float
     weights: np.ndarray
@@ -490,6 +496,12 @@ def _first_pass(meteo: Meteo, arrays: list[ArraySpec], inverter: InverterSpec | 
         inverter = InverterSpec.sized_for(p_stc)
     d = meteo.data
     index = _local_index(timezone=timezone or registry.get(profile_id).calendar().default_timezone)
+    start = d.index[0]
+    if start.tz is not None:
+        start = start.tz_convert("UTC")
+    phase = start - start.floor("h")
+    if phase:
+        index += phase
     hours = len(d)
 
     # 1. the sun, once for all the arrays
@@ -689,8 +701,8 @@ def _finish(first: _Pass, strings: dict | None, optimizers: Optimizers | None = 
     if network is not None:
         notes.extend(network.notes)
     rec.add(Step("sun", _("Position of the sun"), r"\theta_z,\ \gamma_s = \mathrm{SPA}(t + \Delta t,\ \varphi,\ \lambda,\ h)",
-                 _("Every hour of the typical year, at the instant its irradiance represents (the hour plus the offset "
-                   "PVGIS declares), with refraction."),
+                 _("Every hour of the typical year, at the instant its irradiance represents (the hour plus the "
+                   "weather data's time offset), with refraction."),
                  [Quantity(r"\varphi", _("latitude"), meteo.latitude, "°", src_meteo, 4),
                   Quantity(r"\lambda", _("longitude"), meteo.longitude, "°", src_meteo, 4),
                   Quantity("h", _("elevation"), meteo.elevation, "m", src_meteo, 0),

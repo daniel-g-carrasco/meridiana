@@ -206,6 +206,7 @@ Item {
         id: privacy
                 Column {
                     spacing: Theme.space.S
+                    M.ReadableText { width: parent.width; text: root.backend ? root.backend.text.privacyAssistant : ""; wrapMode: Text.WordWrap }
                     M.ReadableText { width: parent.width; text: root.backend ? root.backend.text.privacyChannel : ""; wrapMode: Text.WordWrap }
                     M.ReadableText { width: parent.width; text: root.backend ? root.backend.text.privacyRecovery : ""; wrapMode: Text.WordWrap }
                 }

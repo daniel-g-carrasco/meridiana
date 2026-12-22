@@ -33,6 +33,7 @@ inside the Flatpak.
 | latex2mathml, the TeX of the formulas into MathML for the ODT and the DOCX (R460) | 3.81.1 | MIT |
 | pandas | 3.0.6 | BSD-3-Clause |
 | requests | 2.34.2 | Apache-2.0 |
+| urllib3 (weather transport) | 2.8.0 | MIT |
 | anthropic (Claude's SDK, for Meridio in the cloud: optional, imported only when used) | 2.3.0 | Apache-2.0 |
 | keyring (the cloud key in the system's keyring: optional, imported only when used) | 25.7.0 | MIT |
 | kokoro-onnx (Meridio's natural voice, in a process of its own: optional) | 0.6.1 | MIT |
@@ -43,7 +44,7 @@ inside the Flatpak.
 | ezdxf (the plan as a DXF, R513: imported only when a plan is exported) | 1.4.5 | MIT |
 
 What these bring along (h5py, contourpy, cycler, fonttools, kiwisolver, pillow, pyparsing, python-dateutil,
-pytz, tzdata, urllib3, idna, charset-normalizer, certifi, colorama; for anthropic and keyring: httpx2, httpcore2,
+pytz, tzdata, idna, charset-normalizer, certifi, colorama; for anthropic and keyring: httpx2, httpcore2,
 anyio, h11, sniffio, pydantic, pydantic-core, jiter, docstring-parser, truststore, opentelemetry-api, the jaraco
 packages, more-itertools) is under BSD, MIT, MIT-CMU, Apache-2.0 or, for certifi, MPL-2.0 licences; each package carries its own licence file in the installed environment.
 PyInstaller (GPL-2.0-or-later with the bootloader exception) and Inno

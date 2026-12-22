@@ -73,7 +73,10 @@ Rectangle {
         visible: cardHover.hovered && !disc.hot && !more.hovered
         text: (unit.modelData.tip || "") + "\n" + qsTr("Click the heading to expand or collapse. Counts: strings / used inputs.")
     }
-    TapHandler { onTapped: { unit.takeFocus(); unit.backend.selectUnit(unit.modelData.number) } onDoubleTapped: unit.rename() }
+    TapHandler {
+        onTapped: point => { if (!stateMark.hit(unit, point.position)) { unit.takeFocus(); unit.backend.selectUnit(unit.modelData.number) } }
+        onDoubleTapped: point => { if (!stateMark.hit(unit, point.position)) unit.rename() }
+    }
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.popup() }
 
     Item {
@@ -85,7 +88,10 @@ Rectangle {
         Accessible.name: unit.modelData.accessible || ""
         Accessible.expandable: true
         Accessible.expanded: unit.expanded
-        TapHandler { onTapped: { unit.takeFocus(); unit.toggle() } onDoubleTapped: unit.rename() }
+        TapHandler {
+            onTapped: point => { if (!stateMark.hit(header, point.position)) { unit.takeFocus(); unit.toggle() } }
+            onDoubleTapped: point => { if (!stateMark.hit(header, point.position)) unit.rename() }
+        }
         // R754: up to the summary of a closed card, or to the state's mark of an open one
         M.CopyLabel {
             objectName: "inverter-title-" + unit.modelData.number
@@ -96,13 +102,15 @@ Rectangle {
         M.Label {
             id: compact
             x: stateMark.x - width - Theme.space.S; height: parent.height
-            width: unit.expanded ? 0 : implicitWidth
+            width: unit.expanded ? 0 : Math.ceil(Theme.measureText(text, textStyle).width)
             visible: !unit.expanded
             text: unit.modelData.power + " kW · " + unit.modelData.strings + "/" + (unit.modelData.usedInputs || 0)
             textStyle: "caption"
         }
-        M.CheckMark {
+        PlantCheckMark {
             id: stateMark
+            objectName: "plant-inverter-mark-" + unit.modelData.number
+            backend: unit.backend; inverter: unit.modelData.number; description: unit.modelData.accessible
             x: fold.x - width - Theme.space.XS; y: (parent.height-height)/2
             width: Theme.icon.CONTROL; height: width
             level: unit.modelData.level === "check" ? "warn" : unit.modelData.level || "info"

@@ -15,7 +15,7 @@ HEADINGS = {
                   'Meridio, the assistant', 'Local projects and tasks', 'A local model in a few steps',
                   'The chapters', 'Installing and updating', 'How to read the numbers', 'Updates, documents and support',
                   'MCP server', 'Reading a saved project', "Meridiana's open window"),
-    '1-modello.md': ('1. Modelling', 'The site', 'Row pitch from the sun', 'Day and hours of the sub-field',
+    '1-modello.md': ('1. Modelling', 'Checks and panel layout', 'The site', 'Row pitch from the sun', 'Day and hours of the sub-field',
                      'Connection and obligations', 'The buildings', 'Roof', 'Building from a template',
                      "From the architect's model (IFC)", 'Sides', 'Moving and rotating', 'Fire brigade',
                      'The sub-field', 'Rows by hand', 'Mounting', 'Modules per table, across', 'Module placement',

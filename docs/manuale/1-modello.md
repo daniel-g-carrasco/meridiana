@@ -18,6 +18,12 @@ Il comando **Mappa di irraggiamento** (I) ? nel menu Vista e nel gruppo Analisi 
 
 Le linee del disegno e delle misure hanno un tratto sottile, con lo stesso alone leggero su fondo chiaro e scuro, e punti piccoli. Le pillole delle lunghezze seguono la linea con testo di peso normale, sempre leggibile senza capovolgere la testa. Nella vista 3D i solidi coprono le misure e il tratto in corso: una misura nascosta del tutto perde anche la sua pillola; se resta visibile una parte abbastanza lunga, la pillola si appoggia a quella parte.
 
+## Verifiche e disposizione dei pannelli
+
+Per impostazione iniziale **Verifiche** si apre in **Impianto**. Se è chiusa, fai clic su un conteggio nella barra di stato per aprire la prima voce di quel livello. In pianta, nella vista 3D e in Impianto, puoi anche fare clic sul simbolo di errore o avviso di un oggetto per vedere la verifica corrispondente. Questi richiami mantengono la fase e valgono fino al prossimo cambio di fase. Per mantenere aperto o chiuso il pannello in una fase usa il comando della scheda o la sua croce.
+
+Meridiana ricorda le scelte per fase e la disposizione in base alla forma della finestra. Al riavvio mostra comunque **Progetto** e **Proprietà**. Le finestre già aperte non si aggiornano a vicenda.
+
 ## Il sito
 
 Nelle **Proprietà del sito**, **Profilo normativo** mostra il profilo applicato. In modalità **Automatico** Meridiana usa le coordinate e i confini offline. Per un paese senza profilo o in mare applica **Standard**. Vicino a coste e frontiere controlla il paese indicato. Scegli un profilo per fissarlo anche se sposti il sito. I progetti precedenti mantengono il profilo salvato.
@@ -28,7 +34,13 @@ Il sito è l'origine del disegno, con latitudine e longitudine. Il sole, il mete
 
 **File > Nuovo** parte dal posto. Nel solo campo puoi scrivere un indirizzo, un comune, coordinate o un collegamento di una mappa. Mentre scrivi, i suggerimenti arrivano soltanto dai comuni ISTAT inclusi nel programma e dai progetti recenti sul PC. **Cerca** interroga Nominatim di OpenStreetMap soltanto quando lo premi. Sono accettati gradi decimali, gradi-primi-secondi, gradi e primi decimali, collegamenti di Google Maps, OpenStreetMap e Apple, UTM WGS84 o ED50 e Gauss-Boaga Roma40; il formato e il datum riconosciuti compaiono sotto il campo, i testi ambigui sono rifiutati con il motivo. Controlla il segno sulla mappa o clicca il punto, poi premi **Crea e disegna**.
 
-I dati facoltativi sono visibili sotto il campo del sito. Spunta **Dati facoltativi del progetto** per compilare quelli che conosci. Il suggerimento di ciascuna riga spiega a cosa serve. Per tensione e potenze, lascia il campo vuoto o scrivi zero per tornare a «non indicata». La tensione propone la regola tecnica CEI 0-21 o 0-16; questi dati non cambiano il sole né il meteo. Un **progetto riservato** non manda mai nomi o indirizzi a Nominatim e non usa Claude. Le sue coordinate restano sul PC finché non dai due consensi distinti, per le tessere delle mappe e per il meteo PVGIS, nella pagina Nuovo o nelle Proprietà del sito. **Trova il sito…**, nel progetto già creato, segue la stessa regola.
+I dati facoltativi sono visibili sotto il campo del sito. Spunta **Dati facoltativi del progetto** per compilare quelli che conosci. Il suggerimento di ciascuna riga spiega a cosa serve. Per tensione e potenze, lascia il campo vuoto o scrivi zero per tornare a «non indicata». La tensione propone la regola tecnica CEI 0-21 o 0-16; questi dati non cambiano il sole né il meteo.
+
+**Progetto riservato** tiene sul PC la ricerca dell’indirizzo e gli allegati usati da Meridio. In Nuovo e nelle Proprietà del sito puoi autorizzare separatamente le mappe e PVGIS. Il fornitore della mappa riceve l’area in vista e il livello di zoom. PVGIS riceve le coordinate del sito. Puoi togliere ciascun consenso e salvare la scelta nel progetto. Togliendo la riservatezza tornano a valere le impostazioni generali, anche per la ricerca che invia a Nominatim l’indirizzo digitato.
+
+In **File > Impostazioni > Riservatezza** puoi spegnere i servizi per tutti i progetti. Un consenso del progetto non riaccende un servizio spento. Controlla a parte l’accesso MCP. Un assistente autorizzato può trasmettere all’esterno dati del progetto che ha letto.
+
+Se mancano tessere, la pianta spiega perché e permette di agire senza interrompere il disegno. Puoi riusare i dati locali, cambiare cartografia o importare un’immagine. Con lo sfondo **Nessuno** la pianta resta libera da avvisi.
 
 ### Passo delle file dal sole
 

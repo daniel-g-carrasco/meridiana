@@ -58,7 +58,7 @@ M.Card {
     y: placed.y
     width: placed.width
     height: placed.height
-    onClosed: { opened=false; workspace.arrangementChanged() }
+    onClosed: workspace.setPanelOpen(panel, false)
     DockMotion on x { settling: workspace && workspace.settling && !panel.moving }
     DockMotion on y { settling: workspace && workspace.settling && !panel.moving }
     DockMotion on width { settling: workspace && workspace.settling && !panel.moving }

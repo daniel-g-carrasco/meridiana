@@ -21,7 +21,7 @@ import os
 import re
 import uuid
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from meridiana.data import atomic
@@ -32,7 +32,8 @@ from . import settings
 from .underlay import Underlay
 
 FORMAT = "meridiana-project"
-FORMAT_VERSION = 37
+FORMAT_VERSION = 38
+CONSENT_SERVICES = ("tiles", "pvgis", "epw")
 # what a variant holds: the rest of the project (site, buildings, exclusions, consumption, rules) is shared
 DESIGN = ("subfields", "modules", "energy", "economics")
 
@@ -531,6 +532,13 @@ def _to_31(data: dict) -> dict:
             "site": {**data.get("site", {}), "timezone": registry.get("it").calendar().default_timezone}}
 
 
+def _to_38(data: dict) -> dict:
+    consent = data.get("network_consent")
+    if isinstance(consent, dict) and "epw" in consent:
+        return {**data, "network_consent": {k: v for k, v in consent.items() if k != "epw"}}
+    return data
+
+
 MIGRATIONS: dict = {30: _to_31, 1: lambda data: data, 2: lambda data: data,
                     3: lambda data: {**data, "variants": [{"id": "v1", "name": "Base", "note": ""}], "variant": "v1"},
                     4: lambda data: data, 5: lambda data: {**data, "underlays": data.get("underlays", [])},
@@ -572,7 +580,9 @@ MIGRATIONS: dict = {30: _to_31, 1: lambda data: data, 2: lambda data: data,
                     # of a flat roof (`layout_defaults.flat_slope`), written only when set; a file of 35 reads as it
                     # is (no distance, 10 and 5 degrees)
                     35: lambda data: data,
-                    36: lambda data: {k: v for k, v in data.items() if k != 'profile_automatic'}}
+                    36: lambda data: {k: v for k, v in data.items() if k != 'profile_automatic'},
+                    # Version 38 permits a separate station service. Earlier files cannot grant this permission.
+                    37: _to_38}
 # the keys of a sub-field's params that say where its strings go (task 16d): never a reason to lay it out again
 ELECTRICAL = ("inverter", "mppt")
 ROOF_TYPES = ("flat", "mono", "gable", "hip", "free", "saddles")
@@ -1529,7 +1539,7 @@ def _check_project(data: dict) -> list[str]:
         raise ValueError(f"reserved: {data.get('reserved')!r} is not a switch")
     consent = _check_dict(data.get("network_consent", {}), "network_consent")
     for service, day in consent.items():
-        if service not in ("tiles", "pvgis") or not isinstance(day, str):
+        if service not in CONSENT_SERVICES or not isinstance(day, str):
             raise ValueError(f"network_consent.{service}: {day!r} is not a consent date")
         try:
             datetime.strptime(day, "%Y-%m-%d")
@@ -1723,7 +1733,7 @@ class Project:
     series_id: str = ""
     bim_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     site: Site = field(default_factory=Site)
-    climate: dict = field(default_factory=dict)       # PVGIS's raw typical year and horizon, shared by the variants
+    climate: dict = field(default_factory=dict)       # local or downloaded typical year and horizon, shared by the variants
     sun_window: dict = field(default_factory=lambda: asdict(sun.DesignWindow()))
     buildings: list[Building] = field(default_factory=list)
     subfields: list[SubField] = field(default_factory=list)
@@ -1757,7 +1767,7 @@ class Project:
     # reserved: Meridio never sends anything of it to a cloud model, whatever the settings say (task 14; study 14,
     # 6.6); the local model is the only one that reads it
     reserved: bool = False
-    # coordinates may leave a reserved project only to these services, after its own consent (ISO date each)
+    # Explicit per-project permissions for maps and weather (ISO date each).
     network_consent: dict = field(default_factory=dict)
     # R523: the layout the next sub-fields start from, {"module", "params" (DEFAULT_KEYS that differ, "mounting" only
     # when chosen), "fire_bands"}; the sub-fields already drawn keep their own. Shared by the variants, written only
@@ -1801,9 +1811,23 @@ class Project:
         """Whether this service may receive project data now, under both the global and project choices."""
         if not configured:
             return False
+        # A station fallback is opt-in even on ordinary projects. It never bypasses the PVGIS switch.
+        if service == "epw":
+            return bool(self.network_consent.get(service)) and self.online_allowed("pvgis", configured)
         if not self.reserved:
             return True
-        return service in ("tiles", "pvgis") and bool(self.network_consent.get(service))
+        return service in CONSENT_SERVICES and bool(self.network_consent.get(service))
+
+    def consent_for(self, service: str, allowed: bool) -> dict:
+        """Return the updated permissions without changing this project."""
+        if service not in CONSENT_SERVICES:
+            raise ValueError(f"Unknown consent service: {service}")
+        consent = self.network_consent.copy()
+        if allowed:
+            consent.setdefault(service, date.today().isoformat())
+        else:
+            consent.pop(service, None)
+        return consent
 
     # ids
 
@@ -2474,6 +2498,7 @@ class Project:
         else:
             atomic.write_json(path, data)
         self.modified, self.report, self.resources = snapshot.modified, snapshot.report, snapshot.resources
+        self.climate = snapshot.climate
 
     @classmethod
     def load(cls, path: Path, cache_dir: Path | None = None) -> tuple["Project", str | None]:

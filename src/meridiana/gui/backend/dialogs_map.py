@@ -45,7 +45,7 @@ class DialogMap(QObject):
                 )
         self.loader = None
         if backend.paths is not None:
-            from .tileloader import TileLoader
+            from .plan_tiles import TileLoader
 
             self.loader = TileLoader(backend.paths.cache, self)
             self.loader.offline = True
@@ -67,6 +67,7 @@ class DialogMap(QObject):
 
     def reset(self):
         self.set_allowed(False)
+        self._tiles.clear()
         self._center = list(point(12.5, 41.5))
         self._zoom, self._marker = 6, []
         self.changed.emit()
@@ -97,14 +98,17 @@ class DialogMap(QObject):
     def set_allowed(self, allowed):
         changed = self._allowed != allowed
         self._allowed = allowed
-        if self.loader:
+        if not allowed:
+            self._wanted = []
+        if self.loader and changed:
+            if not allowed:
+                self.loader.keep_only(set())
             self.loader.offline = not allowed
         if changed:
-            if not allowed:
-                self._wanted = []
-            else:
+            if allowed:
                 self.viewport(*self._center, self._zoom, self._width, self._height)
-            self.changed.emit()
+            else:
+                self.changed.emit()
 
     def set_point(self, lat, lon):
         self._center = list(point(lon, lat))
@@ -112,11 +116,6 @@ class DialogMap(QObject):
         self._zoom = 17 if self._allowed else 7
         self.viewport(*self._center, self._zoom, self._width, self._height)
         self.changed.emit()
-
-    def pause(self):
-        if self.loader:
-            self.loader.offline = True
-        self._wanted = []
 
     @Slot(float, float, int, float, float)
     def viewport(self, cx, cy, zoom, width, height):
@@ -153,5 +152,7 @@ class DialogMap(QObject):
         self.changed.emit()
 
     def _failed(self, key, z, x, y, error):
-        self.backend._status = error
-        self.backend.changed.emit()
+        if self._allowed and (z, x, y) in self._wanted:
+            from .plan_maps import tile_problem
+            self.backend._status = tile_problem(error)
+            self.backend.changed.emit()

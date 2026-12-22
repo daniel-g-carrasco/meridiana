@@ -76,7 +76,9 @@ def topics_of(before: dict, after: dict) -> set[str]:
     if before.get("site") != after.get("site") or before.get("sun_window") != after.get("sun_window"):
         topics.add("project:site")
     old, new = design_of(before), design_of(after)
-    if (before.get("consumption") != after.get("consumption") or before.get("climate") != after.get("climate")
+    if before.get("climate") != after.get("climate"):
+        topics.add("weather")
+    if (before.get("consumption") != after.get("consumption") or "weather" in topics
             or any(old.get(k) != new.get(k) for k in ("energy", "economics", "modules"))):
         topics.add("project:energy")
     if before.get("rules") != after.get("rules") or before.get("network") != after.get("network"):
@@ -131,7 +133,7 @@ def project_from(photo: dict) -> model.Project:
 
 # What Project.save writes into the project itself (its time, the resources embedded, the report's paths), outside
 # any edit: the photo takes them anew after a save, or it would no longer be the project in hand.
-SAVED_FIELDS = ("modified", "resources", "report")
+SAVED_FIELDS = ("modified", "resources", "report", "climate")
 
 
 def saved_parts(project: model.Project) -> dict:
@@ -992,11 +994,11 @@ class ProjectSession:
         untouched = self.state_key() == key
         project.modified, project.resources = written.modified, written.resources
         if untouched:
-            project.report = written.report
+            project.report, project.climate = written.report, written.climate
         if parts is None:
             self._photo = None
         else:
-            self._photo_saved({k: v for k, v in parts.items() if untouched or k != "report"})
+            self._photo_saved({k: v for k, v in parts.items() if untouched or k not in ("report", "climate")})
         self.path = Path(path)
         if untouched:
             self.mark_saved()

@@ -2,6 +2,7 @@
 import math
 
 from meridiana.data import atomic
+from meridiana.app.interface.phases import phases
 from meridiana.app.platform import log
 
 
@@ -41,7 +42,7 @@ def dialog_sizes(value):
 
 # R549 (Daniel, 08/11/2026: «l'avvio deve sempre mostrare Progetto a sinistra e Proprietà a destra»): the two cards every
 # start shows, each on its side, whatever the last session left; the window then moves Project beside Properties when
-# it is too narrow for two columns (Workbench.qml, sideProject). Checks follows the window's height (arrangement.py).
+# it is too narrow for two columns (Workbench.qml, sideProject). Checks has its own choices by phase.
 START_SIDES = {'project': 'left', 'properties': 'right'}
 
 
@@ -53,6 +54,12 @@ def at_start(value):
             panel['opened'], panel['zone'] = True, side
             value['selected'] = dict(value['selected'], **{side: panel['id']})
     return value
+
+
+def checks_choices(value):
+    if not isinstance(value, dict):
+        return {}
+    return {phase.id: value[phase.id] for phase in phases() if isinstance(value.get(phase.id), bool)}
 
 
 class ShellState:
@@ -71,6 +78,8 @@ class ShellState:
             for value in data['shapes'].values():
                 at_start(layout(value))
             data['dialogs'] = dialog_sizes(data.get('dialogs'))
+            # Old snapshots hold the outcome of the height rule, not a manual preference.
+            data['checksChoices'] = checks_choices(data.get('checksChoices'))
             self.host.window.restoreLayout(data)
             if notice:
                 log.complain('Quick window layout', ValueError(notice))
@@ -82,6 +91,7 @@ class ShellState:
             state = self.host.window.savedLayout().toVariant()
             layout(state['layout'])
             state['dialogs'] = dialog_sizes(state.get('dialogs'))
+            state['checksChoices'] = checks_choices(state.get('checksChoices'))
             atomic.write_json(self.path, dict(version=1, **state))
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             log.complain('Quick window layout', error)

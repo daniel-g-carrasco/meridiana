@@ -38,7 +38,7 @@ class ReadablePages(TextScene):
         self.assertEqual(self.app.clipboard().text(), 'Alpha beta')
 
     def test_map_notice_copies_complete_message(self):
-        root, window = self.scene('MapNotice', 'chooseText:"Choose"; closeText:"Close"; maps:({fallbackMessage:"Synthetic complete source message with path and details",retryText:"Retry",retryBackground:()=>{}})', module='local:Plan')
+        root, window = self.scene('MapNotice', 'chooseText:"Choose"; closeText:"Close"; maps:({notice:{text:"Synthetic complete source message with path and details",action:"retry",label:"Retry"}})', module='local:Plan')
         words = root.findChild(QObject, 'mapNoticeText')
         words.forceActiveFocus()
         QTest.keyClick(window, Qt.Key_C, Qt.ControlModifier)

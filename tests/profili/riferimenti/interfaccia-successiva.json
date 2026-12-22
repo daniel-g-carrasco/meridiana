@@ -71,6 +71,8 @@
     }
   ],
   "en": {
+    "production_weather_help": "Use PVGIS or import a local EPW year. Check the weather source above before computing. Each result has a help button. How it is computed shows the formula and source.",
+    "epw_consent_label": "If PVGIS fails, use an EPW from OneBuilding. The station reveals the area.",
     "reserved": {"label": "Reserved", "tip": ""},
     "privacy_help": {
       "privacy.reserved": {
@@ -138,6 +140,8 @@
   },
   "local_privacy_line": "- Text in square brackets such as [PROJECT], [ADDRESS] or [FILE] stands for a name withheld for privacy: write it as it is.\n",
   "it": {
+    "production_weather_help": "Usa PVGIS o importa un anno meteo da un file EPW locale. Controlla la fonte in alto prima di calcolare. Ogni risultato ha un pulsante di aiuto. «Come è calcolato» mostra formula e fonte.",
+    "epw_consent_label": "Se PVGIS non risponde, usa un EPW di OneBuilding. La stazione rivela la zona.",
     "reserved": {"label": "Riservato", "tip": ""},
     "privacy_help": {
       "privacy.reserved": {

@@ -12,8 +12,16 @@ Item {
     Connections {
         target: shellTasks
         function onShowDialog(kind) { dialog.kind=kind; dialog.open() }
+        function onEpwRequested() { epw.open() }
         function onExportRequested(kind) { chooser.kind=kind; chooser.open() }
         function onVariantDialog(action, name) { variant.action=action; variantName.text=name; variant.open() }
+    }
+    FileDialog {
+        id: epw; objectName: "epwFileDialog"
+        fileMode: FileDialog.OpenFile
+        title: root.words.epw
+        nameFilters: ["EPW (*.epw *.EPW)"]
+        onAccepted: shellTasks.importEpw(selectedFile.toString())
     }
     M.Dialog {
         id: variant; objectName: "variantDialog"

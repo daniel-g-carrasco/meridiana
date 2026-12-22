@@ -92,7 +92,7 @@ class ChecksBackend(QObject):
                 "copyNotes": _("Copy the notes for the report"), "ask": _("Ask {name}").format(name="Meridio"),
                 # R664: what a click on a count does
                 "showLevel": _("Show «{level}»"), "hideLevel": _("Hide «{level}»"),
-                "levels": checks.level_names()}
+                "levels": checks.level_names(), "levelOrder": list(checks.LEVELS)}
 
     @Property(str, notify=changed)
     def emptyMessage(self):
@@ -268,8 +268,10 @@ class ChecksBackend(QObject):
 
     @Slot(str)
     def setPhase(self, value):
+        source_size = len(self._source())
         self._phase = value
-        self._rebuild(same_is_quiet=True)    # the phase is read by the rows alone
+        # Delivery defaults change the counts even when the Information filter hides every added row.
+        self._rebuild(same_is_quiet=source_size == len(self._source()))
 
     @Property("QVariantList", notify=changed)
     def shownLevels(self):
@@ -300,14 +302,44 @@ class ChecksBackend(QObject):
         if mark is None:
             return
         index = min(mark.items, key=lambda n: checks.LEVELS.index(self.items[n].level))
-        item = self.items[index]
-        widen = bool(self._levels) and item.level not in self._levels
-        if widen:
+        self._related = (kind, oid)
+        self.reveal_item(index)
+
+    def plant_mark_index(self, unit, mppt, level):
+        """The matching row of the marker's level, preferring the inverter's own warning."""
+        if level not in checks.DRAWN:
+            return None
+        location = (unit, mppt)
+        match = None
+        for index, item in enumerate(self.items):
+            if item.level != level:
+                continue
+            if location in item.plant_locations:
+                return index
+            if match is None and mppt == -1 and any(n == unit for n, _ in item.plant_locations):
+                match = index
+        return match
+
+    def reveal_item(self, index):
+        self._show_level(self.items[index].level)
+        self._reveal(index)
+
+    def _show_level(self, level):
+        quiet = not self._message
+        if self._levels:
             self._levels.discard(NONE)
-            self._levels.add(item.level)
-        quiet = not widen and not self._message
+            self._levels.add(level)
         self._message = ""
         self._rebuild(same_is_quiet=quiet)
+
+    @Slot(str)
+    def showLevel(self, level):
+        if level not in checks.LEVELS or not self.counts.get(level):
+            return
+        self._show_level(level)
+        self._reveal(next(row["itemIndex"] for row in self._rows if row["level"] == level))
+
+    def _reveal(self, index):
         self.selectRow(index)
         if self._current == index:
             self.revealRequested.emit(index)

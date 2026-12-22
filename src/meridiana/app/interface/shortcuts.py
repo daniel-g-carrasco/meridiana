@@ -146,6 +146,7 @@ def commands() -> list[Command]:
         c("default_layout", _("Restore the default layout"), ("Ctrl+Shift+0",), "panels"),   # R294
         # the commands of the phases of the results (design 2.4-2.6): F5 as «recompute», and in the Compute menu
         c("compute", _("&Compute"), ("F5",), "compute"),
+        c("import_epw", _("Import weather from EPW"), (), "compute"),
         c("fetch_pvgis", _("Fetch the weather from &PVGIS"), (), "compute"),
         c("inverter_catalog", _("Product &catalogue…"), (), "compute"),
         c("inverter_auto", _("Choose the inverters &automatically…"), (), "compute"),      # R307

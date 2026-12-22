@@ -19,7 +19,8 @@ def build_results() -> SimpleNamespace:
     """
     import requests
 
-    from meridiana.core.energy import consumption, economics, meteo, pvgis
+    from meridiana.app import weather as weather_api
+    from meridiana.core.energy import consumption, economics
     from meridiana.core.energy.components import ModuleSpec
     from meridiana.core.energy.simulate import ArraySpec, simulate
 
@@ -27,10 +28,11 @@ def build_results() -> SimpleNamespace:
     out = SimpleNamespace()
     response = requests.Response()
     response.status_code = 200
+    response._content_consumed = True  # requests.iter_content reads the fixture body instead of a socket
     response._content = gzip.decompress((references / "pvgis53-tmy-rho.json.gz").read_bytes())
     with TemporaryDirectory(prefix="meridiana-quick-results-") as cache:
         with patch("requests.get", return_value=response):
-            weather = meteo.typical_year(45.5226, 9.03, Path(cache))
+            weather = weather_api.typical_year(45.5226, 9.03, Path(cache))
         module = ModuleSpec("Test", "400 W", 400, 31, 400 / 31, 37, 14, -0.35, -0.27, 0.05, 108, 1.72, 1.13)
         out.sim = simulate(weather, [ArraySpec("south", "South", 25, 0, 25, module)])
         out.load = consumption.build(consumption.Consumption(annual_kwh=16000, profile="office"))
@@ -40,7 +42,7 @@ def build_results() -> SimpleNamespace:
         )
         response._content = (references / "pvgis53-pvcalc-rho.json").read_bytes()
         with patch("requests.get", return_value=response):
-            out.pvgis = pvgis.pvcalc(45.5226, 9.03, 10, 25, 0, 14, Path(cache))
+            out.pvgis = weather_api.pvcalc(45.5226, 9.03, 10, 25, 0, 14, Path(cache))
     out.sizing = economics.sizing(
         out.sim.hourly.e_kwh,
         out.load.hourly,

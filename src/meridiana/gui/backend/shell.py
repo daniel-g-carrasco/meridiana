@@ -52,7 +52,7 @@ def labels():
         system='System', backgrounds='Backgrounds',
         selectHint='Click: select · Wheel: zoom · Middle button: pan',
         drawHint='Drag: rectangle · Esc: select',
-        saveAs='Save as…', retry='Try again', unsaved='Changes not saved yet: Ctrl+S saves them',
+        saveAs='Save as…', retry='Try again', details='Details', privacy='Privacy', unsaved='Changes not saved yet: Ctrl+S saves them',
     ).items()}
     locale = QLocale(i18n.current().locale)
     words.update(jan=locale.monthName(1), dec=locale.monthName(12))
@@ -194,8 +194,7 @@ class ShellController(QObject):
         if remembered:
             self._tell(_('The arrangement you left for this shape of the window is back.'))
         elif fields:
-            what = {'checks_open': _('Checks closed, the count stays in the status bar') if not now.checks_open else _('Checks open again'),
-                    'views': {'side': _('plan and 3D side by side'), 'stacked': _('plan and 3D one above the other'),
+            what = {'views': {'side': _('plan and 3D side by side'), 'stacked': _('plan and 3D one above the other'),
                               'one': _('one view at a time')}[now.views],
                     'panels': _('the side panels together') if now.panels == 'together' else _('the side panels apart'),
                     'bar': {'under': _('the words under the icons'), 'beside': _('the words beside the icons'),
@@ -223,6 +222,10 @@ class ShellController(QObject):
             if self._notice == text:
                 self.set_notice_text('')
         QTimer.singleShot(ms, self, clear)
+
+    @Slot(str, result=bool)
+    def checksDefault(self, phase):
+        return arrangement.checks_default(phase)
 
     @Slot(int, int, str, 'QVariantMap', result='QVariantMap')
     def layoutFor(self, width, height, phase, options):

@@ -12,6 +12,8 @@ Rectangle {
     property var colors: []             // one per class, in the order of the limits
     property var limits: []             // one more than the colours: the edges of the classes, already worded
     property var notes: []
+    property string weatherSource: ""
+    property real weatherSourceWidth: Infinity
     // the classes the items are made for with the legend, before any figure comes: the first legend shown changes
     // their words and colours and makes none (made on the map's first figures they held the window's thread 5,5-6,8 ms,
     // sun_map.legend, 14/11/2026); more classes than these are made when they come
@@ -20,7 +22,8 @@ Rectangle {
     readonly property real bandWidth: colors.length * swatch
     radius: Theme.radius.INNER
     color: Theme.colors.overlay.glass
-    implicitWidth: Math.max(heading.implicitWidth, bandWidth + limitRoom, noteColumn.implicitWidth) + 2 * Theme.space.M
+    implicitWidth: Math.max(heading.implicitWidth, bandWidth + limitRoom, noteColumn.implicitWidth, sourceBadge.width)
+                   + 2 * Theme.space.M
     implicitHeight: column.implicitHeight + 2 * Theme.space.S
     width: implicitWidth; height: implicitHeight
     // the first and the last limit stand half outside the band: room for them
@@ -67,6 +70,11 @@ Rectangle {
                     y: Theme.space.L + Theme.space.XXS
                 }
             }
+        }
+        WeatherSourceBadge {
+            id: sourceBadge
+            weatherSource: root.weatherSource
+            availableWidth: root.weatherSourceWidth
         }
         Column {
             id: noteColumn

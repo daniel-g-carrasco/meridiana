@@ -8,6 +8,21 @@ software centres show.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-22
+
+### Added
+- Import a local EPW weather year in Production. Results and reports identify the weather source.
+- Optionally allow OneBuilding per project as a backup when PVGIS fails and no usable weather is available. You decide whether to switch back when PVGIS returns.
+
+### Changed
+- Checks opens by default in Plant. Click a status count or a warning symbol to reach the relevant check. Manual choices persist per phase.
+- Saving writes project format 38. Keep a separate copy for older versions of Meridiana.
+
+### Fixed
+- Map permissions take effect immediately, including when switching projects. The plan explains missing maps and keeps cached tiles available offline.
+- Weather errors distinguish service outages, invalid replies and missing permissions. Usable local weather is preserved.
+- The vertical plan toolbar keeps the same thickness as the horizontal one.
+
 ## [0.2.4] - 2026-12-20
 
 ### Added

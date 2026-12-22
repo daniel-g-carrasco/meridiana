@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import copy
-import datetime
 import math
 from dataclasses import replace
 
@@ -423,13 +422,7 @@ class PropertiesBackend(QObject):
                 profiles.for_project(p).validate_inputs({'rules': rules})
                 return {'rules': rules}
             if key.startswith('consent.'):
-                consent = dict(p.network_consent)
-                service = key.split('.')[1]
-                if value:
-                    consent[service] = datetime.date.today().isoformat()
-                else:
-                    consent.pop(service, None)
-                return {'network_consent': consent}
+                return {'network_consent': p.consent_for(key.split('.', 1)[1], bool(value))}
         if key.startswith('side.'):
             path = 'footprint' if self._kind == 'building' else 'ring'
             return {path: sides.stretch(getattr(target, path), int(key.split('.')[1]), value)}

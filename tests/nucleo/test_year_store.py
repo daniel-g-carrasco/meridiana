@@ -64,8 +64,14 @@ class AfterTheMove(unittest.TestCase):
         with gzip.open(path, "wb") as stream:
             stream.write(raw)
 
-    def test_the_version_changed_with_the_frames(self):
-        self.assertEqual(year_store.VERSION, 5)
+    def test_an_old_year_cannot_restore_an_incorrect_synthetic_source_label(self):
+        path = year_store.path_of(self.cache, "f")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(path, "wb") as stream:
+            frames.dump(dict(version=5, key="k", energy={"meteo_text": "PVGIS 5.3"}, results={}, layout_keys={}), stream)
+            frames.dump(None, stream)
+        self.assertIsNone(year_store.light_of(year_store.read_light(self.cache, "f"), "k"))
+        self.assertIsNone(year_store.read(self.cache, "f", "k"))
 
     def test_a_year_before_finite_optics_is_not_read(self):
         self.put(pickle.dumps(dict(version=4,key="k",energy={},results={},layout_keys={})))

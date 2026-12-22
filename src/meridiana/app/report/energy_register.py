@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from meridiana.i18n import _, current
+from meridiana.core.energy.economics import on_load_hours
 from meridiana.core.energy.simulate import REFERENCE_YEAR
 from meridiana.core.rules import registry
 from meridiana.app.profiles import registry as profiles
@@ -79,13 +80,15 @@ def frame(sim, load=None, econ=None):
         for side in ("dc", "ac"):
             data[f"inverter_{inv['number']}_{side}"] = np.asarray(inv[f"p_{side}"], dtype=float) / 1000.0
     out = pd.DataFrame(data, index=h.index)
-    out.attrs["inverters"] = [{"number": inv["number"], "name": inv["name"]} for inv in inverters]
     hb = getattr(econ, "hourly", None) if econ is not None else None
     if hb is not None and len(hb):
+        out = on_load_hours(out, hb.index)
         for k in ("consumption", "self", "export", "import"):
             out[k] = hb[k].reindex(out.index).fillna(0.0).to_numpy()
     elif load is not None:
+        out = on_load_hours(out, load.hourly.index)
         out["consumption"] = load.hourly.reindex(out.index).fillna(0.0).to_numpy()
+    out.attrs["inverters"] = [{"number": inv["number"], "name": inv["name"]} for inv in inverters]
     return out
 
 

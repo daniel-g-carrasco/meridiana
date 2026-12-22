@@ -57,6 +57,11 @@
   </requires>
 
   <releases>
+    <release version="0.2.5" date="2026-12-22" type="development">
+      <description>
+        <p>Import EPW weather, choose an optional weather backup and see the source of each result. Map permissions follow the active project. Warning symbols open the relevant check. Saved projects use format 38 and require an updated Meridiana.</p>
+      </description>
+    </release>
     <release version="0.2.4" date="2026-12-20" type="development">
       <description>
         <p>Edit roof ridges and module dimensions, sort checks and control assistant access from the window.

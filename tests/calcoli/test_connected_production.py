@@ -13,6 +13,7 @@ from _fixtures import capannone, clear_sky_meteo, inverter_record, write_cache
 
 from meridiana.app import jobs, session
 from meridiana.app import pipeline
+from meridiana.app import weather as weather_api
 from meridiana.core.energy import pvgis, system
 from meridiana.core.energy.pedigree import Source
 from meridiana.core.energy.simulate import ArrayOptimizers, Optimizers, simulate
@@ -38,7 +39,7 @@ class ConnectedProduction(unittest.TestCase):
         def estimate(_lat, _lon, peak_kw, *_args, **_kwargs):
             return pvgis.PVGISEstimate(peak_kw * 1000, [peak_kw * 1000 / 12] * 12, 0,
                                        Source("computed", "synthetic reference"))
-        with mock.patch.object(pvgis, "pvcalc", side_effect=estimate) as remote:
+        with mock.patch.object(weather_api, "pvcalc", side_effect=estimate) as remote:
             result = pipeline.compute(self.project, self.layouts, self.cache, fetch=False)
         return result, remote
 

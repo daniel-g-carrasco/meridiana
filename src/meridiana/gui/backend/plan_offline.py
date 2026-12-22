@@ -19,12 +19,15 @@ from __future__ import annotations
 
 import os
 
+from threading import Event
+
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from meridiana.app.maps import tiles
-from . import plan_tiles
-from .plan_tiles import USER_AGENT, tile_path
+from . import plan_decode
+from .plan_decode import tile_path
+from .plan_tiles import USER_AGENT
 
 RADIUS = 1000.0         # metres around the drawing; MERIDIANA_OFFLINE_RADIUS in the environment changes it
 ZOOMS_OUT = 6           # the zooms kept above the detail: at zoom 12 a tile is about 7 km, the whole area
@@ -54,32 +57,43 @@ def area_tiles(source, origin, bounds, radius=None) -> list[tuple[int, int, int]
     return out
 
 
+def _stored(path):
+    try:
+        return path.stat().st_size > 0
+    except OSError:
+        return False
+
+
 class AreaDownload(QObject):
     """Keeps `area` (area_tiles) of `source` under `cache_dir`. `progress(done, total)`; `finished` when every
     tile is on disk or was given up (`failed` of them)."""
 
     progress = Signal(int, int)
 
-    def __init__(self, cache_dir, source, area, parent=None):
+    def __init__(self, cache_dir, source, area, parent=None, *, network=lambda: True):
         super().__init__(parent)
         if not source.bulk:
             raise ValueError(f'{source.key}: its licence does not allow keeping an area ahead')
         self.cache_dir, self.source = cache_dir, source
         self.area = list(area)
-        self.todo = [t for t in self.area if not tile_path(cache_dir, source, *t).exists()]
+        self.todo = [t for t in self.area if not _stored(tile_path(cache_dir, source, *t))]
         self.total, self.done, self.failed = len(self.area), len(self.area) - len(self.todo), 0
         self.attempts = {}
         self.in_flight = {}
-        self.arriving = set()               # kept and checked on a decoders' thread (plan_tiles._Arrived, r24-fasi)
-        hub, self.decoders = plan_tiles._decoders()
-        self.number = next(plan_tiles._NUMBERS)
-        hub.loaders[self.number] = self
+        self.arriving = set()               # kept and checked on a decoders' thread (plan_decode.StoreTile, r24-fasi)
+        self.number, self.decoders = plan_decode.register(self)
         self.net = None
         self.finished = False
         self.stopped = False
+        self.network = network
+        self.cancelled = Event()
+        self.retries = {}
+
+    def _allowed(self):
+        return self.network() and not self.stopped
 
     def start(self):
-        if self.stopped:
+        if not self._allowed():
             return
         self.todo.reverse()                 # popped from the end: the coarsest first
         self.progress.emit(self.done, self.total)
@@ -92,11 +106,21 @@ class AreaDownload(QObject):
     def stop(self):
         """The network turned off, the project closed: what is on disk stays, the rest comes next time."""
         self.stopped = True
-        for reply in list(self.in_flight):
+        self.cancelled.set()
+        self.todo.clear()
+        self.arriving.clear()
+        self.attempts.clear()
+        for timer in self.retries.values():
+            timer.stop()
+            timer.deleteLater()
+        self.retries.clear()
+        replies = tuple(self.in_flight)
+        self.in_flight.clear()
+        for reply in replies:
             reply.abort()
 
     def _pump(self):
-        while not self.stopped and self.todo and len(self.in_flight) < IN_FLIGHT:
+        while self._allowed() and self.todo and len(self.in_flight) < IN_FLIGHT:
             tile = self.todo.pop()
             req = QNetworkRequest(QUrl(self.source.tile_url(*tile, attempt=self.attempts.get(tile, 0))))
             req.setRawHeader(b"User-Agent", USER_AGENT)
@@ -115,30 +139,33 @@ class AreaDownload(QObject):
     @Slot()
     def _finished(self):
         reply = self.sender()
+        allowed = self._allowed()
         tile = self.in_flight.pop(reply, None)
+        if tile is None or not allowed:
+            reply.deleteLater()
+            return
         data = bytes(reply.readAll())
         mime = str(reply.header(QNetworkRequest.KnownHeaders.ContentTypeHeader) or "")
         error = reply.error()
         reply.deleteLater()
-        if tile is None or self.stopped:
-            return
         if error == QNetworkReply.NetworkError.NoError and mime.startswith("image/"):
             # r24-fasi (studio 41, S3): kept and checked away from the window's thread (before: QImage.fromData and the
             # write here, at every reply, under the pan); the end in _arrived
             self.arriving.add(tile)
             path = tile_path(self.cache_dir, self.source, *tile)
-            self.decoders.start(plan_tiles._Arrived(self.number, tile, path, data), 0)
+            self.decoders.start(plan_decode.StoreTile(self.number, tile, path, data, self.cancelled), 0)
         else:
             self._settle(tile, False)
         self._pump()
 
-    def _arrived(self, tile, image):
+    def _received(self, number, tile, image):
+        if not self._allowed():
+            return
         tile = tuple(tile)
         if tile not in self.arriving:
             return
         self.arriving.discard(tile)
-        if not self.stopped:
-            self._settle(tile, not image.isNull() and tile_path(self.cache_dir, self.source, *tile).exists())
+        self._settle(tile, not image.isNull() and tile_path(self.cache_dir, self.source, *tile).exists())
         self._pump()
 
     def _settle(self, tile, good):
@@ -150,16 +177,22 @@ class AreaDownload(QObject):
             n = self.attempts.get(tile, 0)
             if n < len(RETRIES):
                 self.attempts[tile] = n + 1
-                QTimer.singleShot(int(RETRIES[n] * 1000), self, lambda t=tile: self._again(t))
+                timer = self.retries[tile] = QTimer(self, singleShot=True)
+                timer.tile = tile
+                timer.timeout.connect(self._again)
+                timer.start(int(RETRIES[n] * 1000))
             else:
                 self.attempts.pop(tile, None)
                 self.failed += 1
                 self.done += 1              # given up for this run: asked again next time
                 self.progress.emit(self.done, self.total)
 
-    def _again(self, tile):
-        if self.stopped:
+    @Slot()
+    def _again(self):
+        tile = self.sender().tile
+        if not self._allowed():
             return
+        self.retries.pop(tile).deleteLater()
         self.todo.append(tile)
         self.attempts[tile] = self.attempts.get(tile, 0)
         self._pump()

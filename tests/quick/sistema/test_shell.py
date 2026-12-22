@@ -72,6 +72,7 @@ class ShellTest(unittest.TestCase):
         self.assertIs(item(self.win, 'nameField'), field)
 
     def test_panel_edges_and_meridio_drag_have_no_python_callbacks(self):
+        self.win.runCommand('focus_checks')
         for edge, delta, panel_name in [('left',QPointF(50,0),'leftPanel'),
                                          ('right',QPointF(-50,0),'rightPanel'),
                                          ('bottom',QPointF(0,-50),'checksPanel')]:

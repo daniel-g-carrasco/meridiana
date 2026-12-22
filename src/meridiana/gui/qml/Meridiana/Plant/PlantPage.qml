@@ -195,6 +195,11 @@ Rectangle {
                 PlantInputs { Layout.fillWidth: true; Layout.fillHeight: true; backend: root.backend; visible: root.stringsView !== "table" || root.strings.length === 0; diagram: root.stringsView === "diagram" }
                 M.ReadableText { Layout.fillWidth: true; wrapMode: Text.Wrap; textStyle: "secondary"; visible: text !== ""; text: root.plantData.notes.join("\n") }
                 M.ReadableText { Layout.fillWidth: true; wrapMode: Text.Wrap; textStyle: "caption"; text: (root.plantData.conditions || "") + " · " + (root.plantData.temperatures || "") }
+                M.WeatherSourceBadge {
+                    weatherSource: root.plantData.weather_source || ""
+                    availableWidth: parent.width
+                    state: root.backend.calculateDirty ? "stale" : ""
+                }
             }
             M.Card {
                 visible: root.backend.selected >= 0

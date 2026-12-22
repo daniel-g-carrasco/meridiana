@@ -10,6 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QFontMetricsF
+from PySide6.QtTest import QSignalSpy
 
 import _setup
 from meridiana.app import jobs
@@ -79,6 +80,29 @@ class Counts(unittest.TestCase):
                 if abs(image.pixelColor(x, y).lightness() - ground.lightness()) > 80:
                     return y / dpr - top.y()
         return None
+
+    def test_report_counts_change_without_invalidating_filtered_rows(self):
+        checks = self.host.parts.controllers['checks']
+        original = (checks.items, checks.extras, checks.names)
+        levels = checks.shownLevels
+        checks.show_items([Item('fail', 'layout', 'Visible check')],
+                          extras=[Item('info', 'defaults', 'Delivery default')])
+        checks.setLevels(['fail'])
+        self.win.runCommand('focus_checks')
+        count = self.find('checks-filter-info')
+        self.assertEqual(count.property('number'), 0)
+        rows = QSignalSpy(checks.rowsChanged)
+        try:
+            checks.setPhase('report')
+            self.assertEqual(count.property('number'), 1)
+            self.assertEqual(rows.count(), 0)
+            checks.setPhase('model')
+            self.assertEqual(count.property('number'), 0)
+            self.assertEqual(rows.count(), 0)
+        finally:
+            checks.setPhase('model')
+            checks.setLevels(levels)
+            checks.show_items(*original)
 
     def test_a_count_is_a_toggle_of_its_level(self):
         checks = self.host.parts.controllers['checks']

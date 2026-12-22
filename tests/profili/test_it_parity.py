@@ -81,12 +81,13 @@ def check_new_economics(actual, historical, vectors, lang, *, pipeline):
     for case, data in cases.items():
         result = data["result"]
         econ = result["econ"] if pipeline else result
-        prior = historical[case]["result"]["econ"] if pipeline else historical["money"][case]["result"]
+        historical_result = historical[case]["result"] if pipeline else historical["money"][case]["result"]
+        prior = historical_result["econ"] if pipeline else historical_result
         steps = {step["key"]: step for step in econ["record"]["steps"]}
         for key, fields, old in later_economic_fields(econ, prior, vectors, lang, {} if pipeline else data["settings"]):
             step = steps[key]
             if pipeline and key == "balance":
-                delta.extend(normalize_pipeline(case, data, old, lang, fields))
+                delta.extend(normalize_pipeline(case, data, old, lang, fields, historical_result))
             for field, expected in fields.items():
                 if not differences(expected, step.get(field), limit=1):
                     step[field] = old[field]
@@ -101,6 +102,11 @@ def check_new_economics(actual, historical, vectors, lang, *, pipeline):
                     else:
                         delta.append(f"/{case}/economics/{key}/inputs/{index}/{field}: expected {expected!r}")
     return delta
+
+
+def revised_document(frozen, data):
+    revised = document(data, {}, compact=frozen["compact_lists"])
+    return {**frozen, **{key: revised[key] for key in ("data", "sha256", "source_fields")}}
 
 
 def later_interface_reference(frozen, lang):
@@ -122,6 +128,7 @@ def later_interface_reference(frozen, lang):
     data["help"]["subfield"]["text"] = words["subfield_help"]
     data["help"]["plant.defaults"] = words["plant_defaults_help"]
     data["help"].update(words["privacy_help"])
+    data["help"]["phase.production"]["text"] = words["production_weather_help"]
     fields = data["schemas"]["site"][0]["fields"]
     italy, poland = ("Italy", "Poland") if lang == "en" else ("Italia", "Polonia")
     label = "Regulatory profile" if lang == "en" else "Profilo normativo"
@@ -133,6 +140,8 @@ def later_interface_reference(frozen, lang):
     reserved = next(field for field in data["schemas"]["site"][0]["fields"] if field["id"] == "reserved")
     reserved["help"] = "privacy.reserved"
     reserved.update(words["reserved"])
+    fields.insert(fields.index(reserved) + 1,
+                  dict(reserved, id="consent.epw", label=words["epw_consent_label"], help=""))
     defaults = data["schemas"]["defaults"][0]
     defaults.update(words["defaults"])
     defaults["fields"] = [f for f in defaults["fields"] if f["id"] not in ("defaults_hint", "module")]
@@ -148,8 +157,7 @@ def later_interface_reference(frozen, lang):
         at = next(i for i, f in enumerate(listed) if f["id"] == place["after"]) + 1
         listed[at:at] = place["fields"]
 
-    revised = document(data, {}, compact=frozen["compact_lists"])
-    return {**frozen, **{key: revised[key] for key in ("data", "sha256", "source_fields")}}
+    return revised_document(frozen, data)
 
 
 def later_laying_layouts(frozen, lang):
@@ -165,8 +173,28 @@ def later_laying_layouts(frozen, lang):
         if said:
             project["checks"][0:0] = said["checks"]
             project["manual"][0].extend(said["manual"])
-    revised = document(data, {}, compact=frozen["compact_lists"])
-    return {**frozen, **{key: revised[key] for key in ("data", "sha256", "source_fields")}}
+    return revised_document(frozen, data)
+
+
+def later_plant_locations(frozen, bank):
+    """The layout and rule fixtures never supply a wired plant to these checks."""
+    data = copy.deepcopy(frozen["data"])
+
+    def rule_checks(case):
+        yield from case["items"]
+        yield from case["document_items"]
+
+    if bank == "rules":
+        items = [item for name, case in data.items() if name not in ("connections", "activities")
+                 for item in rule_checks(case)]
+        items.extend(item for connection in data["connections"] for item in connection)
+    else:
+        items = [item for case in data.values()
+                 for item in (*case["checks"], *rule_checks(case["facts"]),
+                              *(item for group in case["manual"] for item in group))]
+    for item in items:
+        item["plant_locations"] = []
+    return revised_document(frozen, data)
 
 
 def later_fire_rule_reference(frozen, lang):
@@ -213,6 +241,8 @@ def check_bank(bank, lang):
                 expected = later_fire_rule_reference(expected, lang)
             if bank == "layouts":
                 expected = later_laying_layouts(expected, lang)
+            if bank in ("layouts", "rules"):
+                expected = later_plant_locations(expected, bank)
             vectors = {}
             if actual_path.with_suffix(".npz").exists():
                 with np.load(actual_path.with_suffix(".npz"), allow_pickle=False) as arrays:

@@ -607,7 +607,7 @@ class EditWindowTest(unittest.TestCase):
             return self.plan.findChild(QObject, name)
         b = self.controller.bounds
         x, y = b[0] + b[2] / 2, -(b[1] + b[3] / 2)
-        self.controller.setMarks([(x, y, 'warn', 2, ['building', 'b1']), (x + 3, y, 'info', 1, ['building', 'b1']),
+        self.controller.setMarks([(x, y, 'warn', 2, ['subfield', 's1']), (x + 3, y, 'info', 1, ['building', 'b1']),
                                   (x - 3, y, 'ok', 1, ['building', 'b1']), (x, y + 3, 'fail', 1, ['building', 'b1'])])
         APP.processEvents()
 
@@ -628,6 +628,12 @@ class EditWindowTest(unittest.TestCase):
         self.assertTrue(badge.isVisible())
         self.assertEqual(badge.property('name'), 'stop')
         self.assertEqual(badge.property('count'), 5)
+        clicked = []
+        self.controller.markClicked.connect(lambda kind, oid: clicked.append((kind, oid)))
+        centre = badge.mapToScene(QPointF(badge.width()/2, badge.height()/2)).toPoint()
+        QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, pos=centre)
+        self.assertEqual(clicked, [('building', 'b1')])
+        self.assertEqual(self.controller.session.selection, ('building', 'b1'))
         self.controller.setMarks([])
         APP.processEvents()
         self.assertFalse(badge.isVisible())

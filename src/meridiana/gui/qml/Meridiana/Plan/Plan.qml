@@ -1076,7 +1076,13 @@ Rectangle {
             shape: summary; name: summary.name || "info"; count: summary.count || 1
             views: true
             size: Controls.ControlMetrics.viewMark*.8
-            x: siteMark.size*.2; y: -siteMark.size*2.05
+            x: siteMark.size*.2; y: -siteMark.size*2.05; z: Theme.stack.MARK
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                enabled: siteMark.shown >= .5
+                onClicked: backend.selectMark(parent.summary.target[0], parent.summary.target[1])
+            }
         }
         MouseArea {
             objectName: "planSiteFrame"
@@ -1558,6 +1564,10 @@ Rectangle {
         y: viewbar.vertical ? viewbar.y : viewbar.y + viewbar.height + Theme.space.S
         rightLimit: compass.x - Theme.space.S
         chooseText: backend.texts.chooseBackground; closeText: backend.texts.closeWindow
+        importText: backend.texts.importImage
+        onAllowMaps: backend.allowProjectMaps()
+        onPreferences: section => backend.preferencesRequested(section)
+        onRequestLocalImage: importImage.open()
         onChooseBackground: backgroundMenu.popup(viewbar.x, viewbar.y + viewbar.height)
     }
     Controls.Menu {

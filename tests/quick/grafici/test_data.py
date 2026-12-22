@@ -10,6 +10,7 @@ import unittest
 
 import _setup
 from quick.aiuti import riferimenti
+from profili.pipeline_reference import WEATHER_TEXT, restore_model_limits
 
 
 setUpModule = _setup.keep_global_state
@@ -38,9 +39,25 @@ class ResultData(unittest.TestCase):
         """The page of `kind` against its record (once the Widgets' own page, filled with the same results)."""
         kwargs = dict(zip(("sizing", "storage", "p_stc_kw", "battery_kwh"), extra, strict=True)) if extra else {}
         page = getattr(self.data, kind)(*args, **kwargs)
-        json.dumps(page, allow_nan=False)
-        riferimenti.check(self, page)
+        recorded_page = json.loads(json.dumps(page, allow_nan=False))
+        self.restore_widget_wording(recorded_page, kind)
+        riferimenti.check(self, recorded_page)
         return page
+
+    def restore_widget_wording(self, page, kind):
+        """Check the EPW release wording exactly before comparing with the frozen Widgets record."""
+        self.assertTrue(restore_model_limits(page["limits"], "en"), "Unexpected model limits")
+
+        if kind == "production":
+            # The explanation now applies to any weather source, in both representations of the steps.
+            for record in (page["records"][0], page["tabs"][3]["records"][0]):
+                for section in ("steps", "view"):
+                    step = record[section][0]
+                    self.assertEqual(step["explanation"], WEATHER_TEXT["en"][3])
+                    step["explanation"] = (
+                        "Every hour of the typical year, at the instant its irradiance represents (the hour plus the "
+                        "offset PVGIS declares), with refraction."
+                    )
 
     def test_production_and_pvgis_match_every_widget_series_and_table(self):
         self.assertEqual(len(self.sim.hourly), 8760)

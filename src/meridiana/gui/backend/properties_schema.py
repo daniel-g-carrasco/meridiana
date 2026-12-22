@@ -172,16 +172,29 @@ def site_schema(s, p):
         s.field('address', _('Address'), p.site.address, 'read')
     s.check('reserved', _('Reserved'), p.reserved, help='privacy.reserved')
     if p.reserved:
-        s.note('reserved_policy', _('Meridio uses only the local model. MCP access requires the project to be on the '
-                                    'allowlist and permitted by Privacy settings. Authorized clients may send data '
-                                    'to external services, including the cloud.'))
-        s.check('consent.tiles', _('Allow online maps: the area shown leaves this PC'), 'tiles' in p.network_consent, help='privacy.tiles')
-        s.check('consent.pvgis', _('Allow PVGIS weather: the site coordinates leave this PC'), 'pvgis' in p.network_consent)
+        s.note('reserved_policy', reserved_policy())
+    for service, label in consent_fields().items():
+        if p.reserved or service == 'epw':
+            s.check(f'consent.{service}', label, bool(p.network_consent.get(service)),
+                    help='privacy.tiles' if service == 'tiles' else '')
     s.section('site_actions', '', framed=False)
     s.action('site', _('Find the site…'), enabled=not (p.buildings or p.subfields),
              tip=_('Search an address or type coordinates.') if not (p.buildings or p.subfields) else
              _('The site can be moved only before anything is drawn: the drawing is measured from it.'))
     profiles.get(p.regulatory_profile).append_fields("site", s, p, None, None)
+
+
+def consent_fields():
+    return {
+        'tiles': _('Allow online maps: the area shown leaves this PC'),
+        'pvgis': _('Allow PVGIS weather: the site coordinates leave this PC'),
+        'epw': _('If PVGIS fails, use an EPW from OneBuilding. The station reveals the area.'),
+    }
+
+
+def reserved_policy():
+    return _('Reserved projects block online address search and cloud AI in Meridio. '
+             'MCP access follows the allowlist and Privacy settings.')
 
 
 def building_schema(s, b, p):

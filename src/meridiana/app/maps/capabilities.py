@@ -110,23 +110,21 @@ def capabilities_url(url: str, kind: str) -> str:
 
 
 def read(data: bytes) -> Capabilities:
-    """The capabilities in `data`; ValueError with the reason when they are not a WMS's or a WMTS's (an error of
-    the server is said with its own words)."""
+    """Read WMS/WMTS capabilities. Never echo server fields, URLs or XML in an error."""
     if len(data) > MAX_BYTES:
         raise ValueError(f"the document is larger than {MAX_BYTES // 1_000_000} MB")
     try:
         root = ET.fromstring(data)
-    except ET.ParseError as error:
-        raise ValueError(f"not XML ({error})") from error
+    except (ET.ParseError, LookupError, ValueError):
+        raise ValueError("not XML") from None
     name = _local(root.tag)
     if name in ("ServiceExceptionReport", "ExceptionReport"):
-        words = " ".join(" ".join((e.text or "").split()) for e in root.iter() if (e.text or "").strip())
-        raise ValueError(f"the server answered with an error: {words[:300]}")
+        raise ValueError("the server answered with an error")
     if name == "Capabilities":
         return _wmts(root)
     if name in ("WMS_Capabilities", "WMT_MS_Capabilities"):
         return _wms(root)
-    raise ValueError(f"not the capabilities of a WMS or a WMTS (<{name}>)")
+    raise ValueError("not the capabilities of a WMS or a WMTS")
 
 
 # WMTS

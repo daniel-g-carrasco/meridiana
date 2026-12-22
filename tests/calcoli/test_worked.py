@@ -15,6 +15,7 @@ from _fixtures import capannone, capannone_rho, clear_sky_meteo, inverter_record
 
 from meridiana.app import jobs
 from meridiana.app import pipeline
+from meridiana.app import weather as weather_api
 from meridiana.core.energy import pvgis, system, worked
 from meridiana.core.energy.components import InverterSpec
 from meridiana.core.energy.meteo import Horizon
@@ -142,7 +143,7 @@ class NetworkShed(Coherence, unittest.TestCase):
 
         def estimate(_lat, _lon, peak_kw, *_args, **_kwargs):
             return pvgis.PVGISEstimate(peak_kw * 1000, [peak_kw * 1000 / 12] * 12, 0, Source("computed", "synthetic"))
-        with mock.patch.object(pvgis, "pvcalc", side_effect=estimate):
+        with mock.patch.object(weather_api, "pvcalc", side_effect=estimate):
             cls.sim = pipeline.compute(project, layouts, cache, fetch=False).sim
 
     def test_every_step_shows_the_numbers_of_the_calculation(self):

@@ -48,9 +48,8 @@ def texts(*, profile_id: str = "it") -> dict[str, Help]:
             manual="1-modello.md#1-modellazione"),
         'phase.production': h(
             _("Production"), _("The energy of a typical year, hour by hour, with every loss."),
-            _("Meridiana computes the year hour by hour, from the sun on the modules to the meter, with the "
-              "weather of the site from PVGIS. The figures of the variant are in the panel above; each tile has "
-              "its «?», and «How it is computed» gives the formula and the source of every number."),
+            _("Use PVGIS or import a local EPW year. Check the weather source above before computing. "
+              "Each result has a help button. How it is computed shows the formula and source."),
             manual="3-producibilita.md#3-producibilità", pedigree="production"),
         'phase.report': h(
             _("Report"), _("The deliverables: the report, the drawings, the notes for the documents."),

@@ -33,6 +33,7 @@ class PanelMotion(unittest.TestCase):
         self.win = self.host.window
         self.win.show()
         self.win.resize(1600, 960)
+        self.win.showPhase('plant')
         pump(600)
         self.ws = item(self.win, 'workspace')
         self.panel = item(self.win, 'checksPanel')

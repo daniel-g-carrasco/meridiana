@@ -264,7 +264,7 @@ class OfflineMapTests(unittest.TestCase):
         loader = plan_tiles.TileLoader(self.cache(), sources={'pcn': wms(server.root)})
         loader.request('pcn', 18, 5, 6)
         loader.keep_only(set())
-        # r24-fasi: written on a decoders' thread (plan_tiles._Arrived), done when the loader has it back
+        # r24-fasi: written on a decoders' thread (plan_decode.StoreTile), done when the loader has it back
         self.wait(lambda: not loader.in_flight and not loader.arriving)
         self.assertTrue(loader._path('pcn', 18, 5, 6).exists())
         loader.close()
@@ -291,7 +291,7 @@ class OfflineMapTests(unittest.TestCase):
         self.assertEqual(progress[-1], (len(area), len(area)))
         self.assertLessEqual(server.most, plan_offline.IN_FLIGHT)
         self.assertLessEqual(plan_offline.IN_FLIGHT, 2)
-        from meridiana.gui.backend.plan_tiles import tile_path
+        from meridiana.gui.backend.plan_decode import tile_path
         self.assertTrue(all(tile_path(cache, source, z, x, y).exists() for z, x, y in area))
         asked = len(server.asked)
         again = plan_offline.AreaDownload(cache, source, area)

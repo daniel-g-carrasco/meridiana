@@ -220,10 +220,10 @@ class PlantCardLines(unittest.TestCase):
                 name = button.objectName()
                 side = None
                 if name.startswith("checks-filter-"):
-                    records.append(sample(self.win, button, "counter", [button.height()], [Size.CHIP]))
-                elif name == "cardClose":
+                    records.append(sample(self.win, button, "counter", [button.height()], [Size.CONTROL]))
+                elif name in {"cardClose", "checks-notes"}:
                     side = Size.CONTROL         # a thing of a title bar, a control high (Daniel 19/12/2026 (margini_R02, «ci sta!»: the title bars 44 high, every thing in them 8 from the sides and 8 from the next))
-                elif name in {"checks-notes", "variantAdd", "plant-strings-view"} or name.startswith(
+                elif name in {"variantAdd", "plant-strings-view"} or name.startswith(
                         ("checks-eye-", "tree-variant-rename-", "tree-variant-delete-")):
                     side = Size.CHIP
                 elif (name.startswith(("statusPanel", "planView-", "scene", "section")) and button.property("iconName")

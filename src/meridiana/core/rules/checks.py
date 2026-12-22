@@ -717,13 +717,13 @@ def plant_items(plant, *, profile_id="it") -> list[Item]:
         # a short sentence in the panel, the note in the detail (task 17e: at most TEXT_LENGTH characters)
         items.append(Item("info", "strings", _("The strings cannot be checked yet"), "", here, detail=note))
     bad = 0
-    seen: set = set()
+    seen: dict[tuple, Item] = {}
     for (unit_no, k), slot in sorted(plant.inputs.items()):
         unit = plant.unit(unit_no)
         if slot.why:
             bad += 1
             items.append(Item("warn", "strings", _("{inverter}, input {k}: {why}").format(
-                inverter=unit_label(unit), k=k, why=slot.why), "", here))
+                inverter=unit_label(unit), k=k, why=slot.why), "", here, plant_locations=((unit_no, k),)))
         # every plan of the input: one per length of its strings (they should be alike; by hand they may not)
         plans = list({id(p): p for p in [slot.plan] + [plant.strings[i].plan for i in slot.strings] if p}.values())
         for p in plans:
@@ -744,30 +744,45 @@ def plant_items(plant, *, profile_id="it") -> list[Item]:
                              _("{inverter}, input {k}, {n} in series").format(inverter=unit_label(unit), k=k,
                                                                               n=p.n_series))
                     key = (unit_no, k, c.key, None if per_input else p.n_series)
+                location = (unit_no, k)
                 if key in seen:
+                    item = seen[key]
+                    if location not in item.plant_locations:
+                        item.plant_locations += (location,)
                     continue
-                seen.add(key)
                 bad += 1
-                items.append(Item(c.level, "strings", f"{where}: {c.label}: {c.detail}", c.source or norm, here, redo,
-                                  redo_label, detail=string_detail(c.key)))
+                item = Item(c.level, "strings", f"{where}: {c.label}: {c.detail}", c.source or norm, here, redo,
+                            redo_label, detail=string_detail(c.key), plant_locations=(location,))
+                items.append(item)
+                seen[key] = item
     for s in plant.strings:
         if not plant.inputs.get((s.inverter, s.mppt)):
             bad += 1
             items.append(Item("fail", "strings", _("String {name}: on no input of an inverter").format(name=s.label),
-                              "", here, redo, redo_label))
-    for label, keys in plant.lost:
+                              "", here, redo, redo_label, plant_locations=((s.inverter, 0),)))
+        elif s.state == "fail" and s.plan is None and s.why:
+            bad += 1
+            source = unit_label(plant.unit(s.inverter))
+            detail = _("Input {k}: {strings}").format(k=s.mppt, strings=s.label)
+            items.append(Item("fail", "strings", f"{s.label}: {s.why}", source, here,
+                              detail=detail, plant_locations=((s.inverter, s.mppt),)))
+    for s in plant.strings:
+        if not s.lost:
+            continue
         bad += 1
+        n = len(s.lost)
         items.append(Item("warn", "strings", ngettext("String {name}: {n} module is no longer laid (the layout changed)",
                                                       "String {name}: {n} modules are no longer laid (the layout "
-                                                      "changed)", len(keys)).format(name=label, n=len(keys)),
-                          "", here, redo, redo_label))
+                                                      "changed)", n).format(name=s.label, n=n),
+                          "", here, redo, redo_label, plant_locations=((s.inverter, s.mppt),)))
     threshold = stringing.threshold_source().label
-    for _unit_no, unit_checks in sorted(plant.checks.items()):
+    for unit_no, unit_checks in sorted(plant.checks.items()):
         for c in unit_checks:
             if c.level in ("fail", "warn"):
                 bad += 1
                 items.append(Item(c.level, "strings", f"{c.label}: {c.detail}", c.source or threshold, here,
-                                  detail=string_detail(c.key) if c.key.startswith("opt_") else ""))
+                                  detail=string_detail(c.key) if c.key.startswith("opt_") else "",
+                                  plant_locations=((unit_no, -1),)))
             elif c.level == "info" and c.key in ("opt_suggested", "opt_pairs"):
                 items.append(Item("info", "strings", f"{c.label}: {c.detail}", c.source, here,
                                   window_only=c.key == "opt_suggested"))

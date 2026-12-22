@@ -442,6 +442,9 @@ def _sheet(ctx: Context) -> list:
     below_right = ([section(_("Checks"), "slate"), checks_badge(ctx), *checks_note(ctx)]
                    if ctx.get("checks") and ctx.has_chapter("checks") else [])
     notes = []
+    weather = getattr(sim, "weather_source", None)
+    if weather is not None:
+        notes.append(para(f"{_('Weather')}: {weather.label}", "source"))
     if any(spec.source.kind == "default" for spec, _n in _laid_module_specs(ctx.project, ctx.get("results") or {})):
         notes.append(para([B.mark("warn"), " ", bold(
             _("Generic modules use typical electrical data. Select the actual modules for the final design."))]))
@@ -485,6 +488,12 @@ def summary(ctx: Context) -> list:
     return parts
 
 
+def _weather_rows(ctx: Context) -> list[tuple[str, str, str]]:
+    source = getattr(ctx.get("sim"), "weather_source", None)
+    text = ctx.get("meteo_text") or (source.label if source is not None else "")
+    return [(_("Weather"), text, _("Weather"))] if text else []
+
+
 def site(ctx: Context) -> list:
     s = ctx.project.site
     place = _("Project's data")
@@ -492,8 +501,7 @@ def site(ctx: Context) -> list:
     if ctx.settings.get("address", True) and s.address:
         rows.insert(0, (_("Address"), s.address, place))
     sim = ctx.get("sim")
-    if ctx.get("meteo_text"):
-        rows.append((_("Weather"), ctx.get("meteo_text"), _("Weather")))
+    rows.extend(_weather_rows(ctx))
     pv = ctx.get("pvgis")
     if pv is not None:
         rows.append((_("Second opinion"), pv.source.label, pv.source.label))
@@ -1081,8 +1089,7 @@ def parameters(ctx: Context) -> list:
     rows = [(_("Latitude"), f"{number(s.lat, 5)}°", place), (_("Longitude"), f"{number(s.lon, 5)}°", place)]
     if ctx.settings.get("address", True) and s.address:
         rows.insert(0, (_("Address"), s.address, place))
-    if ctx.get("meteo_text"):
-        rows.append((_("Weather"), ctx.get("meteo_text"), _("Weather")))
+    rows.extend(_weather_rows(ctx))
     parts = ctx.carded(rows, group=_("Simulation parameters"), ratio=(2, 7))
     sim = ctx.get("sim")
     steps = [st for st in sim.chain if st.change is not None]

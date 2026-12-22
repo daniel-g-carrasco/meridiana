@@ -101,8 +101,13 @@ class Wms(unittest.TestCase):
         self.assertIn("&SRS=EPSG:3857&", url)
 
     def test_an_error_of_the_server_and_what_is_not_capabilities_are_said(self):
-        with self.assertRaisesRegex(ValueError, "Could not find layer stem:nonexistent"):
+        with self.assertRaisesRegex(ValueError, "server answered with an error"):
             read("wms-errore.xml")
+        for payload in (b"<ExceptionReport>url?key=private</ExceptionReport>",
+                        b"<ServiceExceptionReport>private</ServiceExceptionReport>", b"<private/>"):
+            with self.assertRaises(ValueError) as failure:
+                capabilities.read(payload)
+            self.assertNotIn("private", str(failure.exception))
         for data, why in ((b"<html><body>Maintenance</body></html>", "not the capabilities"),
                           (b"\x89PNG\r\n", "not XML"), (b"", "not XML")):
             with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):

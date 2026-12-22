@@ -14,9 +14,23 @@ Modules laid but not in a string do not contribute to the plant's production. On
 
 ## The site's weather
 
+The **Source** badge above the results shows the weather year used to compute them. Hover over the badge to see the details, including the period and, for EPW files, the station and its distance from the site. When you change the weather, figures awaiting recalculation retain their previous source. The same badge appears in Economics, in consumption results estimated from production, in plant conditions derived from the computed year, and in the Sun map legend.
+
 <a id="pvgis"></a>
 
 ### PVGIS
+
+In Production choose **From PVGIS** to update the weather. Meridiana tries stable version 5.3 first and can use 6 beta for the typical year and horizon. During maintenance or a network outage, valid weather already available for the site remains usable. Open **Details** in the status bar to identify the problem and choose **Try again** when the service is back.
+
+Choose **From EPW…** for a local file with 8,760 hourly values per variable from January through December. Import needs no network permission and can be undone. Check the station, distance from the site and period in the Production bar and report. If the source years are unspecified, Meridiana says so. A typical year may combine months from different years.
+
+To enable backup weather, allow **OneBuilding** in **New Project** or **Site Properties**. The option starts off for all projects. A reserved project also needs PVGIS permission. Disabling weather in Privacy settings blocks both services.
+
+If PVGIS cannot supply a typical year and no usable local data exist, Meridiana finds the nearest station locally in the OneBuilding European catalogue (climate.onebuilding.org). The request identifies the station and thus the area. Exact site coordinates stay on the PC during this lookup. The program uses a 30 km search radius. Check that the station represents the site, especially where terrain, elevation or the coastline can affect conditions. You can still import a different local EPW.
+
+While the backup EPW is in use and permission remains active, Meridiana checks PVGIS on reopening and every 30 minutes. **Keep EPW** leaves the results unchanged. **Use PVGIS** switches to the available year and recalculates. **Undo** restores the previous weather. Choose **From PVGIS** to bring back the choice. A manually imported EPW does not start periodic checks.
+
+The project file keeps the imported year for the selected site. The horizon is separate. For fractional time zones, the balance allocates energy to the overlapping consumption hours according to their duration, assuming constant average power within each interval.
 
 PVGIS is the service of the European Commission's Joint Research Centre (JRC). It provides the site's typical weather year (hour by hour: irradiation, temperature, wind) and the far horizon, with mountains and hills that hide the low sun. Fetch the weather and horizon from PVGIS once; they stay in the cache. Without a network connection, Meridiana computes with what it already has. When you save, they also enter the project file, so it opens and computes on another PC without downloading them again. If you change the site, the previous place's weather is not used. Disable PVGIS network access in File > Settings > Privacy.
 

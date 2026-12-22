@@ -13,7 +13,8 @@ import unittest
 from pathlib import Path
 
 # in the Properties of Qt Quick only: the Widgets stand as they are while the rewrite goes on (R417, R418)
-QUICK_ONLY = {"regulatory_profile", "asset",                        # R374 (r22-f2): the model drawn for a 3D object, Quick only
+QUICK_ONLY = {"consent.epw",                                     # optional EPW backup
+              "regulatory_profile", "asset",                        # R374 (r22-f2): the model drawn for a 3D object, Quick only
               "base", "on", "part_of", "saddles.direction", "saddles.band", "saddles.tilt", "saddles.channel",
               "saddles.depth", "saddles.offset",       # study 37 (r20-solidi): the Widgets stay 2,5D
               "params.alignment", "params.target_kwp",
@@ -66,6 +67,9 @@ class InventoryCases(unittest.TestCase):
     def test_site_reserved_network_and_rules(self):
         from meridiana.core.model import model
         self.compare("site")
+        backup = self.backend.field("consent.epw").data
+        self.assertTrue(backup["visible"])
+        self.assertFalse(backup["value"])
         self.project.network = model.Network(distributor="E-distribuzione", pod="IT001E12345678",
             voltage_v=20000, phases="3", level="MT", connection="new", available_kw=80.5,
             requested_kw=65.2, practice_code="PR-42")
