@@ -283,7 +283,7 @@ class SignOfJobs(unittest.TestCase):
     def test_economics_replaces_a_json_failure_with_a_safe_weather_action(self):
         from unittest.mock import patch
         from PySide6.QtCore import QCoreApplication
-        from quick.gestures import click, wait_for_layout
+        from quick.gestures import click, item, wait_for_layout
         import requests
 
         project = capannone()
@@ -311,6 +311,22 @@ class SignOfJobs(unittest.TestCase):
         for word in ('MeteoError', 'Expecting value', 'private', 'PVGIS 5.3', 'RESPONSE'):
             self.assertNotIn(word, host.shell.notice)
         self.assertIn('PVGIS 5.3', host.work.weather.error)
+        # The notice and its actions have the whole free row once the job has gone.
+        wait_for(lambda: not item(win, 'statusBar').property('jobShown'), 5)
+        for width in (1600, 796, 1600):
+            win.resize(width, 800)
+            wait_for_layout(win)
+            hint = item(win, 'statusHint')
+            self.assertGreater(hint.width(), 0)
+            if width == 1600:
+                self.assertFalse(hint.property('truncated'))
+            edge = hint.mapToScene(hint.boundingRect().topRight()).x()
+            for name in ('statusNoticeDetails', 'statusNoticeAction', 'statusNoticeClose'):
+                action = item(win, name)
+                self.assertTrue(action.isVisible(), name)
+                self.assertGreaterEqual(action.mapToScene(action.boundingRect().topLeft()).x(), edge, name)
+                edge = action.mapToScene(action.boundingRect().topRight()).x()
+                self.assertLessEqual(edge, win.width(), name)
         self.assertFalse(host.warnings, host.warnings)
 
     def test_a_failed_job_offers_its_retry_not_save_as(self):

@@ -59,7 +59,9 @@ Rectangle {
     HoverHandler { cursorShape: Qt.ArrowCursor }
     TapHandler {}                           // a click on the line goes to no tool of the plan under it
 
-    component Action: T.AbstractButton {
+    // PySide resolves inline component names against registered Python types when
+    // reading childItems(). Keep this distinct from assistant_chat.Action.
+    component MapNoticeButton: T.AbstractButton {
         id: action
         property string iconName: ""
         property string compact: ""
@@ -105,7 +107,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.margins: Theme.space.XXS
         spacing: Theme.space.XXS
-        Action {
+        MapNoticeButton {
             id: primary
             objectName: root.command === "allow" ? "mapNoticeAllow" : root.command === "retry" ? "mapNoticeRetry" : "mapNoticeSettings"
             text: root.notice.label || ""
@@ -120,20 +122,20 @@ Rectangle {
                 else root.preferences(root.command)
             }
         }
-        Action {
+        MapNoticeButton {
             id: choose
             objectName: "mapNoticeChoose"
             text: root.chooseText
             visible: !root.loading && root.extra >= implicitWidth + actions.spacing
             onClicked: root.chooseBackground()
         }
-        Action {
+        MapNoticeButton {
             objectName: "mapNoticeImport"
             text: root.importText
             visible: !root.replaced && !!text && choose.visible && root.extra >= choose.implicitWidth + implicitWidth + 2 * actions.spacing
             onClicked: root.requestLocalImage()
         }
-        Action {
+        MapNoticeButton {
             id: close
             objectName: "mapNoticeClose"
             iconName: "x"

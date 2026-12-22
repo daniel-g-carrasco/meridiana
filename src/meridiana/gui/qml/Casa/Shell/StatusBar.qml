@@ -57,13 +57,29 @@ Item {
     readonly property real fullJob: Theme.size.READING + Theme.size.PROGRESS
     readonly property real fullHint: Theme.size.READING + Theme.icon.CONTROL
     // Spare room beside a full progress row belongs to the selection, even before the selection is made.
-    readonly property real measureWidth: Math.min(Theme.size.READING,
+    readonly property real preferredMeasure: Math.min(Theme.size.READING,
         Math.max(Math.floor(width / 7), panelStart - Math.max(hintRoom, fullHint) - fullJob - 2 * Theme.space.L))
-    readonly property real jobEnd: measureRule.x - spacing
-    // Split the spare space without making the position depend on the words currently shown.
-    readonly property real jobStart: Math.max(hintRoom, jobEnd - fullJob,
-        Math.min(fullHint, jobEnd - 2 * Theme.size.PLACEHOLDER))
-    readonly property real hintEnd: jobShown ? jobRule.x : measuresShown ? measureRule.x : buttonRule.x
+    readonly property real buttonsStart: buttonsShown ? buttonRule.x : width - endMargin
+    readonly property real sectionGap: jobRule.width + 2 * spacing
+    // With wide actions, reserve the controls (including Cancel and the other jobs) before
+    // splitting the remaining space between the notice, the job's words and the measurement.
+    readonly property bool jobWithActions: jobShown && actions.width > 0
+    readonly property real noticeBase: statusHint.x + actions.width + sectionGap
+    readonly property real jobMinimum: statusProgress.Layout.minimumWidth
+    readonly property real labelRoom: 2 * Theme.size.PLACEHOLDER
+    readonly property real spare: buttonsStart - spacing - noticeBase - jobMinimum - sectionGap
+    readonly property real measureWidth: jobWithActions ? Math.min(preferredMeasure,
+        Math.max(0, Math.floor(spare / 3), spare - labelRoom)) : preferredMeasure
+    // Borrow from the empty measure slot only when the two remaining labels are squeezed.
+    readonly property real jobEnd: jobWithActions && !measuresShown
+        ? Math.min(buttonsStart - spacing, Math.max(measureRule.x - spacing, noticeBase + jobMinimum + labelRoom))
+        : measureRule.x - spacing
+    readonly property real preferredJobStart: Math.max(hintRoom, jobEnd - fullJob,
+        Math.min(fullHint, jobEnd - labelRoom))
+    readonly property real jobStart: jobWithActions
+        ? Math.min(Math.ceil((noticeBase + jobEnd - jobMinimum) / 2), Math.max(preferredJobStart, noticeBase + hintRoom))
+        : preferredJobStart
+    readonly property real hintEnd: jobShown ? jobRule.x : measuresShown ? measureRule.x : buttonsStart
     component Fade: NumberAnimation { duration: Theme.motion.FAST; easing.type: Theme.motion.EASE }
     component Divider: M.BarRule {
         air: Theme.space.L - bar.spacing
@@ -78,7 +94,7 @@ Item {
     M.CopyLabel { id: statusHint; objectName: "statusHint"
         x: statusNoticeIcon.x + (statusNoticeIcon.visible ? statusNoticeIcon.width + Theme.space.XS : 0)
         y: bar.wordsLine - baselineOffset; text: bar.hint
-        width: Math.max(0, (actions.width ? actions.x : bar.hintEnd) - x - bar.spacing)
+        width: Math.max(0, actions.x - x - bar.spacing)
         textStyle: "secondary"; elide: Text.ElideRight
         color: bar.noticeKind.startsWith("error") ? Theme.colors.danger : Theme.colors[spec.tone]
         opacity: bar.noticeKind === "done" && bar.shell.noticeFading ? 0 : 1
@@ -87,7 +103,7 @@ Item {
         M.ToolTip { visible: statusHintHover.hovered && statusHint.truncated; text: statusHint.text } }
     RowLayout {
         id: actions
-        x: jobRule.x - width; height: bar.height; spacing: bar.spacing
+        x: bar.hintEnd - width; height: bar.height; spacing: bar.spacing
         M.Button { id: statusSaveAs; objectName: "statusSaveAs"; flat: true; textStyle: "status"; text: bar.shell ? bar.shell.words.saveAs : ""
             visible: bar.noticeKind === "error"; padding: Theme.space.S
             Layout.alignment: Qt.AlignTop; Layout.topMargin: bar.wordsLine - baselineOffset
@@ -108,7 +124,7 @@ Item {
     Divider { id: measureRule; objectName: "statusRuleMeasures"; x: measureLabel.x - width - bar.spacing
         visible: bar.measuresShown && (bar.hintShown || bar.jobShown); opacity: measureLabel.opacity }
     M.CopyLabel { id: measureLabel; objectName: "statusMeasure"; visible: bar.measure !== "" || opacity > 0
-        x: buttonRule.x - width - bar.spacing; y: bar.wordsLine - baselineOffset
+        x: bar.buttonsStart - width - bar.spacing; y: bar.wordsLine - baselineOffset
         width: bar.measureWidth
         // Keep the last reading until its fade ends.
         Binding on text { when: bar.measure !== ""; value: bar.measure; restoreMode: Binding.RestoreNone }

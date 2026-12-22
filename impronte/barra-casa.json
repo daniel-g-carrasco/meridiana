@@ -1,7 +1,7 @@
 {
   "format": 1,
   "group": "barra-casa",
-  "upstream_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc",
+  "upstream_version": "ededa7d868324c5f345b729f7eac710b839d895b",
   "mappings": [
     [
       "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/StatusBar.qml",
@@ -21,8 +21,8 @@
     {
       "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/StatusBar.qml",
       "target": "src/meridiana/gui/qml/Casa/Shell/StatusBar.qml",
-      "sha256": "2e471d1359c9a99c704a70155444d1d47976f76bdc4e47b63158120ed937975d",
-      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+      "sha256": "3c9678aa3650ad2cee82678e3c3510dc8ba51fa170e1f658e99ae69d87bff40a",
+      "baseline_version": "ededa7d868324c5f345b729f7eac710b839d895b"
     },
     {
       "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/StatusButton.qml",

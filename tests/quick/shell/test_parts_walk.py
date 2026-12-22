@@ -29,6 +29,18 @@ def setUpModule():
 
 
 class ItemsWalkedInQml(unittest.TestCase):
+    def test_inline_components_are_distinct_from_python_qobjects(self):
+        # PySide 6.12's type discovery can crash before childItems() returns when an inline
+        # component has a Python QObject's name. Check the names without relying on a crash.
+        import re
+        gui = Path(__file__).resolve().parents[3] / 'src' / 'meridiana' / 'gui'
+        objects = {name: path.relative_to(gui).as_posix() for path in gui.rglob('*.py')
+                   for name in re.findall(r'(?m)^class\s+(\w+)\(\s*QObject\b', path.read_text('utf-8'))}
+        for path in gui.rglob('*.qml'):
+            for name in re.findall(r'(?m)^\s*component\s+(\w+)\s*:', path.read_text('utf-8')):
+                if name in objects:
+                    self.fail(f'{path.name}: {name} also in {objects[name]}')
+
     def test_a_stale_wrapper_among_the_children_breaks_nothing(self):
         _setup.qt_or_skip()
         create_app()
