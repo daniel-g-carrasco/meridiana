@@ -60,11 +60,11 @@ class OverTwoFaces(unittest.TestCase):
         dxf_export.export(self.project, self.results, path, plant=state, parts=("modules", "strings"))
         import ezdxf
         doc = ezdxf.readfile(path)
-        lines = [e for e in doc.modelspace().query("LWPOLYLINE") if e.dxf.layer == "FV-STRINGHE"]
+        lines = [e for e in doc.modelspace().query("LWPOLYLINE") if e.dxf.layer == "FV-S01"]
         closed = [e for e in lines if e.closed and len(e) == 4]
         self.assertTrue(closed, "the diamond where the string changes face")
         # the optimizers of the inverter with MPPT: one block on each module (SUN2000-450W-P2, one module each)
-        refs = [e for e in doc.modelspace().query("INSERT") if e.dxf.layer == "FV-OTTIMIZZATORI"]
+        refs = [e for e in doc.modelspace().query("INSERT") if e.dxf.layer == "FV-S01" and e.dxf.name == "FV_OTTIMIZZATORE"]
         self.assertEqual(len(refs), 6)
 
     def test_the_3d_shows_the_string_climbing_over_the_ridge_and_the_optimizers(self):

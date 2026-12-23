@@ -53,7 +53,6 @@ DEBITI: dict[str, tuple[str, ...]] = {
         'delete',
         'empty',
         'export_csv',
-        'export_dxf',
         'fill',
         'focus_checks',
         'manual',

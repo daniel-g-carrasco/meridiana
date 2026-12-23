@@ -1,26 +1,10 @@
 """The plan of the plant as a DXF (R513), for AutoCAD and the free CAD programs: to lie on the architect's drawing, to
 hand to the installer, to go on with in a CAD. Without Qt; the window runs it in a job with its bar.
 
-What the file holds, each thing on a layer of its own (LAYERS: the name, the colour, the line, the weight):
-- the buildings' outlines (FV-EDIFICI), the pitches with their slope and the side they face (FV-FALDE), the ridges and
-  hips (FV-COLMI) and the valleys (FV-COMPLUVI), the inner line of the parapets (FV-PARAPETTI), the canopies' columns
-  and beams (FV-PENSILINE);
-- the obstacles that rise, with their height in a text (FV-OSTACOLI), the areas kept free and the clearances
-  (FV-ESCLUSIONI);
-- the modules, each a block reference whose block is the module's outline on the plan, a closed polyline, with its data
-  as attributes (model, power, sub-field, string, key) (FV-MODULI); the outline of the sub-fields made by their modules
-  (FV-SOTTOCAMPI);
-- the strings as polylines through the middles of their modules in the order they run, dashed where they jump, each in
-  the colour the plan gives it, with its name at its first module (FV-STRINGHE, FV-STRINGHE-NOMI); each string a
-  named group, so that one click takes it whole; the power optimizers, a block each with its model (FV-OTTIMIZZATORI);
-- the inverters and their inputs as a list beside the plan (FV-INVERTER): the project says which strings go to which
-  input, not where an inverter stands;
-- the main dimensions, the sides of each building (FV-QUOTE), the names and the heights (FV-TESTI), the legend, the
-  north and a simple title block with the project, the date and the scale (FV-CARTIGLIO).
-
-One layer for all the strings, the colour on each string: a plant has tens or hundreds of strings, a layer each would
-bury the layer list, and the plan's colours (string_paths.colours, two strings side by side never alike) say which is
-which; the group of each string selects it whole, the attribute STRINGA of the modules lets AutoCAD count them.
+The model is 1:1, including when a drawing reference supplies the unit. All printable
+layouts reference this model. See dxf_pages for scale and sector selection, dxf_paper for styles
+and annotation geometry, dxf_sheets for composition and dxf_tables for the editable registers.
+The optional free model retains the list of inverter inputs alongside the geometry.
 
 The coordinates (`frame`): "local", the project's own in metres (x East, y the true North, the site's point at the
 origin); "utm", WGS 84 / UTM of the site's zone in metres, turned by the meridian's convergence as the IFC's map
@@ -39,8 +23,6 @@ from __future__ import annotations
 
 import math
 import os
-import time
-import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,17 +30,16 @@ from pathlib import Path
 from meridiana.core.geometry import geo
 from meridiana.i18n import N_, _, number
 
+from . import dxf_pages
+
 FRAMES = ("local", "utm", "imported")
 PARTS = ("buildings", "obstacles", "modules", "strings", "inverters", "dimensions", "sheet")
 UNITS = {"m": (1.0, 6), "cm": (100.0, 5), "mm": (1000.0, 4)}        # per metre, and the $INSUNITS code
 VERSION = "R2010"               # AutoCAD 2010 and later, LibreCAD, QCAD, FreeCAD, LibreOffice: true colours, UTF-8
-FONT = "arial.ttf"              # a font every CAD has or replaces
-SCALES = (50, 100, 200, 250, 500, 1000, 2000, 5000, 10000)
-SHEET = (780.0, 520.0)          # mm of an A1 sheet for the plan, the legend beside it
 
 # name, colour (AutoCAD's index), line type, line weight (hundredths of a mm), what it holds (the layer's description)
 LAYERS = (
-    ("FV-EDIFICI", 7, "Continuous", 50, N_("Building outlines")),
+    ("FV-EDIFICI", 7, "Continuous", 35, N_("Building outlines")),
     ("FV-FALDE", 8, "Continuous", 18, N_("Roof pitches, with their slope and the side they face")),
     ("FV-COLMI", 30, "DASHDOT", 25, N_("Ridges and hips")),
     ("FV-COMPLUVI", 150, "DASHDOT", 25, N_("Valleys")),
@@ -66,15 +47,12 @@ LAYERS = (
     ("FV-PENSILINE", 9, "Continuous", 25, N_("Canopies: columns and beams")),
     ("FV-OSTACOLI", 1, "Continuous", 25, N_("Obstacles that rise, with their height")),
     ("FV-ESCLUSIONI", 6, "DASHED", 18, N_("Areas kept free and clearances")),
-    ("FV-SOTTOCAMPI", 3, "DASHED", 35, N_("Sub-fields, outlined by their modules")),
+    ("FV-SOTTOCAMPI", 8, "DASHED", 13, N_("Sub-fields, outlined by their modules")),
     ("FV-MODULI", 5, "Continuous", 13, N_("PV modules (block with model, power, string)")),
-    ("FV-STRINGHE", 2, "Continuous", 35, N_("Strings, through the modules in their order (dashed: a jump)")),
     ("FV-STRINGHE-NOMI", 2, "Continuous", 18, N_("String names: inverter.input.string")),
-    ("FV-OTTIMIZZATORI", 40, "Continuous", 18, N_("Power optimizers")),
     ("FV-INVERTER", 211, "Continuous", 18, N_("Inverters and their inputs")),
     ("FV-QUOTE", 4, "Continuous", 13, N_("Dimensions, in metres")),
     ("FV-TESTI", 7, "Continuous", 18, N_("Names and heights")),
-    ("FV-CARTIGLIO", 7, "Continuous", 25, N_("Legend, north and title block")),
 )
 LAYER_NAMES = tuple(name for name, *_rest in LAYERS)
 MODULE_TAGS = ("MODELLO", "POTENZA_W", "SOTTOCAMPO", "STRINGA", "CHIAVE")
@@ -189,7 +167,7 @@ def part_names() -> dict:
     return {"buildings": _("Buildings, pitches, ridges and parapets"), "obstacles": _("Obstacles and areas kept free"),
             "modules": _("Modules and sub-fields"), "strings": _("Strings and optimizers"),
             "inverters": _("Inverters and their inputs"), "dimensions": _("Main dimensions"),
-            "sheet": _("Legend, north and title block")}
+            "sheet": _("A0 sheets with scales and space for an A4 title block")}
 
 
 def part_list() -> list[dict]:
@@ -248,6 +226,7 @@ class Writer:
         self.counts: dict[str, int] = {}
         self.modules_drawn = 0
         self.strings_drawn = 0
+        self._string_layers: dict[str, str] = {}
 
     # small things
 
@@ -295,24 +274,26 @@ class Writer:
         doc.header["$LUPREC"] = 3 if self.frame.unit == "m" else 0
         doc.header["$LTSCALE"] = float(scale)
         doc.header["$PROJECTNAME"] = str(self.p.name)
-        doc.styles.add("MERIDIANA", font=FONT)
+        from meridiana.app.report.editable import FONT_FILES
+        doc.styles.add("MERIDIANA", font=FONT_FILES["regular"][1])
         for name, colour, ltype, weight, description in LAYERS:
             layer = doc.layers.add(name, color=colour, linetype=ltype, lineweight=weight)
             layer.description = _(description)
         self.msp = doc.modelspace()
-        # the plan's size gives the scale of the sheet: the texts, the dimensions, the title block follow it
-        xs, ys = [], []
+        from meridiana.app.report.look import STYLE
+        for layer, role in (("FV-EDIFICI", "ink"), ("FV-FALDE", "faint"), ("FV-PARAPETTI", "txt2"),
+                            ("FV-PENSILINE", "faint"), ("FV-OSTACOLI", "txt2"), ("FV-ESCLUSIONI", "faint"),
+                            ("FV-SOTTOCAMPI", "rule"), ("FV-TESTI", "txt2"), ("FV-QUOTE", "txt2"),
+                            ("FV-COLMI", "faint"), ("FV-COMPLUVI", "txt2"), ("FV-INVERTER", "ink")):
+            doc.layers.get(layer).dxf.true_color = int(STYLE[role][1:], 16)
+        # Model annotation sizes stay legible in the sectors even if the site spans kilometres.
+        points = []
         for b in self.p.buildings:
-            xs += [float(q[0]) for q in b.footprint]
-            ys += [float(q[1]) for q in b.footprint]
+            points.extend(self.frame(*q) for q in b.footprint)
         for r in self.results.values():
-            for m in r.modules:
-                xs += [q[0] for q in m.corners]
-                ys += [q[1] for q in m.corners]
-        width = (max(xs) - min(xs)) if xs else 10.0
-        height = (max(ys) - min(ys)) if ys else 10.0
-        self.ratio = next((s for s in SCALES if width * 1000.0 / s <= SHEET[0] and height * 1000.0 / s <= SHEET[1]),
-                          SCALES[-1])
+            points.extend(self.frame(*q) for m in r.modules for q in m.corners)
+        bounds = dxf_pages.Bounds.from_points(points) if points else None
+        self.ratio = min(dxf_pages.DETAIL[-1], bounds.ratio(dxf_pages.FULL, scale)) if bounds else 100
         style = doc.dimstyles.new("MERIDIANA")
         style.dxf.dimtxsty = "MERIDIANA"
         style.dxf.dimtxt = self.paper(2.5)
@@ -327,148 +308,92 @@ class Writer:
         style.dxf.dimtih = 0
         style.dxf.dimtoh = 0
         style.dxf.dimzin = 8
+        from ezdxf.render.arrows import ARROWS
+        style.set_arrows(blk=ARROWS.oblique)
 
     def buildings(self) -> None:
-        import shapely
-        from shapely.geometry import Polygon
-        from meridiana.core.model import model
-        from meridiana.core.geometry import roofs
-        n = max(1, len(self.p.buildings))
-        for i, b in enumerate(self.p.buildings):
-            self.tell(0.05 + 0.2 * i / n, b.name)
-            self.ring(b.footprint, "FV-EDIFICI")
-            centre = Polygon(b.footprint).representative_point()
-            self.text(f"{b.name}", (centre.x, centre.y), self.paper(3.5), "FV-TESTI")
-            said = _("h {h} m").format(h=number(b.height, 2))
-            if b.base > 0:                      # R453: a body standing above the ground
-                said += " " + _("from {h} m").format(h=number(b.base, 2))
-            self.text(said, (centre.x, centre.y - self.paper(5.0) / self.frame.scale), self.paper(2.0), "FV-TESTI")
-            pitches = b.pitches()
-            sloped = [pt for pt in pitches if pt.tilt > 0]
-            if sloped or len(pitches) > 1:
-                for pt in pitches:
-                    self.ring(pt.ring, "FV-FALDE")
-                    if pt.tilt > 0 and len(pt.ring) >= 3:
-                        c = Polygon(pt.ring).representative_point()
-                        cx, cy = c.x, c.y
-                        nominal = self.paper(8.0) / self.frame.scale
-                        # R778: the arrow inside the pitch, as in the plan; none where half of it does not fit
-                        arrow = roofs.slope_arrow(pt.ring, pt.azimuth, nominal, nominal / 2)
-                        if arrow is not None:
-                            for line in arrow.lines:
-                                self.msp.add_lwpolyline([self.frame(*q) for q in line],
-                                                        dxfattribs={"layer": "FV-FALDE"})
-                            self.count("FV-FALDE", 2)
-                            cx, cy = (arrow.tail[0] + arrow.tip[0]) / 2, (arrow.tail[1] + arrow.tip[1]) / 2
-                        self.text(_("{tilt}°, az. {azimuth}°").format(tilt=number(pt.tilt, 1),
-                                                                     azimuth=number(pt.azimuth, 1)),
-                                  (cx, cy - nominal * 0.6), self.paper(1.8), "FV-TESTI")
-            for a, z in roofs.ridges(pitches, b.height):
-                self.ring([a, z], "FV-COLMI", closed=False)
-            self._hips_and_valleys(b, pitches, shapely)
-            if b.parapet > 0 and b.roof.type == "flat":
-                quads = [Polygon(q) for q in model.parapet_quads(b.footprint)]
-                band = shapely.unary_union(quads) if quads else None
-                if band is not None and not band.is_empty:
-                    for poly in getattr(band, "geoms", [band]):
-                        for hole in poly.interiors:
-                            self.ring(list(hole.coords)[:-1], "FV-PARAPETTI")
-                    self.text(_("parapet h {h} m").format(h=number(b.parapet, 2)),
-                              (centre.x, centre.y - 2 * self.paper(5.0) / self.frame.scale), self.paper(1.8),
-                              "FV-TESTI")
-            if b.canopy is not None:
-                from meridiana.core.model import canopies
-                for o in canopies.structure(b):
-                    self.ring(o["ring"], "FV-PENSILINE")
+        from . import dxf_buildings
+        self._architecture = dxf_buildings.Annotations(self)
+        dxf_buildings.buildings(self, self._architecture)
 
-    def _hips_and_valleys(self, b, pitches, shapely) -> None:
-        """The sloping lines two pitches share: a hip where both go down from it, a valley where both come down to
-        it. The level ones are the ridges (roofs.ridges)."""
-        from shapely.geometry import LineString, Polygon
-        polys = [Polygon(pt.ring) for pt in pitches]
-        for i in range(len(pitches)):
-            for j in range(i + 1, len(pitches)):
-                shared = polys[i].boundary.intersection(polys[j].boundary)
-                for part in getattr(shared, "geoms", [shared]):
-                    if not isinstance(part, LineString) or part.length < 0.05:
-                        continue
-                    (ax, ay), (zx, zy) = part.coords[0], part.coords[-1]
-                    a, z = pitches[i], pitches[j]
-                    if abs(a.z(ax, ay) - a.z(zx, zy)) < 1e-6:
-                        continue                    # level: a ridge, drawn as such
-                    mx, my = (ax + zx) / 2, (ay + zy) / 2
-                    downs = []
-                    for pt, poly in ((a, polys[i]), (z, polys[j])):
-                        inside = poly.representative_point()
-                        dx, dy = inside.x - mx, inside.y - my
-                        fx, fy = geo.facing_vector(pt.azimuth)
-                        downs.append(dx * fx + dy * fy > 0)
-                    self.ring([(ax, ay), (zx, zy)], "FV-COLMI" if all(downs) else "FV-COMPLUVI", closed=False)
+    def _hips_and_valleys(self, pitches, checkpoint) -> None:
+        from . import dxf_buildings
+        for a, b, layer in dxf_buildings.folds(pitches, checkpoint):
+            self.ring([a, b], layer, closed=False)
 
     def obstacles(self) -> None:
-        from shapely.geometry import Polygon
-        from meridiana.core.model import model
-        names = model.exclusion_names(profile_id=self.p.regulatory_profile)
-        for e in self.p.exclusions:
-            if len(e.ring) < 3:
-                continue
-            h = e.obstacle_height()
-            layer = "FV-OSTACOLI" if h > 0 else "FV-ESCLUSIONI"
-            self.ring(e.ring, layer)
-            if e.clearance > 0:
-                grown = Polygon(e.ring).buffer(e.clearance, join_style="mitre")
-                if not grown.is_empty and grown.geom_type == "Polygon":
-                    self.ring(list(grown.exterior.coords)[:-1], "FV-ESCLUSIONI")
-            c = Polygon(e.ring).representative_point()
-            words = names.get(e.kind, e.kind)
-            if h > 0 and e.raised():        # format 32: from its base to its top, above the roof or the ground
-                words = _("{what} h {base} to {h} m").format(what=words, base=number(e.base, 2), h=number(h, 2))
-            elif h > 0:
-                words = _("{what} h {h} m").format(what=words, h=number(h, 2))
-            self.text(words, (c.x, c.y), self.paper(1.8), "FV-TESTI")
-        for x in self.p.props:
-            if not x.casts_shadow():
-                continue
-            try:
-                ring, height = x.footprint(), x.measures()["height"]
-            except ValueError:
-                continue
-            self.ring(ring, "FV-OSTACOLI")
-            self.text(_("{what} h {h} m").format(what=self.p.prop_label(x), h=number(height, 2)),
-                      (float(x.at[0]), float(x.at[1])), self.paper(1.8), "FV-TESTI")
+        from . import dxf_buildings
+        annotations = getattr(self, "_architecture", None)
+        if annotations is None or annotations.doc is not self.doc:
+            annotations = dxf_buildings.Annotations(self)
+        dxf_buildings.obstacles(self, annotations)
 
     # the modules and the strings
 
-    def _laid(self):
-        """The modules laid, in the plan's order: [(sub-field, result, module)]."""
-        out = []
-        for sf in self.p.subfields:
-            r = self.results.get(sf.id)
-            if r is None:
-                continue
-            out.extend((sf, r, m) for m in r.modules)
-        return out
+    @property
+    def string_layers(self) -> dict[str, str]:
+        """String.label -> layer name for this drawing, also when only the modules were requested."""
+        return getattr(self, "_string_layers", {})
 
-    def _module_block(self, w: float, h: float) -> str:
-        key = (round(w, 4), round(h, 4))
-        name = self.blocks.get(key)
-        if name is None:
-            from ezdxf import const
-            name = f"FV_MODULO_{len(self.blocks) + 1}"
-            block = self.doc.blocks.new(name=name)
-            sw, sh = self.u(w) / 2, self.u(h) / 2
-            block.add_lwpolyline([(-sw, -sh), (sw, -sh), (sw, sh), (-sw, sh)], close=True,
-                                 dxfattribs={"layer": "0", "color": 0})
-            for k, tag in enumerate(MODULE_TAGS):
-                block.add_attdef(tag, insert=(-sw, sh - (k + 1) * self.u(h) / 8), height=self.u(h) / 10,
-                                 dxfattribs={"layer": "0", "color": 0, "flags": const.ATTRIB_INVISIBLE,
-                                             "style": "MERIDIANA"})
-            self.blocks[key] = name
-        return name
+    def _laid(self):
+        """Share indices, colours and layers between the two independent export options."""
+        if getattr(self, "_wiring_doc", None) is self.doc:
+            return self._panels
+        from meridiana.app.view import string_routes
+        from meridiana.core.geometry import string_paths
+
+        self._wiring_doc = self.doc
+        self._string_layers = {}
+        self._panels = [(sf, self.results[sf.id], m) for sf in self.p.subfields if sf.id in self.results
+                        for m in self.results[sf.id].modules]
+        self._runs = []
+        strings = [s for s in getattr(self.plant, "strings", None) or [] if s.modules]
+        if not strings or not self._panels:
+            return self._panels
+        index = {(sf.id, m.key): i for i, (sf, _r, m) in enumerate(self._panels)}
+        self._router = string_paths.Router([m.corners for _sf, _r, m in self._panels])
+        orders = [[index[(sf, key)] for sf, key, _c in s.modules if (sf, key) in index] for s in strings]
+        # Manual colours belong to the full plan, even when only some strings are exported.
+        # Proposals have their own keys and must not inherit the saved runs' colours.
+        runs = ((self.p.energy or {}).get("strings") or {}).get("runs") or []
+        positions = [getattr(s, "run", -1) for s in strings]
+        sources = list(runs) if any(0 <= i < len(runs) for i in positions) else []
+        for n, (s, i) in enumerate(zip(strings, positions, strict=True)):
+            if not (0 <= i < len(runs) and runs[i].get("modules")):
+                positions[n] = len(sources)
+                sources.append({"modules": s.keys})
+        plan = string_routes.indexed_colours(self.p, sources, index, self._router)
+        colours = [plan[i] for i in positions]
+        for i, (s, order, colour) in enumerate(zip(strings, orders, colours, strict=True), 1):
+            if not order:
+                continue
+            name = f"FV-S{i:02d}"
+            rgb = _hex(colour)
+            layer = self.doc.layers.add(name, color=_nearest_aci(rgb), lineweight=30)
+            layer.rgb = rgb
+            layer.description = _("String {label}").format(label=s.label)
+            self._string_layers[s.label] = name
+            self._runs.append((s, order, name))
+        return self._panels
+
+    def _group_strings(self):
+        """Group only model-space entities, including the module inserts themselves."""
+        members = {layer: [] for layer in self.string_layers.values()}
+        if not members:
+            return
+        for entity in self.msp:
+            if entity.dxf.layer in members:
+                members[entity.dxf.layer].append(entity)
+        for s, _order, layer in self._runs:
+            name = "STRINGA_" + s.label.replace(".", "-").replace("?", "X")
+            group = self.doc.groups.new(name, description=self.doc.layers.get(layer).description)
+            group.extend(members[layer])
 
     def modules(self) -> None:
         from shapely import unary_union
         from shapely.geometry import Polygon
+        from . import dxf_wiring as wiring
+
         laid = self._laid()
         self.blocks: dict = {}
         total = max(1, len(laid))
@@ -478,155 +403,66 @@ class Writer:
                 self.tell(0.3 + 0.4 * n / total, self.names.subfield(sf))
             data = self.p.modules.get(sf.module) or {}
             mod = self.p.module_of(sf)
-            c = [tuple(map(float, q)) for q in m.corners]
-            e1 = (c[1][0] - c[0][0], c[1][1] - c[0][1])
-            e2 = (c[2][0] - c[1][0], c[2][1] - c[1][1])
-            w, h = math.hypot(*e1), math.hypot(*e2)
-            square = w > 0 and h > 0 and abs(e1[0] * e2[0] + e1[1] * e2[1]) <= 1e-6 * w * h
-            values = {"MODELLO": f"{data.get('manufacturer', '')} {data.get('model', sf.module)}".strip(),
-                      "POTENZA_W": number(float(mod.power_kw) * 1000.0, 0),
-                      "SOTTOCAMPO": self.names.subfield(sf), "STRINGA": self.labels.get((sf.id, m.key), ""), "CHIAVE": m.key}
-            if square:
-                cx, cy = sum(q[0] for q in c) / 4, sum(q[1] for q in c) / 4
-                ref = self.msp.add_blockref(self._module_block(w, h), self.frame(cx, cy),
-                                            dxfattribs={"layer": "FV-MODULI",
-                                                        "rotation": self.frame.degrees(math.degrees(math.atan2(*e1[::-1])))})
-                ref.add_auto_attribs(values)
-                self.count("FV-MODULI")
-            else:                       # a module on a row that does not run level: its outline as it is
-                self.ring(c, "FV-MODULI")
+            maker = str(data.get("manufacturer") or "").strip()
+            model = str(data.get("model") or sf.module).strip()
+            identity = (maker.casefold(), model.casefold())
+            if identity not in self.blocks:
+                self.blocks[identity] = wiring.panel_block(self, maker, model, mod, MODULE_TAGS)
+            label = self.labels.get((sf.id, m.key), "")
+            values = {"MODELLO": f"{maker} {model}".strip(), "POTENZA_W": number(float(mod.power_kw) * 1000., 0),
+                      "SOTTOCAMPO": self.names.subfield(sf), "STRINGA": label, "CHIAVE": m.key}
+            layer = self.string_layers.get(label, "FV-MODULI")
+            wiring.place_panel(self, self.blocks[identity], m, layer, values)
             self.modules_drawn += 1
-            by_sf.setdefault(sf.id, (sf, r, mod, []))[3].append(Polygon(c))
+            by_sf.setdefault(sf.id, (sf, r, mod, []))[3].append(Polygon(m.corners))
+        if "strings" not in self.parts:
+            self._group_strings()
         for sf, r, mod, polys in by_sf.values():
             gap = max(0.3, float(getattr(r, "pitch", 0.0) or 0.0) * 0.6, max(mod.length, mod.width) * 0.6)
             outline = unary_union([q.buffer(gap, join_style="mitre") for q in polys]).buffer(-gap, join_style="mitre")
             for poly in getattr(outline, "geoms", [outline]):
                 if poly.is_empty:
                     continue
-                self.ring(list(poly.exterior.coords)[:-1], "FV-SOTTOCAMPI")
+                self.ring(list(poly.exterior.coords)[:-1], "FV-SOTTOCAMPI",
+                          attribs={"true_color": wiring.ACCENT, "lineweight": 13})
             # the name above the outline's top left corner, in the file's axes: off the modules and the building's name
             corners = [self.frame(x, y) for x, y in outline.envelope.exterior.coords] if not outline.is_empty else []
             if corners:
                 kwp = len(polys) * float(mod.power_kw)
-                spot = (min(c[0] for c in corners), max(c[1] for c in corners) + self.paper(2.0))
+                spot = (min(c[0] for c in corners), max(c[1] for c in corners) + self.paper(8.0))
                 self.text(_("{name}: {n} modules, {kwp} kWp").format(name=self.names.subfield(sf), n=len(polys), kwp=number(kwp, 2)),
-                          spot, self.paper(2.5), "FV-TESTI", attribs={"color": 3}, align="BOTTOM_LEFT", plan=False)
+                          spot, self.paper(2.5), "FV-TESTI", attribs={"true_color": wiring.ACCENT},
+                          align="BOTTOM_LEFT", plan=False)
 
     def strings(self) -> None:
-        import numpy as np
-        from meridiana.core.geometry import string_paths
-        from meridiana.app.interface import theme_colors
-        from meridiana.core.energy import optimizers
-        laid = self._laid()
-        if not laid or self.plant is None or not getattr(self.plant, "strings", None):
-            return
-        index = {(sf.id, m.key): i for i, (sf, _r, m) in enumerate(laid)}
-        router = string_paths.Router(np.asarray([m.corners for _sf, _r, m in laid], dtype=float))
-        strings = [s for s in self.plant.strings if s.modules]
-        orders = [[index[(sf, key)] for sf, key, _c in s.modules if (sf, key) in index] for s in strings]
-        tints = theme_colors.string_tints(theme_colors.PRESETS["indigo"])
-        seeds = [zlib.crc32(s.keys[0].encode()) for s in strings]
-        colours = [tints[c] for c in string_paths.colours(orders, router, len(tints), seeds)]
-        units = {u.number: u for u in getattr(self.plant, "units", []) or []}
         from meridiana.core.energy import faces
+        from . import dxf_wiring as wiring
+
+        laid = self._laid()
+        if not self._runs:
+            return
+        router = self._router
+        units = {u.number: u for u in getattr(self.plant, "units", []) or []}
         face_of = faces.faces_of(self.p)
-        size = router.size
-        names: set = set()
-        for n, (s, order, colour) in enumerate(zip(strings, orders, colours, strict=True)):
-            if not order:
-                continue
+        occupied = []
+        for n, (s, order, layer) in enumerate(self._runs):
             if n % 20 == 0:
-                self.tell(0.7 + 0.15 * n / max(1, len(strings)), s.label)
-            rgb = _hex(colour)
-            look = {"true_color": (rgb[0] << 16) | (rgb[1] << 8) | rgb[2], "color": _nearest_aci(rgb)}
-            made = []
-            unit = units.get(s.inverter)
-            # the optimizers of an inverter with MPPT too (R456); on some modules only, the string drawn as a plain one
-            # and an optimizer on each module that has one
-            mlpe = unit is not None and getattr(unit, "mlpe", None) is not None and unit.mlpe.family.function == "optimizer"
-            some = getattr(s, "optimized", None)
-            if unit is not None and ((unit.optimized and unit.choice is not None) or (mlpe and some is None)):
-                made += self._optimizers(s, order, unit, router, look, optimizers, string_paths)
-            else:
-                run: list = []
-                for points, jump in router.legs(order) if len(order) > 1 else []:
-                    if jump:
-                        if len(run) > 1:
-                            made.append(self.ring(run, "FV-STRINGHE", closed=False, attribs=look))
-                        made.append(self.ring(points, "FV-STRINGHE", closed=False,
-                                              attribs={**look, "linetype": "DASHED"}))
-                        run = []
-                    else:
-                        run = run + list(points) if not run else run + list(points[1:])
-                if len(run) > 1:
-                    made.append(self.ring(run, "FV-STRINGHE", closed=False, attribs=look))
-                if mlpe and some:
-                    made += self._optimizers(s, order, unit, router, look, optimizers, string_paths, only=set(some))
-            # R433: the polyline goes on over the faces; where it changes face, a diamond on the string's layer
-            pairs = [(index[(sf, key)], sf) for sf, key, _c in s.modules if (sf, key) in index]
-            for (at, a), (bt, b) in zip(pairs, pairs[1:], strict=False):
-                fa, fb = face_of.get(a), face_of.get(b)
+                self.tell(0.7 + 0.15 * n / len(self._runs), s.label)
+            devices, linked = wiring.devices(s, units.get(s.inverter), order, router, laid)
+            wiring.circuit(self, layer, router, order, devices, linked)
+            # R433: mark a transition between faces on the same circuit.
+            for at, bt in zip(order, order[1:], strict=False):
+                fa, fb = face_of.get(laid[at][0].id), face_of.get(laid[bt][0].id)
                 if fa is None or fb is None or faces.same_face(fa, fb):
                     continue
-                (ax, ay), (bx, by) = map(float, router.centres[at]), map(float, router.centres[bt])
-                mx, my, r = (ax + bx) / 2, (ay + by) / 2, size * 0.15
-                made.append(self.ring([(mx, my + r), (mx + r, my), (mx, my - r), (mx - r, my)], "FV-STRINGHE",
-                                      attribs=look))
-            x0, y0 = map(float, router.centres[order[0]])
-            start = self.msp.add_circle(self.frame(x0, y0), self.u(size * 0.18),
-                                        dxfattribs={"layer": "FV-STRINGHE", **look})
-            self.count("FV-STRINGHE")
-            made.append(start)
-            made.append(self.text(s.label, (x0, y0), self.u(min(size * 0.32, self.paper(1.8) / self.frame.scale)),
-                                  "FV-STRINGHE-NOMI", attribs=look))
-            name = "STRINGA_" + s.label.replace(".", "-").replace("?", "X")
-            while name in names:
-                name += "_"
-            names.add(name)
-            group = self.doc.groups.new(name, description=_("String {label}").format(label=s.label))
-            group.extend([e for e in made if e is not None])
+                x, y = (router.centres[at] + router.centres[bt]) / 2
+                r = min(router.sides[at], router.sides[bt]) * .15
+                self.ring([(x, y + r), (x + r, y), (x, y - r), (x - r, y)], layer)
+            for device in devices:
+                wiring.optimizer(self, layer, s.label, device)
+            wiring.label(self, layer, s.label, router, order[0], occupied)
             self.strings_drawn += 1
-
-    def _optimizers(self, s, order, unit, router, look, optimizers, string_paths, only=None) -> list:
-        """With power optimizers the string runs from unit to unit, a thin line from each unit to its modules (as the
-        plan draws it, R424); with `only` (R456: on some modules only) an optimizer on each of those modules, the string
-        drawn by the caller."""
-        from ezdxf import const
-        choice = unit.choice if unit.optimized else unit.mlpe
-        if only is not None:
-            refs = [f"{sf}/{key}" for sf, key, _c in s.modules]
-            groups = [[at] for at, ref in zip(order, refs, strict=False) if ref in only]
-        else:
-            try:
-                groups = optimizers.module_groups(order, choice.per, s.optimizer_group_sizes or None)
-            except ValueError:
-                groups = optimizers.module_groups(order, choice.per)
-        placed = string_paths.optimizer_units(router.quads, groups)
-        if "FV_OTTIMIZZATORE" not in self.doc.blocks:
-            block = self.doc.blocks.new(name="FV_OTTIMIZZATORE")
-            block.add_lwpolyline([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)], close=True,
-                                 dxfattribs={"layer": "0", "color": 0})
-            block.add_line((-0.5, -0.5), (0.5, 0.5), dxfattribs={"layer": "0", "color": 0})
-            for k, tag in enumerate(("MODELLO", "STRINGA")):
-                block.add_attdef(tag, insert=(-0.5, -0.5 - 0.3 * (k + 1)), height=0.2,
-                                 dxfattribs={"layer": "0", "color": 0, "flags": const.ATTRIB_INVISIBLE,
-                                             "style": "MERIDIANA"})
-        made = []
-        name = getattr(choice.optimizer, "name", "") or ""
-        for (x, y, ux, uy, side), group in zip(placed, groups, strict=True):
-            ref = self.msp.add_blockref("FV_OTTIMIZZATORE", self.frame(x, y), dxfattribs={
-                "layer": "FV-OTTIMIZZATORI", "xscale": self.u(side), "yscale": self.u(side),
-                "rotation": self.frame.degrees(math.degrees(math.atan2(uy, ux)))})
-            ref.add_auto_attribs({"MODELLO": name, "STRINGA": s.label})
-            self.count("FV-OTTIMIZZATORI")
-            made.append(ref)
-            for at in group:
-                made.append(self.ring([(x, y), tuple(map(float, router.centres[at]))], "FV-OTTIMIZZATORI",
-                                      closed=False))
-        points = [(float(u[0]), float(u[1])) for u in placed]
-        if len(points) > 1 and only is None:
-            made.append(self.ring(points, "FV-STRINGHE", closed=False, attribs=look))
-        return made
+        self._group_strings()
 
     def dimensions(self) -> None:
         from meridiana.core.geometry import mesh
@@ -652,89 +488,42 @@ class Writer:
                 dim.render()
                 self.count("FV-QUOTE")
 
-    # beside the plan
+    def assignments(self):
+        """One list for the drawing and for the paper schedule, even with wiring hidden."""
+        from collections import defaultdict
+        from meridiana.core.energy.plant import input_name
+        from .dxf_wiring import loss_note
+        runs = defaultdict(list)
+        for s in getattr(self.plant, "strings", ()):
+            note = loss_note(s)
+            item = _("{label} ({n} modules)").format(label=s.label, n=len(s.modules))
+            runs[s.inverter, s.mppt].append(f"{item} · {note}" if note else item)
+        for unit in getattr(self.plant, "units", ()):
+            rows = []
+            for k in range(1, unit.inputs + 1):
+                rows.append((input_name(unit, k), ", ".join(runs[unit.number, k]) or _("free")))
+            yield unit, rows
 
-    def sheet(self, inverters: bool, legend: bool) -> None:
+    def _free_inputs(self) -> None:
+        """A model without plot layouts can still carry the requested inverter list."""
         from ezdxf import bbox
-        box = bbox.extents(self.msp, fast=True)
-        if not box.has_data:
+        if not getattr(self.plant, "units", None):
             return
-        x0, y1 = box.extmax.x + self.paper(20.0), box.extmax.y
+        box = bbox.extents(self.msp, fast=True)
+        x0, y = (box.extmax.x + self.paper(20.0), box.extmax.y) if box.has_data else (0.0, 0.0)
         line = self.paper(5.0)
-        y = y1
-        if legend:
-            self.text(_("Legend"), (x0, y), self.paper(3.5), "FV-CARTIGLIO", align="LEFT", plan=False)
-            y -= line * 1.6
-            for name, _colour, _ltype, _weight, description in LAYERS:
-                if not self.counts.get(name) or name == "FV-CARTIGLIO":
-                    continue
-                self.msp.add_line((x0, y + line * 0.3), (x0 + self.paper(12.0), y + line * 0.3),
-                                  dxfattribs={"layer": name})
-                self.text(f"{name}: {_(description)}", (x0 + self.paper(15.0), y), self.paper(2.0), "FV-CARTIGLIO",
+        self.text(_("Inverters and their inputs"), (x0, y), self.paper(3.5), "FV-INVERTER", align="LEFT",
+                  plan=False)
+        y -= line * 1.6
+        for unit, rows in self.assignments():
+            self.text(_("Inverter {n}: {name}").format(n=unit.number, name=unit.name), (x0, y), self.paper(2.5),
+                      "FV-INVERTER", align="LEFT", plan=False)
+            y -= line
+            for port, words in rows:
+                self.text(f"{port}: {words}", (x0 + self.paper(5.0), y), self.paper(2.0), "FV-INVERTER",
                           align="LEFT", plan=False)
                 y -= line
-            y -= line
-        if inverters and self.plant is not None and getattr(self.plant, "units", None):
-            self.text(_("Inverters and their inputs"), (x0, y), self.paper(3.5), "FV-INVERTER", align="LEFT",
-                      plan=False)
-            y -= line * 1.6
-            by_input: dict = {}
-            for s in self.plant.strings:
-                by_input.setdefault((s.inverter, s.mppt), []).append(s)
-            for u in self.plant.units:
-                self.text(_("Inverter {n}: {name}").format(n=u.number, name=u.name), (x0, y), self.paper(2.5),
-                          "FV-INVERTER", align="LEFT", plan=False)
-                y -= line
-                for k in range(1, u.inputs + 1):
-                    found = by_input.get((u.number, k), [])
-                    words = ", ".join(_("{label} ({n} modules)").format(label=s.label, n=len(s.modules)) for s in found)
-                    self.text(_("Input {k}: {strings}").format(k=k, strings=words or _("free")),
-                              (x0 + self.paper(5.0), y), self.paper(2.0), "FV-INVERTER", align="LEFT", plan=False)
-                    y -= line
-                y -= line * 0.4
-            y -= line
-        if legend:
-            self._north(x0 + self.paper(10.0), y - self.paper(15.0))
-            self._title(x0, y - self.paper(40.0))
-
-    def _north(self, x: float, y: float) -> None:
-        """An arrow to the true North (the plan's +y) at (x, y) of the file."""
-        length = self.paper(20.0)
-        nx, ny = _rotate((0.0, 1.0), self.frame.turn)
-        tip = (x + nx * length / 2, y + ny * length / 2)
-        tail = (x - nx * length / 2, y - ny * length / 2)
-        side = _rotate((nx, ny), math.radians(90))
-        self.msp.add_lwpolyline([tail, (tip[0], tip[1])], dxfattribs={"layer": "FV-CARTIGLIO"})
-        head = length * 0.3
-        self.msp.add_lwpolyline([(tip[0] - nx * head + side[0] * head * 0.4, tip[1] - ny * head + side[1] * head * 0.4),
-                                 tip,
-                                 (tip[0] - nx * head - side[0] * head * 0.4, tip[1] - ny * head - side[1] * head * 0.4)],
-                                close=True, dxfattribs={"layer": "FV-CARTIGLIO"})
-        self.text("N", (tip[0] + nx * self.paper(4.0), tip[1] + ny * self.paper(4.0)), self.paper(4.0),
-                  "FV-CARTIGLIO", angle=0.0, plan=False)
-        self.count("FV-CARTIGLIO", 2)
-
-    def _title(self, x: float, top: float) -> None:
-        from meridiana import __version__
-        w, h = self.paper(180.0), self.paper(56.0)
-        self.msp.add_lwpolyline([(x, top), (x + w, top), (x + w, top - h), (x, top - h)], close=True,
-                                dxfattribs={"layer": "FV-CARTIGLIO"})
-        self.count("FV-CARTIGLIO")
-        laid = self._laid()
-        kwp = sum(float(self.p.module_of(sf).power_kw) for sf, _r, _m in laid)
-        rows = [(self.p.name, 5.0),
-                (_("Plan of the photovoltaic plant"), 3.5),
-                (_("{n} modules, {kwp} kWp").format(n=len(laid), kwp=number(kwp, 2)), 2.5),
-                (_("Date: {date}").format(date=time.strftime("%d/%m/%Y")) + "    " +
-                 _("Scale 1:{n} (A1)").format(n=self.ratio), 2.5),
-                (_("Coordinates: {what}").format(what=self.frame.label), 2.0),
-                (_("Drawn with Meridiana {version}").format(version=__version__), 2.0)]
-        if getattr(self.p, "job_id", ""):
-            rows.insert(1, (_("Job {job}").format(job=self.p.job_id), 2.5))
-        y = top - self.paper(8.0)
-        for words, size in rows:
-            self.text(words, (x + self.paper(5.0), y), self.paper(size), "FV-CARTIGLIO", align="LEFT", plan=False)
-            y -= self.paper(size * 1.9)
+            y -= line * .6
 
     def write(self, path: Path) -> dict:
         self.tell(0.0, "project")
@@ -754,19 +543,34 @@ class Writer:
         if "dimensions" in self.parts:
             self.tell(0.86, "dimensions")
             self.dimensions()
-        if "sheet" in self.parts or "inverters" in self.parts:
-            self.sheet("inverters" in self.parts, "sheet" in self.parts)
-        from ezdxf import bbox
-        box = bbox.extents(self.msp, fast=True)
-        if box.has_data:
-            self.doc.header["$EXTMIN"] = (box.extmin.x, box.extmin.y, 0.0)
-            self.doc.header["$EXTMAX"] = (box.extmax.x, box.extmax.y, 0.0)
-            self.doc.set_modelspace_vport(max(box.size.y, box.size.x * 0.6) * 1.1, center=(box.center.x, box.center.y))
+        sheets, ratio = [], self.ratio
+        if "sheet" in self.parts:
+            from .dxf_sheets import Plot
+            plot = Plot(self)
+            sheets, ratio = plot.plot()
+        elif "inverters" in self.parts:
+            self._free_inputs()
+        # Reuse the plotted extent. Expanding every symbol and hatch again can
+        # cost more than composing the sheets on installations with thousands of modules.
+        if sheets and plot.site:
+            extent = plot.site.bounds
+            w, h = extent.size
+            self.doc.set_modelspace_vport(max(h, w * .6, self.u(1)) * 1.15, center=extent.centre)
+            self.msp.dxf_layout.dxf.extmin = (*extent.low, 0)
+            self.msp.dxf_layout.dxf.extmax = (*extent.high, 0)
+        else:
+            from ezdxf import bbox
+            box = bbox.extents(self.msp, fast=True)
+            if box.has_data:
+                self.msp.dxf_layout.dxf.extmin = box.extmin
+                self.msp.dxf_layout.dxf.extmax = box.extmax
+                self.doc.set_modelspace_vport(max(box.size.y, box.size.x * .6, self.u(1)) * 1.1, center=box.center)
         self.tell(0.92, "file")
         path = Path(path)
         part = path.with_name(path.name + ".part")
         try:
             self.doc.saveas(str(part), encoding="utf-8")
+            self.tell(.99, "file")
             os.replace(part, path)
         finally:
             if part.exists():
@@ -775,7 +579,7 @@ class Writer:
         return {"file": str(path), "version": VERSION, "frame": self.frame.key, "unit": self.frame.unit,
                 "label": self.frame.label, "modules": self.modules_drawn, "strings": self.strings_drawn,
                 "buildings": len(self.p.buildings) if "buildings" in self.parts else 0, "layers": dict(self.counts),
-                "scale": self.ratio, "bytes": path.stat().st_size}
+                "scale": ratio, "sheets": sheets, "bytes": path.stat().st_size}
 
 
 def export(project, results: dict, path, plant=None, frame: str = "local", parts=PARTS,
@@ -797,7 +601,7 @@ def export_project(project, path, known: dict | None = None, frame: str = "local
     results, _keys, _laid = jobs.layout_of(project, known or {})
     plant = None
     try:
-        plant = plant_model.build(project, results, check=False)
+        plant = plant_model.wired(project, results, keep_empty=True)
     except Exception as error:              # noqa: BLE001  the strings are a part: the plan goes without them
         log.complain("dxf strings", error)
     return export(project, results, path, plant=plant, frame=frame, parts=parts, progress=progress)

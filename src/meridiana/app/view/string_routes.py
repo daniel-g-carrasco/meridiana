@@ -162,25 +162,45 @@ def crossings(routes, faces: Faces, tolerance: float = 1e-4) -> int:
     return bad
 
 
-def string_colours(project, results: dict, runs: list, tints: list[str]) -> list[str]:
-    """The tint of each string as the plan gives it (plan_wiring.Wiring._build): the same modules, router and seeds."""
+def run_orders(runs, index):
+    """Keep missing slots for the plan, which also uses the orders to place optimizers."""
+    return [[index.get(tuple(k.split("/", 1)), -1) for k in r.get("modules") or []] for r in runs]
+
+
+def run_colours(runs, orders, router, tints=None):
+    """The palette (also used for drafts) and one tint per run. Seed from the original
+    first key, even if lost. Only modules still present count towards neighbouring runs."""
     import zlib
 
+    from meridiana.app.interface import theme_colors
     from meridiana.core.geometry import string_paths
-    refs, quads = [], []
-    for sfid, r in results.items():
-        sf = project.subfield(sfid) if hasattr(project, "subfield") else None
-        removed = set(getattr(sf, "removed", None) or ())
-        for m in getattr(r, "modules", []):
-            if m.key not in removed:
-                refs.append((sfid, m.key))
-                quads.append(m.corners)
-    index = {ref: i for i, ref in enumerate(refs)}
-    orders = [[index.get(tuple(k.split("/", 1)), -1) for k in r.get("modules") or []] for r in runs]
-    router = string_paths.Router(quads) if quads else None
+
+    palette = tints or theme_colors.string_tints(theme_colors.PRESETS["indigo"])
     seeds = [zlib.crc32(r["modules"][0].encode()) if r.get("modules") else i for i, r in enumerate(runs)]
-    picks = string_paths.colours([[j for j in o if j >= 0] for o in orders], router, len(tints), seeds)
-    return [tints[c] for c in picks]
+    present = [[j for j in order if j >= 0] for order in orders]
+    picks = string_paths.colours(present, router, len(palette), seeds)
+    return palette, [palette[c] for c in picks]
+
+
+def indexed_colours(project, runs, index, router, tints=None):
+    """Match the plan's index during edits, without replacing the 3D or DXF geometry."""
+    removed = {(sf.id, key) for sf in project.subfields for key in sf.removed}
+    if removed:
+        index = {ref: i for ref, i in index.items() if ref not in removed}
+    return run_colours(runs, run_orders(runs, index), router, tints)[1]
+
+
+def string_colours(project, results: dict, runs: list, tints: list[str] | None = None) -> list[str]:
+    """The plan's tints for the 3D view, which has no plan router of its own."""
+    from meridiana.core.geometry import string_paths
+
+    index, quads = {}, []
+    for sf in project.subfields:
+        for m in getattr(results.get(sf.id), "modules", []):
+            index[sf.id, m.key] = len(quads)
+            quads.append(m.corners)
+    router = string_paths.Router(quads) if quads else None
+    return indexed_colours(project, runs, index, router, tints)
 
 
 def _coplanar(p: Plate, q: Plate) -> bool:
@@ -195,7 +215,6 @@ def _size(p: Plate) -> float:
 
 def routes(project, results: dict, tints: list[str] | None = None, lift: float = LIFT) -> tuple[list[Route], Faces]:
     """Every string of the project over its modules (Route), and the modules' faces."""
-    from meridiana.app.interface import theme_colors
     good = {k: v for k, v in results.items() if not isinstance(v, Exception) and v is not None}
     runs = ((project.energy or {}).get("strings") or {}).get("runs") or []
     where, plates = {}, []
@@ -206,7 +225,6 @@ def routes(project, results: dict, tints: list[str] | None = None, lift: float =
     faces = Faces(plates)
     if not runs or not plates:
         return [], faces
-    tints = tints or theme_colors.string_tints(theme_colors.PRESETS["indigo"])
     colours = string_colours(project, good, runs, tints)
     out = []
     for r, colour in zip(runs, colours, strict=True):

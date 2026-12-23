@@ -188,6 +188,13 @@ componenti e le pagine; `paper/` la relazione su carta; `style/` scale, tema, ic
 
 ## 4. Rilascio e pacchetti
 
+### 0.2.6 (23/12/2026)
+
+La pianta DXF comprende il modello 1:1 e le tavole A0 facoltative. I settori di posa e gli schemi
+usano le sigle del registro. I colori delle stringhe derivano dalla stessa funzione usata in pianta
+e in 3D. Le quote e le direttrici sono native. Le tabelle sono blocchi con attributi modificabili.
+Dopo una modifica del progetto si rigenera il disegno. Resta in uso il formato 38.
+
 ### 0.2.5 (22/12/2026)
 
 Il formato 38 aggiunge il consenso facoltativo per OneBuilding. I progetti precedenti si aprono con

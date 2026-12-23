@@ -8,6 +8,13 @@ software centres show.
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-23
+
+### Changed
+- Export a full-size DXF model with reusable product blocks and a layer for each string. Connections and optimizers follow the string colours in the plan and 3D view.
+- Print optional A0 layouts with labelled scales, installation sectors, enlarged details and room for an A4 title block. Long schedules and diagrams continue on extra sheets.
+- Edit native dimensions, leaders and schedule attributes in CAD. Export again after a design change to refresh measurements and quantities.
+
 ## [0.2.5] - 2026-12-22
 
 ### Added

@@ -14,7 +14,13 @@ Report collects the deliverables. The panel on the right lists them with their s
 - **PDF attachments** are embedded in the project when you save it. You can then move or send the `.mer` file alone without losing datasheets and certificates; on opening, Meridiana restores them in its cache. If an attachment was never embedded and its original file can no longer be found, the warning says so clearly.
 - **Variants compared** (Variants > Compare the variants…, Ctrl+Shift+C): production, self-consumption and economics of each variant, side by side.
 
-Before delivery, in the Report phase the [Checks](verifiche.md) add the values still at their default to what needs fixing and checking; estimates still in use are among the items. Other deliverables (dimensioned plan, DXF, IFC4, CSV lists) will come with their tasks.
+Before delivery, in the Report phase the [Checks](verifiche.md) add the values still at their default to what needs fixing and checking; estimates still in use are among the items.
+
+Use **File > Export the plan as DXF…** to choose a coordinate system and the contents of the drawing. To overlay the design on the original drawing, select the imported frame and check the unit. Clear the A0 sheets option to export just the full-size model.
+
+Open FV-A for the general plan and FV-B for installation sectors and connection diagrams. Additional tables appear on FV-C and longer diagrams continue on FV-D. Look up a string in the register by its short code. For example, S03 uses layer FV-S03. Switching it off also hides the terminals and optimizers for that circuit. A break in the diagram shortens a long string. The register gives the actual module count.
+
+Print the A0 layouts at 100% with page fitting off. Each view has its own scale. The lower right corner is reserved for a portrait A4 title block. Dimensions are in metres. After editing the design, export again to update the dimensions and schedules.
 
 <a id="navigare-nellanteprima"></a>
 

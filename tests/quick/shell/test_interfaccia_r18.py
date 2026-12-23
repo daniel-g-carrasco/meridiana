@@ -3,12 +3,14 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import _setup
 from meridiana import i18n
 from meridiana.app import jobs
 from meridiana.gui.application import QuickWindow, create_app
-from quick.gestures import item, pump
+from meridiana.gui.backend.plan_tiles import TileLoader
+from quick.gestures import item, pump, wait_for
 from quick.aiuti.differential import connected_fixture
 
 # no keep_global_state: in the shell folder an earlier module leaves a QGuiApplication, without styleSheet
@@ -46,6 +48,8 @@ class Workbench(unittest.TestCase):
         project = connected_fixture()
         results, keys, _laid = jobs.layout_of(project)
         cls.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        # No live tile service in this workbench. R463 delivers the first image after the loading notice.
+        cls.tiles = cls.enterClassContext(patch.object(TileLoader, 'request', return_value=None))
         cls.host = QuickWindow(project, Path(cls.folder.name), real_views=True, theme={'theme': 'light'})
         cls.session = cls.host.bridge.session
         cls.host.bridge.accept_layout(cls.session.generation, results, keys)
@@ -89,6 +93,7 @@ class Workbench(unittest.TestCase):
 
     def test_r463_the_fallback_notice_covers_no_control_and_its_buttons_answer(self):
         from PySide6.QtCore import QObject, QPointF
+        from PySide6.QtGui import QImage
         from quick.gestures import click
         self.phase('model')
         maps = self.host.plan.maps
@@ -109,8 +114,19 @@ class Workbench(unittest.TestCase):
             click(self.app, self.win, centre)
             pump(200)
 
+        self.tiles.reset_mock()
         press('mapNoticeRetry')
         self.assertEqual(maps.state.fallback_from, '', 'Riprova asks the orthophoto again')
+        self.assertEqual(maps.notice['kind'], 'loading')
+        self.assertFalse(notice.property('replaced'))
+        wait_for(notice.isVisible)
+        requested = {call.args[:4] for call in self.tiles.call_args_list}
+        visible = requested & maps.state.wanted
+        self.assertTrue(visible, 'retry requests tiles in the current view')
+        image = QImage(256, 256, QImage.Format_RGB32)
+        image.fill(0xff709b87)
+        maps.loader.tileReady.emit(*next(iter(visible)), image)
+        self.assertFalse(maps.notice['text'])
         self.assertFalse(notice.isVisible())
 
         self.fall_back(maps)

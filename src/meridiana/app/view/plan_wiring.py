@@ -19,14 +19,13 @@ from __future__ import annotations
 import copy
 import math
 import time
-import zlib
 from collections import defaultdict
 
 from meridiana.core.compute import resources
 from meridiana.core.geometry import string_paths
 from meridiana.app.interface import theme_colors
 from meridiana.app.interface.view_colours import WIDTHS, StringLines
-from meridiana.app.view import plan_levels
+from meridiana.app.view import plan_levels, string_routes
 from meridiana.core.energy import faces, optimizers, plant
 
 JUMP_ARC_STEPS = 14        # points of the arc of a direct jump
@@ -507,12 +506,9 @@ class WiringScene:
         objects, marks, labels, numbers, dots = [], [], [], [], []
         highlights = []
         runs = editor.runs()
-        orders = [[self.index.get(tuple(ref.split("/", 1)), -1) for ref in r.get("modules", [])] for r in runs]
-        tints = tints or theme_colors.string_tints(theme_colors.PRESETS["indigo"])
+        orders = string_routes.run_orders(runs, self.index)
         if full:
-            seeds = [zlib.crc32(r["modules"][0].encode()) if r.get("modules") else i for i, r in enumerate(runs)]
-            colours = [tints[c] for c in string_paths.colours([[j for j in o if j >= 0] for o in orders], router,
-                                                              len(tints), seeds)]
+            tints, colours = string_routes.run_colours(runs, orders, router, tints)
         else:
             colours = steady["colours"]
         redraw = editor.draft_target[2] if editor.draft_target else -1

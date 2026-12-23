@@ -18405,10 +18405,6 @@ msgid "PV modules (block with model, power, string)"
 msgstr "Módulos fotovoltaicos (bloco com modelo, potência e string)"
 
 #: src/meridiana/app/exchange/dxf_export.py
-msgid "Strings, through the modules in their order (dashed: a jump)"
-msgstr "Strings, através dos módulos na sua ordem (tracejado: salto)"
-
-#: src/meridiana/app/exchange/dxf_export.py
 msgid "String names: inverter.input.string"
 msgstr "Nomes das strings: inversor.input.string"
 
@@ -18423,10 +18419,6 @@ msgstr "Cotas, em metros"
 #: src/meridiana/app/exchange/dxf_export.py
 msgid "Names and heights"
 msgstr "Nomes e alturas"
-
-#: src/meridiana/app/exchange/dxf_export.py
-msgid "Legend, north and title block"
-msgstr "Lenda, norte e bloco de título"
 
 #: src/meridiana/app/exchange/dxf_export.py
 msgid "the buildings did not come from a file"
@@ -18542,16 +18534,6 @@ msgid "{n} modules, {kwp} kWp"
 msgstr "{n} módulos, {kwp} kWp"
 
 #: src/meridiana/app/exchange/dxf_export.py
-#, python-brace-format
-msgid "Coordinates: {what}"
-msgstr "Coordenadas: {what}"
-
-#: src/meridiana/app/exchange/dxf_export.py
-#, python-brace-format
-msgid "Drawn with Meridiana {version}"
-msgstr "Desenhado com Meridiana {version}"
-
-#: src/meridiana/app/exchange/dxf_export.py
 msgid "the drawing"
 msgstr "o desenho"
 
@@ -18572,16 +18554,6 @@ msgstr "Inversor {n}: {name}"
 
 #: src/meridiana/app/exchange/dxf_export.py
 #, python-brace-format
-msgid "Scale 1:{n} (A1)"
-msgstr "Escala 1:{n} (A1)"
-
-#: src/meridiana/app/exchange/dxf_export.py
-#, python-brace-format
-msgid "Job {job}"
-msgstr "Trabalho {job}"
-
-#: src/meridiana/app/exchange/dxf_export.py
-#, python-brace-format
 msgid "the coordinates of the IFC model {file}"
 msgstr "as coordenadas do modelo IFC {file}"
 
@@ -18594,11 +18566,6 @@ msgstr "parapeto h {h} m"
 #, python-brace-format
 msgid "Input {k}: {strings}"
 msgstr "Entrada {k}: {strings}"
-
-#: src/meridiana/app/exchange/dxf_export.py
-#, python-brace-format
-msgid "Date: {date}"
-msgstr "Data: {date}"
 
 #: src/meridiana/app/exchange/dxf_export.py
 #, python-brace-format
@@ -25319,3 +25286,49 @@ msgstr "O arquivo descarregado não contém um EPW válido do OneBuilding."
 
 msgid "OneBuilding has no weather station with a verified period within 30 km."
 msgstr "O OneBuilding não tem estações meteorológicas com período verificado num raio de 30 km."
+
+#: src/meridiana/app/exchange/dxf_sheets.py
+msgid "A0 at 100% · Dimensions in metres"
+msgstr "A0 a 100% · Cotas em metros"
+
+#: src/meridiana/app/exchange/dxf_export.py
+msgid "A0 sheets with scales and space for an A4 title block"
+msgstr "Folhas A0 com escalas e espaço para legenda A4"
+
+#: src/meridiana/app/exchange/dxf_sheets.py
+msgid "Connection diagram (not to scale)"
+msgstr "Esquema de ligações (sem escala)"
+
+#: src/meridiana/app/exchange/dxf_tables.py
+msgid "Module terminal"
+msgstr "Terminal do módulo"
+
+#: src/meridiana/app/exchange/dxf_sheets.py
+msgid "Mounting sector"
+msgstr "Setor de montagem"
+
+#: src/meridiana/app/exchange/dxf_scheme.py
+msgid "Not connected"
+msgstr "Sem ligação"
+
+#: src/meridiana/app/exchange/dxf_scheme.py
+msgid "Optim."
+msgstr "Otim."
+
+#: src/meridiana/app/exchange/dxf_tables.py
+msgid "Photovoltaic plant"
+msgstr "Instalação fotovoltaica"
+
+#: src/meridiana/app/exchange/dxf_sheets.py
+#, python-brace-format
+msgid "Scale 1:{n}"
+msgstr "Escala 1:{n}"
+
+#: src/meridiana/app/exchange/dxf_tables.py
+#, python-brace-format
+msgid "See supplementary tables ({n})"
+msgstr "Ver tabelas complementares ({n})"
+
+#: src/meridiana/app/exchange/dxf_tables.py
+msgid "String register"
+msgstr "Registo de séries"

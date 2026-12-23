@@ -12,7 +12,13 @@ La Relazione raccoglie gli elaborati. Il pannello di destra li elenca con il lor
 - **Gli allegati PDF** vengono incorporati nel progetto quando lo salvi. Puoi quindi spostare o inviare il solo file `.mer` senza perdere schede e certificati; all'apertura Meridiana li ricostruisce nella propria cache. Se un allegato non è mai stato incorporato e il file originale non si trova più, l'avviso lo dice chiaramente.
 - **Le varianti a confronto** (Varianti > Confronta le varianti…, Ctrl+Maiusc+C): producibilità, autoconsumo ed economia di ogni variante, una accanto all'altra.
 
-Prima di consegnare, nella fase Relazione le [Verifiche](verifiche.md) aggiungono a ciò che è da correggere e da controllare i valori ancora predefiniti; le stime ancora in uso sono tra le voci. Gli altri elaborati (pianta quotata, DXF, IFC4, elenchi CSV) arriveranno con i loro compiti.
+Prima di consegnare, nella fase Relazione le [Verifiche](verifiche.md) aggiungono a ciò che è da correggere e da controllare i valori ancora predefiniti; le stime ancora in uso sono tra le voci.
+
+Con **File > Esporta la pianta in DXF…** scegli il riferimento delle coordinate e i contenuti. Per sovrapporre il progetto al disegno originale scegli il riferimento importato e controlla l’unità. Per ricevere solo il modello 1:1 togli la spunta alle tavole A0.
+
+Apri FV-A per la pianta e FV-B per la posa e lo schema dei collegamenti. Quando occorrono altri fogli, FV-C contiene le tabelle integrative e FV-D il seguito degli schemi. Nel registro trovi ogni stringa con la stessa sigla che compare in pianta. Ad esempio, S03 corrisponde al layer FV-S03. Spegnendolo nascondi anche i relativi morsetti e ottimizzatori. Il segno di interruzione nello schema abbrevia una stringa lunga. Il registro indica il numero effettivo dei moduli.
+
+Stampa i layout in A0 al 100%, senza adattare al foglio. Ogni vista ha la propria scala. Lo spazio in basso a destra accoglie il cartiglio A4 verticale. Le quote sono in metri. Se modifichi il progetto rigenera le tavole per aggiornare anche quote e registri.
 
 ## Navigare nell'anteprima
 

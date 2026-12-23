@@ -33,7 +33,7 @@ def read(path):
 
 
 def module_refs(doc) -> list:
-    return [e for e in doc.modelspace().query("INSERT") if e.dxf.layer == "FV-MODULI"]
+    return [e for e in doc.modelspace().query("INSERT") if e.has_attrib("CHIAVE")]
 
 
 def outline(ref) -> list[tuple[float, float]]:
@@ -74,7 +74,8 @@ class Written(unittest.TestCase):
             self.assertEqual((layer.color, layer.dxf.linetype.upper(), layer.dxf.lineweight),
                              (colour, ltype.upper(), weight), name)
             self.assertTrue(layer.description)
-        self.assertEqual(self.doc.styles.get("MERIDIANA").dxf.font, dxf_export.FONT)
+        from meridiana.app.report.editable import FONT_FILES
+        self.assertEqual(self.doc.styles.get("MERIDIANA").dxf.font, FONT_FILES["regular"][1])
 
     def test_every_module_laid_is_a_block_on_its_place_with_its_data(self):
         expected = self.laid_modules()
@@ -107,11 +108,13 @@ class Written(unittest.TestCase):
         self.assertTrue(strings)
         groups = dict(self.doc.groups)
         self.assertEqual(self.summary["strings"], len(strings))
-        names = [e for e in self.doc.modelspace().query("TEXT") if e.dxf.layer == "FV-STRINGHE-NOMI"]
+        names = [e for mark in self.doc.modelspace().query("INSERT") if mark.dxf.name.startswith("FV_SIGLA_")
+                 for e in mark.virtual_entities() if e.dxftype() == "TEXT" and not e.dxf.text.startswith("S")]
         self.assertEqual(sorted(e.dxf.text for e in names), sorted(s.label for s in strings))
         for s in strings:
             group = groups["STRINGA_" + s.label.replace(".", "-")]
             points = [tuple(map(float, v[:2])) for e in group if e.dxftype() == "LWPOLYLINE"
+                      and not e.dxf.hasattr("true_color")
                       for v in e.get_points("xy")]
             centres = [c for _sf, _key, c in s.modules]
             at = 0
@@ -119,19 +122,29 @@ class Written(unittest.TestCase):
                 while at < len(points) and math.dist(points[at], c) > 1e-6:
                     at += 1
                 self.assertLess(at, len(points), f"{s.label}: {c} not on its line in order")
-            colours = {e.dxf.true_color for e in group if e.dxf.hasattr("true_color")}
+            colours = {self.doc.layers.get(e.dxf.layer).rgb for e in group}
+            self.assertNotIn(None, colours)
             self.assertEqual(len(colours), 1, s.label)
 
     def test_ridges_pitches_obstacles_and_dimensions(self):
         counts = self.summary["layers"]
         for layer in ("FV-FALDE", "FV-COLMI", "FV-PARAPETTI", "FV-OSTACOLI", "FV-QUOTE", "FV-TESTI",
-                      "FV-SOTTOCAMPI", "FV-INVERTER", "FV-CARTIGLIO"):
+                      "FV-SOTTOCAMPI"):
             self.assertGreater(counts.get(layer, 0), 0, layer)
         texts = [e.dxf.text for e in self.doc.modelspace().query("TEXT")]
+        # Small obstacles retain their full description as structured metadata.
+        texts.extend(tag.value for e in self.doc.modelspace().query('LWPOLYLINE[layer=="FV-OSTACOLI"]')
+                     for tag in e.get_xdata("MERIDIANA") if tag.code == 1000)
         self.assertTrue(any("2,20" in t or "2.20" in t for t in texts))            # the plant on the roof, 2,2 m
         dims = [e for e in self.doc.modelspace().query("DIMENSION") if e.dxf.layer == "FV-QUOTE"]
         self.assertTrue(any(abs(d.get_measurement() - 40.0) < 1e-6 for d in dims))
-        self.assertTrue(any(self.project.name in t for t in texts))                 # the title block
+        plan = self.doc.layouts.active_layout()
+        self.assertTrue(plan.query('INSERT[name=="MD_CARTIGLIO_A4"]'))
+        self.assertTrue(any(self.project.name in e.dxf.text for e in plan.query("TEXT")))
+        values = [a.dxf.text for name in self.summary["sheets"] for e in self.doc.layout(name).query("INSERT")
+                  for a in e.attribs]
+        for unit in self.plant.units:
+            self.assertIn(unit.name, " ".join(values))
 
 
 class Frames(unittest.TestCase):
@@ -248,11 +261,11 @@ class Frames(unittest.TestCase):
         self.assertTrue(pl.strings)
         path = Path(self.folder.name) / "ottimizzatori.dxf"
         dxf_export.export(self.project, results, path, plant=pl)
-        refs = [e for e in read(path).modelspace().query("INSERT") if e.dxf.layer == "FV-OTTIMIZZATORI"]
+        refs = [e for e in read(path).modelspace().query("INSERT") if e.dxf.name == "FV_OTTIMIZZATORE"]
         per = pl.units[0].choice.per
         expected = sum(len(optimizers.module_groups(s.modules, per, s.optimizer_group_sizes or None)) for s in pl.strings)
         self.assertEqual(len(refs), expected)
-        self.assertTrue(all(e.dxf.name == "FV_OTTIMIZZATORE" for e in refs))
+        self.assertTrue(all(e.dxf.layer.startswith("FV-S") and e.get_attrib_text("STRINGA") for e in refs))
         self.assertEqual(dxf_export.audit(path), [])
 
 

@@ -1786,13 +1786,15 @@ def _skeleton(project, results, groups, t_cell_max_year, t_min_year, exposure) -
     return out, groups, s, cond
 
 
-def wired(project, results: dict | None = None) -> Plant:
+def wired(project, results: dict | None = None, *, keep_empty: bool = False) -> Plant:
     """The units and the designer's strings on the layouts as `build` makes them, and nothing else: no notes, no
     modules sorted by unit, no corrections, no checks. What the 3D view needs to draw the strings and the optimizers
     (viewaids.string_segments: `build` cost it 93 ms a gesture, study 41). Strings proposed by Meridiana (`auto`) are
     `build`'s own."""
     out, groups, s, _cond = _skeleton(project, results, None, None, None, None)
-    if not groups:
+    # A connection schedule must still show which inputs the designer
+    # assigned when the last roof or all its modules have been removed.
+    if not groups and (not keep_empty or out.auto):
         return out
     if out.auto:
         return build(project, results, groups=groups, check=False)
