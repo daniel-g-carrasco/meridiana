@@ -39,7 +39,6 @@ _DEFAULT = dict(text='', source='', manufacturer='', low=0, high=0, family='', b
 _REMEMBERED = {}
 STATE_COLUMN = '__state'
 HIDDEN_NAMES = 4      # models named in the line of what the filters hide
-EUROPE = 'europe'       # the market filter's default: what is sold for a European grid (R-US, Daniel 05/11/2026)
 
 
 def labels():
@@ -123,7 +122,7 @@ def options():
             ('current', _("Current, verified")), ('phasing_out', _("Phasing out")),
             ('discontinued', _("Out of production")), ('unknown', _("State unknown")), ('', _("Any state")))],
         'markets': [dict(key=k, text=t) for k, t in (
-            (EUROPE, _("For Europe (230/400 V)")), ('US', _("USA (208/240/277/480 V)")), ('', _("Any market")))],
+            (catalog.EUROPE, _("For Europe (230/400 V)")), ('US', _("USA (208/240/277/480 V)")), ('', _("Any market")))],
         'kinds': [dict(key=k, text=t) for k, t in zip(catalog.KINDS, (
             _("PV modules"), _("Inverters"), _("Microinverters"), _("Optimizers"), _("Batteries")), strict=True)],
         'origins': [dict(key=k, text=t) for k, t in (
@@ -136,17 +135,6 @@ def options():
             ('unknown', _("Cell not stated")))],
         'bifacial': [dict(key=k, text=t) for k, t in (
             ('', _("Monofacial and bifacial")), ('yes', _("Bifacial only")), ('no', _("Monofacial only")))]}
-
-
-def _in_market(row, market):
-    """Whether a row is for a market. Europe: a row whose `markets` say EU, IT or global; the designer's own rows always
-    (he knows where he sells them); a row that says nothing is taken as not for Europe only when it is from the CEC list."""
-    markets = row.get('markets') or []
-    if market != EUROPE:
-        return market in markets
-    if row.get('source') == 'personal':
-        return True
-    return bool(set(markets) & {'EU', 'IT', 'global'}) or (not markets and row.get('source') != 'cec')
 
 
 def _verdicts(kind, records, context, *, profile_id: str = "it"):
@@ -171,7 +159,7 @@ def _search(records, kind, filters, sort, descending):
         power = catalog.power_of(row, kind)
         if filters['low'] and power < filters['low'] or filters['high'] and power > filters['high']:
             continue
-        if filters['market'] and not _in_market(row, filters['market']):
+        if filters['market'] and not catalog.in_market(row, filters['market']):
             continue
         if filters['state'] and catalog.lifecycle_state(row) != filters['state']:
             continue
@@ -378,7 +366,7 @@ class CatalogBackend(QObject):
         self._states = _REMEMBERED if records is None else {}
         # R434: it opens on what is current and sold for Europe (Daniel, 06/11/2026, after R458 voce 7), with «Show all
         # (n)» beside the filters for the rest; each row says its own state, an optimizer hides what does not fit.
-        self._initial = dict(_DEFAULT, state='current', market=EUROPE) if records is None else dict(_DEFAULT)
+        self._initial = dict(_DEFAULT, state='current', market=catalog.EUROPE) if records is None else dict(_DEFAULT)
         self._filters = dict(self._states.get('modules', self._initial))
         self._sort, self._descending = '', False
         self._all, self._brands, self._selected = [], [], []
@@ -644,7 +632,7 @@ class CatalogBackend(QObject):
             everything = dict(filters, state='', market='')
             widest = _search(records, kind, everything, sort, descending)
             market = filters['market']
-            wide = [r for r in widest if _in_market(r, market)] if market else widest
+            wide = [r for r in widest if catalog.in_market(r, market)] if market else widest
             rows = [r for r in wide if not filters['state'] or catalog.lifecycle_state(r) == filters['state']]
             out = [r for r in wide if filters['state'] and catalog.lifecycle_state(r) != filters['state']]
             hidden = {'state': len(out), 'states': dict(Counter(catalog.lifecycle_state(r) for r in out)),
@@ -862,6 +850,10 @@ class CatalogBackend(QObject):
 
     def _take(self, row):
         self._confirm = ''
+        if issue := compat.selection_error(self._kind, row):
+            self._error = issue
+            self.changed.emit()
+            return
         issues = audit_record(row, self._kind)['issues']
         if issues:
             self._error = _("Product not selected: inconsistent data. {issues}").format(issues='; '.join(issues))

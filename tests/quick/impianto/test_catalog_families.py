@@ -153,6 +153,23 @@ class Real(unittest.TestCase):
         backend.chooseAnyway()
         self.assertEqual(chosen.count(), 1)
 
+    def test_a_microinverter_without_rated_watts_is_for_reference_only(self):
+        backend = self.make()
+        chosen = QSignalSpy(backend.chosen)
+        for key, rated in [('cur:APsystems:DS3', False), ('cur:Enphase:IQ8MC-72-M-INT', True)]:
+            backend.setContext('microinverters', {}, key)
+            settle(backend)
+            backend.setFilter('state', '')
+            settle(backend)
+            self.assertEqual(backend.selectedRecord.get('id'), key)
+            backend.choose()
+            if not rated:
+                backend.chooseAnyway()
+                self.assertIn('DS3', backend.error)
+                self.assertEqual(chosen.count(), 0)
+            else:
+                self.assertEqual(chosen.count(), 1)
+
     def test_opens_on_the_component_in_use(self):
         backend = self.make()
         backend.setContext('optimizers', {}, 'cur:SolarEdge:S500')
@@ -346,7 +363,8 @@ class Rules(unittest.TestCase):
 
     def test_what_a_sheet_does_not_say_stays_unknown(self):
         from meridiana.data.catalog import rules
-        self.assertEqual(self.huawei('SUN2000-600W-P', 'SUN2000-20K-MB0').state, rules.UNKNOWN)
+        self.assertEqual(self.huawei('SUN2000-600W-P', 'SUN2000-20K-MB0').state, rules.OK)
+        self.assertEqual(self.huawei('SUN2000-600W-P', 'SUN2000-30K-MB0').state, rules.UNKNOWN)
         tigo = rules.rule(dict(manufacturer='Tigo', model='TS4-A-O'), dict(manufacturer='SMA', model='STP 20-50'))
         self.assertEqual(tigo.state, rules.UNKNOWN)
         self.assertTrue(tigo.source)
@@ -354,7 +372,7 @@ class Rules(unittest.TestCase):
     def test_another_makers_inverter_is_refused_by_its_sheets(self):
         from meridiana.data.catalog import rules
         self.assertEqual(rules.rule(dict(manufacturer='Huawei', model='MERC-1100W-P'), dict(manufacturer='SMA', model='STP 20-50')).state, rules.NO)
-        self.assertEqual(rules.rule(dict(manufacturer='Sungrow', model='SP600S'), dict(manufacturer='Sungrow', model='SH10RT-20')).state, rules.NO)
+        self.assertEqual(rules.rule(dict(manufacturer='Sungrow', model='SP600S'), dict(manufacturer='Sungrow', model='SH10RT-20')).state, rules.UNKNOWN)
         self.assertEqual(rules.rule(dict(manufacturer='Sungrow', model='SP600S'), dict(manufacturer='Sungrow', model='SH5.0RS')).state, rules.UNKNOWN)
 
     def test_solaredge_tables_as_printed(self):

@@ -3,8 +3,7 @@ ridimensionamento delle schede è molto scattante in qualsiasi fase»).
 
 Before, every pixel laid out the whole inspector again (30-45 ms a step on Plant), drew a new image of the plan at the
 new size (25-30 ms with 2000 modules) and laid out the charts of the page in the middle (20-45 ms): 80-180 ms a frame
-with the right edge. Now while the edge moves the cards and the page hold their content, the plan moves the image it
-has, and all is laid out once at the release. Measured on the real window with tools/measure_panel_drag.py.
+with the right edge. The two viewports now keep their screen coordinates until the edge is released or cancelled.
 
 Since r39 (the template's kit, Daniel 21/11/2026: «vorrei che il contenuto si spostasse dinamicamente... come
 Electron»): what the cards hold follows the edge live; only when a step costs too much (the median of the last five
@@ -31,6 +30,81 @@ class LightEdges(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = create_app()
+
+    def test_viewports_stay_at_the_same_screen_coordinates_throughout_an_edge_drag(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            host = QuickWindow(capannone(), Path(folder), real_views=True, theme={'reducedMotion': True})
+            host.bridge.configure_background(enabled=False)
+            win = host.window
+            win.show()
+            win.resize(1600, 960)
+            try:
+                work = item(win, 'workspace')
+                plan = item(win, 'plan')
+                scene = item(win, 'view3dHost')
+                wait_for(lambda: not plan.property('startingUp') and not work.property('settling'), 6)
+
+                def bounds(view):
+                    origin = view.mapToScene(QPointF())
+                    return (origin.x(), origin.y(), view.width(), view.height())
+
+                for phase, mode, edge, offset in (
+                    ('model', 'both', 'left', QPointF(12, 0)),
+                    ('plant', 'both', 'right', QPointF(-12, 0)),
+                    ('plant', '3d', 'left', QPointF(-10, 0)),
+                    ('model', 'plan', 'right', QPointF(10, 0)),
+                    ('plant', 'both', 'bottom', QPointF(0, -9)),
+                ):
+                    with self.subTest(phase=phase, mode=mode, edge=edge):
+                        host.shell.trigger('phase_' + phase)
+                        win.setProperty('viewMode', mode)
+                        wait_for(lambda expected=phase: win.property('phase') == expected and not work.property('settling'), 4)
+                        pump(480)
+                        views = [v for v in (plan, scene) if v.isVisible()]
+                        self.assertEqual(len(views), 2 if mode == 'both' else 1)
+                        self.assertTrue(all(v.width() > 0 and v.height() > 0 for v in views))
+                        before = [bounds(v) for v in views]
+                        sizes = []
+
+                        def measure(log=sizes, watched=views):
+                            log.append([bounds(view) for view in watched])
+
+                        for v in views:
+                            v.widthChanged.connect(measure)
+                            v.heightChanged.connect(measure)
+                        handle = item(win, edge+'ResizeHandle')
+                        start = point(handle)
+                        mouse(self.app, win, QEvent.Type.MouseButtonPress, start,
+                              Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+                        samples = []
+                        try:
+                            for step in range(1, 6):
+                                at = start + offset * step
+                                mouse(self.app, win, QEvent.Type.MouseMove, at,
+                                      Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+                                pump(35)
+                                samples.append([bounds(v) for v in views])
+                            self.assertAlmostEqual(point(handle).x(), at.x(), delta=1)
+                            self.assertAlmostEqual(point(handle).y(), at.y(), delta=1)
+                        finally:
+                            for v in views:
+                                v.widthChanged.disconnect(measure)
+                                v.heightChanged.disconnect(measure)
+                            if edge == 'bottom':
+                                handle.ungrabMouse()
+                                self.assertFalse(work.property('resizing'))
+                            mouse(self.app, win, QEvent.Type.MouseButtonRelease, at,
+                                  Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+                        pump(250)
+                        self.assertEqual(sizes, [])
+                        self.assertEqual(samples, [before] * len(samples))
+                        self.assertFalse(work.property('resizing'))
+                        self.assertTrue(all(bounds(v)[2:] != b[2:] for v, b in zip(views, before, strict=True)))
+                        self.assertAlmostEqual(item(win, 'viewsSplit').width(),
+                                               item(win, 'centralPanel').width(), delta=2)
+            finally:
+                host.close()
+                pump(100)
 
     def test_resize_reuses_panel_topology_and_reframes_once(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -129,7 +203,7 @@ class LightEdges(unittest.TestCase):
                       Qt.MouseButton.LeftButton)
                 costs = []
                 for step in range(1, 41):
-                    # two pixels a step: the plan's image covers it, it is moved and not drawn again
+                    # The card advances by two pixels. Its neighbour keeps the same render buffer.
                     at = start + QPointF(-2*step, 0)
                     began = time.perf_counter()
                     mouse(self.app, win, QEvent.Type.MouseMove, at, Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
@@ -142,7 +216,7 @@ class LightEdges(unittest.TestCase):
                     self.assertAlmostEqual(body.width(), held+80, delta=1)
                 self.assertGreaterEqual(len(workspace.property('stepCosts').toVariant()), 8)
                 if plan.property('retained'):
-                    # the plan's image is only moved (drawn without an image, on the software renderer, it is drawn)
+                    # The retained plan has no reason to draw until release.
                     self.assertEqual(plan.property('geometryDraws'), draws)
                 # the move's own cost, bindings and layouts: 40-55 ms a step before on the real window, 10-20 after;
                 # here a margin for a busy machine, far under what a layout of the inspector costs

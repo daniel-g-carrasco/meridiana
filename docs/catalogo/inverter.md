@@ -1,6 +1,8 @@
 # Catalogo inverter di rete per Meridiana
 
-> Nel programma i dati sono in `src/meridiana/catalog/data/inverters_curated.json`. Le schede PDF scaricate durante la raccolta non sono nel repository (sono dei costruttori): ogni record porta l'indirizzo `datasheet_url` da cui riaprirle. I riferimenti alla cartella di lavoro della raccolta sono stati tolti.
+[Procedura di aggiornamento e revisione indipendente](revisione.md)
+
+> Nel programma i dati sono in `src/meridiana/data/catalog/data/inverters_curated.json`. Le schede PDF scaricate durante la raccolta non sono nel repository (sono dei costruttori): ogni record porta l'indirizzo `datasheet_url` da cui riaprirle. I riferimenti alla cartella di lavoro della raccolta sono stati tolti.
 
 File: (cartella di lavoro della raccolta)
 (UTF-8, array JSON, dati scaricati il 21/10/2026).

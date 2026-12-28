@@ -64,17 +64,28 @@ class PlantBackendTest(unittest.TestCase):
         keys = self.wired()
         self.backend.addInverter(inverter_record(model='Second'))
         self.wait()
+        self.backend.assignSubfield('s1', 1, 2)
         self.backend.renameUnit(1, 'Roof')
         self.backend.moveUnit(1, 1)
         self.wait()
         self.assertEqual(self.backend.runs()[0]['inverter'], 2)
         self.assertEqual(self.backend.runs()[0]['modules'], keys)
+        def target():
+            sf = self.backend.subfields[0]
+            return sf['inverter'], sf['mppt']
+        self.assertEqual(target(), (2, 2))
         self.backend.removeUnit(2, False)
         self.wait()
         self.assertEqual(self.backend.runs()[0]['inverter'], 0)
+        self.assertEqual(target(), (0, 0))
         self.backend.undo()
         self.wait()
         self.assertEqual(self.backend.units[1]['name'], 'Roof')
+        self.assertEqual(target(), (2, 2))
+        self.backend.setCount(0, 2)
+        self.wait()
+        self.assertEqual(target(), (3, 2))
+        self.assertEqual(self.backend.runs()[0]['inverter'], 3)
 
     def test_panel_title_after_disconnecting_a_string_and_selecting_two_subfields(self):
         from meridiana.gui.backend.plant_part import PlantPanels
@@ -271,6 +282,10 @@ class PlantBackendTest(unittest.TestCase):
         from meridiana.data import catalog
         inv = next(r for r in catalog.search('inverters', manufacturer='SolarEdge', limit=None) if r['model'] == 'SE50K')
         self.backend.addInverter(inv)
+        self.wait()
+        # With no module ratings in this fixture an automatic choice would be unsafe.
+        opt = next(r for r in catalog.search('optimizers', manufacturer='SolarEdge', limit=None) if r['model'] == 'S1000')
+        self.backend.setOptimizer(0, opt, 2)
         self.wait()
         self.assertTrue(self.backend.units[0]['optimized'])
         keys = [f's1/{m.key}' for m in self.results['s1'].modules][:40]

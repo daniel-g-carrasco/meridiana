@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from _fixtures import choose_60_cell_module
 from meridiana.app.exchange import dxf_export
 from meridiana.app import jobs
 from meridiana.core.energy import plant
@@ -21,6 +22,7 @@ class OverTwoFaces(unittest.TestCase):
 
     def setUp(self):
         p = capannone(5.4, P2)
+        choose_60_cell_module(p)
         self.results, _keys, _laid = jobs.layout_of(p)
         out = plant.proposal(p, self.results)
         p.energy["strings"] = plant.touched({}, plant.runs_of(out))

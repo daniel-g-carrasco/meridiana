@@ -1,6 +1,8 @@
 # Moduli FV curati per Meridiana: leggimi
 
-> Nel programma i dati sono in `src/meridiana/catalog/data/modules_curated.json`. Le schede PDF scaricate durante la raccolta non sono nel repository (sono dei costruttori): ogni record porta l'indirizzo `datasheet_url` da cui riaprirle. I riferimenti alla cartella di lavoro della raccolta sono stati tolti.
+[Procedura di aggiornamento e revisione indipendente](revisione.md)
+
+> Nel programma i dati sono in `src/meridiana/data/catalog/data/modules_curated.json`. Le schede PDF scaricate durante la raccolta non sono nel repository (sono dei costruttori): ogni record porta l'indirizzo `datasheet_url` da cui riaprirle. I riferimenti alla cartella di lavoro della raccolta sono stati tolti.
 
 Cartella: (cartella di lavoro della raccolta)
 Dati raccolti il 21/10/2026 (campo `retrieved`).

@@ -1522,14 +1522,7 @@ class PlanEditor:
             raise ValueError(_("This is the inverter Meridiana sizes by itself: there is none in the list to delete."))
 
         def put(p):
-            if entries is not None:
-                p.energy.pop("inverter", None)
-                p.energy.pop("inverter_count", None)
-                if entries:
-                    p.energy["inverters"] = entries
-                else:
-                    p.energy.pop("inverters", None)
-            p.energy["strings"] = plant.touched(p.energy.get("strings"), after)
+            plant.apply_removal(p, unit, entries, after)
         self._edit(_("Delete inverter {n}").format(n=unit), put)
         self.chosen_string = -1
         return [{"type": "changed", "command": tool}]

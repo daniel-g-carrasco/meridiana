@@ -8083,5 +8083,624 @@
       "IT"
     ],
     "notes": "One datasheet for SG15RT-P2, SG17RT-P2 and SG20RT-P2: the SG15RT-P2 column was used (max and rated apparent power are both 16500 VA; 15000 VA for Belgium and Germany, note ****). dc_power_max_w = 'Recommended max. PV input power' 22.5 kWp (recommended); 64 A (32 A / 32 A) max PV input current and 80 A (40 A / 40 A) max DC short-circuit current, 2 strings per MPPT; PV voltage 160 V min, 180 V start-up, 600 V rated; 1100 V max with note **: between 1000 and 1100 V the inverter goes in standby and, if the system voltage can exceed 1000 V, the MC4 Evo2 connectors must replace the supplied MC4; AC 3/N/PE 220/380, 230/400, 240/415 V; European efficiency 97.90 % and max 98.30 % printed once for the three models; AFCI and PID recovery standard, surge protection DC Type II / AC Type II; optimizer compatibility optional (consult Sungrow); CEI-021 listed among the compliance standards. The PDF also carries a hidden text layer with the data of other models: values taken from the visible table (page 2 rendered and read)."
+  },
+  {
+    "manufacturer": "Huawei",
+    "model": "SUN2000-5K-MAP0",
+    "series": "SUN2000 MAP0",
+    "type": "hybrid",
+    "phases": 3,
+    "ac_power_nominal_w": 5000,
+    "ac_power_max_va": 5500,
+    "ac_voltage_nominal_v": 400,
+    "ac_current_max_a": 8,
+    "dc_power_max_w": null,
+    "dc_voltage_max_v": 1100,
+    "dc_voltage_nominal_v": 600,
+    "startup_voltage_v": 160,
+    "mppt_voltage_min_v": 160,
+    "mppt_voltage_max_v": 1000,
+    "full_power_mppt_min_v": null,
+    "mppt_count": 2,
+    "strings_per_mppt": [
+      1,
+      1
+    ],
+    "dc_current_max_per_mppt_a": [
+      16,
+      16
+    ],
+    "dc_isc_max_per_mppt_a": [
+      22,
+      22
+    ],
+    "efficiency_max_pct": 98.4,
+    "efficiency_euro_pct": 97.5,
+    "battery_voltage_range_v": [
+      600,
+      980
+    ],
+    "battery_power_max_w": 5500,
+    "backup_or_eps": true,
+    "ip_rating": "IP66",
+    "operating_temp_c": [
+      -25,
+      60
+    ],
+    "weight_kg": 21,
+    "dimensions_mm": [
+      490,
+      460,
+      130
+    ],
+    "cei_0_21": true,
+    "afci": true,
+    "warranty_years": null,
+    "datasheet_url": "https://solar.huawei.com/dam/asset/view/36b1c83132534ad18d464027dc4dbbf0.pdf",
+    "datasheet_revision": "PDF 2026-04-02; revisione non indicata",
+    "retrieved": "2026-12-28",
+    "markets": [
+      "IT"
+    ],
+    "notes": "Scheda italiana p. 2: potenza FV raccomandata 9000 Wp, non limite massimo: campo dc_power_max_w non impostato; 1 ingresso per MPPT; batteria compatibile LUNA2000-5/10/15-S0 e 7/14/21-S1, carica max 12000 W e scarica max indicata nel campo batteria; backup con SmartGuard-63A-T0. La scheda non specifica la tensione di rete per la corrente massima: qui si riporta il valore a 400 V del manuale ufficiale SUN2000-(5K-12K)-MAP0 issue 14, p. 103, https://info.support.huawei.com/Energy/info/en_US/solar/docView/EDOC1100366802. Il manuale p. 102 specifica Isc 22 A per MPPT. Non usare per la variante 10K-MAP0-BE. Manuale Huawei issue 14 sezione 9.2: 22 A di cortocircuito per MPPT e corrente AC massima a 400 V. RSD con ottimizzatore; backup con SmartGuard-63A-T0, commutazione non oltre 20 ms, 200% per 10 s e 150% per durata dipendente da taglia e fase. Nessuna quantità di batterie e nessuna regola di abbinamento inserite senza fonte specifica.",
+    "battery_charge_power_max_w": 12000,
+    "battery_discharge_power_max_w": 5500,
+    "battery_current_max_a": 20
+  },
+  {
+    "manufacturer": "Huawei",
+    "model": "SUN2000-6K-MAP0",
+    "series": "SUN2000 MAP0",
+    "type": "hybrid",
+    "phases": 3,
+    "ac_power_nominal_w": 6000,
+    "ac_power_max_va": 6600,
+    "ac_voltage_nominal_v": 400,
+    "ac_current_max_a": 9.6,
+    "dc_power_max_w": null,
+    "dc_voltage_max_v": 1100,
+    "dc_voltage_nominal_v": 600,
+    "startup_voltage_v": 160,
+    "mppt_voltage_min_v": 160,
+    "mppt_voltage_max_v": 1000,
+    "full_power_mppt_min_v": null,
+    "mppt_count": 2,
+    "strings_per_mppt": [
+      1,
+      1
+    ],
+    "dc_current_max_per_mppt_a": [
+      16,
+      16
+    ],
+    "dc_isc_max_per_mppt_a": [
+      22,
+      22
+    ],
+    "efficiency_max_pct": 98.6,
+    "efficiency_euro_pct": 97.7,
+    "battery_voltage_range_v": [
+      600,
+      980
+    ],
+    "battery_power_max_w": 6600,
+    "backup_or_eps": true,
+    "ip_rating": "IP66",
+    "operating_temp_c": [
+      -25,
+      60
+    ],
+    "weight_kg": 21,
+    "dimensions_mm": [
+      490,
+      460,
+      130
+    ],
+    "cei_0_21": true,
+    "afci": true,
+    "warranty_years": null,
+    "datasheet_url": "https://solar.huawei.com/dam/asset/view/36b1c83132534ad18d464027dc4dbbf0.pdf",
+    "datasheet_revision": "PDF 2026-04-02; revisione non indicata",
+    "retrieved": "2026-12-28",
+    "markets": [
+      "IT"
+    ],
+    "notes": "Scheda italiana p. 2: potenza FV raccomandata 11000 Wp, non limite massimo: campo dc_power_max_w non impostato; 1 ingresso per MPPT; batteria compatibile LUNA2000-5/10/15-S0 e 7/14/21-S1, carica max 12000 W e scarica max indicata nel campo batteria; backup con SmartGuard-63A-T0. La scheda non specifica la tensione di rete per la corrente massima: qui si riporta il valore a 400 V del manuale ufficiale SUN2000-(5K-12K)-MAP0 issue 14, p. 103, https://info.support.huawei.com/Energy/info/en_US/solar/docView/EDOC1100366802. Il manuale p. 102 specifica Isc 22 A per MPPT. Non usare per la variante 10K-MAP0-BE. Manuale Huawei issue 14 sezione 9.2: 22 A di cortocircuito per MPPT e corrente AC massima a 400 V. RSD con ottimizzatore; backup con SmartGuard-63A-T0, commutazione non oltre 20 ms, 200% per 10 s e 150% per durata dipendente da taglia e fase. Nessuna quantità di batterie e nessuna regola di abbinamento inserite senza fonte specifica.",
+    "battery_charge_power_max_w": 12000,
+    "battery_discharge_power_max_w": 6600,
+    "battery_current_max_a": 20
+  },
+  {
+    "manufacturer": "Huawei",
+    "model": "SUN2000-8K-MAP0",
+    "series": "SUN2000 MAP0",
+    "type": "hybrid",
+    "phases": 3,
+    "ac_power_nominal_w": 8000,
+    "ac_power_max_va": 8800,
+    "ac_voltage_nominal_v": 400,
+    "ac_current_max_a": 12.8,
+    "dc_power_max_w": null,
+    "dc_voltage_max_v": 1100,
+    "dc_voltage_nominal_v": 600,
+    "startup_voltage_v": 160,
+    "mppt_voltage_min_v": 160,
+    "mppt_voltage_max_v": 1000,
+    "full_power_mppt_min_v": null,
+    "mppt_count": 2,
+    "strings_per_mppt": [
+      1,
+      1
+    ],
+    "dc_current_max_per_mppt_a": [
+      16,
+      16
+    ],
+    "dc_isc_max_per_mppt_a": [
+      22,
+      22
+    ],
+    "efficiency_max_pct": 98.6,
+    "efficiency_euro_pct": 98,
+    "battery_voltage_range_v": [
+      600,
+      980
+    ],
+    "battery_power_max_w": 8800,
+    "backup_or_eps": true,
+    "ip_rating": "IP66",
+    "operating_temp_c": [
+      -25,
+      60
+    ],
+    "weight_kg": 21,
+    "dimensions_mm": [
+      490,
+      460,
+      130
+    ],
+    "cei_0_21": true,
+    "afci": true,
+    "warranty_years": null,
+    "datasheet_url": "https://solar.huawei.com/dam/asset/view/36b1c83132534ad18d464027dc4dbbf0.pdf",
+    "datasheet_revision": "PDF 2026-04-02; revisione non indicata",
+    "retrieved": "2026-12-28",
+    "markets": [
+      "IT"
+    ],
+    "notes": "Scheda italiana p. 2: potenza FV raccomandata 14600 Wp, non limite massimo: campo dc_power_max_w non impostato; 1 ingresso per MPPT; batteria compatibile LUNA2000-5/10/15-S0 e 7/14/21-S1, carica max 12000 W e scarica max indicata nel campo batteria; backup con SmartGuard-63A-T0. La scheda non specifica la tensione di rete per la corrente massima: qui si riporta il valore a 400 V del manuale ufficiale SUN2000-(5K-12K)-MAP0 issue 14, p. 103, https://info.support.huawei.com/Energy/info/en_US/solar/docView/EDOC1100366802. Il manuale p. 102 specifica Isc 22 A per MPPT. Non usare per la variante 10K-MAP0-BE. Manuale Huawei issue 14 sezione 9.2: 22 A di cortocircuito per MPPT e corrente AC massima a 400 V. RSD con ottimizzatore; backup con SmartGuard-63A-T0, commutazione non oltre 20 ms, 200% per 10 s e 150% per durata dipendente da taglia e fase. Nessuna quantità di batterie e nessuna regola di abbinamento inserite senza fonte specifica.",
+    "battery_charge_power_max_w": 12000,
+    "battery_discharge_power_max_w": 8800,
+    "battery_current_max_a": 20
+  },
+  {
+    "manufacturer": "Huawei",
+    "model": "SUN2000-10K-MAP0",
+    "series": "SUN2000 MAP0",
+    "type": "hybrid",
+    "phases": 3,
+    "ac_power_nominal_w": 10000,
+    "ac_power_max_va": 11000,
+    "ac_voltage_nominal_v": 400,
+    "ac_current_max_a": 15.9,
+    "dc_power_max_w": null,
+    "dc_voltage_max_v": 1100,
+    "dc_voltage_nominal_v": 600,
+    "startup_voltage_v": 160,
+    "mppt_voltage_min_v": 160,
+    "mppt_voltage_max_v": 1000,
+    "full_power_mppt_min_v": null,
+    "mppt_count": 2,
+    "strings_per_mppt": [
+      1,
+      1
+    ],
+    "dc_current_max_per_mppt_a": [
+      16,
+      16
+    ],
+    "dc_isc_max_per_mppt_a": [
+      22,
+      22
+    ],
+    "efficiency_max_pct": 98.6,
+    "efficiency_euro_pct": 98.1,
+    "battery_voltage_range_v": [
+      600,
+      980
+    ],
+    "battery_power_max_w": 11000,
+    "backup_or_eps": true,
+    "ip_rating": "IP66",
+    "operating_temp_c": [
+      -25,
+      60
+    ],
+    "weight_kg": 21,
+    "dimensions_mm": [
+      490,
+      460,
+      130
+    ],
+    "cei_0_21": true,
+    "afci": true,
+    "warranty_years": null,
+    "datasheet_url": "https://solar.huawei.com/dam/asset/view/36b1c83132534ad18d464027dc4dbbf0.pdf",
+    "datasheet_revision": "PDF 2026-04-02; revisione non indicata",
+    "retrieved": "2026-12-28",
+    "markets": [
+      "IT"
+    ],
+    "notes": "Scheda italiana p. 2: potenza FV raccomandata 18000 Wp, non limite massimo: campo dc_power_max_w non impostato; 1 ingresso per MPPT; batteria compatibile LUNA2000-5/10/15-S0 e 7/14/21-S1, carica max 12000 W e scarica max indicata nel campo batteria; backup con SmartGuard-63A-T0. La scheda non specifica la tensione di rete per la corrente massima: qui si riporta il valore a 400 V del manuale ufficiale SUN2000-(5K-12K)-MAP0 issue 14, p. 103, https://info.support.huawei.com/Energy/info/en_US/solar/docView/EDOC1100366802. Il manuale p. 102 specifica Isc 22 A per MPPT. Non usare per la variante 10K-MAP0-BE. Manuale Huawei issue 14 sezione 9.2: 22 A di cortocircuito per MPPT e corrente AC massima a 400 V. RSD con ottimizzatore; backup con SmartGuard-63A-T0, commutazione non oltre 20 ms, 200% per 10 s e 150% per durata dipendente da taglia e fase. Nessuna quantità di batterie e nessuna regola di abbinamento inserite senza fonte specifica.",
+    "battery_charge_power_max_w": 12000,
+    "battery_discharge_power_max_w": 11000,
+    "battery_current_max_a": 20
+  },
+  {
+    "manufacturer": "Huawei",
+    "model": "SUN2000-12K-MAP0",
+    "series": "SUN2000 MAP0",
+    "type": "hybrid",
+    "phases": 3,
+    "ac_power_nominal_w": 12000,
+    "ac_power_max_va": 13200,
+    "ac_voltage_nominal_v": 400,
+    "ac_current_max_a": 19.1,
+    "dc_power_max_w": null,
+    "dc_voltage_max_v": 1100,
+    "dc_voltage_nominal_v": 600,
+    "startup_voltage_v": 160,
+    "mppt_voltage_min_v": 160,
+    "mppt_voltage_max_v": 1000,
+    "full_power_mppt_min_v": null,
+    "mppt_count": 2,
+    "strings_per_mppt": [
+      1,
+      1
+    ],
+    "dc_current_max_per_mppt_a": [
+      16,
+      16
+    ],
+    "dc_isc_max_per_mppt_a": [
+      22,
+      22
+    ],
+    "efficiency_max_pct": 98.6,
+    "efficiency_euro_pct": 98.2,
+    "battery_voltage_range_v": [
+      600,
+      980
+    ],
+    "battery_power_max_w": 12000,
+    "backup_or_eps": true,
+    "ip_rating": "IP66",
+    "operating_temp_c": [
+      -25,
+      60
+    ],
+    "weight_kg": 21,
+    "dimensions_mm": [
+      490,
+      460,
+      130
+    ],
+    "cei_0_21": true,
+    "afci": true,
+    "warranty_years": null,
+    "datasheet_url": "https://solar.huawei.com/dam/asset/view/36b1c83132534ad18d464027dc4dbbf0.pdf",
+    "datasheet_revision": "PDF 2026-04-02; revisione non indicata",
+    "retrieved": "2026-12-28",
+    "markets": [
+      "IT"
+    ],
+    "notes": "Scheda italiana p. 2: potenza FV raccomandata 22000 Wp, non limite massimo: campo dc_power_max_w non impostato; 1 ingresso per MPPT; batteria compatibile LUNA2000-5/10/15-S0 e 7/14/21-S1, carica max 12000 W e scarica max indicata nel campo batteria; backup con SmartGuard-63A-T0. La scheda non specifica la tensione di rete per la corrente massima: qui si riporta il valore a 400 V del manuale ufficiale SUN2000-(5K-12K)-MAP0 issue 14, p. 103, https://info.support.huawei.com/Energy/info/en_US/solar/docView/EDOC1100366802. Il manuale p. 102 specifica Isc 22 A per MPPT. Non usare per la variante 10K-MAP0-BE. Manuale Huawei issue 14 sezione 9.2: 22 A di cortocircuito per MPPT e corrente AC massima a 400 V. RSD con ottimizzatore; backup con SmartGuard-63A-T0, commutazione non oltre 20 ms, 200% per 10 s e 150% per durata dipendente da taglia e fase. Nessuna quantità di batterie e nessuna regola di abbinamento inserite senza fonte specifica.",
+    "battery_charge_power_max_w": 12000,
+    "battery_discharge_power_max_w": 12000,
+    "battery_current_max_a": 20
+  },
+  {
+    "manufacturer": "SMA",
+    "model": "STP 125-70",
+    "series": "Sunny Tripower 125",
+    "type": "string",
+    "phases": 3,
+    "ac_power_nominal_w": 125000,
+    "ac_power_max_va": 125000,
+    "ac_voltage_nominal_v": 400,
+    "ac_current_max_a": 181.1,
+    "dc_power_max_w": 187500,
+    "dc_voltage_max_v": 1100,
+    "dc_voltage_nominal_v": 600,
+    "startup_voltage_v": 200,
+    "mppt_voltage_min_v": 180,
+    "mppt_voltage_max_v": 1000,
+    "full_power_mppt_min_v": 450,
+    "mppt_count": 12,
+    "strings_per_mppt": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "dc_current_max_per_mppt_a": [
+      30,
+      30,
+      30,
+      30,
+      30,
+      30,
+      30,
+      30,
+      30,
+      30,
+      30,
+      30
+    ],
+    "dc_isc_max_per_mppt_a": [
+      40,
+      40,
+      40,
+      40,
+      40,
+      40,
+      40,
+      40,
+      40,
+      40,
+      40,
+      40
+    ],
+    "efficiency_max_pct": 98.4,
+    "efficiency_euro_pct": 98.1,
+    "battery_voltage_range_v": null,
+    "battery_power_max_w": null,
+    "backup_or_eps": null,
+    "ip_rating": "IP65",
+    "operating_temp_c": [
+      -25,
+      60
+    ],
+    "weight_kg": 96,
+    "dimensions_mm": [
+      1020,
+      795,
+      360
+    ],
+    "cei_0_21": true,
+    "afci": true,
+    "warranty_years": 5,
+    "datasheet_url": "https://files.sma.de/downloads/STP125-70-DS-de-10.pdf",
+    "datasheet_revision": "STPxxx-70-DS-de-10, 10/2024",
+    "retrieved": "2026-12-28",
+    "markets": [
+      "DE"
+    ],
+    "notes": "Scheda tedesca p. 2, materiale SMA 3-125-1100-1-70: potenza FV massima 187500 Wp STC; MPPT a potenza nominale 450-800 V; peso circa 96 kg. La scheda riporta anche un diverso codice materiale per l’Australia. Garanzia base 5 anni; estensioni opzionali.",
+    "full_power_mppt_max_v": 800
+  },
+  {
+    "manufacturer": "Sungrow",
+    "model": "SH15T",
+    "series": "SH-T",
+    "type": "hybrid",
+    "phases": 3,
+    "ac_power_nominal_w": 15000,
+    "ac_power_max_va": 15000,
+    "ac_voltage_nominal_v": 400,
+    "ac_current_max_a": 22.8,
+    "dc_power_max_w": null,
+    "dc_voltage_max_v": 1000,
+    "dc_voltage_nominal_v": 600,
+    "startup_voltage_v": 180,
+    "mppt_voltage_min_v": 150,
+    "mppt_voltage_max_v": 950,
+    "full_power_mppt_min_v": null,
+    "mppt_count": 3,
+    "strings_per_mppt": [
+      2,
+      2,
+      1
+    ],
+    "dc_current_max_per_mppt_a": [
+      32,
+      32,
+      16
+    ],
+    "dc_isc_max_per_mppt_a": [
+      40,
+      40,
+      20
+    ],
+    "dc_current_max_per_input_a": [
+      16,
+      16,
+      16
+    ],
+    "efficiency_max_pct": 98.1,
+    "efficiency_euro_pct": 97.6,
+    "battery_voltage_range_v": [
+      100,
+      700
+    ],
+    "battery_power_max_w": 15000,
+    "backup_or_eps": true,
+    "ip_rating": "IP65",
+    "operating_temp_c": [
+      -25,
+      60
+    ],
+    "weight_kg": 38,
+    "dimensions_mm": [
+      620,
+      480,
+      245
+    ],
+    "cei_0_21": true,
+    "afci": null,
+    "warranty_years": null,
+    "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2024/09/13/DS_20231201_SH15_20_25T_Datasheet_V3_EN.pdf",
+    "datasheet_revision": "Version 3, 2023",
+    "retrieved": "2026-12-28",
+    "markets": [
+      "EU"
+    ],
+    "notes": "Scheda ufficiale Version 3 p. 2: potenza FV raccomandata 30000 Wp, non limite assoluto; 30 A massimo per connettore, limiti MPPT 32/32/16 A; corrente di cortocircuito 40/40/20 A per MPPT; gamma a piena potenza demandata al manuale. Batteria 100-700 V, carica massima 30000 W e scarica massima 15000 W, correnti dipendenti dalla batteria; backup 43000 W in rete subordinato alla configurazione del manuale; picco fuori rete solo con FV e batteria sufficienti. Verificare il certificato di rete per il mercato di destinazione. Limite 16 A per singola stringa (p. 1), limite fisico 30 A per connettore (p. 2); AFCI supportato, attivazione non verificata. Correnti batteria max 50 A carica e 50 A scarica secondo batteria collegata. Backup in rete 43 kW e 3 x 63 A secondo impostazioni; picchi fuori rete per 10 s solo con FV e batteria sufficienti.",
+    "dc_current_max_a": 80,
+    "battery_charge_power_max_w": 30000,
+    "battery_discharge_power_max_w": 15000,
+    "battery_current_max_a": 50
+  },
+  {
+    "manufacturer": "Sungrow",
+    "model": "SH20T",
+    "series": "SH-T",
+    "type": "hybrid",
+    "phases": 3,
+    "ac_power_nominal_w": 20000,
+    "ac_power_max_va": 20000,
+    "ac_voltage_nominal_v": 400,
+    "ac_current_max_a": 30.4,
+    "dc_power_max_w": null,
+    "dc_voltage_max_v": 1000,
+    "dc_voltage_nominal_v": 600,
+    "startup_voltage_v": 180,
+    "mppt_voltage_min_v": 150,
+    "mppt_voltage_max_v": 950,
+    "full_power_mppt_min_v": null,
+    "mppt_count": 3,
+    "strings_per_mppt": [
+      2,
+      2,
+      1
+    ],
+    "dc_current_max_per_mppt_a": [
+      32,
+      32,
+      16
+    ],
+    "dc_isc_max_per_mppt_a": [
+      40,
+      40,
+      20
+    ],
+    "dc_current_max_per_input_a": [
+      16,
+      16,
+      16
+    ],
+    "efficiency_max_pct": 98.1,
+    "efficiency_euro_pct": 97.6,
+    "battery_voltage_range_v": [
+      100,
+      700
+    ],
+    "battery_power_max_w": 20000,
+    "backup_or_eps": true,
+    "ip_rating": "IP65",
+    "operating_temp_c": [
+      -25,
+      60
+    ],
+    "weight_kg": 38,
+    "dimensions_mm": [
+      620,
+      480,
+      245
+    ],
+    "cei_0_21": true,
+    "afci": null,
+    "warranty_years": null,
+    "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2024/09/13/DS_20231201_SH15_20_25T_Datasheet_V3_EN.pdf",
+    "datasheet_revision": "Version 3, 2023",
+    "retrieved": "2026-12-28",
+    "markets": [
+      "EU"
+    ],
+    "notes": "Scheda ufficiale Version 3 p. 2: potenza FV raccomandata 40000 Wp, non limite assoluto; 30 A massimo per connettore, limiti MPPT 32/32/16 A; corrente di cortocircuito 40/40/20 A per MPPT; gamma a piena potenza demandata al manuale. Batteria 100-700 V, carica massima 30000 W e scarica massima 20000 W, correnti dipendenti dalla batteria; backup 43000 W in rete subordinato alla configurazione del manuale; picco fuori rete solo con FV e batteria sufficienti. Verificare il certificato di rete per il mercato di destinazione. Limite 16 A per singola stringa (p. 1), limite fisico 30 A per connettore (p. 2); AFCI supportato, attivazione non verificata. Correnti batteria max 50 A carica e 50 A scarica secondo batteria collegata. Backup in rete 43 kW e 3 x 63 A secondo impostazioni; picchi fuori rete per 10 s solo con FV e batteria sufficienti.",
+    "dc_current_max_a": 80,
+    "battery_charge_power_max_w": 30000,
+    "battery_discharge_power_max_w": 20000,
+    "battery_current_max_a": 50
+  },
+  {
+    "manufacturer": "Sungrow",
+    "model": "SH25T",
+    "series": "SH-T",
+    "type": "hybrid",
+    "phases": 3,
+    "ac_power_nominal_w": 25000,
+    "ac_power_max_va": 25000,
+    "ac_voltage_nominal_v": 400,
+    "ac_current_max_a": 37.9,
+    "dc_power_max_w": null,
+    "dc_voltage_max_v": 1000,
+    "dc_voltage_nominal_v": 600,
+    "startup_voltage_v": 180,
+    "mppt_voltage_min_v": 150,
+    "mppt_voltage_max_v": 950,
+    "full_power_mppt_min_v": null,
+    "mppt_count": 3,
+    "strings_per_mppt": [
+      2,
+      2,
+      1
+    ],
+    "dc_current_max_per_mppt_a": [
+      32,
+      32,
+      16
+    ],
+    "dc_isc_max_per_mppt_a": [
+      40,
+      40,
+      20
+    ],
+    "dc_current_max_per_input_a": [
+      16,
+      16,
+      16
+    ],
+    "efficiency_max_pct": 98.2,
+    "efficiency_euro_pct": 97.8,
+    "battery_voltage_range_v": [
+      100,
+      700
+    ],
+    "battery_power_max_w": 25000,
+    "backup_or_eps": true,
+    "ip_rating": "IP65",
+    "operating_temp_c": [
+      -25,
+      60
+    ],
+    "weight_kg": 40,
+    "dimensions_mm": [
+      620,
+      480,
+      245
+    ],
+    "cei_0_21": true,
+    "afci": null,
+    "warranty_years": null,
+    "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2024/09/13/DS_20231201_SH15_20_25T_Datasheet_V3_EN.pdf",
+    "datasheet_revision": "Version 3, 2023",
+    "retrieved": "2026-12-28",
+    "markets": [
+      "EU"
+    ],
+    "notes": "Scheda ufficiale Version 3 p. 2: potenza FV raccomandata 50000 Wp, non limite assoluto; 30 A massimo per connettore, limiti MPPT 32/32/16 A; corrente di cortocircuito 40/40/20 A per MPPT; gamma a piena potenza demandata al manuale. Batteria 100-700 V, carica massima 30000 W e scarica massima 25000 W, correnti dipendenti dalla batteria; backup 43000 W in rete subordinato alla configurazione del manuale; picco fuori rete solo con FV e batteria sufficienti. Verificare il certificato di rete per il mercato di destinazione. Limite 16 A per singola stringa (p. 1), limite fisico 30 A per connettore (p. 2); AFCI supportato, attivazione non verificata. Correnti batteria max 50 A carica e 50 A scarica secondo batteria collegata. Backup in rete 43 kW e 3 x 63 A secondo impostazioni; picchi fuori rete per 10 s solo con FV e batteria sufficienti.",
+    "dc_current_max_a": 80,
+    "battery_charge_power_max_w": 30000,
+    "battery_discharge_power_max_w": 25000,
+    "battery_current_max_a": 50
   }
 ]

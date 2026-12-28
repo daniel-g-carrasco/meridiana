@@ -33,6 +33,15 @@ def _symbol(tree, line: int) -> str:
     return ".".join(name for _start, name in sorted(found)) or "<module>"
 
 
+def _catalog_prose(rel: str, value: str) -> str:
+    """Mask only the literal component and revision codes that resemble tariff bands."""
+    if rel == "data/catalog/data/batteries_curated.json":
+        return re.sub(r"\bLX F3\.2-20\b", "", value)
+    if rel == "data/catalog/data/modules_curated.json":
+        return re.sub(r"\bF3-EU\b", "", value)
+    return value
+
+
 def scan(root: Path = SOURCE) -> list[dict]:
     """An exact string and its enclosing symbol/pointer, never a directory allowance."""
     counts = Counter()
@@ -52,7 +61,7 @@ def scan(root: Path = SOURCE) -> list[dict]:
                 elif isinstance(value, list):
                     for i, item in enumerate(value):
                         visit(item, pointer + "/" + str(i))
-                elif isinstance(value, str) and PATTERN.search(value):
+                elif isinstance(value, str) and PATTERN.search(_catalog_prose(rel, value)):
                     counts[(rel, pointer, value)] += 1
             visit(json.loads(text))
         else:

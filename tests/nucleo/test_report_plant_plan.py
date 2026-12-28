@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 import _setup  # noqa: F401
-from _fixtures import capannone
+from _fixtures import capannone, configure_solaredge_layout
 
 from meridiana.app import jobs
 from meridiana.core.model import model
@@ -20,9 +20,10 @@ INVERTER = {"manufacturer": "Acme", "model": "AC-20K", "ac_power_nominal_w": 200
             "dc_current_max_per_mppt_a": [26, 26], "dc_isc_max_per_mppt_a": [40, 40]}
 
 
-def laid(project, record=None, count: int = 2):
-    """The layouts and the strings Meridiana proposes on them, on `count` inverters `record` (20 kW by default)."""
-    project.energy["inverters"] = [{"record": record or INVERTER, "count": count, "name": ""}]
+def laid(project):
+    """Use two 20 kW inverters unless the drawing specifies its own."""
+    if not project.energy.get("inverters"):
+        project.energy["inverters"] = [{"record": INVERTER, "count": 2, "name": ""}]
     project.energy["strings"] = {"auto": True}
     results, _keys, _laid = jobs.layout_of(project)
     return results, plants.build(project, results)
@@ -93,11 +94,10 @@ class PlantPlan(unittest.TestCase):
             self.assertEqual(set(labels(sheet.svg)), names)
 
     def test_the_optimizers_are_drawn_one_for_each_group_of_modules(self):
-        from meridiana.data import catalog
         from meridiana.core.energy import optimizers
         p = capannone()
-        se = next(r for r in catalog.search("inverters", manufacturer="SolarEdge", limit=None) if r["model"] == "SE50K")
-        results, pl = laid(p, se, 1)
+        configure_solaredge_layout(p)
+        results, pl = laid(p)
         self.assertTrue(pl.optimized and pl.strings)
         [sheet] = figures.plant_sheets(p, results, pl)
         per = pl.units[0].choice.per

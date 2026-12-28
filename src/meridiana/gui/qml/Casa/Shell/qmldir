@@ -1,4 +1,5 @@
 module Casa.Shell
+ResizeViewport 1.0 ResizeViewport.qml
 StatusBar 1.0 StatusBar.qml
 StatusButton 1.0 StatusButton.qml
 internal WorkBar WorkBar.qml

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "group": "barra-casa",
-  "upstream_version": "ededa7d868324c5f345b729f7eac710b839d895b",
+  "upstream_version": "947d4c97f6bf80c1dd512bfc72c04d8d5ecff981",
   "mappings": [
     [
       "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/StatusBar.qml",
@@ -22,19 +22,19 @@
       "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/StatusBar.qml",
       "target": "src/meridiana/gui/qml/Casa/Shell/StatusBar.qml",
       "sha256": "3c9678aa3650ad2cee82678e3c3510dc8ba51fa170e1f658e99ae69d87bff40a",
-      "baseline_version": "ededa7d868324c5f345b729f7eac710b839d895b"
+      "baseline_version": "947d4c97f6bf80c1dd512bfc72c04d8d5ecff981"
     },
     {
       "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/StatusButton.qml",
       "target": "src/meridiana/gui/qml/Casa/Shell/StatusButton.qml",
       "sha256": "68737fcc0208f0979467544d0ccc651a9382f72eff0b4f140d8f064ccf27ee18",
-      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+      "baseline_version": "947d4c97f6bf80c1dd512bfc72c04d8d5ecff981"
     },
     {
       "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/WorkBar.qml",
       "target": "src/meridiana/gui/qml/Casa/Shell/WorkBar.qml",
       "sha256": "a8acb1d553d127b7424b801d7addf0ca0de3148fd02182b3c8d3af320f40aea3",
-      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+      "baseline_version": "947d4c97f6bf80c1dd512bfc72c04d8d5ecff981"
     }
   ]
 }

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "group": "viewport-casa",
+  "upstream_version": "957e7acaf2483331be7b69b9c5cf772f8bf22e9f",
+  "mappings": [
+    [
+      "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/ResizeViewport.qml",
+      "src/meridiana/gui/qml/Casa/Shell/ResizeViewport.qml"
+    ]
+  ],
+  "replacements": [],
+  "files": [
+    {
+      "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Shell/ResizeViewport.qml",
+      "target": "src/meridiana/gui/qml/Casa/Shell/ResizeViewport.qml",
+      "sha256": "f3af9a3463f1f3acb6da47b7f0a692a3409dcec000142006ee04569f8889c0c5",
+      "baseline_version": "957e7acaf2483331be7b69b9c5cf772f8bf22e9f"
+    }
+  ]
+}

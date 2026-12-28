@@ -1,6 +1,8 @@
 # Microinverter, ottimizzatori e accumuli: banca dati curata per Meridiana
 
-> Nel programma i dati sono in `src/meridiana/catalog/data/microinverters_curated.json, optimizers_curated.json e batteries_curated.json`. Le schede PDF scaricate durante la raccolta non sono nel repository (sono dei costruttori): ogni record porta l'indirizzo `datasheet_url` da cui riaprirle. I riferimenti alla cartella di lavoro della raccolta sono stati tolti.
+[Procedura di aggiornamento e revisione indipendente](revisione.md)
+
+> Nel programma i dati sono in `src/meridiana/data/catalog/data/microinverters_curated.json, optimizers_curated.json e batteries_curated.json`. Le schede PDF scaricate durante la raccolta non sono nel repository (sono dei costruttori): ogni record porta l'indirizzo `datasheet_url` da cui riaprirle. I riferimenti alla cartella di lavoro della raccolta sono stati tolti.
 
 Data di raccolta: 21/10/2026 (campo `retrieved` di ogni record). Tutti i valori vengono dalle schede tecniche ufficiali
 dei costruttori, letti dal PDF scaricato; dove un valore non è stampato il campo è `null`.

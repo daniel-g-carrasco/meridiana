@@ -175,8 +175,7 @@ def explain(result: "Result") -> str:
                           "combination was found.")
 
 
-def _power(record: dict) -> float:
-    return float(record.get("ac_power_nominal_w") or record.get("pac") or 0.0)
+_power = InverterSpec.nominal_w
 
 
 def field_names() -> dict:

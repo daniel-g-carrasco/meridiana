@@ -33,7 +33,8 @@ SRC = Path(__file__).resolve().parents[2] / "src" / "meridiana"
 GENERIC_ONLY = {"core/energy/physical_strings.py", "core/rules/profiles/generic/profile.py"}
 STRING_FILES = {"core/energy/stringing.py", "core/rules/profiles/it/electrical.py", "core/energy/optimizers.py",
                 "core/energy/optimizer_strings.py", "core/energy/plant.py", "core/rules/profiles/it/market.py"}
-EXPANDED = {"connector_": ("connector_imp", "connector_isc"),
+EXPANDED = {"full_power_": ("full_power_low", "full_power_high"),
+            "connector_": ("connector_imp", "connector_isc"),
             "connector__missing": ("connector_imp_missing", "connector_isc_missing"),
             "opt_": ("opt_fuses", "opt_toggle")}
 # the settings shown as a table, which labels() does not name: their titles in the Settings
@@ -144,7 +145,6 @@ DEBITI: dict[str, tuple[str, ...]] = {
         'mlpe_partial_update',
         'mlpe_power',
         'mlpe_rules',
-        'mlpe_spread',
         'mlpe_string_power',
         'mlpe_voc',
         'opt_orientations',
@@ -285,8 +285,8 @@ def _check_calls(tree, names=("Check", "_check", "add")):
 def string_checks() -> dict[str, dict]:
     """The checks of the strings by their key (the input's number left out): with a why, and with a source on at
     least one of the places that make it."""
-    from meridiana.core.rules.profiles.it import checks as it_checks
-    why = set(it_checks.string_why())
+    from meridiana.core.rules import checks
+    why = set(checks.string_why())
     out = {}
     for rel, tree in _core_files():
         if rel not in STRING_FILES:

@@ -14,7 +14,6 @@ import math
 from dataclasses import dataclass, field
 
 from meridiana.i18n import _, number
-from meridiana.data.catalog import rules
 
 OK, NOT_OK, UNKNOWN = "ok", "no", "unknown"
 
@@ -59,58 +58,81 @@ def _voc_at_cold(module_record: dict, t_min: float | None, *, profile_id: str = 
 
 
 def _optimizer(record: dict, context: dict, *, profile_id: str = "it") -> Verdict:
-    from meridiana.core.energy import optimizers
+    from meridiana.core.energy import optimizer_strings, optimizers
+
     verdict = Verdict()
     module, inverter, t_min = context.get("module"), context.get("inverter"), context.get("t_min")
-    opt = optimizers.Optimizer.from_record(record)
-    if inverter:
-        if _maker(record) == "solaredge" and _maker(inverter) != "solaredge":
-            verdict.state = NOT_OK
-            verdict.reasons.append(_("{name}: SolarEdge's optimizers work only with a SolarEdge inverter.").format(name=opt.name))
-            return verdict
-        if _maker(record) != "solaredge":
-            maker_rule = rules.rule(record, inverter)
-            if maker_rule.state == rules.NO:
-                verdict.state = NOT_OK
-                verdict.reasons.append(_(maker_rule.why) if maker_rule.why else _("{name} is not for this inverter.").format(name=opt.name))
-                return verdict
-            if maker_rule.minimum:
-                verdict.passed.append(_("from {low} to {high} optimizers a string, at most {w} W a string ({source})").format(
-                    low=maker_rule.minimum, high=maker_rule.maximum, w=number(maker_rule.p_string_w, 0), source=maker_rule.source))
-            if maker_rule.state == rules.UNKNOWN:
-                verdict.reasons.append(_("The datasheets do not say the rules of its strings on this inverter: {source}").format(
-                    source=maker_rule.source or maker_rule.why))
-            if not module:
-                verdict.state = OK if maker_rule.state == rules.OK else UNKNOWN
-                return verdict
     fixed = optimizers.fixed_voltage(inverter) if inverter else None
-    if inverter and fixed is not None:
-        table, why = optimizers.rules_for(opt, fixed, profile_id=profile_id)
-        if table is None:
-            verdict.state = NOT_OK
-            verdict.reasons.append(why)
-            return verdict
+    setup = optimizer_strings.for_optimizer(record, inverter)
+    opt = setup.optimizer if setup else optimizers.Optimizer.from_record(record)
+    if setup:
+        if fixed is not None:
+            return Verdict(NOT_OK, [_("{name} is not for this inverter.").format(name=opt.name)])
+        for check in optimizer_strings.pairing_checks(setup) if inverter else ():
+            if check.level == "fail":
+                return Verdict(NOT_OK, [check.detail])
+            verdict.reasons.append(f"{check.detail} ({check.source})")
+        if setup.long_string:
+            verdict.passed.append(optimizer_strings.describe(setup))
+        counts = reversed(setup.family.modules_per_unit)
+    elif _maker(record) == "solaredge":
+        if optimizers.incompatible_brand(record, inverter):
+            return Verdict(NOT_OK, [_("{name}: SolarEdge's optimizers work only with a SolarEdge inverter.").format(name=opt.name)])
+        if fixed is not None:
+            table, why = optimizers.rules_for(opt, fixed, profile_id=profile_id)
+            if table is None:
+                return Verdict(NOT_OK if optimizers.exclusion_source(opt, fixed) else UNKNOWN, [why])
+            verdict.reasons.extend(detail for _key, _title, detail, _source in table.warnings)
+        elif inverter:
+            return Verdict(UNKNOWN, [_("to be checked")])
+        counts = range(opt.per_unit, 0, -1)
+    else:
+        return Verdict(UNKNOWN, [_("to be checked")])
     if not module:
-        verdict.state = OK if inverter and fixed is not None else UNKNOWN
+        if not opt.supported_inputs or not (setup.limits_known if setup else opt.ratings_known):
+            verdict.reasons.append(_("to be checked"))
+        verdict.state = OK if inverter and not verdict.reasons else UNKNOWN
         return verdict
+
     spec = _module_spec(module)
     refusals = []
-    for per in range(opt.per_unit, 0, -1):      # the most modules on one unit first: that is what a designer wants
-        checks = optimizers.module_checks(spec, opt, per, t_min, fixed, profile_id=profile_id)
+    for per in counts:
+        checks = (optimizer_strings.module_checks(setup, spec, per, t_min, profile_id=profile_id) if setup else
+                  optimizers.module_checks(spec, opt, per, t_min, fixed, profile_id=profile_id))
         failed = [c for c in checks if c.level == "fail"]
-        if not failed:
-            missing = [c.detail for c in checks if not c.ok and c.level == "info"]
-            verdict.state = UNKNOWN if missing or (inverter and _maker(record) != "solaredge" and rules.rule(record, inverter).state == rules.UNKNOWN) else OK
-            verdict.reasons.extend(missing)
+        if failed:
+            refusals.extend(_("{n} module(s) on it: {label}: {detail}").format(
+                n=per, label=c.label, detail=c.detail) for c in failed)
+            continue
+        verdict.reasons.extend(c.detail for c in checks if c.level == "warn" or not c.ok)
+        if setup and not setup.minimum_declared(spec):
+            verdict.reasons.append(_("to be checked") + ": " + setup.rule.source)
+        if not verdict.reasons:
+            verdict.state = OK
             verdict.per_unit = per
             verdict.passed.append(_("{n} module(s) of {w} W on it").format(n=per, w=number(spec.pmax, 0)))
-            return verdict
-        refusals.append((per, failed))
-    verdict.state = NOT_OK
-    for per, failed in refusals:
-        for check in failed:
-            verdict.reasons.append(_("{n} module(s) on it: {label}: {detail}").format(n=per, label=check.label, detail=check.detail))
-    return verdict
+        return verdict
+    return Verdict(NOT_OK, refusals)
+
+
+def _operating_current(record, module, verdict):
+    """Screen a single string against the same physical and tracker limits as a plan."""
+    imp = _positive(module.get("imp"))
+    if imp is None:
+        return
+    from meridiana.core.energy.components import InverterSpec
+    spec = InverterSpec.from_record(record)
+    inputs = max(len(spec.imax_per_mppt or ()), len(spec.imax_per_input or ()),
+                 len(spec.imax_by_strings or ()), 1)
+    limits = []
+    for k in range(inputs):
+        values = [v for v in (spec.connector_current_limit(k), spec.current_limit(k), spec.imax_total) if v]
+        if not values:
+            return
+        limits.append(min(values))
+    if imp > max(limits) + 1e-9:
+        verdict.reasons.append(_("Module Imp {i} A exceeds the input limit of {limit} A.").format(
+            i=number(imp, 2), limit=number(max(limits), 2)))
 
 
 def _inverter(record: dict, context: dict, *, profile_id: str = "it") -> Verdict:
@@ -137,6 +159,7 @@ def _inverter(record: dict, context: dict, *, profile_id: str = "it") -> Verdict
             verdict.reasons.append(_("No SolarEdge optimizer takes this module on this inverter."))
             verdict.reasons.extend(refusals[:3])
         return verdict
+    _operating_current(record, module, verdict)
     dc_max = _positive(record.get("dc_voltage_max_v"))
     low, high = _positive(record.get("mppt_voltage_min_v")), _positive(record.get("mppt_voltage_max_v"))
     isc_limit = _positive(record.get("dc_isc_max_per_mppt_a"))
@@ -174,6 +197,7 @@ def _micro(record: dict, context: dict, *, profile_id: str = "it") -> Verdict:
     module, t_min = context.get("module"), context.get("t_min")
     if not module:
         return verdict
+    _operating_current(record, module, verdict)
     per_input = _positive(record.get("dc_power_max_per_input_w"))
     v_max = _positive(record.get("dc_voltage_max_v"))
     isc_limit = _positive(record.get("dc_isc_max_per_input_a"))
@@ -229,6 +253,14 @@ def _module(record: dict, context: dict, *, profile_id: str = "it") -> Verdict:
 _CHECKS = {"modules": _module, "inverters": _inverter, "microinverters": _micro, "optimizers": _optimizer, "batteries": _battery}
 
 
+def selection_error(kind: str, record: dict) -> str:
+    """An inverter without rated watts may be consulted but cannot power a simulation."""
+    if kind not in ("inverters", "microinverters"):
+        return ""
+    from meridiana.core.energy.components import InverterSpec
+    return InverterSpec.rating_error(record)
+
+
 def check(kind: str, record: dict, context: dict | None = None, *, profile_id: str = "it") -> Verdict:
     """Whether `record` goes with `context`; never raises for what a record lacks, it says it is unknown."""
     from meridiana.app.profiles import registry
@@ -240,7 +272,12 @@ def check(kind: str, record: dict, context: dict | None = None, *, profile_id: s
     if not any(context.get(key) for key in ("module", "inverter", "optimizer")):
         return Verdict()
     try:
-        return _CHECKS[kind](record, context, profile_id=profile_id)
+        verdict = _CHECKS[kind](record, context, profile_id=profile_id)
+        if issue := selection_error(kind, record):
+            if verdict.state == OK:
+                verdict.state = UNKNOWN
+            verdict.reasons.append(issue)
+        return verdict
     except (KeyError, TypeError, ValueError, ZeroDivisionError) as error:
         return Verdict(UNKNOWN, [_("This combination could not be checked: {why}").format(why=error)])
 

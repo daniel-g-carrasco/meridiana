@@ -752,7 +752,7 @@ def plant_items(plant, *, profile_id="it") -> list[Item]:
                     continue
                 bad += 1
                 item = Item(c.level, "strings", f"{where}: {c.label}: {c.detail}", c.source or norm, here, redo,
-                            redo_label, detail=string_detail(c.key), plant_locations=(location,))
+                            redo_label, detail=string_detail(c.key, profile_id=profile_id), plant_locations=(location,))
                 items.append(item)
                 seen[key] = item
     for s in plant.strings:
@@ -781,7 +781,7 @@ def plant_items(plant, *, profile_id="it") -> list[Item]:
             if c.level in ("fail", "warn"):
                 bad += 1
                 items.append(Item(c.level, "strings", f"{c.label}: {c.detail}", c.source or threshold, here,
-                                  detail=string_detail(c.key) if c.key.startswith("opt_") else "",
+                                  detail=string_detail(c.key, profile_id=profile_id),
                                   plant_locations=((unit_no, -1),)))
             elif c.level == "info" and c.key in ("opt_suggested", "opt_pairs"):
                 items.append(Item("info", "strings", f"{c.label}: {c.detail}", c.source, here,
@@ -815,8 +815,23 @@ def rule_items(f: rules.Facts):
     return registry.get(f.profile_id).rule_items(f)
 
 
+def _product_help():
+    """Manufacturer constraints apply regardless of the national profile."""
+    full_power = _("The inverter can track the MPP here but full power may be unavailable. Check the string length at both temperature extremes.")
+    return {
+        "pac_missing": _("Check the inverter datasheet for the nominal active AC power in W. Apparent power in VA is a different rating."),
+        "full_power_low": full_power,
+        "full_power_high": full_power,
+        "parallel_protection": _("Check the series protection on every parallel string and the reverse current limit in the module installation manual."),
+        "mlpe_output": _("Check the output power for each string. The sum of module ratings at STC does not establish this value."),
+        "mlpe_partial_mppt": _("Check whether partial optimization is allowed. Keep strings with and without optimizers on separate MPPTs."),
+        "opt_inputs": _("Identify the optimizer input configuration and check the wiring diagram for that exact version."),
+        "mlpe_spread": _("Balance all strings on this inverter, including those on different MPPTs. Compare the highest and lowest installed powers."),
+    }
+
+
 def string_why(*, profile_id: str = "it"):
-    return registry.get(profile_id).check_call("string_why")
+    return {**registry.get(profile_id).check_call("string_why"), **_product_help()}
 
 
 def connection(p_kw: float, phases: int | None, chosen: bool, level: str='BT', auto: bool=True, *, profile_id: str = "it"):
@@ -824,7 +839,7 @@ def connection(p_kw: float, phases: int | None, chosen: bool, level: str='BT', a
 
 
 def string_detail(key: str, *, profile_id: str = "it"):
-    return registry.get(profile_id).check_call("string_detail", key)
+    return _product_help().get(key.rstrip("0123456789")) or registry.get(profile_id).check_call("string_detail", key)
 
 
 def area_names(*, profile_id: str = "it"):

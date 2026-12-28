@@ -1068,10 +1068,18 @@ T.ApplicationWindow {
                 objectName: "viewsSeam"; visible: views.phaseShown && viewsTop.active
                 y: views.y - height; width: parent.width; height: Theme.line.HAIR; color: Theme.colors.line
             }
+            // Hold the split as a whole. Freezing only the loaders would still move the
+            // scene when the left column or the seam changes position.
+            Casa.ResizeViewport {
+                id: viewport
+                panel: central
+                holding: workspace.resizing
+                topInset: viewsTop.active ? viewsTop.y + viewsTop.height + Theme.layout.PAD : 0
+            }
             M.SplitCards {
                 id: views; objectName: "viewsSplit"
-                y: viewsTop.active ? viewsTop.y + viewsTop.height + Theme.layout.PAD : 0
-                width: parent.width; height: Math.max(0, parent.height - y)
+                x: viewport.x; y: viewport.y
+                width: viewport.width; height: viewport.height
                 orientation: root.viewsArrangement==="stacked" ? Qt.Vertical : Qt.Horizontal
                 seam: true
                 least: Theme.size.PANEL_MIN

@@ -43,7 +43,11 @@ class Rule:
     p_string_w: float = 0.0
     source: str = ""
     why: str = ""
-    consult: bool = False           # the maker asks to be consulted before the order (Sungrow's ***)
+    consult: bool = False
+    minimum_cells: int = 0          # the published minimum assumes this module type
+    output_w: float = 0.0           # string output limit, never an STC input rating
+    partial_mppt: bool = False      # entire MPPTs, never individual modules
+    sizing_only: bool = False       # documented use of the plain inverter window
 
 
 @dataclass(frozen=True)
@@ -112,9 +116,8 @@ def families() -> list[Family]:
 
 
 def string_rule(fam: Family, inverter: dict | None) -> Rule:
-    """The string rule of a family on an inverter: the row of its maker's table, "no" when the documents do not name
-    the inverter (or it is of another maker and the documents name only their own), "unknown" when they do not say."""
-    if inverter is None:
+    """Use a documented pairing. Absence from a table alone does not establish incompatibility."""
+    if not inverter or not inverter.get("manufacturer"):
         return Rule(UNKNOWN)
     other = (data().get(fam.maker) or {}).get("other_makers")
     if other and str(inverter.get("manufacturer") or "").casefold() != fam.maker.casefold():
@@ -125,7 +128,9 @@ def string_rule(fam: Family, inverter: dict | None) -> Rule:
         if re.search(row["inverters"], name):
             return Rule(row["state"], per, int(row.get("min") or 0), int(row.get("max") or 0),
                         float(row.get("p_string_w") or 0), row.get("source", ""), row.get("why", ""),
-                        bool(row.get("consult")))
+                        consult=bool(row.get("consult")), minimum_cells=int(row.get("minimum_cells") or 0),
+                        output_w=float(row.get("output_w") or 0), partial_mppt=bool(row.get("partial_mppt")),
+                        sizing_only=bool(row.get("sizing_only")))
     fallback = fam.raw.get("default")
     return Rule(fallback["state"], why=fallback.get("why", "")) if fallback else Rule(UNKNOWN)
 

@@ -38,6 +38,7 @@ from meridiana.core.rules import registry
 from meridiana.i18n import _, ngettext, number
 from meridiana.data.catalog import rules as catalog_rules
 from . import stringing
+from .components import InverterSpec
 from .pedigree import Quantity, Record, Source, Step, computed
 
 # the documents, as the checks cite them (the files are in reference/catalogs/SolarEdge)
@@ -92,11 +93,19 @@ class Optimizer:
         return f"{self.manufacturer} {self.model}".strip()
 
     @property
+    def ratings_known(self) -> bool:
+        return min(self.rated_w, self.voc_max, self.isc_max, self.i_out_max) > 0
+
+    @property
+    def supported_inputs(self) -> bool:
+        return self.model.upper() != "P800P" or (self.topology == "parallel" and self.per_unit == 2)
+
+    @property
     def parallel_inputs(self) -> bool:
         """Dual physical inputs, each with its own Isc rating (DS-000012-ENG p. 3 for P800p)."""
         if self.topology in ("series", "parallel"):
             return self.topology == "parallel"
-        return self.manufacturer.casefold() == "solaredge" and self.model.casefold() in {"p485", "p800p", "p860", "p960"}
+        return self.manufacturer.casefold() == "solaredge" and self.model.casefold() in {"p485", "p860", "p960"}
 
     @property
     def series(self) -> str:
@@ -119,7 +128,7 @@ class Optimizer:
                    rated_w=num("rated_input_power_w"), voc_max=num("max_input_voltage_v"),
                    isc_max=num("max_input_isc_a"), isc_max_hub=float(hub) if hub.__class__ in (int, float) else None,
                    i_in_max=float(current) if current.__class__ in (int, float) else None,
-                   i_out_max=num("max_output_current_a", 15.0), eta=eta / 100.0,
+                   i_out_max=num("max_output_current_a"), eta=eta / 100.0,
                    per_unit=per if per.__class__ is int and per in (1, 2) else 1,
                    v_in_min=num("mppt_voltage_min_v", None), v_in_max=num("mppt_voltage_max_v", None),
                    v_out_max=num("max_output_voltage_v", None), topology=str(rec.get("input_topology") or ""),
@@ -168,6 +177,8 @@ class FixedVoltage:
     inferred: tuple = ()            # what Meridiana inferred: ("grid", "voltage", "unit model", "units")
     p_dc_max_unit: float = 0.0      # W, the maximum DC power of one Synergy unit at STC (0: unknown)
 
+    grid_known: bool = True         # AC rating or explicit grid, with no conflict
+
     @property
     def unit_pac(self) -> float:
         return self.pac / max(1, self.units)
@@ -190,6 +201,13 @@ def _kw_model(model: str) -> str:
     """"SE33.3K" from a model's name ("SE33.3K", "SE 33.3K-RW00...", "SE100K"); "" when it is not one."""
     m = re.search(r"SE\s*(\d+(?:\.\d+)?)\s*K", model or "", re.IGNORECASE)
     return f"SE{m.group(1)}K" if m else ""
+
+
+def incompatible_brand(optimizer, inverter):
+    """Known cross-brand refusal, even if a saved selection bypassed the catalogue."""
+    maker = str((inverter or {}).get("manufacturer") or "").strip().casefold()
+    return (str((optimizer or {}).get("manufacturer") or "").strip().casefold() == "solaredge"
+            and bool(maker) and maker != "solaredge")
 
 
 def is_fixed_voltage(rec: dict | None) -> bool:
@@ -218,6 +236,9 @@ def fixed_voltage(rec: dict | None) -> FixedVoltage | None:
             grid = "three_phase_480"
         else:
             grid = "three_phase_400"
+    ac = rec.get("ac_voltage_nominal_v")
+    nominal = {"three_phase_400": 400, "three_phase_480": 480}.get(grid)
+    grid_known = ac == nominal if ac else "grid" not in inferred
     kw = _kw_model(model)
     units = rec.get("synergy_units")
     unit_model = rec.get("optimizer_unit_model") or ""
@@ -241,13 +262,13 @@ def fixed_voltage(rec: dict | None) -> FixedVoltage | None:
         unit_dc = SYNERGY_UNIT_DC.get(kw, 0.0) if int(units) > 1 else p_dc_max
     revision = str(rec.get("datasheet_revision") or "").strip()
     return FixedVoltage(model=model, grid=grid, unit_model=unit_model, v_string=float(voltage), units=int(units),
-                        pac=float(rec.get("ac_power_nominal_w") or rec.get("pac") or 0.0),
+                        pac=InverterSpec.nominal_w(rec),
                         p_dc_max=p_dc_max, p_dc_max_unit=float(unit_dc),
                         pairs=pairs if pairs.__class__ is int and pairs > 0 else 0,
                         home_hub="home hub" in series.casefold(),
                         datasheet=f"{rec.get('manufacturer', '')} {revision}".strip() if revision else
                         _("datasheet of {name}").format(name=f"{rec.get('manufacturer', '')} {model}"),
-                        inferred=tuple(inferred))
+                        inferred=tuple(inferred), grid_known=grid_known)
 
 
 # the rules of the strings
@@ -310,6 +331,13 @@ def _residential(opt: Optimizer, inv: FixedVoltage) -> Rules:
                  source=source, column=grid_names()[inv.grid])
 
 
+def exclusion_source(opt: Optimizer, inv: FixedVoltage) -> str:
+    """Explicit exclusion from a design column, distinct from an undocumented pairing."""
+    if opt.model.upper() == "P1100" and inv.unit_model in ("SE16K", "SE17K"):
+        return f"{P_COM}, p. 3 (SE25K & larger)"
+    return ""
+
+
 def rules_for(opt: Optimizer, inv: FixedVoltage, *, profile_id: str = "it") -> tuple[Rules | None, str]:
     """The rules of `opt`'s strings on `inv`, or None with the reason in words (an optimizer SolarEdge's tables do not
     put with that inverter, or of another maker)."""
@@ -320,12 +348,17 @@ def rules_for(opt: Optimizer, inv: FixedVoltage, *, profile_id: str = "it") -> t
     warnings: list = []
     if model in COM_S or model in P_COM_MODELS:
         table = COM_S.get(model) if model in COM_S else P_COM_TABLE
-        if model == "P1100":
-            table = {k: v for k, v in table.items() if k not in ("SE16K", "SE17K")}     # «SE25K & larger»
+        if source := exclusion_source(opt, inv):
+            return None, _("{name} is not for this inverter.").format(name=opt.name) + " " + source
         column = inv.unit_model
-        if column == "SE20K" and model != "S1400":
+        if model in P_COM_MODELS:
+            columns = _RULES["commercial_p"]["grid_columns"]
+            column = columns.get(inv.grid, {}).get(column, "") if opt.supported_inputs and inv.grid_known else ""
+        elif column == "SE20K" and model != "S1400":
             column = ""
         row = table.get(column)
+        if row is None and model in P_COM_MODELS:
+            return None, _("{name}: SolarEdge's string rules for it are not available").format(name=opt.name)
         if row is None:
             return None, _("{name} is in SolarEdge's tables for the commercial three-phase inverters only ({models}): "
                            "not for {inverter}").format(name=opt.name, models=", ".join(table), inverter=inv.model)
@@ -339,7 +372,7 @@ def rules_for(opt: Optimizer, inv: FixedVoltage, *, profile_id: str = "it") -> t
         base = Rules(opt_min=lo, opt_max=hi, mod_min=mlo, mod_max=mhi, p_cont=cont, p_one=one, p_many=many_w,
                      many=many, diff_w=DIFF_W if model in P_COM_MODELS else 0.0, diff_opt=DIFF_OPTIMIZERS,
                      min_dc=MIN_DC_W, commercial=True, source=source,
-                     column=_("{model} (or a Synergy unit of the same power)").format(model=column),
+                     column=_("{model} (or a Synergy unit of the same power)").format(model=inv.unit_model),
                      warnings=tuple(warnings))
         # The maker documents this voltage option for particular markets.
         scope = "country_limited_voltage" if model == "S1200" and column == "SE33.3K" else ""
@@ -391,6 +424,8 @@ def module_checks(module, opt: Optimizer, per: int, t_min: float | None, inv: Fi
     """The module on its optimizer: power, Voc at the lowest temperature, Isc, Imp (stringing.Check, with `source`).
     Series inputs add voltage; the P800p/P485 dual parallel inputs keep each module's Voc and per-input Isc.
     Power is combined in either topology. Branch cables on serial-input models are not modelled here."""
+    if not opt.supported_inputs:
+        return [_check("opt_inputs", opt.name, False, _("to be checked"), "warn", opt.datasheet)]
     out = []
     k = max(1, per)
     note = f"{opt.datasheet}, p. {3 if opt.model.casefold() == 'p800p' else 2}"
@@ -629,7 +664,7 @@ def suggest(module, inv: FixedVoltage, t_min: float | None, *, profile_id: str =
         rules, _why = rules_for(opt, inv, profile_id=profile_id)
         if rules is None or any(rule[0] == "toggle" for rule in rules.warnings):
             continue
-        if all(c.level != "fail" for c in module_checks(module, opt, per, t_min, inv, profile_id=profile_id)):
+        if all(c.ok for c in module_checks(module, opt, per, t_min, inv, profile_id=profile_id)):
             return rec, per
     return None
 

@@ -47,13 +47,13 @@ class TheRules(unittest.TestCase):
         self.assertEqual(levels, {"mlpe_partial": "info", "mlpe_partial_planes": "fail", "mlpe_partial_parallel": "fail"})
         self.assertIn("tigoenergy.com", source)
 
-    def test_merc_is_to_be_confirmed_sungrow_not_said_tigo_rapid_shutdown_never(self):
+    def test_merc_is_to_be_confirmed_sungrow_whole_mppts_only_tigo_rapid_shutdown_never(self):
         merc = self.levels(setup("Huawei", "MERC-1300W-P"))
         self.assertEqual(merc[0], {"mlpe_partial": "warn"})
         self.assertIn("nota 8", merc[1])
         detail = optimizer_strings.partial_checks(setup("Huawei", "MERC-1300W-P"), 12, 3, 1, 1)[0].detail
         self.assertIn("06/11/2026", detail)
-        self.assertEqual(self.levels(setup("Sungrow", "SP600S", ("Sungrow", "SG6.0RS")))[0], {"mlpe_partial": "warn"})
+        self.assertEqual(self.levels(setup("Sungrow", "SP600S", ("Sungrow", "SG6.0RS")))[0], {"mlpe_partial": "fail"})
         self.assertEqual(self.levels(setup("Tigo", "TS4-A-F (versione 20 A Isc)", ("SMA", "STP10.0-3SE-40")))[0], {"mlpe_partial": "fail"})
 
 

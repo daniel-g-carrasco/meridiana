@@ -37,13 +37,13 @@ QUESTIONS = [
     ("A che distanza dagli evacuatori di fumo devo stare con i moduli?", "fire.N15",
      ("at least 1 m from smoke vents",), ("DCPREV 14030/2025", "3.3.5.1")),
     ("Quanti moduli al massimo per stringa con SUN2000-450W-P2 su un SUN2000-10KTL-M1?", "huawei_sun2000_p.strings",
-     ("KTL-M1", "6-35 optimizers", "10.000 W per string"), ("scheda IT del 06/02/2023", "p. 1")),
+     ("KTL-M1", "6-35 optimizers", "10.000 W per string"), ("EN 01-202411, p. 2", "IT 06/02/2023 p. 1")),
     ("Posso mescolare S440 e P401 nella stessa stringa?", "solaredge_s_res.mixing", ("no",),
      ("DS-000091-IT", "nota 7", "serie S e serie P mai nella stessa stringa")),
     ("Le proposte automatiche possono andare sopra la potenza continua?", "solaredge.policy",
      ("never goes above the continuous power on SolarEdge's residential tables", "within the power the table allows "
       "connected"), ("R456", "proposal_tiers")),
-    ("Con il TS4-A-2F posso lasciare un modulo da solo?", "tigo_ts4_2f.mixing", ("with TS4-A-F in the same string",),
+    ("Con il TS4-A-2F posso lasciare un modulo da solo?", "tigo_ts4_2f.mixing", ("with TS4-A-F in the same string", "25 A Isc"),
      ("002-00157-00", "p. 2")),
 ]
 
@@ -66,6 +66,11 @@ class DesignRulesTest(unittest.TestCase):
                     self.assertIn(w, first[pid]["text"])
                 for s in source:
                     self.assertIn(s, first[pid]["source"])
+
+    def test_an_unspecified_tigo_variant_does_not_inherit_the_first_power_limit(self):
+        advice = design_rules.advise(optimizer="TS4-A-2F", module_w=520)
+        self.assertNotIn("module_power", advice)
+        self.assertIn("variant", advice["note"])
 
     def test_the_advice_is_the_programs_own_choice(self):
         """SE20K and modules of 465 W: the stringing's choice (energy/optimizers.suggest), S1400 with two modules,
@@ -128,6 +133,15 @@ class PartialAndFacesTest(unittest.TestCase):
         self.assertIn("to be confirmed", merc["text"])
         se = next(p for p in design_rules.passages() if p["id"] == "solaredge.partial.program")
         self.assertIn("DS-000105-IT p. 3", se["source"])
+
+    def test_sungrow_distinguishes_mppt_and_module_selection(self):
+        partial = {p["id"]: p for p in design_rules.passages() if p["id"].startswith("sungrow_sp.partial")}
+        self.assertEqual(set(partial), {"sungrow_sp.partial", "sungrow_sp.partial.program"})
+        for item in partial.values():
+            self.assertIn("whole MPPT", item["text"])
+            self.assertIn("within a string", item["text"])
+            self.assertIn("p. 12", item["source"])
+        self.assertIn("deployment_checks", partial["sungrow_sp.partial.program"]["source"])
 
     def test_a_string_over_two_faces(self):
         self.assertIn("faces", self.ids("la stringa puo proseguire su un'altra falda dello stesso edificio?"))

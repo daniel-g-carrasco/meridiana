@@ -72,7 +72,7 @@ class BundledData(unittest.TestCase):
                 self.assertEqual(result["status"], "inconsistent")
                 self.assertIn("imp > isc", result["issues"])
 
-    def test_the_verified_fields_are_the_34_huawei_ones_with_page_and_revision(self):
+    def test_the_verified_fields_are_the_huawei_ones_with_page_and_revision(self):
         verified = []
         for kind in KINDS:
             for path in sorted(DATA.glob(f"{kind}_curated.json")):
@@ -80,16 +80,17 @@ class BundledData(unittest.TestCase):
                     for field, evidence in (record.get("field_sources") or {}).items():
                         verified.append((record["manufacturer"], record["model"], field, evidence))
                         self.assertEqual(audit_record(record, kind, path.name)["fields"][field], "verified_field")
-        self.assertEqual(len(verified), 34)
+        mixed = {f"LUNA2000-{power}-S1" for power in (12, 17, 19)}
+        self.assertEqual(len(verified), 34 + 5 * len(mixed))
         self.assertEqual({v[0] for v in verified}, {"Huawei"})
         self.assertEqual({v[1] for v in verified}, {"LUNA2000-5-S1", "LUNA2000-7-S1", "LUNA2000-10-S1",
                                                    "LUNA2000-14-S1", "LUNA2000-15-S1", "LUNA2000-21-S1",
-                                                   "SUN2000-20K-MB0"})
+                                                   "SUN2000-20K-MB0"} | mixed)
         for _maker, _model, _field, evidence in verified:
             self.assertEqual(evidence["page"], 2)
             self.assertIn(evidence["revision"], ("01-202509", "01-202504"))
             self.assertTrue(evidence["source"].startswith("https://solar.huawei.com/"))
-            self.assertEqual(evidence["verified"], "2026-10-29")
+            self.assertEqual(evidence["verified"], "2026-12-28" if _model in mixed else "2026-10-29")
 
     def test_bundle_matches_the_pinned_source_when_it_is_on_the_disk(self):
         if not (REFERENCE / "CEC Modules.csv").exists():

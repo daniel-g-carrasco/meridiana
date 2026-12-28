@@ -82,7 +82,7 @@ def ladders(ratio: float) -> tuple[dict, list[str]]:
     from meridiana.data import catalog
     powers: dict = {}
     for rec in catalog.load("inverters"):
-        if rec.get("source") != "curated" or not set(rec.get("markets") or []) & {"EU", "IT", "global"}:
+        if rec.get("source") != "curated" or not catalog.in_market(rec, catalog.EUROPE):
             continue
         kw = float(rec.get("ac_power_nominal_w") or 0) / 1000.0
         if kw:
@@ -133,7 +133,7 @@ def main(argv=None) -> int:
         print("Rows of the preferred makers without a written state:")
         for key, value in report["states"].items():
             print(f"  {key}: {value['unknown']} of {value['rows']}")
-    return 1 if report["old"] or report["jumps"] or report["sources"] else 0
+    return int(any(report[key] for key in ("old", "rules", "jumps", "sources")))
 
 
 if __name__ == "__main__":

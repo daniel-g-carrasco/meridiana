@@ -502,7 +502,7 @@ class ThePipeline(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
 
-        from _fixtures import clear_sky_meteo, write_cache
+        from _fixtures import choose_60_cell_module, clear_sky_meteo, write_cache
 
         from meridiana.core.rules import checks
         from meridiana.app import jobs
@@ -516,6 +516,7 @@ class ThePipeline(unittest.TestCase):
                                           height=6.0))
         p.subfields.append(model.SubField(id="s1", name="Sud", ring=[[1, 1], [19, 1], [19, 7], [1, 7]],
                                           building="b1", params={"tilt": 15.0}, filled=True))
+        choose_60_cell_module(p)
         p.energy["inverters"] = [{"record": inverter("SE6000H"), "count": 1, "name": ""}]
         results, _keys, _laid = jobs.layout_of(p)
         from meridiana.core.energy import plant as plant_model
@@ -584,9 +585,7 @@ class OrientationAndTopology(unittest.TestCase):
 
     def test_p800p_parallel_inputs_do_not_sum_the_modules_voc(self):
         m = module(pmax=360, voc=60, vmp=50, isc=6.5, imp=6, beta_voc=-0.25)
-        opt = optimizers.Optimizer.from_record({"manufacturer": "SolarEdge", "model": "P800p",
-                                               "rated_input_power_w": 800, "max_input_voltage_v": 83,
-                                               "max_input_isc_a": 7, "modules_per_unit": 2})
+        opt = optimizers.Optimizer.from_record(optimizer_rec("P800p"))
         got = {c.key:c for c in optimizers.module_checks(m, opt, 2, -10, None)}
         self.assertTrue(got["opt_voc"].ok, got["opt_voc"].detail)
         self.assertIn("65.2", got["opt_voc"].detail)

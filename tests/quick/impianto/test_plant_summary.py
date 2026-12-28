@@ -30,6 +30,42 @@ def values(columns):
 
 
 class ModuleTips(unittest.TestCase):
+    def test_an_unrated_unit_is_shown_without_a_partial_ac_total(self):
+        from meridiana.core.model import model
+        from meridiana.gui.backend import plant_presenter
+
+        project = model.Project(name="Lab")
+        project.energy = {"inverters": [{"record": {"model": "DS3", "ac_power_max_va": 880}},
+                                        {"record": {"model": "Lab 6", "ac_power_nominal_w": 6000}}]}
+        state = summary.core.build(project, groups=[])
+        view = plant_presenter.present(state, project)
+        self.assertEqual(view["ratio"], "?")
+        self.assertFalse(view["offTarget"])
+        self.assertNotIn("kW AC", view["total"])
+        self.assertIn("DS3", view["totalTip"])
+        self.assertEqual([u["card"] for u in view["units"]], [True, True])
+        self.assertEqual(view["units"][1]["power"], "?")
+        figures = {r["key"]: r for r in summary.totals(project, {}, state, summary.Connected(state, project))}
+        self.assertEqual(figures["inverters"]["figure"], "?")
+        self.assertFalse(figures["ratio"]["figure"])
+
+    def test_incomplete_ac_rating_preserves_wired_inputs_and_dc_power(self):
+        from meridiana.gui.backend import plant_presenter
+
+        project = connected_fixture()
+        results, _, _ = jobs.layout_of(project)
+        before = summary.core.build(project, results)
+        previous = plant_presenter.present(before, project)
+        project.energy['inverters'].insert(0, {'record': {'model': 'DS3', 'ac_power_max_va': 880}})
+        state = summary.core.build(project, results)
+        view = plant_presenter.present(state, project)
+        self.assertEqual(sum(slot.used for slot in state.inputs.values()), 4)
+        self.assertEqual([slot.power_w for slot in state.inputs.values() if slot.used],
+                         [slot.power_w for slot in before.inputs.values() if slot.used])
+        self.assertEqual(view['units'][0]['lines'][1], previous['units'][0]['lines'][1])
+        self.assertEqual(view['ratio'], '?')
+        self.assertTrue(any(c.key == 'pac_missing' for c in state.checks[3]))
+
     def test_module_tip_identifies_wired_and_unwired_instances(self):
         _setup.qt_or_skip()
         from meridiana.app.session import ProjectSession
@@ -254,7 +290,9 @@ class Optimizers(unittest.TestCase):
         from meridiana.data import catalog
         from meridiana.core.energy import plant as core
         record = next(r for r in catalog.search('inverters', manufacturer='SolarEdge', limit=None) if r['model'] == 'SE50K')
+        from _fixtures import choose_60_cell_module
         project = connected_fixture()
+        choose_60_cell_module(project)
         results, keys, _laid = jobs.layout_of(project)
         refs = [f'{sfid}/{m.key}' for sfid, r in results.items() for m in r.modules]
         cls.pairs = refs[:40]

@@ -42,6 +42,22 @@ CURRENT, PHASING_OUT, DISCONTINUED, UNKNOWN = "current", "phasing_out", "discont
 LIFECYCLE_STATES = (CURRENT, PHASING_OUT, DISCONTINUED, UNKNOWN)
 
 
+EUROPE = "europe"
+# A catalogue search area, not evidence that the unit is sold or authorised in any country.
+_EUROPE_TAGS = frozenset("GLOBAL EMEA EU EUROPE AT BE BG CH CY CZ DE DK EE ES FI FR GB GR HR HU IE IS IT LI LT LU "
+                         "LV MT NL NO PL PT RO SE SI SK UK".split())
+
+
+def in_market(row, market):
+    """Match the manufacturer's market tags independently of the active regulatory profile."""
+    markets = row.get("markets") or []
+    if market != EUROPE:
+        return market in markets
+    if row.get("source") == "personal" or not markets:
+        return row.get("source") != "cec"
+    return any(tag.upper() in _EUROPE_TAGS for tag in markets if isinstance(tag, str))
+
+
 def _read(name: str) -> list:
     path = DATA / name
     if not path.exists():
@@ -169,7 +185,8 @@ def normalise_module(r: dict) -> dict | None:
         "cells": int(_num(r.get("cells")) or 0), "length": length / 1000.0 if length else None,
         "width": width / 1000.0 if width else None, "thickness_mm": _num(r.get("thickness_mm")),
         "weight_kg": _num(r.get("weight_kg")), "efficiency_pct": _num(r.get("efficiency_pct")),
-        "noct": _num(r.get("nmot_c", r.get("noct_c"))), "max_system_voltage_v": _num(r.get("max_system_voltage_v")),
+        "noct": _num(r.get("nmot_c")) or _num(r.get("noct_c")), "max_system_voltage_v": _num(r.get("max_system_voltage_v")),
+        **({"parallel_protection_source": r["parallel_protection_source"]} if r.get("parallel_protection_source") else {}),
         "max_series_fuse_a": _num(r.get("max_series_fuse_a")), "fire_rating": r.get("fire_rating"),
         "first_year_loss": _num(r.get("degradation_first_year_pct")),
         "yearly_loss": _num(r.get("degradation_annual_pct")), "power_classes_w": r.get("power_classes_w") or [],

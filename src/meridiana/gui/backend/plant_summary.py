@@ -113,7 +113,7 @@ def totals(project, results, state, connected):
                row(_('Connected'), amount(connected.modules, connected.watts)),
                row(pgettext('bar', 'Not connected'), amount(left, left_watts), tone='text' if left else 'muted', mark='warn' if left else ''),
                row(_('Strings'), number(len(state.strings) if state is not None else 0, 0))]
-    units = [u for u in state.units if u.entry >= 0 and u.spec.pac > 0] if state is not None else []
+    units = [u for u in state.units if u.entry >= 0] if state is not None else []
     used = sum(1 for slot in state.inputs.values() if slot.strings) if state is not None else 0
     inputs = sum(u.inputs for u in units)
     free = _('{used} used, {free} free').format(used=number(used, 0), free=number(max(0, inputs - used), 0))
@@ -121,8 +121,8 @@ def totals(project, results, state, connected):
         names = list(dict.fromkeys(f'{u.spec.manufacturer} {u.spec.model}'.strip() for u in units))
         which = f'{len(units)} × {names[0]}' if len(names) == 1 else \
             _('{n} inverters, {m} models').format(n=len(units), m=len(names))
-        ac = sum(u.spec.pac for u in units)
-        power = _('{kw} kW AC').format(kw=number(ac / 1000, 1))
+        ac = core.rated_power(units)
+        power = _('{kw} kW AC').format(kw=number(ac / 1000, 1)) if ac else _('to be checked')
         if ac > 0 and watts > 0:
             power += ' · ' + _('DC/AC {r}').format(r=number(watts / ac, 2))
         inverter = [row(_('Inverters'), which, strong=True), row(_('Power'), power),
@@ -144,7 +144,10 @@ def totals(project, results, state, connected):
                     modules, not_connected(left, left_watts) if left else '')]
     # the alarm only for a cut the figure shows: «0,0 %» is nothing wrong
     cut = f"{_('Energy cut')} {_('{pct} %').format(pct=number(loss, 1))}" if loss is not None and round(loss, 1) > 0 else ''
-    if units:
+    if units and not ac:
+        shown.append(figure('inverters', '?', '', which, inverter, power))
+        shown.append(figure('ratio', '', '', '', []))
+    elif units:
         shown.append(figure('inverters', number(ac / 1000, 1), unit_of(_('{kw} kW AC'), kw=''), which, inverter, cut))
         ratio = number(watts / ac, 2) if ac > 0 and watts > 0 else '0'
         shown.append(figure('ratio', ratio, unit_of(_('DC/AC {r}'), r=''), _('{used} of {total} inputs').format(

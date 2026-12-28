@@ -1,7 +1,7 @@
 {
   "format": 1,
   "group": "pillole-kit",
-  "upstream_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc",
+  "upstream_version": "947d4c97f6bf80c1dd512bfc72c04d8d5ecff981",
   "mappings": [
     [
       "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Pill.qml",
@@ -30,8 +30,8 @@
     {
       "source": "qt/template/src/sample_app/gui/casa/qml/Casa/Controls/Pill.qml",
       "target": "src/meridiana/gui/qml/Meridiana/Controls/Pill.qml",
-      "sha256": "ac6d4009c2b00bd44917660514d5bcee9e8bf8d13ade0e3955639f6387fe3597",
-      "baseline_version": "cec5cfa05ba5f277cb1128571f330a7d1e4748fc"
+      "sha256": "66a4695f9325198287f2d982d0b450b964894c7a36e933d2f6f1e1edf7a16b6c",
+      "baseline_version": "947d4c97f6bf80c1dd512bfc72c04d8d5ecff981"
     }
   ]
 }

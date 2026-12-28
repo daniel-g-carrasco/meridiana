@@ -72,6 +72,8 @@ _MIXING = {"no": "no: units of one and of two modules never in one string",
            "ok": "yes"}
 _PARTIAL = {"no": "no: every module under that inverter needs the optimizer",
             "conditions": "yes, with conditions", "not_stated": "not stated by the maker"}
+_WHOLE_MPPT = ("only whole MPPTs on the listed inverter models, with no selective placement within a string, "
+               "no long strings and no rapid shutdown")
 
 
 def fold(text: str) -> str:
@@ -103,24 +105,30 @@ def _passage(pid: str, topic: str, title: str, text: str, source: str, models=()
 
 def _family_passages(maker: str, fam: dict) -> list[dict]:
     name, fid, pattern = fam.get("name", fam["id"]), fam["id"], fam.get("optimizers", "")
+    # A question can name a whole family. Electrical checks still require an exact variant.
+    models = (maker, name.removeprefix(maker + " "))
     per = fam.get("modules_per_unit") or [1]
     out = [_passage(fid, "family", name,
                     f"{name}: {_FUNCTION.get(fam.get('function'), fam.get('function'))}; "
                     f"{' or '.join(str(p) for p in per)} module(s) per unit; {_SIZING.get(fam.get('sizing'), '')}.",
-                    f"{fam.get('datasheet', '')}; {RULES_FILE}", (maker,), (pattern,))]
+                    f"{fam.get('datasheet', '')}; {RULES_FILE}", models, (pattern,))]
     mixing = fam.get("mixing") or {}
     if mixing.get("state"):
         text = f"{name}, units of one and of two modules in one string: {_MIXING.get(mixing['state'], mixing['state'])}"
         if mixing.get("with"):
             text += f", with {mixing['with']} in the same string"
+        if documented := mixing.get("documented_isc_a"):
+            ratings = ", ".join(f"{current:g} A Isc" for current in documented)
+            text += f". Among the listed variants this is documented only for {ratings}"
         out.append(_passage(f"{fid}.mixing", "mixing", f"{name}: singles and doubles", text + ".",
-                            mixing.get("source") or RULES_FILE, (maker,), (pattern,)))
+                            mixing.get("source") or RULES_FILE, models, (pattern,)))
     partial = fam.get("partial") or {}
     if partial.get("state"):
-        text = f"{name}, partial installation (optimizers on some modules only): {_PARTIAL.get(partial['state'])}"
+        scope = _WHOLE_MPPT if partial.get("whole_mppt") else _PARTIAL.get(partial["state"])
+        text = f"{name}, partial installation (optimizers on some modules only): {scope}"
         text += f": {partial['rule']}" if partial.get("rule") else ""
         out.append(_passage(f"{fid}.partial", "partial", f"{name}: partial installation", text + ".",
-                            partial.get("source") or RULES_FILE, (maker,), (pattern,)))
+                            partial.get("source") or RULES_FILE, models, (pattern,)))
     par = fam.get("parallel") or {}
     if par:
         bits = ["strings in parallel of the same length" if par.get("same_length") else
@@ -132,19 +140,19 @@ def _family_passages(maker: str, fam: dict) -> list[dict]:
         level = f" (level {par.get('level', 'fail')})" if par.get("same_length") or par.get("max_strings_per_mppt") else ""
         out.append(_passage(f"{fid}.parallel", "parallel", f"{name}: strings in parallel",
                             f"{name}: {'; '.join(bits)}{level}.",
-                            par.get("source") or RULES_FILE, (maker,), (pattern,)))
+                            par.get("source") or RULES_FILE, models, (pattern,)))
     orient = fam.get("orientations") or {}
     if orient.get("state"):
         text = ("one string may run over several orientations" if orient["state"] == "free" else
                 "one orientation and tilt per string")
         out.append(_passage(f"{fid}.orientations", "orientations", f"{name}: orientations", f"{name}: {text}.",
-                            orient.get("source") or RULES_FILE, (maker,), (pattern,)))
+                            orient.get("source") or RULES_FILE, models, (pattern,)))
     power = fam.get("module_power") or {}
     if power:
         text = (f"{name}: the module's STC power at most {power.get('factor', 1.0):g} times the optimizer's rated input "
                 f"power{' per module' if power.get('per_module') else ''} (level {power.get('level', 'fail')})")
         out.append(_passage(f"{fid}.module_power", "module_power", f"{name}: module power", text + ".",
-                            power.get("source") or fam.get("datasheet", ""), (maker,), (pattern,)))
+                            power.get("source") or fam.get("datasheet", ""), models, (pattern,)))
     rows = fam.get("string_rules") or []
     if rows:
         said = []
@@ -161,7 +169,7 @@ def _family_passages(maker: str, fam: dict) -> list[dict]:
             said.append(piece)
         out.append(_passage(f"{fid}.strings", "strings", f"{name}: string rules by inverter",
                             f"{name}: " + "; ".join(said) + ".", fam.get("datasheet", "") or RULES_FILE,
-                            (maker,), (pattern,)))
+                            models, (pattern,)))
     return out
 
 
@@ -293,19 +301,21 @@ def _partial_in_the_program(data: dict, *, profile_id="it") -> list[dict]:
                       "tilt (a failure otherwise); the other modules without TS4 or with TS4-A-S",
         "huawei_merc": "note 8 of the datasheet wants a MERC on every module under the same inverter; the selective "
                        "optimization was asked to Huawei on 06/11/2026 and is to be confirmed: a warning, never proposed",
-        "sungrow_sp": "the datasheet does not say: a warning, ask Sungrow",
     }
     for maker, entry in data.items():
         if not isinstance(entry, dict):
             continue
         for fam in entry.get("families", []):
-            rule = rules.get(fam["id"])
+            partial = fam.get("partial") or {}
+            whole = partial.get("whole_mppt")
+            rule = _WHOLE_MPPT if whole else rules.get(fam["id"])
             if rule is None:
                 continue
-            source = optimizer_strings.PARTIAL_SOURCES.get(fam["id"]) or (fam.get("partial") or {}).get("source", "")
+            source = optimizer_strings.PARTIAL_SOURCES.get(fam["id"]) or partial.get("source", "")
+            check = "deployment_checks" if whole else "partial_checks"
             out.append(_passage(f"{fam['id']}.partial.program", "partial", f"{fam.get('name', fam['id'])}: partial "
                                 "installation in Meridiana's checks", f"{fam.get('name', fam['id'])}: {rule}.",
-                                f"{source}; core/energy/optimizer_strings.partial_checks", (maker,),
+                                f"{source}; core/energy/optimizer_strings.{check}", (maker,),
                                 (fam.get("optimizers", ""),)))
     out += registry.get(profile_id).partial_passages()
     return out
@@ -429,6 +439,8 @@ def _record(kind: str, model: str) -> dict | None:
     want = fold(model).replace(" ", "")
     found = catalog.search(kind, model, limit=40)
     exact = [r for r in found if fold(r.get("model", "")).replace(" ", "") == want]
+    if kind == "optimizers" and not exact and len(found) > 1:
+        return None
     return (exact or found or [None])[0]
 
 
@@ -493,7 +505,10 @@ def advise(inverter: str = "", optimizer: str = "", module_w: float | None = Non
                        f"[{se.SINGLE}]")
     elif optimizer:
         rec = _record("optimizers", optimizer)
-        fam = catalog_rules.family(rec) if rec else None
+        if rec is None:
+            out["note"] = "Select the exact optimizer variant to check its ratings."
+            return out
+        fam = catalog_rules.family(rec)
         if fam is not None:
             out["family"] = fam.name
             if inv_rec is not None:
@@ -501,7 +516,7 @@ def advise(inverter: str = "", optimizer: str = "", module_w: float | None = Non
                 out["string_rule"] = {"state": rule.state, "optimizers_min": rule.minimum,
                                       "optimizers_max": rule.maximum, "p_string_w": rule.p_string_w,
                                       "consult_maker": rule.consult, "why": rule.why, "source": rule.source}
-            if module_w and rec:
+            if module_w:
                 factor = float((fam.raw.get("module_power") or {}).get("factor") or 1.0)
                 rated = float(rec.get("rated_input_power_w") or 0)
                 per = 2 if (fam.raw.get("module_power") or {}).get("per_module") else 1

@@ -42,7 +42,18 @@ def check_later_fields(actual, bank, lang):
     """Check later decisions at their exact paths, then restore the original shape for parity."""
     changes = json.loads((REFERENCE.parent / "calcoli-successivi.json").read_text(encoding="utf-8"))
     delta = []
-    for change in changes.get(f"{bank}-{lang}", []):
+    decisions = changes.get(f"{bank}-{lang}", [])
+    if bank == "pipeline":
+        # These fixtures have neither a rated-power window nor a product-specific fuse rule.
+        inverter = ("plant/units/0/spec", "sim/parts/inverter")
+        modules = ("arrays/0/module", "per_array/0/a/module")
+        decisions.extend([
+            {"paths": [f"/{case}/result/{path}/full_power_{bound}" for case in actual
+                       for path in inverter for bound in ("min", "max")], "expected": None},
+            {"paths": [f"/{case}/result/sim/parts/{path}/parallel_protection_source"
+                       for case in actual for path in modules], "expected": ""},
+        ])
+    for change in decisions:
         for pointer in change["paths"]:
             parent = actual
             parts = pointer.split("/")[1:]
@@ -107,6 +118,28 @@ def check_new_economics(actual, historical, vectors, lang, *, pipeline):
 def revised_document(frozen, data):
     revised = document(data, {}, compact=frozen["compact_lists"])
     return {**frozen, **{key: revised[key] for key in ("data", "sha256", "source_fields")}}
+
+
+def later_catalogue_reference(frozen, bank):
+    """Apply the reviewed optimizer changes to the immutable bank, independently of the live catalogue."""
+    updates = json.loads((REFERENCE.parent / "cataloghi-successivi.json").read_text(encoding="utf-8"))
+    sources = {pid: group["source"] for group in updates["sources"] for pid in group["passages"]}
+    data = copy.deepcopy(frozen["data"])
+    if bank == "electrical":
+        data["market"][2]["rules"][1]["source"] = sources["huawei_sun2000_p"]
+    else:
+        rows = data["passages"]
+        titles = {r["id"]: r["title"] for r in rows if r["topic"] == "family"}
+        for row in rows:
+            pid = row["id"]
+            family = pid.partition(".")[0]
+            if family in titles and not pid.endswith(".partial.program"):
+                maker, = row["models"]
+                row["models"].append(titles[family].removeprefix(maker + " "))
+            row["patterns"] = [updates["patterns"].get(p, p) for p in row["patterns"]]
+            row["source"] = sources.get(pid, row["source"])
+            row["text"] = updates["texts"].get(pid, row["text"])
+    return revised_document(frozen, data)
 
 
 def later_interface_reference(frozen, lang):
@@ -244,6 +277,8 @@ def check_bank(bank, lang):
             expected = unpack(path.read_bytes())
             if bank == "interface":
                 expected = later_interface_reference(expected, lang)
+            if bank in ("electrical", "interface"):
+                expected = later_catalogue_reference(expected, bank)
             if bank in ("pdf", "reports_geometry"):
                 expected = later_report_reference(expected, bank, lang)
             if bank in ("electrical", "interface", "layouts", "reports_geometry", "rules"):

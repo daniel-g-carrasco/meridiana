@@ -37,16 +37,20 @@ def figures(s):
     return dict(voc=number(v.uoc, 1) if v.uoc else '–', vmpp=vmpp, isc=current, bars=bars)
 
 
+def _ac_kw(unit):
+    return number(unit.spec.pac / 1000, 1) if unit.spec.pac or unit.entry < 0 else '?'
+
+
 def unit_lines(state, unit):
     """The same three observations as the Widgets card, from the checked plant."""
     spec = unit.spec
     model = f'{spec.manufacturer} {spec.model}'.strip()
     if unit.fixed is not None:
         what = _('{model} · {kw} kW · strings at {v} V, with power optimizers').format(
-            model=model, kw=number(spec.pac/1000, 1), v=number(unit.fixed.v_string, 0))
+            model=model, kw=_ac_kw(unit), v=number(unit.fixed.v_string, 0))
     else:
         what = _('{model} · {kw} kW · {n} MPPT').format(
-            model=model, kw=number(spec.pac/1000, 1), n=int(spec.mppt_count or 1))
+            model=model, kw=_ac_kw(unit), n=int(spec.mppt_count or 1))
     if unit.name == model:
         what = what.removeprefix(model + ' · ')
     runs = [s for s in state.strings if s.inverter == unit.number and s.modules]
@@ -88,12 +92,13 @@ def summary(state):
 
 def totals(state):
     """The inverters in a line, at the head of the Inverter section (ui/plant_page.plant_totals)."""
-    units = [u for u in state.units if u.entry >= 0 and u.spec.pac > 0]
+    units = [u for u in state.units if u.entry >= 0]
     if not units:
         return _('No inverter chosen: Meridiana sizes one by itself for the checks.')
-    ac = sum(u.spec.pac for u in units)
+    ac = plant.rated_power(units)
     parts = [ngettext('{n} inverter', '{n} inverters', len(units)).format(n=len(units)),
-             _('{kw} kW AC').format(kw=number(ac / 1000, 1)), _('{kwp} kWp').format(kwp=number(state.p_stc_w / 1000, 1))]
+             _('{kw} kW AC').format(kw=number(ac / 1000, 1)) if ac else _('to be checked'),
+             _('{kwp} kWp').format(kwp=number(state.p_stc_w / 1000, 1))]
     if ac > 0 and state.p_stc_w > 0:
         parts.append(_('DC/AC {r}').format(r=number(state.p_stc_w / ac, 2)))
     return ' · '.join(parts)
@@ -121,7 +126,7 @@ def working_summary(state, unit):
     text = ngettext('{n} string', '{n} strings', count).format(n=count)
     if power:
         text += ' · ' + _('{kwp} kWp').format(kwp=number(power / 1000, 1))
-    tip = _('{name}: {kw} kW AC').format(name=unit.name, kw=number(unit.spec.pac / 1000, 1))
+    tip = _('{name}: {kw} kW AC').format(name=unit.name, kw=_ac_kw(unit))
     if unit.spec.imax_total is not None:
         tip += '\n' + _('Shared inverter DC current limit: {a} A').format(a=number(unit.spec.imax_total, 1))
     return text, tip
@@ -136,7 +141,7 @@ def unit_facts(state, unit):
     spec = unit.spec
     model = f'{spec.manufacturer} {spec.model}'.strip()
     facts = [dict(label=_('Model'), value=model)] if model and model != unit.name else []
-    facts.append(dict(label=_('AC power'), value=_('{kw} kW').format(kw=number(spec.pac / 1000, 1))))
+    facts.append(dict(label=_('AC power'), value=_('{kw} kW').format(kw=_ac_kw(unit))))
     if unit.fixed is not None:
         facts.append(dict(label=_('DC voltage'), value=_('{v} V').format(v=number(unit.fixed.v_string, 0))))
     else:
@@ -246,7 +251,7 @@ def draft_words(state, target, modules, colour):
 
 def present(state, project):
     units, strings, inputs = [], [], []
-    entries = project.energy.get('inverters', [])
+    entries = system.inverter_entries(project.energy)
     names = plant.state_names()
     for unit in state.units:
         power = sum(slot.power_w for (n, _k), slot in state.inputs.items() if n == unit.number)
@@ -259,13 +264,13 @@ def present(state, project):
         levels += [s.state for s in owned]
         level = next((v for v in ('fail', 'warn', 'check', 'ok') if v in levels), 'info')
         units.append(dict(number=unit.number, entry=unit.entry, name=unit.name,
-                          label=f'{plant.unit_label(unit)} · {unit.name}', card=unit.entry >= 0 and unit.spec.pac > 0,
+                          label=f'{plant.unit_label(unit)} · {unit.name}', card=unit.entry >= 0,
                           tip='\n'.join(x for x in (unit.name, *lines) if x),
                           accessible=_('Inverter {n}, {name}: {what}; {strings}').format(
                               n=unit.number, name=unit.name, what=lines[0], strings=lines[1]),
                           summary=beside, summaryTip=beside_tip,
                           model=f'{unit.spec.manufacturer} {unit.spec.model}'.strip(),
-                          power=number(unit.spec.pac / 1000, 1), inputs=unit.inputs,
+                          power=_ac_kw(unit), inputs=unit.inputs,
                           lines=lines, facts=unit_facts(state, unit),
                           strings=len(owned), usedInputs=len({s.mppt for s in owned}), level=level,
                           modules=sum(len(s.modules) for s in owned),
@@ -310,9 +315,11 @@ def present(state, project):
                                power=number(slot.power_w / 1000, 2) if slot else '0',
                                checks=checks(slot.plan) if slot else []))
     ratio, loss = plant.dcac(state)
+    known = bool(plant.rated_power(state.units))
     return dict(units=units, strings=strings, inputs=inputs, total=totals(state), totalTip=system.describe(project.energy),
                 summary=summary(state), conditionsText=conditions(state), left=len(state.left),
-                ratio=number(ratio, 2), offTarget=bool(entries) and sizing.off_target(ratio, system.wanted_ratio(project.energy)),
+                ratio=number(ratio, 2) if known else '?',
+                offTarget=known and bool(entries) and sizing.off_target(ratio, system.wanted_ratio(project.energy)),
                 clipping=number(loss, 1) + ' %' if loss is not None else '', clippingPct=loss,
                 notes=list(state.notes), corrections=list(state.corrections),
                 siteMinimum=state.t_min,

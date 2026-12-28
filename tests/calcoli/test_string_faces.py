@@ -91,7 +91,11 @@ class TheProposal(unittest.TestCase):
         self.assertEqual(s.state, "check")
 
     def test_with_optimizers_the_string_goes_on_over_the_other_face_by_itself_with_a_warning(self):
-        out = self.propose(capannone(5.4, P2))
+        from _fixtures import choose_60_cell_module
+        p = capannone(5.4, P2)
+        self.assertFalse(self.propose(p).strings)  # minimum cannot be assumed on an unspecified module
+        choose_60_cell_module(p)
+        out = self.propose(p)
         (s,) = out.strings
         self.assertEqual(len(s.modules), 6)
         (c,) = out.crossings

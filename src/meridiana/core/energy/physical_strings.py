@@ -12,9 +12,6 @@ def missing_check(profile_id, data):
 
 def declared_optimizer_checks(module, optimizer, checks, profile_id):
     """Keep comparisons whose two operands are declared; unknown limits are not zero limits."""
-    from meridiana.core.rules import registry
-    if registry.get(profile_id).electrical().voc_fallback is not None:
-        return checks
     declared = getattr(module, 'declared_inputs', None)
     def given(key): return declared is None or key in declared
     known = {
@@ -24,13 +21,19 @@ def declared_optimizer_checks(module, optimizer, checks, profile_id):
         'imp': given('imp') and bool(optimizer.i_in_max or optimizer.i_out_max),
     }
     kept = [check for check in checks if known.get(check.key.split('_', 1)[-1], True)]
-    if not all(known.values()):
-        kept.append(missing_check(profile_id, _('module or optimizer declared ratings')))
+    if not all(known.values()) or not optimizer.ratings_known:
+        from meridiana.core.rules import registry
+        from .stringing import Check
+        label = _('module or optimizer declared ratings')
+        if registry.get(profile_id).electrical().voc_fallback is None:
+            kept.append(missing_check(profile_id, label))
+        else:
+            kept.append(Check('opt_missing', label, False, _('to be checked'), 'warn'))
     return kept
 
 
 def manual_plan(module, inverter, n_series, strings_per_mppt, t_min, t_cell_max, ki, t_cell_cold, policy, profile):
-    from .stringing import StringPlan, Check, vmp_at
+    from .stringing import StringPlan, Check, product_limits, vmp_at
     out = StringPlan(n_series, list(strings_per_mppt), record=Record(policy.text('title')),
                      power_w=n_series * sum(strings_per_mppt) * module.pmax)
     missing = []
@@ -102,5 +105,6 @@ def manual_plan(module, inverter, n_series, strings_per_mppt, t_min, t_cell_max,
     if missing:
         out.checks.append(Check('generic_missing_data', _('Missing declared electrical data'), False,
                                 profile.text('missing_data').format(data=', '.join(missing)), 'info'))
+    product_limits(out, module, inverter, isc)
     out.checks.append(Check('generic_scope', policy.text('scope'), False, policy.text('scope'), 'info'))
     return out

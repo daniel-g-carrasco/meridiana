@@ -50,17 +50,16 @@ class TheFamilies(unittest.TestCase):
                 for row in fam.raw.get("string_rules", []):
                     self.assertTrue(row.get("source"), (fam.id, row["inverters"]))
 
-    def test_the_sungrow_sp600s_goes_with_the_inverters_its_v8_sheet_names(self):
-        # SP600S V8 p. 1: SG5.0-20RT-P2 without the «consult Sungrow», the RS and CX-P2 with it; SG10RT (no P2) not named
+    def test_sp600s_ver112_requires_consultation_also_for_rt_p2(self):
         fam = rules.family({"manufacturer": "Sungrow", "model": "SP600S"})
-        self.assertEqual(rules.string_rule(fam, {"manufacturer": "Sungrow", "model": "SG10RT-P2"}).consult, False)
-        self.assertTrue(rules.string_rule(fam, {"manufacturer": "Sungrow", "model": "SG50CX-P2"}).consult)
-        self.assertEqual(rules.string_rule(fam, {"manufacturer": "Sungrow", "model": "SG10RT"}).state, rules.NO)
+        for model in ("SG10RT-P2", "SG50CX-P2"):
+            self.assertTrue(rules.string_rule(fam, {"manufacturer": "Sungrow", "model": model}).consult)
+        self.assertEqual(rules.string_rule(fam, {"manufacturer": "Sungrow", "model": "SG10RT"}).state, rules.UNKNOWN)
 
-    def test_the_small_huawei_optimizers_are_not_for_the_100ktl_m2(self):
+    def test_the_small_huawei_optimizers_are_unconfirmed_for_the_100ktl_m2(self):
         # SUN2000-450W-P2/600W-P IT 06/02/2023 p. 1: «SUN2000-12/15/17/20KTL-M2», not the commercial 100KTL-M2
         fam = rules.family({"manufacturer": "Huawei", "model": "SUN2000-450W-P2"})
-        self.assertEqual(rules.string_rule(fam, {"manufacturer": "Huawei", "model": "SUN2000-100KTL-M2"}).state, rules.NO)
+        self.assertEqual(rules.string_rule(fam, {"manufacturer": "Huawei", "model": "SUN2000-100KTL-M2"}).state, rules.UNKNOWN)
         self.assertEqual(rules.string_rule(fam, {"manufacturer": "Huawei", "model": "SUN2000-20KTL-M2"}).maximum, 35)
 
 
@@ -71,7 +70,7 @@ class Huawei(unittest.TestCase):
         ok = checks(s, module(), 22)                                  # 22 x 450 = 9.9 kW
         self.assertEqual((ok["mlpe_count"].level, ok["mlpe_string_power"].level), ("ok", "ok"))
         self.assertIn("06/02/2023, p. 1", ok["mlpe_count"].source)
-        short = checks(s, module(), 5)                                # «Nro minimo di ottimizzatori per stringa» 6
+        short = checks(s, module(cells=60), 5)                                # «Nro minimo di ottimizzatori per stringa» 6
         self.assertEqual(short["mlpe_count"].level, "fail")
         over = checks(s, module(), 24)                                # 10.8 kW: allowed with losses, by hand
         self.assertEqual(over["mlpe_string_power"].level, "warn")
@@ -79,7 +78,7 @@ class Huawei(unittest.TestCase):
 
     def test_a_long_string_replaces_the_inverters_voltage_and_its_energy_is_modelled(self):
         s = setup("SUN2000-450W-P2", "Huawei", "SUN2000-10KTL-M1")
-        m = module(pmax=400, voc=49.0, vmp=41.0)
+        m = module(pmax=400, voc=49.0, vmp=41.0, cells=60)
         self.assertEqual(mlpe.length_range(s, m, T_MIN, (5, 20)), (6, 25))  # 10,000 W / 400 W = 25 (guide DE p. 9)
         from meridiana.core.energy import stringing
         spec = plant.InverterSpec.from_record(record("inverters", "Huawei", "SUN2000-10KTL-M1"), count=1)
@@ -130,14 +129,19 @@ class Huawei(unittest.TestCase):
         found, _settled = mlpe.input_checks(s, [40, 40], [((15.0, 0.0),), ((15.0, 0.0),)])
         self.assertEqual({c.key: c.level for c in found}["mlpe_parallel"], "fail")    # guide DE p. 7
         (spread,) = mlpe.unit_checks("Inverter 1", s, [20000.0, 17000.0])
-        self.assertEqual(spread.level, "warn")                                           # note 10: 2 kW
+        self.assertTrue(plant.blocks_proposal(spread))
+        (limit,) = mlpe.unit_checks("Inverter 1", s, [12000, 10000])
+        self.assertTrue(limit.ok)
+        self.assertFalse(plant.blocks_proposal(limit))
+        self.assertFalse(spread.ok)
+        self.assertEqual(spread.level, "fail")                                           # note 10: 2 kW
         self.assertEqual(mlpe.unit_checks("Inverter 1", s, [20000.0, 18500.0])[0].level, "ok")
 
     def test_huawei_parallel_strings_of_the_same_length_even_fully_optimized(self):
         s = setup("SUN2000-450W-P2", "Huawei", "SUN2000-20K-MB0")
         found, _settled = mlpe.input_checks(s, [16, 15], [((15.0, 0.0),), ((15.0, 0.0),)])
         self.assertEqual({c.key: c.level for c in found}["mlpe_lengths"], "fail")     # guide FR p. 11
-        self.assertEqual(checks(s, module(), 16)["mlpe_rules"].level, "warn")        # MB0: limits not printed
+        self.assertEqual(checks(s, module(), 16)["mlpe_count"].level, "ok")          # EN 01-202411 p. 2
 
     def test_huawei_optimizers_on_another_makers_inverter_are_refused(self):
         s = setup("MERC-1100W-P", "Huawei", "STP 20-50", inverter_maker="SMA")
@@ -151,11 +155,12 @@ class Sungrow(unittest.TestCase):
         self.assertEqual(checks(s, module(), 10)["mlpe_rules"].level, "warn")              # «consult Sungrow»
         self.assertEqual(checks(s, module(pmax=630), 10)["mlpe_power"].level, "ok")      # 600 W + 5 %
         self.assertEqual(checks(s, module(pmax=640), 10)["mlpe_power"].level, "warn")    # note **: DC/AC above 1.2
-        self.assertEqual(mlpe.length_range(s, module(), T_MIN, (3, 11)), (3, 11))         # as without optimizers
+        self.assertEqual(mlpe.length_range(s, module(), T_MIN, (3, 11)), (4, 11))         # Ver112 p. 9
 
     def test_sp600s_on_an_inverter_its_sheet_does_not_name(self):
         s = setup("SP600S", "Sungrow", "SG10RT")
-        self.assertEqual(checks(s, module(), 10)["mlpe_inverter"].level, "fail")
+        self.assertEqual(checks(s, module(), 10)["mlpe_rules"].level, "warn")
+        self.assertEqual(mlpe.length_range(s, module(), T_MIN, (3, 11)), (0, 0))
 
 
 class Tigo(unittest.TestCase):
@@ -180,16 +185,19 @@ class Tigo(unittest.TestCase):
         found, settled = mlpe.input_checks(s, [16, 13], [((15.0, 0.0),), ((15.0, 0.0),)])
         self.assertFalse(settled)
         self.assertEqual({c.key: c.level for c in found}["mlpe_lengths"], "fail")
-        self.assertEqual(checks(s, module(), 16)["mlpe_rules"].level, "info")     # as without optimizers (FAQ)
+        self.assertEqual(checks(s, module(), 16)["mlpe_rules"].level, "warn")     # as without optimizers (FAQ)
         self.assertNotIn("mlpe_energy", checks(s, module(), 16))                   # it does not optimize
 
     def test_ts4_2f_with_single_modules_on_ts4_f_in_the_same_string(self):
-        s = setup("TS4-A-2F (versione 20 A Isc)", "Tigo", "STP 20-50", inverter_maker="SMA")
+        s = setup("TS4-A-2F (versione 25 A Isc)", "Tigo", "STP 20-50", inverter_maker="SMA")
         self.assertEqual(s.per, 2)
         mixed = checks(s, module(), 19)                                        # 9 TS4-A-2F and one TS4-A-F
         self.assertEqual(mixed["mlpe_mixed"].level, "ok")
         self.assertIn("002-00157-00 Rev. 1.3 (08/10/2025), p. 2", mixed["mlpe_mixed"].source)
         self.assertTrue(mlpe.length_allowed(s, 19))
+        s = setup("TS4-A-2F (versione 20 A Isc)", "Tigo", "STP 20-50", inverter_maker="SMA")
+        self.assertFalse(mlpe.length_allowed(s, 19))
+        self.assertEqual(checks(s, module(), 19)["mlpe_mixed"].level, "warn")
         self.assertEqual(checks(s, module(pmax=520), 18)["mlpe_power"].level, "fail")   # 500 W an input (20 A)
 
 
@@ -235,6 +243,31 @@ def project(maker: str, inverter: str, optimizer_maker: str, optimizer: str, per
 
 
 class SmallProjects(unittest.TestCase):
+    def test_sungrow_partial_is_checked_across_all_strings_on_the_mppt(self):
+        placed = grid(2, 10)
+        group = plant.Group("s1.0", "s1", "s1", module(), placed)
+        keys = [f"s1/{pm.key}" for pm in placed]
+        for mppt, level in ((2, "warn"), (1, "fail")):
+            runs = [{"inverter": 1, "mppt": 1, "modules": keys[:10]},
+                    {"inverter": 1, "mppt": mppt, "modules": keys[10:]}]
+            p = project("Sungrow", "SG15RT-P2", "Sungrow", "SP600S",
+                        strings={"auto": False, "runs": runs, "optimized": keys[:10]})
+            out = plant.build(p, groups=[group])
+            self.assertEqual({c.key: c.level for c in out.checks[1]}["mlpe_partial_mppt"], level)
+
+    def test_saved_solaredge_on_sungrow_cannot_be_proposed(self):
+        g = plant.Group("s1.0", "s1", "s1", module(pmax=400), grid(1, 12))
+        p = project("Sungrow", "SH15T", "SolarEdge", "P800p")
+        out = plant.build(p, groups=[g])
+        self.assertIn("mlpe_rules", [c.key for c in out.checks[1] if c.level == "fail"])
+        self.assertTrue(plant.proposal_error(out))
+
+    def test_unlisted_tigo_variant_is_not_a_plain_inverter(self):
+        g = plant.Group("s1.0", "s1", "s1", module(), grid(1, 16))
+        p = project("SMA", "STP 20-50", "Tigo", "TS4-A-2F (versione 15 A Isc)")
+        out = plant.build(p, groups=[g])
+        self.assertEqual({c.key: c.level for c in out.checks[1]}["mlpe_rules"], "warn")
+
     def test_a_huawei_roof_with_sun2000_p_in_strings_of_22(self):
         # 44 x 450 W on a SUN2000-10KTL-M1 with SUN2000-450W-P2: at most 10 kW a string (22 modules), one an MPPT
         g = plant.Group("s1.0", "s1", "s1", module(), grid(2, 22))
@@ -270,9 +303,9 @@ class SmallProjects(unittest.TestCase):
                          sorted(len(s.modules) for s in without.strings))      # Tigo's FAQ of 17/01/2025
         for s in with_tigo.strings:
             levels = {c.key: c.level for c in s.plan.checks}
-            self.assertEqual(levels["mlpe_rules"], "info")
+            self.assertEqual(levels["mlpe_rules"], "warn")
             self.assertNotIn("mlpe_energy", levels)
-            self.assertEqual(s.state, "ok", s.why)
+            self.assertEqual(s.state, "check", s.why)
 
     def test_a_tigo_string_by_hand_across_two_orientations_with_ts4_o(self):
         east, west = grid(1, 8, azimuth=-90.0), grid(1, 8, azimuth=90.0)
@@ -281,7 +314,8 @@ class SmallProjects(unittest.TestCase):
         by_hand = {"auto": False, "runs": [{"inverter": 1, "mppt": 1, "modules": keys}]}
         out = plant.build(project("SMA", "STP 20-50", "Tigo", "TS4-A-O", strings=by_hand), groups=groups)
         (s,) = out.strings
-        self.assertEqual(s.state, "ok", s.why)                  # TS4-O on every module (orientations article, point 3)
+        self.assertEqual(s.state, "check", s.why)
+        self.assertTrue(plant.acceptable(s))  # TS4-O on every module (orientations article, point 3)
         out = plant.build(project("SMA", "STP 20-50", "Tigo", "TS4-A-S", strings=by_hand), groups=groups)
         self.assertNotEqual(out.strings[0].state, "ok")          # TS4-S does not optimize: one orientation
 

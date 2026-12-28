@@ -225,18 +225,18 @@ def wanted_ratio(energy: dict | None) -> float:
 
 
 def inverters_of(project, p_stc_w: float) -> list[InverterSpec]:
-    """One InverterSpec for each inverter chosen, with its count, in the order of the list; without one that has
-    a nominal power, one sized at the DC/AC ratio of the project (said to be such)."""
+    """Preserve the order and identity of selected units. Only an empty list requests sizing."""
     e = project.energy or {}
-    out = [inv for item in inverter_entries(e)
-           if (inv := InverterSpec.from_record(item["record"], count=item["count"])).pac > 0]
+    out = [InverterSpec.from_record(item["record"], count=item["count"]) for item in inverter_entries(e)]
     return out or [InverterSpec.sized_for(p_stc_w, wanted_ratio(e))]
 
 
-def combined(inverters: list[InverterSpec]) -> InverterSpec:
+def combined(inverters: list[InverterSpec]) -> InverterSpec | None:
     """The inverters as one for the AC side of the year (simulate): the nominal powers added, the efficiency
     weighted by them, the count of every unit; one model alone is itself. The year with an inverter for each
     input is task 18d (step 3): until then the clipping is on the sum."""
+    if any(not inv.pac for inv in inverters):
+        return None  # a partial sum would misrepresent a mixed fleet
     if len(inverters) == 1:
         return inverters[0]
     from .pedigree import Source
@@ -262,7 +262,9 @@ def describe(energy: dict | None) -> str:
     parts, total = [], 0.0
     for e in entries:
         rec = e["record"]
-        kw = float(rec.get("ac_power_nominal_w") or rec.get("pac") or 0.0) / 1000.0
+        kw = InverterSpec.nominal_w(rec) / 1000.0
+        if not kw:
+            return InverterSpec.missing_power(rec.get("model", ""))
         total += kw * e["count"]
         name = e["name"] or f"{rec.get('manufacturer', '')} {rec.get('model', '')}".strip()
         parts.append(f"{e['count']} x {name}")
@@ -271,7 +273,7 @@ def describe(energy: dict | None) -> str:
 
 def sized_count(p_stc_w: float, ratio: float, record: dict) -> int:
     """How many inverters of `record`, all alike, give the DC/AC ratio asked or a little less (at least one)."""
-    pac = float(record.get("ac_power_nominal_w") or record.get("pac") or 0.0)
+    pac = InverterSpec.nominal_w(record)
     if pac <= 0 or p_stc_w <= 0:
         return 1
     return max(1, math.ceil(p_stc_w / max(0.1, ratio) / pac - 1e-9))

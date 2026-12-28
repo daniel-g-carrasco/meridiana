@@ -637,8 +637,9 @@ class PlantBackend(QObject):
             else:
                 p.energy.pop('inverters', None)
             s = p.energy.get('strings') or {}
+            runs = core.renumber(s.get('runs') or [], before, core.unit_keys(p.energy), moved, subfields=p.subfields)
             if s.get('runs'):
-                p.energy['strings'] = {**s, 'runs': core.renumber(s['runs'], before, core.unit_keys(p.energy), moved)}
+                p.energy['strings'] = {**s, 'runs': runs}
         return self.session.edit(text, put)
 
     @Slot('QVariantMap')
@@ -652,16 +653,16 @@ class PlantBackend(QObject):
                 entries.append(dict(record=rec, count=1, name=''))
         self._entries(_('Add an inverter from the catalogue'), add)
 
-    def _put_units(self, text, entries, mapping=None, runs=None):
+    def _put_units(self, text, entries, mapping=None):
         def put(p):
             p.energy.pop('inverter', None)
             p.energy.pop('inverter_count', None)
             p.energy['inverters'] = entries
             s = dict(p.energy.get('strings') or {})
-            if runs is not None:
-                p.energy['strings'] = core.touched(s, runs)
-            elif mapping and s.get('runs'):
-                p.energy['strings'] = {**s, 'runs': core.renumber_runs(s['runs'], mapping)}
+            if mapping:
+                core.remap_targets(p.subfields, mapping)
+                if s.get('runs'):
+                    p.energy['strings'] = {**s, 'runs': core.renumber_runs(s['runs'], mapping)}
         self.session.edit(text, put)
 
     @Slot(int, str)
@@ -682,7 +683,7 @@ class PlantBackend(QObject):
         entries, runs = core.remove_unit(self.session.project.energy, self.runs(), unit, strings)
         if entries is not None:
             text = _('Delete inverter {n} and its strings') if strings else _('Take inverter {n} out')
-            self._put_units(text.format(n=unit), entries, runs=runs)
+            self.session.edit(text.format(n=unit), lambda p: core.apply_removal(p, unit, entries, runs))
 
     @Slot(int)
     def emptyUnit(self, unit):
@@ -815,11 +816,7 @@ class PlantBackend(QObject):
         def put(p):
             sf = next((s for s in p.subfields if s.id == sfid), None)
             if sf is not None:
-                for key, value in (('inverter', inverter), ('mppt', mppt if inverter else 0)):
-                    if value:
-                        sf.params[key] = int(value)
-                    else:
-                        sf.params.pop(key, None)
+                core.assign_target(sf, inverter, mppt)
         self.session.edit(_("Send a sub-field's strings to an inverter"), put)
 
     @Slot(str, 'QVariant')

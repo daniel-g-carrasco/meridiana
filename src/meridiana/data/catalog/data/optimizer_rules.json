@@ -38,7 +38,11 @@
    }
   },
   "commercial_p": {
-   "source": "DS-000012-ENG, 29/12/2022, not read again on 05/11/2026",
+   "grid_columns": {
+    "three_phase_400": {"SE16K": "SE16K", "SE17K": "SE17K", "SE25K": "SE25K", "SE27.6K": "SE27.6K", "SE30K": "SE30K", "SE33.3K": "SE33.3K"},
+    "three_phase_480": {"SE33.3K": "SE40K", "SE40K": "SE40K"}
+   },
+   "source": "DS-000012-ENG, 29/12/2022, p. 3",
    "table": {
     "SE16K": [14, 27, 30, 60, 13500.0, 15750.0, 18500.0, 2],
     "SE17K": [14, 27, 30, 60, 13500.0, 15750.0, 18500.0, 2],
@@ -82,7 +86,7 @@
    }
   },
   "residential_p": {
-   "source": "DS-000047-ITA, 15/02/2022, p. 2, not read again on 05/11/2026",
+   "source": "DS-000047-ITA, 15/02/2022, p. 2",
    "long": ["P370", "P401", "P500"],
    "table": {
     "single_phase": [
@@ -121,13 +125,13 @@
   },
   "groups": [
    {
-    "optimizers": "^(S440|S500|S500B|S650B|P401|P505)$",
+    "optimizers": "^(S440|S500|S500B|S650B|P370|P401|P404|P500|P505|P601)$",
     "inverters": "^SE\\d",
     "state": "by_table",
     "modules_per_unit": 1
    },
    {
-    "optimizers": "^(S1000|S1200|S1400|P850|P950|P1100)$",
+    "optimizers": "^(S1000|S1200|S1400|P800[Pp]|P850|P950|P1100)$",
     "inverters": "^SE\\d",
     "state": "by_table",
     "modules_per_unit": 2
@@ -271,7 +275,7 @@
     },
     "id": "solaredge_p_com",
     "name": "SolarEdge P800p, P850, P950, P1100",
-    "optimizers": "^(P800P|P850|P950|P1100)$",
+    "optimizers": "^(P800[Pp]|P850|P950|P1100)$",
     "modules_per_unit": [1, 2],
     "datasheet": "SolarEdge DS-000012-ENG (29/12/2022), p. 3",
     "mixing": {
@@ -292,11 +296,11 @@
     "function": "optimizer",
     "sizing": "long_string",
     "modules_per_unit": [1],
-    "datasheet": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1",
+    "datasheet": "Huawei SUN2000-450W-P2/600W-P, EN 01-202411, p. 2 e IT 06/02/2023 p. 1",
     "module_power": {
-     "factor": 1.05,
+     "factor": 1.0,
      "level": "fail",
-     "source": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1, nota 1: «non deve superare di 1.05 volte la potenza nominale»"
+     "source": "Huawei SUN2000-450W-P2/600W-P, EN 01-202411, p. 2, nota 1: limite STC nominale, tolleranza di produzione +5% separata"
     },
     "imp_over": {
      "level": "warn",
@@ -330,20 +334,22 @@
     "energy": "modelled",
     "string_rules": [
      {
-      "inverters": "^SUN2000-[\\d.]+KTL-L1$",
+      "inverters": "^SUN2000-(2|3|3\\.68|4|4\\.6|5|6)KTL-L1$",
       "state": "ok",
       "min": 4,
       "max": 25,
       "p_string_w": 6000.0,
-      "source": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1"
+      "source": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1, nota 6",
+      "minimum_cells": 60
      },
      {
-      "inverters": "^SUN2000-[\\d.]+KTL-M1$",
+      "inverters": "^SUN2000-(3|4|5|6|8|10)KTL-M1$",
       "state": "ok",
       "min": 6,
       "max": 35,
       "p_string_w": 10000.0,
-      "source": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1"
+      "source": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1, nota 6",
+      "minimum_cells": 60
      },
      {
       "inverters": "^SUN2000-(12|15|17|20)KTL-M2$",
@@ -351,15 +357,17 @@
       "min": 6,
       "max": 35,
       "p_string_w": 12000.0,
-      "source": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1"
+      "source": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1, nota 6",
+      "minimum_cells": 60
      },
      {
-      "inverters": "^SUN2000-(12|15|17|20|23|25)KTL-M5$",
+      "inverters": "^SUN2000-(12|15|17|20|25)KTL-M5$",
       "state": "ok",
       "min": 6,
       "max": 35,
       "p_string_w": 12000.0,
-      "source": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1"
+      "source": "Huawei SUN2000-450W-P2/600W-P, EN 01-202411 p. 2 e IT 06/02/2023, p. 1, nota 6",
+      "minimum_cells": 60
      },
      {
       "inverters": "^SUN2000-(30|36|40)KTL-M3$",
@@ -367,17 +375,44 @@
       "min": 6,
       "max": 25,
       "p_string_w": 12000.0,
-      "source": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1"
+      "source": "Huawei SUN2000-450W-P2/600W-P, scheda IT del 06/02/2023, p. 1, nota 6",
+      "minimum_cells": 60
      },
      {
-      "inverters": "^SUN2000-[\\d/-]+K-MB0$",
-      "state": "unknown",
-      "source": "Huawei SUN2000-12-25K-MB0, scheda EN 01-202504, p. 2: «Compatible optimizer SUN2000-450W-P2, SUN2000-600W-P»; la scheda dell'ottimizzatore non ha la colonna MB0, limiti non stampati"
+      "inverters": "^SUN2000-(8|10)K-LC0$",
+      "state": "ok",
+      "min": 4,
+      "max": 25,
+      "p_string_w": 6000,
+      "source": "Huawei SUN2000-450W-P2/600W-P, EN 01-202411, p. 2"
+     },
+     {
+      "inverters": "^SUN2000-(30|36|40)K-M3$",
+      "state": "ok",
+      "min": 6,
+      "max": 25,
+      "p_string_w": 12000,
+      "source": "Huawei SUN2000-450W-P2/600W-P, EN 01-202411, p. 2"
+     },
+     {
+      "inverters": "^(SUN2000-(5|6|8|10|12)|SUN5000-(8|12))K-MAP0$",
+      "state": "ok",
+      "min": 6,
+      "max": 35,
+      "p_string_w": 12000,
+      "source": "Huawei SUN2000-450W-P2/600W-P, EN 01-202411, p. 2"
+     },
+     {
+      "inverters": "^(SUN2000-(12|15|17|20|25)|SUN5000-(17|25))K-MB0$",
+      "state": "ok",
+      "min": 6,
+      "max": 35,
+      "p_string_w": 12000,
+      "source": "Huawei SUN2000-450W-P2/600W-P, EN 01-202411, p. 2"
      }
     ],
     "default": {
-     "state": "no",
-     "why": "Huawei's sheets do not name this inverter for this optimizer"
+     "state": "unknown"
     }
    },
    {
@@ -387,11 +422,11 @@
     "function": "optimizer",
     "sizing": "long_string",
     "modules_per_unit": [1],
-    "datasheet": "https://solar.huawei.com/en/products/merc-600w-pa0/specs/ letta il 05/11/2026",
+    "datasheet": "Huawei SUN2000-600W-PA0, EN 202603, p. 2",
     "module_power": {
      "factor": 1.0,
      "level": "fail",
-     "source": "https://solar.huawei.com/en/products/merc-600w-pa0/specs/ letta il 05/11/2026"
+     "source": "Huawei SUN2000-600W-PA0, EN 202603, p. 2"
     },
     "imp_over": {
      "level": "warn",
@@ -423,41 +458,48 @@
     "energy": "modelled",
     "string_rules": [
      {
-      "inverters": "^SUN2000-[\\d.]+KTL-L1$",
+      "inverters": "^SUN2000-(2|3|3\\.68|4|4\\.6|5|6)KTL-L1$",
       "state": "ok",
       "min": 4,
       "max": 20,
       "p_string_w": 6000.0,
-      "source": "https://solar.huawei.com/en/products/merc-600w-pa0/specs/ letta il 05/11/2026"
+      "source": "Huawei SUN2000-600W-PA0, EN 202603, p. 2"
      },
      {
-      "inverters": "^SUN2000-[\\d.]+KTL-M1$",
+      "inverters": "^SUN2000-((3|4|5|6|8|10)KTL-M1|10KTL-BEM1)$",
       "state": "ok",
       "min": 6,
       "max": 35,
       "p_string_w": 10000.0,
-      "source": "https://solar.huawei.com/en/products/merc-600w-pa0/specs/ letta il 05/11/2026"
+      "source": "Huawei SUN2000-600W-PA0, EN 202603, p. 2"
      },
      {
-      "inverters": "^SUN2000-\\d+K-MAP0$",
+      "inverters": "^(SUN2000-(5|6|8|10|12)K-MAP0|SUN2000-10K-MAP0-BE|SUN5000-(8|12)K-MAP0)$",
       "state": "ok",
       "min": 6,
       "max": 35,
       "p_string_w": 12000.0,
-      "source": "https://solar.huawei.com/en/products/merc-600w-pa0/specs/ letta il 05/11/2026"
+      "source": "Huawei SUN2000-600W-PA0, EN 202603, p. 2"
      },
      {
-      "inverters": "^SUN2000-\\d+K-MB0$",
+      "inverters": "^(SUN2000-(12|15|17|20|25)|SUN5000-(17|25))K-MB0$",
       "state": "ok",
       "min": 6,
       "max": 35,
       "p_string_w": 12000.0,
-      "source": "https://solar.huawei.com/en/products/merc-600w-pa0/specs/ letta il 05/11/2026"
+      "source": "Huawei SUN2000-600W-PA0, EN 202603, p. 2"
+     },
+     {
+      "inverters": "^(SUN2000-(3|4|5|6)KTL-LB0|SUN5000-(3|6)K-LB0|SUN2000-(8|10)K-LC0)$",
+      "state": "ok",
+      "min": 4,
+      "max": 20,
+      "p_string_w": 6000,
+      "source": "Huawei SUN2000-600W-PA0, EN 202603, p. 2"
      }
     ],
     "default": {
-     "state": "no",
-     "why": "Huawei's sheets do not name this inverter for this optimizer"
+     "state": "unknown"
     }
    },
    {
@@ -536,17 +578,24 @@
       "source": "Huawei MERC-1100/1300W-P, scheda EN del 20/08/2025, p. 2"
      },
      {
-      "inverters": "^SUN5000-150K(TL)?-MG0$",
-      "state": "ok",
+      "inverters": "^SUN5000-150K-MG0$",
+      "state": "unknown",
       "min": 12,
       "max": 20,
-      "p_string_w": 20000.0,
-      "source": "Huawei ProfiLink SUN5000 C&I, scheda EN del 22/05/2024, p. 2"
+      "p_string_w": 20000,
+      "source": "Huawei MERC-1100/1300W-P, EN 01-202411, p. 2. Abbinamento assente dalla scheda EN del 20/08/2025 con i nuovi limiti di ingresso. Verificare versione."
+     },
+     {
+      "inverters": "^SUN2000-(12|15|17|20|25)K-MB0$",
+      "state": "unknown",
+      "min": 8,
+      "max": 25,
+      "p_string_w": 20000,
+      "source": "Huawei MERC-1100/1300W-P, EN 01-202411, p. 2 (8-25, 20 kW) e SUN2000-MB0 EN 01-202504 p. 2. Abbinamento assente dalla scheda MERC EN del 20/08/2025 con i nuovi limiti di ingresso. Verificare versione."
      }
     ],
     "default": {
-     "state": "no",
-     "why": "Huawei's sheets do not name this inverter for this optimizer"
+     "state": "unknown"
     }
    }
   ],
@@ -557,7 +606,7 @@
  },
  "Sungrow": {
   "architecture": "mppt_with_optimizers",
-  "note": "La scheda non stampa limiti di stringa: le stringhe si dimensionano come senza ottimizzatori [I].",
+  "note": "SP600S-UEN-Ver112-202507 pp. 9-12, 58. Applicare il conteggio entro la finestra inverter. Verificare la potenza di uscita separatamente dalla potenza STC.",
   "families": [
    {
     "id": "sungrow_sp",
@@ -579,8 +628,9 @@
     "long_string_voc_v": null,
     "long_string_source": "",
     "partial": {
-     "state": "not_stated",
-     "source": "Sungrow SP600S, scheda V8 (DS_20240104), p. 1"
+     "state": "no",
+     "source": "Sungrow SP600S-UEN-Ver112-202507, p. 12: solo MPPT interi nei modelli elencati, senza stringhe lunghe né spegnimento rapido. Nessuna autorizzazione per singoli moduli nella stringa",
+     "whole_mppt": true
     },
     "mixing": {
      "state": "n/a",
@@ -595,44 +645,74 @@
      "length_mismatch_max": null,
      "max_strings_per_mppt": null,
      "level": "fail",
-     "source": "CEI 64-8/7 come senza ottimizzatori [I]: la scheda non lo dice"
+     "source": "Sungrow SP600S-UEN-Ver112-202507, p. 11: due stringhe in parallelo sullo stesso MPPT devono avere lo stesso numero di moduli"
     },
     "inverter_spread_w": null,
     "energy": "modelled",
     "string_rules": [
      {
-      "inverters": "^SG(5\\.0|6\\.0|7\\.0|8\\.0|10|12|15|17|20)RT-P2$",
-      "state": "unknown",
-      "source": "Sungrow SP600S, scheda V8 (DS_20240104), p. 1"
-     },
-     {
-      "inverters": "^SG(2\\.0|2\\.5|3\\.0)RS-S$",
+      "inverters": "^SG(3\\.0|4\\.0)RT-P2$",
       "state": "unknown",
       "consult": true,
-      "source": "Sungrow SP600S, scheda V8 (DS_20240104), p. 1: «Please consult Sungrow before placing an order on optimizers and compatible inverters»"
+      "min": 6,
+      "max": 35,
+      "output_w": 12500,
+      "partial_mppt": false,
+      "source": "Sungrow SP600S-UEN-Ver112-202507, pp. 9-10, 12, 58 (solo tabella di progetto, assente a p. 58)"
      },
      {
-      "inverters": "^SG(3\\.0|3\\.6|4\\.0|5\\.0|6\\.0|8\\.0|9\\.0|10)RS$",
+      "inverters": "^SG7\\.0RT-P2$",
       "state": "unknown",
       "consult": true,
-      "source": "Sungrow SP600S, scheda V8 (DS_20240104), p. 1: «Please consult Sungrow before placing an order on optimizers and compatible inverters»"
+      "min": 6,
+      "max": 35,
+      "output_w": 12500,
+      "partial_mppt": false,
+      "source": "Sungrow SP600S-UEN-Ver112-202507, pp. 9-10, 12, 58"
+     },
+     {
+      "inverters": "^SG(5\\.0|6\\.0|8\\.0|10|12|15|17|20)RT-P2$",
+      "state": "unknown",
+      "consult": true,
+      "min": 6,
+      "max": 35,
+      "output_w": 12500,
+      "partial_mppt": true,
+      "source": "Sungrow SP600S-UEN-Ver112-202507, pp. 9-10, 12, 58"
+     },
+     {
+      "inverters": "^SG((2\\.0|2\\.5|3\\.0)RS-S|(3\\.0|3\\.6|4\\.0|5\\.0|6\\.0|8\\.0|9\\.0|10)RS)$",
+      "state": "unknown",
+      "consult": true,
+      "min": 4,
+      "max": 25,
+      "output_w": 7680,
+      "partial_mppt": true,
+      "source": "Sungrow SP600S-UEN-Ver112-202507, pp. 9-10, 12, 58"
      },
      {
       "inverters": "^SH(3\\.0|3\\.6|4\\.0|5\\.0|6\\.0)RS$",
       "state": "unknown",
       "consult": true,
-      "source": "Sungrow SP600S, scheda V8 (DS_20240104), p. 1: «Please consult Sungrow before placing an order on optimizers and compatible inverters»"
+      "min": 4,
+      "max": 25,
+      "output_w": 6600,
+      "partial_mppt": true,
+      "source": "Sungrow SP600S-UEN-Ver112-202507, pp. 9-10, 12, 58"
      },
      {
       "inverters": "^SG(25|30|33|36|40|50|125)CX-P2$",
       "state": "unknown",
       "consult": true,
-      "source": "Sungrow SP600S, scheda V8 (DS_20240104), p. 1: «Please consult Sungrow before placing an order on optimizers and compatible inverters»"
+      "min": 6,
+      "max": 35,
+      "output_w": 13600,
+      "partial_mppt": false,
+      "source": "Sungrow SP600S-UEN-Ver112-202507, pp. 9-10, 12, 58"
      }
     ],
     "default": {
-     "state": "no",
-     "why": "Sungrow's sheet does not name this inverter for the SP600S"
+     "state": "unknown"
     }
    }
   ],
@@ -648,7 +728,7 @@
    {
     "id": "tigo_ts4_o",
     "name": "Tigo TS4-A-O",
-    "optimizers": "^TS4-A-O",
+    "optimizers": "^TS4-A-O$",
     "function": "optimizer",
     "sizing": "inverter_window",
     "modules_per_unit": [1],
@@ -736,7 +816,7 @@
     },
     "id": "tigo_ts4_s",
     "name": "Tigo TS4-A-S",
-    "optimizers": "^TS4-A-S",
+    "optimizers": "^TS4-A-S$",
     "modules_per_unit": [1],
     "datasheet": "Tigo TS4-A-S, scheda 002-00142-00 Rev. 1.5 (14/05/2025), p. 1",
     "module_power": {
@@ -791,7 +871,7 @@
     },
     "id": "tigo_ts4_2f",
     "name": "Tigo TS4-A-2F",
-    "optimizers": "^TS4-A-2F",
+    "optimizers": "^TS4-A-2F \\(versione (20|25) A Isc\\)$",
     "modules_per_unit": [1, 2],
     "datasheet": "Tigo TS4-A-2F, scheda 002-00092-00 Rev. 2.9 (20/03/2026), p. 1",
     "module_power": {
@@ -807,7 +887,10 @@
     "mixing": {
      "state": "ok",
      "with": "TS4-A-F",
-     "source": "Tigo Quick Start Guide TS4-A-F/2F 002-00157-00 Rev. 1.3 (08/10/2025), p. 2: TS4-A-F e TS4-A-2F nella stessa stringa RSS (il modulo da solo va su un TS4-A-F)"
+     "source": "Tigo Quick Start Guide TS4-A-F/2F 002-00157-00 Rev. 1.3 (08/10/2025), p. 2: in RSS il singolo richiede A-F. Tabella PVRSS UL con Imp/Isc 15/15 e 20/25 A, non 15/20 A.",
+     "documented_isc_a": [
+      25
+     ]
     }
    },
    {
@@ -846,7 +929,7 @@
     },
     "id": "tigo_ts4_f",
     "name": "Tigo TS4-A-F",
-    "optimizers": "^TS4-A-F",
+    "optimizers": "^TS4-A-F \\(versione (20|25) A Isc\\)$",
     "modules_per_unit": [1],
     "datasheet": "Tigo TS4-A-F, scheda 002-00093-00 Rev. 3.5 (04/12/2024), p. 1",
     "module_power": {

@@ -73,7 +73,7 @@ class Battery:
 
     @classmethod
     def from_settings(cls, s: Settings) -> Battery | None:
-        if s.storage_coupling:
+        if s.storage_coupling or (s.battery or {}).get("requires_storage_coupling"):
             from .storage import operating_battery
             return operating_battery(vars(s))
         r = s.battery or {}

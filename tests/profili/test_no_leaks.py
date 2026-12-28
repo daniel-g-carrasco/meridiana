@@ -33,6 +33,18 @@ class NationalReferences(unittest.TestCase):
                 "message = 'è in fascia F3'; self.toggle_aid('F3')", "self.toggle_aid('F3')  # ARERA",
             })
 
+    def test_catalogue_identifiers_do_not_hide_national_references(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            d = root / "data/catalog/data"
+            d.mkdir(parents=True)
+            codes = {"modules": "JKM475N-48QL6-BDV-F3-EU.pdf", "batteries": "LX F3.2-20"}
+            for kind, code in codes.items():
+                values = [code, code + " fascia F3", code + " CEI 0-21"]
+                (d / f"{kind}_curated.json").write_text(json.dumps(values), encoding="utf-8")
+            self.assertEqual({row["text"] for row in leaks.scan(root)},
+                             {code + suffix for code in codes.values() for suffix in (" fascia F3", " CEI 0-21")})
+
     def test_calendar_service_calls_do_not_authorize_national_data(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

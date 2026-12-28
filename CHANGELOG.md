@@ -8,6 +8,14 @@ software centres show.
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-29
+
+### Changed
+- Keep the drawing and 3D view still while dragging a panel edge. The view adjusts once when you release it.
+- Choose from more module power ratings, inverters, optimizers and battery configurations. Check individual product limits and manufacturer notes before selecting a combination.
+- See separate warnings for full-power operation and errors for unsupported optimizer combinations. String proposals now use the same product limits as manual checks.
+- Keep inverter assignments when reordering units. If a microinverter has no documented active power rating, the application shows the missing value and prevents an estimate based on a generic inverter.
+
 ## [0.2.7] - 2026-12-28
 
 ### Changed

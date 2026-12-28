@@ -270,6 +270,25 @@ def east_west_strings(turn: float = 0.0) -> model.Project:
     return p
 
 
+def choose_60_cell_module(project):
+    """Fully specified synthetic module for optimizer proposals with a declared 60-cell minimum."""
+    project.modules["test-60"] = dict(manufacturer="Test", model="60", length=2.278, width=1.134,
+                                      power_kw=0.4, pmax=400.0, vmp=32.0, imp=12.5, voc=39.0, isc=13.0,
+                                      beta_voc=-0.25, alpha_isc=0.046, gamma_pmax=-0.3, cells=60)
+    for sf in project.subfields:
+        sf.module = "test-60"
+
+
+def configure_solaredge_layout(project):
+    """Use a fully rated module so the automatic choice for drawings is electrically defined."""
+    from meridiana.data import catalog
+    choose_60_cell_module(project)
+    record = next(r for r in catalog.search("inverters", manufacturer="SolarEdge", limit=None)
+                  if r["model"] == "SE50K")
+    project.energy["inverters"] = [{"record": record, "count": 1, "name": ""}]
+    project.energy["strings"] = {"auto": True}
+
+
 def inverter_record(**more) -> dict:
     """The datasheet of an inverter of 20 kW, two inputs of 26 A, as the catalogue gives one."""
     rec = {"manufacturer": "Acme", "model": "AC-20K", "ac_power_nominal_w": 20000, "efficiency_euro_pct": 97.5,

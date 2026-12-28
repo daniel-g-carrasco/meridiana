@@ -12,7 +12,7 @@ an inverter:
   p. 8), never above the power per string, the most a string carries (Daniel, 06/11/2026: the automatic proposals never
   above the continuous power); Tigo and Sungrow as without optimizers, the inverter's own window (Tigo's FAQ of
   17/01/2025: «the string configuration with optimizer will be the identical one without the Optimizers»; Sungrow
-  prints no string rule);
+  also limits the count and the output of the string);
 - units of one and of two modules in one string (MERC, TS4-A-2F with TS4-A-F): only where the documents allow it; where
   they do not say (MERC) a string drawn by hand is warned and the proposals keep every unit with two;
 - the parallel strings of one input: the same length (Huawei), one string an input (MERC), at most 25 % shorter (Tigo
@@ -51,12 +51,35 @@ class Setup:
     @property
     def long_string(self) -> bool:
         """Sized on the count of optimizers and the power per string (Huawei with a row of its table)."""
-        return self.family.sizing == rules.LONG_STRING and self.rule.state == rules.OK
+        return (self.family.sizing == rules.LONG_STRING and self.rule.state == rules.OK and self.limits_known
+                and 0 < self.rule.minimum <= self.rule.maximum and self.rule.p_string_w > 0)
+
+    @property
+    def limits_known(self) -> bool:
+        return self.optimizer.ratings_known and self.power_known
+
+    @property
+    def power_known(self) -> bool:
+        if self.family.part("module_power").get("per_module"):
+            return all(type(v) in (float, int) and math.isfinite(v) and v > 0 for v in
+                       (self.record.get("max_module_power_w"), self.record.get("max_input_power_w")))
+        return self.optimizer.rated_w > 0
 
     @property
     def singles_allowed(self) -> bool:
         """Whether a unit of two may carry one module in a string of units of two, by the documents."""
-        return self.family.mixing in ("ok", "one_single")
+        return self.mixing in ("ok", "one_single")
+
+    @property
+    def mixing(self) -> str:
+        documented = self.family.part("mixing").get("documented_isc_a")
+        if documented and self.optimizer.isc_max not in documented:
+            return "not_stated"
+        return self.family.mixing
+
+    def minimum_declared(self, module) -> bool:
+        # Never infer the cell count from typical Voc or the half-cell layout.
+        return not self.rule.minimum_cells or module.cells == self.rule.minimum_cells
 
     @property
     def max_strings_per_input(self) -> int:
@@ -72,14 +95,18 @@ def setup(entry: dict, inverter: dict | None) -> Setup | None:
     rec = entry.get("optimizer") if isinstance(entry.get("optimizer"), dict) and entry.get("optimizer") else None
     if rec is None or not inverter or optimizers.is_fixed_voltage(inverter):
         return None
+    return for_optimizer(rec, inverter, entry.get("per_optimizer"))
+
+
+def for_optimizer(rec: dict, inverter: dict | None, per: int | None = None) -> Setup | None:
+    """Shared by the picker and string checks, including module-only comparisons."""
     fam = rules.family(rec)
     if fam is None or fam.sizing == rules.SOLAREDGE_TABLES:
         return None
     opt = optimizers.Optimizer.from_record(rec)
-    per = entry.get("per_optimizer")
     if per.__class__ is not int or per not in fam.modules_per_unit:
         per = max(fam.modules_per_unit)
-    return Setup(opt, rec, fam, rules.string_rule(fam, inverter), per, str(inverter.get("model") or ""))
+    return Setup(opt, rec, fam, rules.string_rule(fam, inverter), per, str((inverter or {}).get("model") or ""))
 
 
 def length_allowed(s: Setup, n: int) -> bool:
@@ -92,17 +119,23 @@ def length_range(s: Setup, module, t_min: float | None, window: tuple[int, int],
     """The fewest and the most modules of a string the proposals may use: Huawei's long strings by the count of
     optimizers, the power per string and (SUN2000-P) 1900 V over the module's Voc in the cold, not below the inverter's
     own fewest (its MPPT window at the hottest cell); otherwise the inverter's own `window`. (0, 0): none."""
-    if not registry.get(profile_id).electrical().allow_auto or s.rule.state == rules.NO:
+    if not registry.get(profile_id).electrical().allow_auto or s.rule.state == rules.NO or not s.limits_known:
         return 0, 0
     if not s.long_string:
-        return window
+        if s.rule.sizing_only:
+            return window
+        if not s.rule.minimum or not s.rule.maximum or s.family.sizing != rules.INVERTER_WINDOW:
+            return 0, 0
+        lo, hi = max(window[0], s.rule.minimum), min(window[1], s.rule.maximum)
+        return (lo, hi) if lo <= hi else (0, 0)
     lo = max(window[0] or 1, s.per * s.rule.minimum - (s.per - 1 if s.singles_allowed else 0), 1)
-    hi = s.per * s.rule.maximum if s.rule.maximum else 10 ** 6
-    if s.rule.p_string_w and module.pmax > 0:
-        hi = min(hi, int(s.rule.p_string_w / module.pmax + 1e-9))
+    hi = min(s.per * s.rule.maximum, ceiling_modules(s, module))
     v_long = s.family.raw.get("long_string_voc_v")
     if v_long:
-        hi = min(hi, int(float(v_long) / (stringing.ku(module, t_min, profile_id=profile_id) * module.voc) + 1e-9))
+        factor = stringing.ku(module, t_min, profile_id=profile_id)
+        if not factor or not module.voc:
+            return 0, 0
+        hi = min(hi, int(float(v_long) / (factor * module.voc) + 1e-9))
     return (lo, hi) if lo <= hi else (0, 0)
 
 
@@ -115,9 +148,11 @@ def module_checks(s: Setup, module, k: int, t_min: float | None, *, profile_id: 
     opt, fam = s.optimizer, s.family
     power = fam.part("module_power")
     out = []
-    if power.get("per_module") and s.record.get("max_module_power_w"):
+    if not s.power_known:
+        ok, detail = False, _("to be checked")
+    elif power.get("per_module"):
         limit = float(s.record["max_module_power_w"])
-        total = float(s.record.get("max_input_power_w") or limit * k)
+        total = float(s.record["max_input_power_w"])
         ok = module.pmax <= limit + 1e-6 and k * module.pmax <= total + 1e-6
         detail = _("{p} W a module of {lim} W, {t} W on the unit of {tot} W").format(
             p=number(module.pmax, 0), lim=number(limit, 0), t=number(k * module.pmax, 0), tot=number(total, 0))
@@ -129,8 +164,9 @@ def module_checks(s: Setup, module, k: int, t_min: float | None, *, profile_id: 
         limit = float(power.get("factor") or 1.0) * opt.rated_w
         ok = k * module.pmax <= limit + 1e-6
         detail = _("{p} W of {lim} W").format(p=number(k * module.pmax, 0), lim=number(limit, 0))
-    level = str(power.get("level") or "fail")
-    out.append(_check("mlpe_power", _("Module power within what the optimizer takes"), ok or level != "fail", detail,
+    level = "warn" if not s.power_known else str(power.get("level") or "fail")
+    out.append(_check("mlpe_power", _("Module power within what the optimizer takes"),
+                      ok or (level != "fail" and s.power_known), detail,
                       "ok" if ok else level, s.source("module_power")))
     if opt.voc_max:
         factor = stringing.ku(module, t_min, profile_id=profile_id)
@@ -158,6 +194,24 @@ def module_checks(s: Setup, module, k: int, t_min: float | None, *, profile_id: 
     return declared_optimizer_checks(module, opt, out, profile_id)
 
 
+def pairing_checks(s: Setup) -> list:
+    """Common verdict for the picker, complete strings and selective deployment."""
+    rule, name = s.rule, s.optimizer.name
+    if rule.state == rules.NO:
+        return [_check("mlpe_inverter", _("{name} on this inverter").format(name=name), False,
+                       _(rule.why) if rule.why else _("not named by the maker's documents"), "", s.family.datasheet)]
+    if s.long_string:
+        return []
+    if rule.consult:
+        detail = _("the maker asks to be consulted before the order; the string is sized as without optimizers")
+    elif rule.sizing_only:
+        detail = _("as without optimizers, the inverter's own window") + " · " + _("to be checked")
+    else:
+        detail = _("not printed by the maker: to be checked with the maker")
+    return [_check("mlpe_rules", _("{name}: the string's rules on this inverter").format(name=name),
+                   rule.sizing_only, detail, "warn", rule.source or s.family.datasheet)]
+
+
 def string_checks(s: Setup, module, n: int, group_sizes: list[int] | None, t_min: float | None,
                   window: tuple[int, int], power_w: float | None = None, *, profile_id: str = "it") -> list:
     """The checks of one string of `n` modules on the units of `s` (`group_sizes`: the designer's units, of one or two
@@ -174,23 +228,19 @@ def string_checks(s: Setup, module, n: int, group_sizes: list[int] | None, t_min
         out += module_checks(s, module, k, t_min, profile_id=profile_id)
     n_opt = len(groups)
     power = float(power_w) if power_w is not None else n * module.pmax
-    if rule.state == rules.NO:
-        out.append(_check("mlpe_inverter", _("{name} on this inverter").format(name=s.optimizer.name), False,
-                          _(rule.why) if rule.why else _("not named by the maker's documents"),
-                          "", fam.datasheet))
-    elif rule.state == rules.UNKNOWN:
-        sizing = fam.sizing == rules.INVERTER_WINDOW
-        out.append(_check("mlpe_rules", _("{name}: the string's rules on this inverter").format(name=s.optimizer.name),
-                          True, (_("the maker asks to be consulted before the order; the string is sized as without "
-                                   "optimizers") if rule.consult else
-                                 _("as without optimizers, the inverter's own window") if sizing else
-                                 _("not printed by the maker: to be checked with the maker")),
-                          "warn" if (rule.consult or not sizing) else "info", rule.source or fam.datasheet))
-    if s.long_string:
+    out += pairing_checks(s)
+    if s.long_string or rule.output_w:
+        conditional = n_opt == rule.minimum and not s.minimum_declared(module)
+        detail = _("{n}, from {lo} to {hi} on this inverter").format(n=n_opt, lo=rule.minimum, hi=rule.maximum)
+        if conditional:
+            detail += " · " + _("Start-up voltage") + ": " + _("to be checked")
         out.append(_check("mlpe_count", _("Optimizers in the string within the maker's range"),
-                          rule.minimum <= n_opt <= rule.maximum,
-                          _("{n}, from {lo} to {hi} on this inverter").format(n=n_opt, lo=rule.minimum, hi=rule.maximum),
-                          "", rule.source))
+                          not conditional and rule.minimum <= n_opt <= rule.maximum, detail,
+                          "warn" if conditional else "", rule.source))
+        if rule.output_w:
+            # No output measurement in the design input. STC power is not output power.
+            out.append(_check("mlpe_output", _("String power within the maker's power per string"), False,
+                              f"Pout ≤ {number(rule.output_w, 0)} W: " + _("to be checked"), "warn", rule.source))
         if rule.p_string_w:
             over = str(fam.raw.get("p_string_over") or "fail")
             ok = power <= rule.p_string_w + 1e-6
@@ -216,7 +266,7 @@ def string_checks(s: Setup, module, n: int, group_sizes: list[int] | None, t_min
                     fam.raw.get("long_string_source", "")))
     singles = sum(1 for g in groups if len(g) == 1)
     if s.per > 1 and 0 < singles < n_opt:
-        state, source = fam.mixing, s.source("mixing")
+        state, source = s.mixing, s.source("mixing")
         name = fam.part("mixing").get("with") or ""
         if state == "ok":
             out.append(_check("mlpe_mixed", _("Units of one and of two modules in the string"), True,
@@ -259,7 +309,7 @@ def adapt_plan(plan: stringing.StringPlan, s: Setup, module, n: int, group_sizes
             checks.append(c)
     checks += string_checks(s, module, n, group_sizes, t_min, window, power_w, profile_id=profile_id)
     checks += list(extra or [])
-    lo, hi = length_range(s, module, t_min, (plan.n_series_min, plan.n_series_max), profile_id=profile_id) if s.long_string else (
+    lo, hi = length_range(s, module, t_min, (plan.n_series_min, plan.n_series_max), profile_id=profile_id) if s.long_string or s.rule.output_w else (
         plan.n_series_min, plan.n_series_max)
     return dataclasses.replace(plan, checks=checks, n_series_min=lo, n_series_max=hi)
 
@@ -303,22 +353,20 @@ def unit_checks(name: str, s: Setup, powers: list[float]) -> list:
     if spread and len(powers) > 1:
         gap = max(powers) - min(powers)
         out.append(_check("mlpe_spread", _("{name}: strings within {w} W of each other").format(
-            name=name, w=number(float(spread), 0, grouping=True)), True,
+            name=name, w=number(float(spread), 0, grouping=True)), gap <= float(spread) + 1e-6,
             _("{d} W between the strings").format(d=number(gap, 0, grouping=True)),
-            "warn" if gap > float(spread) + 1e-6 else "ok", str(s.family.raw.get("inverter_spread_source") or "")))
+            source=str(s.family.raw.get("inverter_spread_source") or "")))
     return out
 
 
 def describe(s: Setup) -> str:
     """One line for the window: the family and how its strings are sized here."""
-    if s.rule.state == rules.NO:
-        return _("{name}: not for this inverter").format(name=s.optimizer.name)
-    if s.long_string:
-        return _("{name}: from {lo} to {hi} optimizers a string, at most {w} W a string ({source})").format(
-            name=s.optimizer.name, lo=s.rule.minimum, hi=s.rule.maximum,
-            w=number(s.rule.p_string_w, 0, grouping=True), source=s.rule.source)
-    return _("{name}: strings as without optimizers ({source})").format(
-        name=s.optimizer.name, source=s.rule.source or s.family.datasheet)
+    pairing = pairing_checks(s)
+    if pairing:
+        return f"{s.optimizer.name}: {pairing[0].detail} ({pairing[0].source})"
+    return _("{name}: from {lo} to {hi} optimizers a string, at most {w} W a string ({source})").format(
+        name=s.optimizer.name, lo=s.rule.minimum, hi=s.rule.maximum,
+        w=number(s.rule.p_string_w, 0, grouping=True), source=s.rule.source)
 
 
 def ceiling_modules(s: Setup, module) -> float:
@@ -336,6 +384,21 @@ PARTIAL_SOURCES = {
 }
 
 
+def deployment_checks(s: Setup, strings) -> list:
+    """Check all strings of each MPPT together, including strings without optimizers."""
+    part = s.family.part("partial")
+    if not part.get("whole_mppt"):
+        return []
+    by_input = {}
+    for string in strings:
+        by_input.setdefault(string.mppt, set()).add(bool(string.optimized))
+    if not any(False in states for states in by_input.values()):
+        return []
+    allowed = s.rule.partial_mppt and all(len(states) == 1 for states in by_input.values())
+    return [_check("mlpe_partial_mppt", _("Optimizers on some modules only"), allowed,
+                   part["source"], "warn" if allowed else "fail", part["source"])]
+
+
 def partial_checks(s: Setup, n: int, k: int, planes: int, parallel: int) -> list:
     """R456 (Daniel's answer 6, 06/11/2026): a string of `n` modules with an optimizer on `k` of them, on an input with
     `parallel` strings, over `planes` orientations, by its family's rule of partial use (optimizer_rules.json, «partial»):
@@ -347,7 +410,7 @@ def partial_checks(s: Setup, n: int, k: int, planes: int, parallel: int) -> list
       with TS4-A-S (Tigo's pages, in the data file);
     - Huawei MERC: note 8 wants a MERC on every module; selective optimization asked to Huawei on 06/11/2026, to be
       confirmed (a warning, not a block);
-    - Sungrow SP600S: the datasheet does not say (a warning);
+    - Sungrow SP600S: only whole MPPTs on the listed models;
     - Tigo TS4-A-F/2F: every module of the string on one (a failure)."""
     fam = s.family
     part = fam.part("partial")

@@ -75,6 +75,7 @@ class ModuleSpec:
     low_light_200: float | None = None       # %, relative efficiency at 200 W/m² and 25 °C (IEC 61853-1)
     _sdm: dict | None = field(default=None, repr=False, compare=False)
     declared_inputs: frozenset[str] | None = field(default=None, repr=False, compare=False)
+    parallel_protection_source: str = ""
 
     @property
     def area(self) -> float:
@@ -199,6 +200,7 @@ class ModuleSpec:
                        yearly_loss=rec.get("yearly_loss", rec.get("degradation_annual_pct")), source=source,
                        series_cells=int(rec.get("cells_in_series") or 0), sdm_given=rec.get("sdm"),
                        max_system_voltage=rec.get("max_system_voltage_v"),
+                       parallel_protection_source=rec.get("parallel_protection_source", ""),
                        max_series_fuse=rec.get("max_series_fuse_a"), diodes=rec.get("bypass_diodes"),
                        twin=rec.get("twin_half_cells"), iam_profile=rec.get("iam_profile"),
                        pvsyst_given=rec.get("pvsyst_sdm"), low_light_200=rec.get("low_light_200"), declared_inputs=declared)
@@ -442,6 +444,8 @@ class InverterSpec:
     iscmax_per_input: list | None = None
     dc_max_w: float | None = None             # array power at STC from the catalogue, not the AC nameplate
     dc_max_per_mppt_w: list | None = None
+    full_power_min: float | None = None
+    full_power_max: float | None = None
 
     @staticmethod
     def _limit(values, mppt: int) -> float | None:
@@ -474,6 +478,26 @@ class InverterSpec:
     def pac_total(self) -> float:
         return self.pac * self.count
 
+    @staticmethod
+    def nominal_w(record: dict) -> float:
+        """Only rated active power in W. Apparent power is not a substitute."""
+        raw = record.get("ac_power_nominal_w")
+        if raw is None:
+            raw = record.get("pac")
+        try:
+            watts = float(raw)
+        except (ValueError, TypeError, OverflowError):
+            return 0.0
+        return watts if not isinstance(raw, bool) and math.isfinite(watts) and watts > 0 else 0.0
+
+    @classmethod
+    def rating_error(cls, record: dict) -> str:
+        return "" if cls.nominal_w(record) else cls.missing_power(record.get("model", ""))
+
+    @staticmethod
+    def missing_power(model: str) -> str:
+        return _("Missing declared data: {data}").format(data=f"{model} · {_('Nominal AC power (W)')}")
+
     @classmethod
     def sized_for(cls, dc_stc_w: float, ratio: float = EnergySettings.dc_ac_ratio) -> InverterSpec:
         """No inverter chosen yet: one sized at the DC/AC ratio given, with a typical efficiency."""
@@ -486,10 +510,12 @@ class InverterSpec:
     def from_record(cls, rec: dict, count: int = 1) -> InverterSpec:
         eta = rec.get("efficiency_euro_pct") or rec.get("efficiency_cec_pct") or rec.get("efficiency_max_pct") or 97.0
         return cls(manufacturer=rec.get("manufacturer", ""), model=rec.get("model", ""),
-                   pac=float(rec.get("ac_power_nominal_w") or rec.get("pac") or 0.0), eta=float(eta) / 100.0,
+                   pac=cls.nominal_w(rec), eta=float(eta) / 100.0,
                    count=count, vdc_max=rec.get("dc_voltage_max_v"), vmppt_min=rec.get("mppt_voltage_min_v"),
                    vmppt_max=rec.get("mppt_voltage_max_v"), mppt_count=rec.get("mppt_count"),
                    phases=rec.get("phases"),
+                   full_power_min=cls._limit([rec.get("full_power_mppt_min_v")], 0),
+                   full_power_max=cls._limit([rec.get("full_power_mppt_max_v")], 0),
                    dc_max_w=cls._limit([rec.get("dc_power_max_w")], 0),
                    dc_max_per_mppt_w=_per_input(rec, "dc_power_max_per_mppt_w", None),
                    imax_per_mppt=_per_input(rec, "dc_current_max_per_mppt_a", "dc_current_max_a"),

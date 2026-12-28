@@ -344,6 +344,7 @@ def plan(module: ModuleSpec, inverter: InverterSpec, n_series: int, strings_per_
             add(f"isc{k}", _("{name}: short-circuit current within the input's maximum").format(name=name),
                 ns * isc_max <= lim, _("{i} A of {lim} A").format(i=number(ns * isc_max, 1), lim=number(lim, 1)))
         out.checks.extend(policy.protection(ns, isc_max, i_mod_max_ocpr, k))
+    product_limits(out, module, inverter, isc_max)
     if sum(strings_per_mppt) <= 0:
         add("strings", _("At least one string"), False, _("no string on any input"))
     if out.n_series_max:
@@ -354,6 +355,30 @@ def plan(module: ModuleSpec, inverter: InverterSpec, n_series: int, strings_per_
         add("range", _("Modules in series within the range the input takes"), False,
             _("no number of modules fits this inverter's window"))
     return out
+
+
+def product_limits(out, module, inverter, isc_max):
+    """Apply datasheet conditions to national and manually declared designs alike."""
+    source = module.parallel_protection_source
+    if source:
+        for index, count in enumerate(out.strings_per_mppt):
+            if count < 2:
+                continue
+            limit = module.max_series_fuse
+            reverse = None if isc_max is None else (count - 1) * isc_max
+            exceeded = reverse is not None and limit is not None and reverse >= limit
+            detail = _("Protect each parallel string in series. Verify reverse current below the module fuse rating.")
+            if limit and reverse is not None:
+                detail += f" ({number(reverse, 2)} A / {number(limit, 2)} A)"
+            out.checks.append(Check(f"parallel_protection{index}",
+                                    _("input {k}").format(k=index + 1), not exceeded, detail,
+                                    "fail" if exceeded else "warn", source))
+    for key, value, limit, sign in (("low", out.vmp_hot, inverter.full_power_min, -1),
+                                    ("high", out.vmp_cold, inverter.full_power_max, 1)):
+        if value and limit and sign * (value - limit) > 0:
+            out.checks.append(Check(f"full_power_{key}", _("MPP voltage outside the full-power range"),
+                                    True, f"{number(value, 1)} V / {number(limit, 1)} V", "warn",
+                                    inverter.source.label))
 
 
 def suggest(module: ModuleSpec, inverter: InverterSpec, modules: int, t_min: float | None, t_cell_max: float,

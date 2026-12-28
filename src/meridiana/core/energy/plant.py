@@ -66,7 +66,7 @@ def state_names() -> dict:
 # variant without integrated DC fuses (DS-000205-EU p. 2, note 4). A proposal may use it; the string stays yellow
 # so that the condition is read, and the sizing says it.
 CONDITIONS = frozenset({"opt_fuses", "mlpe_energy", "mlpe_rules",   # warnings that leave a proposal valid (R456)
-                        faces.KEY})                                # a string over two faces, said (R433)
+                        "full_power_low", "full_power_high", faces.KEY})
 PARTIAL = "optimized"           # energy["strings"][PARTIAL]: "sf/key" of the modules with an optimizer when only some
                                 # have one (R456, answer 6); written only when it has some: optional, no new format
 ACROSS = "across_faces"         # energy["strings"][ACROSS]: the designer lets the proposal go over faces without
@@ -86,8 +86,9 @@ def acceptable(s) -> bool:
 
 
 def blocks_proposal(check) -> bool:
-    """An operating-current excess is a loss warning by hand, a stop in an automatic proposal."""
-    return check.level == "fail" or (check.key == "imp_total" and check.level == "warn")
+    """A manual loss warning or an unverified optimizer cannot justify an automatic proposal."""
+    return check.level == "fail" or (check.level == "warn" and (
+        check.key == "imp_total" or (check.key == "mlpe_rules" and not check.ok)))
 
 
 def proposal_error(out) -> str:
@@ -324,16 +325,20 @@ def unit_label(u: Unit) -> str:
     return _("Inverter {n}").format(n=u.number)
 
 
+def _numbered_entries(energy):
+    """Previous files numbered only rated units. Keep all their numbers, then list any unrated ones."""
+    return sorted(enumerate(system.inverter_entries(energy)),
+                  key=lambda pair: not InverterSpec.nominal_w(pair[1]["record"]))
+
+
 def units_of(project, p_stc_w: float, module: ModuleSpec | None = None, t_min: float | None = None) -> list[Unit]:
     """Every inverter of the plant one by one (an entry of 3 is three units), numbered from 1 in the order of the
-    list; none chosen, one sized at the DC/AC ratio (system.inverters_of), without the data to check strings. An
+    list (unrated units last); none chosen, one sized at the DC/AC ratio, without the data to check strings. An
     inverter at a fixed string voltage takes its optimizers: the entry's, or the ones Meridiana proposes for `module`
     at the lowest temperature `t_min`."""
     out: list[Unit] = []
-    for i, item in enumerate(system.inverter_entries(project.energy)):
+    for i, item in _numbered_entries(project.energy):
         spec = InverterSpec.from_record(item["record"], count=1)
-        if spec.pac <= 0:
-            continue
         name = item["name"] or f"{spec.manufacturer} {spec.model}".strip()
         fixed = optimizers.fixed_voltage(item["record"])
         chosen = optimizers.choice(item, module, fixed, t_min, profile_id=project.regulatory_profile) if fixed is not None else None
@@ -1551,7 +1556,7 @@ def _optimizer_entry_variants(project, groups, cond, budget):
                     continue
                 for per in range(1, opt.per_unit + 1):
                     budget.step()
-                    if any(not any(c.level == "fail" for c in optimizers.module_checks(
+                    if any(all(c.ok for c in optimizers.module_checks(
                             g.module, opt, per, cond.t_min, fixed, profile_id=project.regulatory_profile)) for g in groups):
                         options.append(dict(entry, count=1, optimizer=rec, per_optimizer=per))
             options.sort(key=lambda item: (not (preferred and item["optimizer"] == preferred[0]
@@ -1746,6 +1751,20 @@ def _number_strings(out: Plant) -> None:
             s.index = seen[(0, 0)]
 
 
+def _missing_rating(out: Plant) -> bool:
+    """Keep incomplete units in place so saved string assignments cannot move to another unit."""
+    for unit in out.units:
+        if unit.entry >= 0 and not unit.spec.pac:
+            reason = InverterSpec.missing_power(unit.spec.model)
+            source = unit.spec.source
+            out.checks[unit.number] = [stringing.Check("pac_missing", unit_label(unit), False, reason,
+                                                       source=source.ref or source.label)]
+            out.notes.append(reason)
+            out.search_complete = False
+            out.search_reason = reason
+    return not out.search_complete
+
+
 def build(project, results: dict | None = None, groups: list | None = None, t_cell_max_year: float | None = None,
           t_min_year: float | None = None, p_dc_hourly=None, check: bool = True, p_dc_connected: bool = False,
           *, search=None, p_dc_by_inverter=None, exposure=None) -> Plant:
@@ -1755,7 +1774,8 @@ def build(project, results: dict | None = None, groups: list | None = None, t_ce
     DC power of each hour for the overload) or at the design ones. The corrections (a search on the IV curve for each
     group of modules in no string) come with the checks: without them nobody reads them (study 41, 08/11/2026)."""
     out, groups, s, cond = _skeleton(project, results, groups, t_cell_max_year, t_min_year, exposure)
-    if not groups:
+    missing_rating = _missing_rating(out)
+    if not groups or (missing_rating and out.auto):
         return out
     if out.auto:
         _propose(out.units, groups, s, cond, out, project=project, search=search)
@@ -1773,6 +1793,9 @@ def build(project, results: dict | None = None, groups: list | None = None, t_ce
                              _("{name}: none of SolarEdge's optimizers in the catalogue takes this module; choose one "
                                "in the Plant").format(name=u.name))
     _by_unit(groups, out)
+    if missing_rating:
+        _connect_inputs(out, {g.sfid: g.module for g in groups})
+        return out
     if check:
         if out.left and registry.for_project(project).electrical().allow_auto:
             out.corrections = _corrections(out.units, groups, cond, out.strategy, out.left, profile_id=project.regulatory_profile)
@@ -1913,6 +1936,9 @@ def proposal(project, results: dict | None = None, groups: list | None = None, s
     cond = conditions(project, t_cell_max_year)
     p_stc = sum(len(g.placed) * g.module.pmax for g in groups)
     units = units_of(project, p_stc, groups[0].module if groups else None, cond.t_min)
+    initial = Plant(units=units)
+    if _missing_rating(initial):
+        return initial
     if not all_groups:
         reason = _("No laid modules are available for string assignment.")
         return Plant(units=units, search_complete=False, search_reason=reason, notes=[reason])
@@ -1969,15 +1995,10 @@ def propose(project, results: dict | None = None, groups: list | None = None, st
 def unit_keys(energy: dict | None) -> list[tuple[int, int]]:
     """Each unit of the plant as (its entry in energy["inverters"], which one of the entry's count), in the order
     units_of numbers them."""
-    out = []
-    for i, item in enumerate(system.inverter_entries(energy)):
-        if InverterSpec.from_record(item["record"], count=1).pac <= 0:
-            continue
-        out += [(i, k) for k in range(item["count"])]
-    return out
+    return [(i, k) for i, item in _numbered_entries(energy) for k in range(item["count"])]
 
 
-def renumber(runs: list[dict], before: list, after: list, moved: dict) -> list[dict]:
+def renumber(runs: list[dict], before: list, after: list, moved: dict, *, subfields=()) -> list[dict]:
     """The strings' inverters after the list of the inverters changed (R118: the strings stay where they are):
     `before` and `after` the units as unit_keys gives them, `moved` an entry's place before -> after. A string keeps
     its inverter, the same one of the same entry, under its new number; one whose inverter is gone is on none (the
@@ -1985,18 +2006,45 @@ def renumber(runs: list[dict], before: list, after: list, moved: dict) -> list[d
     if not before or not after:
         return [dict(r) for r in runs]
     number = {key: n + 1 for n, key in enumerate(after)}
-    out = []
-    for r in runs:
-        r = dict(r)
-        inv = r.get("inverter", 0)
-        if inv.__class__ is int and 0 < inv <= len(before):
-            e, k = before[inv - 1]
-            new = number.get((moved.get(e, -1), k), 0)
-            r["inverter"] = new
-            if not new:
-                r["mppt"] = 0
-        out.append(r)
-    return out
+    mapping = {n: number.get((moved.get(e, -1), k), 0) for n, (e, k) in enumerate(before, 1)}
+    remap_targets(subfields, mapping)
+    return renumber_runs(runs, mapping)
+
+
+def assign_target(sf, inverter, mppt):
+    """Keep the MPPT only while the sub-field has a destination inverter."""
+    for key, value in (("inverter", inverter), ("mppt", mppt if inverter else 0)):
+        if value:
+            sf.params[key] = int(value)
+        else:
+            sf.params.pop(key, None)
+
+
+def remap_targets(subfields, mapping):
+    for sf in subfields:
+        unit, mppt = _target(sf)
+        if unit in mapping and mapping[unit] != unit:
+            assign_target(sf, mapping[unit], mppt)
+
+
+def _after_removal(number, removed):
+    if number == removed:
+        return 0
+    return number - 1 if number > removed else number
+
+
+def apply_removal(project, unit, entries, runs):
+    """Apply the same deletion from the plan or the Plant panel, including sub-field assignments."""
+    if entries is not None:
+        numbers = {_target(sf)[0] for sf in project.subfields}
+        remap_targets(project.subfields, {n: _after_removal(n, unit) for n in numbers})
+        project.energy.pop("inverter", None)
+        project.energy.pop("inverter_count", None)
+        if entries:
+            project.energy["inverters"] = entries
+        else:
+            project.energy.pop("inverters", None)
+    project.energy["strings"] = touched(project.energy.get("strings"), runs)
 
 
 def remove_unit(energy: dict | None, runs: list[dict], unit: int, strings: bool) -> tuple[list[dict] | None, list[dict]]:
@@ -2018,12 +2066,12 @@ def remove_unit(energy: dict | None, runs: list[dict], unit: int, strings: bool)
     for r in runs:
         r = dict(r, modules=list(r.get("modules") or []))
         inv = r.get("inverter", 0)
-        if inv == unit:
-            if strings:
-                continue
-            r["inverter"], r["mppt"] = 0, 0
-        elif entries is not None and inv.__class__ is int and inv > unit:
-            r["inverter"] = inv - 1
+        if strings and inv == unit:
+            continue
+        if entries is not None and inv.__class__ is int and inv >= unit:
+            r["inverter"] = _after_removal(inv, unit)
+            if not r["inverter"]:
+                r["mppt"] = 0
         out.append(r)
     return entries, out
 
@@ -2058,17 +2106,16 @@ def move_unit(energy: dict | None, unit: int, position: int) -> tuple[list[dict]
     """The entries with unit `unit` moved to `position` (from 0) among the units, and the map of every unit's number
     before -> after (R297, R308: the number of a string is its inverter's place, so the strings of the inverters moved
     are renumbered, `renumber_runs`). (None, {}) when there is no such unit or nothing moves."""
-    entries, at = split_entries(energy, unit)
-    if at < 0:
+    keys = unit_keys(energy)
+    if not 0 < unit <= len(keys):
         return None, {}
-    # every entry one unit, so that a position among the units is a position among the entries
-    singles: list[dict] = []
-    for item in entries:
-        if InverterSpec.from_record(item["record"], count=1).pac <= 0:
-            continue
-        singles += [dict(item, count=1) for _n in range(item["count"])]
+    entries = system.inverter_entries(energy)
+    singles = [dict(entries[i], count=1) for i, _ in keys]
     order = list(range(len(singles)))
     position = max(0, min(int(position), len(singles) - 1))
+    # A move across the rated/unrated boundary would be undone on reload.
+    if bool(InverterSpec.nominal_w(singles[position]["record"])) != bool(InverterSpec.nominal_w(singles[unit - 1]["record"])):
+        return None, {}
     if position == unit - 1:
         return None, {}
     order.pop(unit - 1)
@@ -2086,6 +2133,8 @@ def renumber_runs(runs: list[dict], mapping: dict) -> list[dict]:
         inv = r.get("inverter", 0)
         if inv.__class__ is int and inv in mapping:
             r["inverter"] = mapping[inv]
+            if not r["inverter"]:
+                r["mppt"] = 0
         out.append(r)
     return out
 
@@ -2359,10 +2408,15 @@ def _count_mppt_optimizers(s: String, u: Unit, where: dict, count: dict, single:
                 single[key] += 1
 
 
+def rated_power(units):
+    """An incomplete list cannot establish the total AC rating or a DC/AC ratio."""
+    return sum(u.spec.pac for u in units) if all(u.spec.pac for u in units) else 0.0
+
+
 def dcac(plant: Plant) -> tuple[float, float | None]:
     """The plant's DC/AC ratio and the share of the year's energy its inverters cut, weighted by their DC power
     (None before the year is computed)."""
-    ac = sum(u.spec.pac for u in plant.units if u.spec.pac)
+    ac = rated_power(plant.units)
     ratio = plant.p_stc_w / ac if ac else 0.0
     if not plant.clipping:
         return ratio, None
@@ -2506,7 +2560,7 @@ def _by_unit(groups: list[Group], out: Plant) -> None:
 
 def _module_key(m: ModuleSpec) -> tuple:
     return (m.manufacturer, m.model, m.pmax, m.voc, m.isc, m.vmp, m.imp,
-            m.beta_voc, m.max_system_voltage, m.max_series_fuse)
+            m.beta_voc, m.max_system_voltage, m.max_series_fuse, m.parallel_protection_source)
 
 
 _PLANS: dict = {}               # the checks of an input, kept by what they are made of (task 16d, step 7)
@@ -2522,7 +2576,7 @@ def _plan(module: ModuleSpec, unit: Unit, k: int, n: int, strings: int, cond: Co
     declared = (module.declared_inputs, module.gamma_pmax, module.alpha_isc) if not profile.electrical().allow_auto else None
     key = ((profile.id, profile.revision, declared),
            (_module_key(module), module.beta_voc, module.max_series_fuse, module.max_system_voltage, module.imp),
-           (spec.manufacturer, spec.model, spec.vdc_max, spec.vmppt_min, spec.vmppt_max, unit.inputs,
+           (spec.manufacturer, spec.model, spec.vdc_max, spec.vmppt_min, spec.vmppt_max, unit.inputs, spec.full_power_min, spec.full_power_max,
             tuple(spec.inputs_per_mppt or []),
             tuple(tuple(sorted(rule.items())) if isinstance(rule, dict) else () for rule in spec.imax_by_strings or []),
             tuple(spec.imax_per_input or []), tuple(spec.iscmax_per_input or []),
@@ -2544,10 +2598,8 @@ def _plan(module: ModuleSpec, unit: Unit, k: int, n: int, strings: int, cond: Co
     return out
 
 
-def _check(project, groups: list[Group], cond: Conditions, out: Plant, p_dc_hourly, p_dc_connected: bool = False,
-           p_dc_by_inverter=None) -> None:
-    modules = {g.sfid: g.module for g in groups}
-    plans: dict = {}
+def _connect_inputs(out, modules):
+    """Index the saved wiring and its DC power even when an AC rating prevents a calculation."""
     for u in out.units:
         for k in range(u.inputs):
             out.inputs[(u.number, k + 1)] = Input(u.number, k + 1)
@@ -2559,6 +2611,14 @@ def _check(project, groups: list[Group], cond: Conditions, out: Plant, p_dc_hour
             s.state, s.why = "fail", _("no input: choose an inverter's input for it")
             continue
         slot.strings.append(i)
+        slot.power_w += _string_power(s, modules)
+
+
+def _check(project, groups: list[Group], cond: Conditions, out: Plant, p_dc_hourly, p_dc_connected: bool = False,
+           p_dc_by_inverter=None) -> None:
+    modules = {g.sfid: g.module for g in groups}
+    plans: dict = {}
+    _connect_inputs(out, modules)
     for u in out.units:
         if u.optimized:
             _check_optimized(u, out, modules, cond, groups, profile_id=project.regulatory_profile)
@@ -2575,7 +2635,6 @@ def _check(project, groups: list[Group], cond: Conditions, out: Plant, p_dc_hour
         if not slot.strings:
             continue
         mine = [out.strings[i] for i in slot.strings]
-        slot.power_w = sum(_string_power(x, modules) for x in mine)
         if not unit.checkable:
             slot.level = "warn"
             slot.why = _("to be checked: the inverter has no MPPT window (choose one from the catalogue)")
@@ -2621,6 +2680,7 @@ def _check(project, groups: list[Group], cond: Conditions, out: Plant, p_dc_hour
                 planes = {orientations[(sf, key)] for sf, key, _c in x.modules}
                 p = dataclasses.replace(p, checks=list(p.checks)
                                         + optimizer_strings.module_checks(unit.mlpe, m, unit.mlpe.per, cond.t_min, profile_id=project.regulatory_profile)
+                                        + optimizer_strings.pairing_checks(unit.mlpe)
                                         + optimizer_strings.partial_checks(unit.mlpe, n, len(x.optimized), len(planes),
                                                                            len(mine)))
             slot.plan = slot.plan or p
@@ -2641,6 +2701,7 @@ def _check(project, groups: list[Group], cond: Conditions, out: Plant, p_dc_hour
                               key=("ok", "warn", "fail").index)
         slot.level = worst_input
     # the inverters
+    entries = system.inverter_entries(project.energy)
     total = sum(slot.power_w for slot in out.inputs.values())
     for u in out.units:
         checks = []
@@ -2690,8 +2751,17 @@ def _check(project, groups: list[Group], cond: Conditions, out: Plant, p_dc_hour
         if u.optimized:
             checks += _optimized_unit_checks(u, out, modules, dc)
         if u.mlpe is not None:
-            checks += optimizer_strings.unit_checks(name, u.mlpe, [_string_power(x, modules) for x in out.strings
-                                                                   if x.inverter == u.number and x.modules])
+            strings = [x for x in out.strings if x.inverter == u.number and x.modules]
+            checks += optimizer_strings.unit_checks(name, u.mlpe, [_string_power(x, modules) for x in strings])
+            if u.partial is not None:
+                checks += optimizer_strings.deployment_checks(u.mlpe, strings)
+        elif not u.optimized and 0 <= u.entry < len(entries) and entries[u.entry].get("optimizer"):
+            entry = entries[u.entry]
+            if optimizers.incompatible_brand(entry["optimizer"], entry.get("record")):
+                detail = _("{name}: SolarEdge's optimizers work only with a SolarEdge inverter.").format(name=name)
+                checks.append(stringing.Check("mlpe_rules", name, False, detail))
+            else:
+                checks.append(stringing.Check("mlpe_rules", name, False, _("to be checked"), "warn"))
         out.checks[u.number] = checks
     _check_partial_fixed(project, out)
     _check_faces(project, groups, out)
@@ -2712,14 +2782,14 @@ def _check_optimized(unit: Unit, out: Plant, modules: dict, cond: Conditions, gr
             slot.series = (ch.rules.opt_min, ch.rules.opt_max)
         slot.allowed = unit.fixed.pairs
         mine = [out.strings[i] for i in slot.strings]
-        slot.power_w = sum(_string_power(x, modules) for x in mine)
         if not mine:
             continue
         if ch is None or ch.rules is None:
+            excluded = ch is not None and optimizers.exclusion_source(ch.optimizer, unit.fixed)
             for x in mine:
-                x.state, x.why = "check", (ch.why if ch is not None else
-                                           _("to be checked: no optimizer chosen that takes this module"))
-            slot.level = "warn"
+                x.state = "fail" if excluded else "check"
+                x.why = ch.why if ch is not None else _("to be checked: no optimizer chosen that takes this module")
+            slot.level = "fail" if excluded else "warn"
             continue
         powers = [_string_power(x, modules) for x in mine if x.modules]
         spread = (max(powers) - min(powers)) if powers else 0.0
@@ -2793,8 +2863,10 @@ def _optimized_unit_checks(unit: Unit, out: Plant, modules: dict, dc_w: float) -
                                 optimizers.RES)]
     found = []
     if ch.rules is None:
+        exclusion = optimizers.exclusion_source(ch.optimizer, unit.fixed)
         found.append(stringing.Check("opt_rules", _("{name}: the optimizers and the inverter").format(name=name),
-                                     False, ch.why, "", ch.optimizer.datasheet))
+                                     False, ch.why, "fail" if exclusion or not ch.optimizer.series else "warn",
+                                     exclusion or ch.optimizer.datasheet))
     elif ch.suggested:
         found.append(stringing.Check(
             "opt_suggested", _("{name}: power optimizers").format(name=name), True,

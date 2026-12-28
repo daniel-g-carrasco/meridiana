@@ -57,6 +57,11 @@
   </requires>
 
   <releases>
+    <release version="0.2.8" date="2026-12-29" type="development">
+      <description>
+        <p>Resize the panels without moving the drawing as you drag. Explore more photovoltaic components, check product-specific limits and preserve inverter assignments when reordering units.</p>
+      </description>
+    </release>
     <release version="0.2.7" date="2026-12-28" type="development">
       <description>
         <p>Read the expanded manual in eight languages and choose from nine additional country profiles. Save declarations separately for each variant. New saves require project format 39. Use the weather minimum or enter a design temperature in Plant.</p>

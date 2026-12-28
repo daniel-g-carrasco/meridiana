@@ -526,27 +526,6 @@
   },
   {
     "path": "data/catalog/data/batteries_curated.json",
-    "symbol": "/39/notes",
-    "text": "Scheda 'Lynx F G2 Series' EN dall'area download di en.goodwe.com (voce 'GW_Lynx F G2_Datasheet-EN' del 2023-10-30, ma il PDF riporta page-20250124-EN-V2.1), file GoodWe_Lynx-F-G2_Datasheet_EN_V2.1_20250124.pdf p.2. Torre con unita' di controllo PCU in alto e moduli LX F3.2-20 (64 V, 3,2 kWh). Energia utilizzabile (prova 100% DOD, 0,2C, 25 °C). Le potenze nei campi max_charge/discharge sono stampate come 'Nominal Power (kW)' alla corrente nominale di carica/scarica di 35 A (derating con temperatura e SOC). Garanzia e lista inverter non stampate; nota *3: l'LX F6.4-H-20 non avvia gli inverter ET 15-30 kW. Configurazione: 3 moduli + PCU. Tensione di esercizio 172.2 ~ 216.6 V.",
-    "count": 1,
-    "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
-  },
-  {
-    "path": "data/catalog/data/batteries_curated.json",
-    "symbol": "/40/notes",
-    "text": "Scheda 'Lynx F G2 Series' EN dall'area download di en.goodwe.com (voce 'GW_Lynx F G2_Datasheet-EN' del 2023-10-30, ma il PDF riporta page-20250124-EN-V2.1), file GoodWe_Lynx-F-G2_Datasheet_EN_V2.1_20250124.pdf p.2. Torre con unita' di controllo PCU in alto e moduli LX F3.2-20 (64 V, 3,2 kWh). Energia utilizzabile (prova 100% DOD, 0,2C, 25 °C). Le potenze nei campi max_charge/discharge sono stampate come 'Nominal Power (kW)' alla corrente nominale di carica/scarica di 35 A (derating con temperatura e SOC). Garanzia e lista inverter non stampate; nota *3: l'LX F6.4-H-20 non avvia gli inverter ET 15-30 kW. Configurazione: 4 moduli + PCU. Tensione di esercizio 229.6 ~ 288.8 V.",
-    "count": 1,
-    "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
-  },
-  {
-    "path": "data/catalog/data/batteries_curated.json",
-    "symbol": "/41/notes",
-    "text": "Scheda 'Lynx F G2 Series' EN dall'area download di en.goodwe.com (voce 'GW_Lynx F G2_Datasheet-EN' del 2023-10-30, ma il PDF riporta page-20250124-EN-V2.1), file GoodWe_Lynx-F-G2_Datasheet_EN_V2.1_20250124.pdf p.2. Torre con unita' di controllo PCU in alto e moduli LX F3.2-20 (64 V, 3,2 kWh). Energia utilizzabile (prova 100% DOD, 0,2C, 25 °C). Le potenze nei campi max_charge/discharge sono stampate come 'Nominal Power (kW)' alla corrente nominale di carica/scarica di 35 A (derating con temperatura e SOC). Garanzia e lista inverter non stampate; nota *3: l'LX F6.4-H-20 non avvia gli inverter ET 15-30 kW. Configurazione: 5 moduli + PCU. Tensione di esercizio 287.0 ~ 361.0 V.",
-    "count": 1,
-    "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
-  },
-  {
-    "path": "data/catalog/data/batteries_curated.json",
     "symbol": "/44/notes",
     "text": "Scheda tecnica ZCS in italiano, file ZCS_Azzurro_HV-ZBT-5K_Scheda-tecnica_IT.pdf p.1. Capacita' nominale 5,12 kWh e utile 4,61 kWh per modulo (DoD 90%); fino a 4 moduli in parallelo: utile complessiva da 4,61 a 18,44 kWh. Serve il BDU esterno ZZT-ZBT5K-BDU. Corrente max di carica/scarica da 7 A (1 modulo) a 28 A (4 moduli): potenze non stampate. Cicli operativi > 6000 in condizioni standard (25 °C, 40% UR, DoD 80%): dato di progetto, non garantito. Garanzia 10 anni con la nota 'e' necessaria una registrazione alla pagina ESTENSIONE GARANZIA del sito zcsazzurro.com per ottenere l'estensione' (durata base non stampata). Non elencata nella dichiarazione CEI 0-21 ZCS per HYD 5000-20000 ZSS. Configurazione: 1 modulo.",
     "count": 1,
@@ -1380,48 +1359,6 @@
   },
   {
     "path": "data/catalog/data/microinverters_curated.json",
-    "symbol": "/21/notes",
-    "text": "Scheda 'Serie di microinverter DS3' in italiano (regione EMEA), dalla libreria documenti di emea.apsystems.com (file su apsystems.filecloudonline.com), file APsystems_DS3-L_DS3_DS3-H_Datasheet_IT.pdf p.2; peso letto anche sull'immagine della pagina. Tensione operativa 26-60 V. Garanzia 12 anni standard, 25 anni opzionale, con monitoraggio. Conformita' di rete con CEI 0-21, EN 50549-1/-10, VDE-AR-N 4105 e altre. Potenza AC stampata come 'Massima potenza continua in uscita' in VA; potenza nominale in W non stampata. Rendimento pesato non stampato (MPPT nominale 99,5%). dc_power_max_per_input_w = gamma di potenza del modulo consigliata, come stampata. Correnti stampate come 'valore x n. ingressi'. Corrente nominale di uscita 3.2 A.",
-    "count": 1,
-    "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
-  },
-  {
-    "path": "data/catalog/data/microinverters_curated.json",
-    "symbol": "/22/notes",
-    "text": "Scheda 'Serie di microinverter DS3' in italiano (regione EMEA), dalla libreria documenti di emea.apsystems.com (file su apsystems.filecloudonline.com), file APsystems_DS3-L_DS3_DS3-H_Datasheet_IT.pdf p.2; peso letto anche sull'immagine della pagina. Tensione operativa 26-60 V. Garanzia 12 anni standard, 25 anni opzionale, con monitoraggio. Conformita' di rete con CEI 0-21, EN 50549-1/-10, VDE-AR-N 4105 e altre. Potenza AC stampata come 'Massima potenza continua in uscita' in VA; potenza nominale in W non stampata. Rendimento pesato non stampato (MPPT nominale 99,5%). dc_power_max_per_input_w = gamma di potenza del modulo consigliata, come stampata. Correnti stampate come 'valore x n. ingressi'. Corrente nominale di uscita 3.8 A.",
-    "count": 1,
-    "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
-  },
-  {
-    "path": "data/catalog/data/microinverters_curated.json",
-    "symbol": "/23/notes",
-    "text": "Scheda 'Serie di microinverter DS3' in italiano (regione EMEA), dalla libreria documenti di emea.apsystems.com (file su apsystems.filecloudonline.com), file APsystems_DS3-L_DS3_DS3-H_Datasheet_IT.pdf p.2; peso letto anche sull'immagine della pagina. Tensione operativa 26-60 V. Garanzia 12 anni standard, 25 anni opzionale, con monitoraggio. Conformita' di rete con CEI 0-21, EN 50549-1/-10, VDE-AR-N 4105 e altre. Potenza AC stampata come 'Massima potenza continua in uscita' in VA; potenza nominale in W non stampata. Rendimento pesato non stampato (MPPT nominale 99,5%). dc_power_max_per_input_w = gamma di potenza del modulo consigliata, come stampata. Correnti stampate come 'valore x n. ingressi'. Corrente nominale di uscita 4.2 A.",
-    "count": 1,
-    "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
-  },
-  {
-    "path": "data/catalog/data/microinverters_curated.json",
-    "symbol": "/24/notes",
-    "text": "Scheda 'QT2 Microinverter trifase' in italiano (regione EMEA), dalla libreria documenti di emea.apsystems.com (file su apsystems.filecloudonline.com), file APsystems_QT2_Datasheet_IT.pdf p.2. Uscita 3/N/PE 400 V, corrente nominale 2.9 A x 3. Tensione operativa 26-60 V, avvio 22 V; 4 ingressi. Garanzia 12 anni standard, 25 anni opzionale. Conformita' di rete con CEI 0-21, EN 50549-1/-10, VDE-AR-N 4105 e altre. Potenza AC stampata come 'Massima potenza continua in uscita' in VA; potenza nominale in W non stampata. Rendimento pesato non stampato (MPPT nominale 99,5%). dc_power_max_per_input_w = gamma di potenza del modulo consigliata, come stampata. Correnti stampate come 'valore x n. ingressi'.",
-    "count": 1,
-    "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
-  },
-  {
-    "path": "data/catalog/data/microinverters_curated.json",
-    "symbol": "/25/notes",
-    "text": "Scheda 'Serie di microinverter EZ1' in italiano (regione EMEA, versione con cavo 'Y3'; la versione 'BC01' del 2024/12/12 ha gli stessi dati elettrici), file APsystems_EZ1-M_EZ1-H_Datasheet_Y3_IT.pdf p.2. Wi-Fi e Bluetooth integrati, max 2 unita' collegate, spina Schuko opzionale. Tensione operativa 26-60 V. Garanzia 12 anni standard. Conformita' di rete con CEI 0-21, EN 50549-1/-10, VDE-AR-N 4105 e altre. Potenza AC stampata come 'Massima potenza continua in uscita' in VA; potenza nominale in W non stampata. Rendimento pesato non stampato (MPPT nominale 99,5%). dc_power_max_per_input_w = gamma di potenza del modulo consigliata, come stampata. Correnti stampate come 'valore x n. ingressi'. Potenza stampata come '600VA(1)/799VA' (nota 1: limite dei sistemi plug-in); corrente nominale 2.6A(1)/3.5A.",
-    "count": 1,
-    "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
-  },
-  {
-    "path": "data/catalog/data/microinverters_curated.json",
-    "symbol": "/26/notes",
-    "text": "Scheda 'Serie di microinverter EZ1' in italiano (regione EMEA, versione con cavo 'Y3'; la versione 'BC01' del 2024/12/12 ha gli stessi dati elettrici), file APsystems_EZ1-M_EZ1-H_Datasheet_Y3_IT.pdf p.2. Wi-Fi e Bluetooth integrati, max 2 unita' collegate, spina Schuko opzionale. Tensione operativa 26-60 V. Garanzia 12 anni standard. Conformita' di rete con CEI 0-21, EN 50549-1/-10, VDE-AR-N 4105 e altre. Potenza AC stampata come 'Massima potenza continua in uscita' in VA; potenza nominale in W non stampata. Rendimento pesato non stampato (MPPT nominale 99,5%). dc_power_max_per_input_w = gamma di potenza del modulo consigliata, come stampata. Correnti stampate come 'valore x n. ingressi'. Corrente nominale di uscita 4.2 A.",
-    "count": 1,
-    "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
-  },
-  {
-    "path": "data/catalog/data/microinverters_curated.json",
     "symbol": "/27/notes",
     "text": "Scheda 'GEN3 Microinverter 2-in-1 (600W-1000W)' dall'area download di tsun-ess.com, file TSUN_Gen3_Microinverter_2-in-1_Datasheet_EN.pdf p.2. 2 MPPT, 2 ingressi, avvio 22 V. Potenza AC stampata come 'Nominal Continous Output Power (W)': messa in ac_power_nominal_w; valore in VA non stampato. Rendimento pesato = 'EU Efficiency'. Nessuna norma di rete stampata nella scheda (CEI 0-21 non citata) e nessuna revisione stampata. Uscita 220/230/240 V L/N/PE 50/60 Hz, opzione cavo con spina Schuko. Garanzia standard 12 anni (p.1). Peso: nel campo la versione Daisy-chain; versione Trunk Cable/Balcony indicata a parte. Peso Trunk Cable/Balcony 2.6 kg; corrente max di uscita 4 A.",
     "count": 1,
@@ -1515,13 +1452,6 @@
     "path": "data/catalog/data/modules_curated.json",
     "symbol": "/2/notes",
     "text": "C&I rooftop mono-facial dual-glass module (2.0+2.0 mm glass), 216 quarter-cut cells (54x4). Listed on jinkosolar.eu among the Tiger Neo 3.0 downloads as 'Tiger Neo Mono 54QL6 High Screen Dual Glass' (series name not printed on the datasheet); per-class code follows Jinko naming of family JKM525-545N-54QL6-DV. No NOCT/NMOT on the datasheet. Power measurement tolerance +-3%. EU datasheet F1-EU (c) 2026.",
-    "count": 1,
-    "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
-  },
-  {
-    "path": "data/catalog/data/optimizer_rules.json",
-    "symbol": "/Sungrow/families/0/parallel/source",
-    "text": "CEI 64-8/7 come senza ottimizzatori [I]: la scheda non lo dice",
     "count": 1,
     "reason": "Maker record, source, certificate field or format recognizer retained verbatim; it is product evidence, not permission for the generic profile. National market decisions are selected by the profile."
   },

@@ -338,17 +338,17 @@
   "efficiency_weighted_pct": 99.0,
   "modules_per_unit": 1,
   "rapid_shutdown": true,
-  "compatible_inverters": "SUN2000-2/3/3.68/4/4.6/5/6KTL-L1, SUN2000-3/4/5/6/8/10KTL-M1, SUN2000-12/15/17/20KTL-M2, SUN2000-30/36/40KTL-M3, SUN2000-12-25KTL-M5 (come stampato)",
+  "compatible_inverters": "SUN2000 L1, LC0, M1, MAP0, M5, MB0, M3 e SUN5000 MAP0/MB0 secondo tabella EN p. 2. Per M2 e varianti KTL-M3 vedere IT 06/02/2023 p. 1.",
   "weight_kg": 0.6,
   "warranty_years": null,
-  "datasheet_url": "https://solar.huawei.com/dam/asset/view/b22a3846fe4e4e62a929b9aebccd4961.pdf",
-  "datasheet_revision": "SUN2000-450W-P2/600W-P IT 06/02/2023",
-  "retrieved": "2026-10-21",
+  "datasheet_url": "https://solar.huawei.com/admin/asset/v1/pro/view/f288ad045bc345458c5f46fdb277b4a4.pdf",
+  "datasheet_revision": "SUN2000-450W-P2/600W-P EN 01-202411",
+  "retrieved": "2026-12-28",
   "markets": [
    "EU",
    "IT"
   ],
-  "notes": "Scheda 'Smart PV Module Controller SUN2000-450W-P2/600W-P' in italiano (pagina Download di solar.huawei.com/it), file Huawei_SUN2000-450W-P2-600W-P_Datasheet_IT.pdf p.1; nessuna revisione stampata (PDF creato il 2023-02-06). Un modulo per ottimizzatore (nota 1: potenza STC del modulo <= 1,05 volte la potenza nominale dell'ottimizzatore). rapid_shutdown = uscita a 0 Vcc a inverter scollegato o arrestato (nota 3). Bypass in uscita; comunicazione MBUS. Garanzia non stampata. Lunghezza stringa e potenza per stringa dipendono dall'inverter (tabella in scheda)."
+  "notes": "Un modulo. Potenza STC entro la nominale, tolleranza di produzione fino al +5% (EN p. 2 nota 1). Uscita in standby a 0 V. La tabella IT p. 1 nota 6 riferisce il minimo di stringa a moduli standard da 60 celle. Verificare la tensione di avvio negli altri casi."
  },
  {
   "manufacturer": "Huawei",
@@ -364,17 +364,17 @@
   "efficiency_weighted_pct": 99.0,
   "modules_per_unit": 1,
   "rapid_shutdown": true,
-  "compatible_inverters": "SUN2000-2/3/3.68/4/4.6/5/6KTL-L1, SUN2000-3/4/5/6/8/10KTL-M1, SUN2000-12/15/17/20KTL-M2, SUN2000-30/36/40KTL-M3, SUN2000-12-25KTL-M5 (come stampato)",
+  "compatible_inverters": "SUN2000 L1, LC0, M1, MAP0, M5, MB0, M3 e SUN5000 MAP0/MB0 secondo tabella EN p. 2. Per M2 e varianti KTL-M3 vedere IT 06/02/2023 p. 1.",
   "weight_kg": 0.6,
   "warranty_years": null,
-  "datasheet_url": "https://solar.huawei.com/dam/asset/view/b22a3846fe4e4e62a929b9aebccd4961.pdf",
-  "datasheet_revision": "SUN2000-450W-P2/600W-P IT 06/02/2023",
-  "retrieved": "2026-10-21",
+  "datasheet_url": "https://solar.huawei.com/admin/asset/v1/pro/view/f288ad045bc345458c5f46fdb277b4a4.pdf",
+  "datasheet_revision": "SUN2000-450W-P2/600W-P EN 01-202411",
+  "retrieved": "2026-12-28",
   "markets": [
    "EU",
    "IT"
   ],
-  "notes": "Stessa scheda del SUN2000-450W-P2 (file Huawei_SUN2000-450W-P2-600W-P_Datasheet_IT.pdf p.1). Un modulo per ottimizzatore; uscita a 0 Vcc a inverter scollegato o arrestato. Garanzia non stampata."
+  "notes": "Un modulo. Potenza STC entro la nominale, tolleranza di produzione fino al +5% (EN p. 2 nota 1). Uscita in standby a 0 V. La tabella IT p. 1 nota 6 riferisce il minimo di stringa a moduli standard da 60 celle. Verificare la tensione di avvio negli altri casi."
  },
  {
   "manufacturer": "Huawei",
@@ -390,17 +390,17 @@
   "efficiency_weighted_pct": 99.0,
   "modules_per_unit": 2,
   "rapid_shutdown": true,
-  "compatible_inverters": "SUN2000-12/15/17/20KTL-M2, SUN2000-12/15/17/20/23/25KTL-M5, SUN2000-30/36/40KTL-M3, SUN2000-50KTL-M3, solo in configurazione a ottimizzazione completa (come stampato)",
-  "weight_kg": 1.05,
+  "compatible_inverters": "SUN2000 8-20KTL-M2, 12-25KTL-M5, 30-40KTL-M3 e 50KTL-M3 in ottimizzazione completa (scheda EN p. 2). SUN5000-150K-MG0 nella tabella EN 01-202411 p. 2. Per MG0 e MB0 verificare la versione. Entrambi assenti dalla scheda EN del 20/08/2025.",
+  "weight_kg": 1.0,
   "warranty_years": null,
-  "datasheet_url": "https://solar.huawei.com/download?p=%2f-%2fmedia%2fSolarV4%2fsolar-version2%2feurope%2fit%2fprofessionals%2fall-products%2fci%2fmanagement-system%2fMERC-1100W-1300W-P%2fmerc-11001300w-p.pdf",
+  "datasheet_url": "https://solar.huawei.com/admin/asset/v1/pro/view/422945b897cd4c1fb5ce16e2c7931240.pdf",
   "datasheet_revision": "MERC-1100/1300W-P EN 20/08/2025",
-  "retrieved": "2026-10-21",
+  "retrieved": "2026-12-28",
   "markets": [
    "EU",
    "IT"
   ],
-  "notes": "Scheda 'MERC-1100/1300W-P Smart Module Controller' in italiano (sito solar.huawei.com/it), file Huawei_MERC-1100W-1300W-P_Datasheet_IT.pdf p.2; nessuna revisione stampata (PDF creato il 2023-08-23). Numero di moduli per unita' non stampato (campo null): la nota 7 chiede che ogni modulo sotto lo stesso inverter sia collegato a un MERC (sola configurazione a ottimizzazione completa) e la nota 1 che la potenza STC del modulo non superi la potenza nominale del MERC. rapid_shutdown = uscita a 1 V a inverter scollegato o spento (nota 3). Non mescolabile con SUN2000-450W-P2/600W-P. Da 8 a 25 ottimizzatori per stringa (20 con SUN2000-50KTL-M3). Garanzia non stampata. Dal 06/11/2026 (R456): uno o due moduli per unità (guide Huawei, matrice di compatibilità «1-1 und 2-1», DE 10/11/2025 p. 8, FR 15/07/2026 p. 7), due moduli in serie sull'ingresso (125 V); moduli fino a 605 W (1100) e 800 W (1300) e potenza massima in ingresso 1155 W e 1430 W dalla scheda EN del 20/08/2025, p. 2, nota 1.",
+  "notes": "Scheda EN p. 2, note 1 e 4-10. Potenza massima per modulo distinta dalla potenza totale in ingresso. Uscita a 1 V a inverter spento o scollegato. Unità da uno o due moduli in serie (guida Huawei Svizzera 15/07/2026 p. 7), combinazione nella stessa stringa non documentata. Ottimizzazione completa, scarto fra stringhe fino a 2 kW. Non abbinare ad altre famiglie sotto lo stesso inverter.",
   "input_topology": "series",
   "max_module_power_w": 605,
   "max_input_power_w": 1155
@@ -419,17 +419,17 @@
   "efficiency_weighted_pct": 99.0,
   "modules_per_unit": 2,
   "rapid_shutdown": true,
-  "compatible_inverters": "SUN2000-12/15/17/20KTL-M2, SUN2000-12/15/17/20/23/25KTL-M5, SUN2000-30/36/40KTL-M3, SUN2000-50KTL-M3, solo in configurazione a ottimizzazione completa (come stampato)",
-  "weight_kg": 1.05,
+  "compatible_inverters": "SUN2000 8-20KTL-M2, 12-25KTL-M5, 30-40KTL-M3 e 50KTL-M3 in ottimizzazione completa (scheda EN p. 2). SUN5000-150K-MG0 nella tabella EN 01-202411 p. 2. Per MG0 e MB0 verificare la versione. Entrambi assenti dalla scheda EN del 20/08/2025.",
+  "weight_kg": 1.0,
   "warranty_years": null,
-  "datasheet_url": "https://solar.huawei.com/download?p=%2f-%2fmedia%2fSolarV4%2fsolar-version2%2feurope%2fit%2fprofessionals%2fall-products%2fci%2fmanagement-system%2fMERC-1100W-1300W-P%2fmerc-11001300w-p.pdf",
+  "datasheet_url": "https://solar.huawei.com/admin/asset/v1/pro/view/422945b897cd4c1fb5ce16e2c7931240.pdf",
   "datasheet_revision": "MERC-1100/1300W-P EN 20/08/2025",
-  "retrieved": "2026-10-21",
+  "retrieved": "2026-12-28",
   "markets": [
    "EU",
    "IT"
   ],
-  "notes": "Scheda 'MERC-1100/1300W-P Smart Module Controller' in italiano (sito solar.huawei.com/it), file Huawei_MERC-1100W-1300W-P_Datasheet_IT.pdf p.2; nessuna revisione stampata (PDF creato il 2023-08-23). Numero di moduli per unita' non stampato (campo null): la nota 7 chiede che ogni modulo sotto lo stesso inverter sia collegato a un MERC (sola configurazione a ottimizzazione completa) e la nota 1 che la potenza STC del modulo non superi la potenza nominale del MERC. rapid_shutdown = uscita a 1 V a inverter scollegato o spento (nota 3). Non mescolabile con SUN2000-450W-P2/600W-P. Da 8 a 25 ottimizzatori per stringa (20 con SUN2000-50KTL-M3). Garanzia non stampata. Dal 06/11/2026 (R456): uno o due moduli per unità (guide Huawei, matrice di compatibilità «1-1 und 2-1», DE 10/11/2025 p. 8, FR 15/07/2026 p. 7), due moduli in serie sull'ingresso (125 V); moduli fino a 605 W (1100) e 800 W (1300) e potenza massima in ingresso 1155 W e 1430 W dalla scheda EN del 20/08/2025, p. 2, nota 1.",
+  "notes": "Scheda EN p. 2, note 1 e 4-10. Potenza massima per modulo distinta dalla potenza totale in ingresso. Uscita a 1 V a inverter spento o scollegato. Unità da uno o due moduli in serie (guida Huawei Svizzera 15/07/2026 p. 7), combinazione nella stessa stringa non documentata. Ottimizzazione completa, scarto fra stringhe fino a 2 kW. Non abbinare ad altre famiglie sotto lo stesso inverter. Nota 2: nessun limite di potenza in uscita con temperatura ambiente ≤60 °C e moduli ≤715 W STC. Deroga non simulata.",
   "input_topology": "series",
   "max_module_power_w": 800,
   "max_input_power_w": 1430
@@ -448,16 +448,16 @@
   "efficiency_weighted_pct": 99.0,
   "modules_per_unit": 1,
   "rapid_shutdown": true,
-  "compatible_inverters": "SG2.0/2.5/3.0RS-S, SG3.0/3.6/4.0/5.0/6.0/8.0/9.0/10RS, SH3.0/3.6/4.0/5.0/6.0RS, SG25/30/33/36/40/50/125CX-P2 (consultare Sungrow prima dell'ordine), SG5.0/6.0/7.0/8.0/10/12/15/17/20RT-P2 (come stampato, V8 p. 1)",
+  "compatible_inverters": "SG2.0/2.5/3.0RS-S, SG3.0/3.6/4.0/5.0/6.0/8.0/9.0/10RS, SH3.0/3.6/4.0/5.0/6.0RS, SG25/30/33/36/40/50/125CX-P2, SG5.0/6.0/7.0/8.0/10/12/15/17/20RT-P2 (Ver112 p. 58). Consultare Sungrow per tutte le serie. SG3.0/4.0RT-P2 solo a p. 10. Parziale solo su MPPT interi per i modelli di p. 12, escluso SG7.0RT-P2.",
   "weight_kg": 0.5,
   "warranty_years": null,
   "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2024/03/07/DS_20240104_SP600S_Datasheet_V8_EN.pdf",
   "datasheet_revision": "Version 8 (DS_20240104)",
-  "retrieved": "2026-10-21",
+  "retrieved": "2026-12-28",
   "markets": [
    "Global"
   ],
-  "notes": "Scheda SP600S V8 EN, linkata dalla pagina MLPE del sito italiano sungrowpower.com/it/it, file Sungrow_SP600S_Datasheet_V8_EN_20240104.pdf p.1. Potenza nel campo = 'Rated output power 600 W'; potenza modulo consigliata 450-695 W (moduli oltre 630 W: rapporto DC/AC > 1,2). rapid_shutdown: 'Rapid shutdown to 30 V within 20 seconds' e tensione di sicurezza 1 V per ottimizzatore. Garanzia non stampata."
+  "notes": "Scheda SP600S V8 EN, linkata dalla pagina MLPE del sito italiano sungrowpower.com/it/it, file Sungrow_SP600S_Datasheet_V8_EN_20240104.pdf p.1. Potenza nel campo = 'Rated output power 600 W'; potenza modulo consigliata 450-695 W (moduli oltre 630 W: rapporto DC/AC > 1,2). Manuale SP600S-UEN-Ver112-202507 pp. 9-12 e 54: spegnimento rapido in 20 s residenziale, 30 s commerciale, esclusi SH-RS e impianti parziali per MPPT. Oltre 30 unità non è rispettato il limite di 30 V. Verificare anche i limiti di uscita di stringa e il dispositivo di comunicazione. Consultare Sungrow prima di ordinare (p. 58)."
  },
  {
   "manufacturer": "Tigo",
@@ -483,7 +483,7 @@
    "EU",
    "IT"
   ],
-  "notes": "File Tigo_TS4-A-O_Datasheet_IT_002-00143-25_1.4.pdf p.1-2. Ottimizzazione, monitoraggio e spegnimento rapido. Riga 'Corrente massima 15 A/20 A' senza indicazione IMP/ISC: Isc lasciata null (nelle schede TS4-A-S e TS4-A-F la stessa riga e' 'IMP/ISC'). Fusibile max 25 A. Scheda in italiano linkata dalla pagina prodotto di tigoenergy.com (file sul CDN del sito). Potenza nel campo = 'Potenza massima in uscita (PMAX)'. Tensione massima di sistema 1000 V/1500 V secondo il codice. Spegnimento rapido certificato UL 1741 PVRSE/PVRSS (NEC 690.12). Tensione massima in uscita e rendimento pesato non stampati. Dal 06/11/2026 (R456): IMP/ISC 15 A/20 A dalla scheda EN 002-00143-00 Rev. 1.4, p. 1 («Maximum current (IMP /ISC) 15 A/20 A»).",
+  "notes": "File Tigo_TS4-A-O_Datasheet_IT_002-00143-25_1.4.pdf p.1-2. Ottimizzazione, monitoraggio e spegnimento rapido. Fusibile max 25 A. Scheda in italiano linkata dalla pagina prodotto di tigoenergy.com (file sul CDN del sito). Potenza nel campo = 'Potenza massima in uscita (PMAX)'. Tensione massima di sistema 1000 V/1500 V secondo il codice. Spegnimento rapido certificato UL 1741 PVRSE/PVRSS (NEC 690.12). Tensione massima in uscita e rendimento pesato non stampati. Dal 06/11/2026 (R456): IMP/ISC 15 A/20 A dalla scheda EN 002-00143-00 Rev. 1.4, p. 1 («Maximum current (IMP /ISC) 15 A/20 A»).",
   "max_input_current_a": 15
  },
  {
@@ -505,12 +505,13 @@
   "warranty_years": 25,
   "datasheet_url": "https://cdn.prod.website-files.com/5fad551d7419c7a0e9e4aba4/678fc85d45ab54ea551f3641_002-00093-25%203.5%20Datasheet%20TS4-A-F%2020250109%20-%20IT.pdf",
   "datasheet_revision": "002-00093-25 Rev. 3.5, 2025-01-09",
-  "retrieved": "2026-10-21",
+  "retrieved": "2026-12-28",
   "markets": [
    "EU",
    "IT"
   ],
-  "notes": "File Tigo_TS4-A-F_Datasheet_IT_002-00093-25_3.5.pdf p.1-2: dispositivo di sicurezza (spegnimento rapido a livello di modulo, segnalazione PLC). La scheda ha due versioni di corrente (20 A e 25 A Isc). Scheda in italiano linkata dalla pagina prodotto di tigoenergy.com (file sul CDN del sito). Potenza nel campo = 'Potenza massima in uscita (PMAX)'. Tensione massima di sistema 1000 V/1500 V secondo il codice. Spegnimento rapido certificato UL 1741 PVRSE/PVRSS (NEC 690.12). Tensione massima in uscita e rendimento pesato non stampati. Corrente max IMP/ISC 15 A/20 A; fusibile raccomandato 25 A."
+  "notes": "File Tigo_TS4-A-F_Datasheet_IT_002-00093-25_3.5.pdf p.1-2: dispositivo di sicurezza (spegnimento rapido a livello di modulo, segnalazione PLC). La scheda ha due versioni di corrente (20 A e 25 A Isc). Scheda in italiano linkata dalla pagina prodotto di tigoenergy.com (file sul CDN del sito). Potenza nel campo = 'Potenza massima in uscita (PMAX)'. Tensione massima di sistema 1000 V/1500 V secondo il codice. Tensione massima in uscita e rendimento pesato non stampati. Corrente max IMP/ISC 15 A/20 A; fusibile raccomandato 25 A. La guida 002-00157-00 rev. 1.3 p. 2 elenca per PVRSS UL una distinta versione da 15 A (Imp/Isc 15/15 A). Per questa versione da 20 A (15/20 A) verificare la certificazione di sistema.",
+  "max_input_current_a": 15
  },
  {
   "manufacturer": "Tigo",
@@ -531,12 +532,13 @@
   "warranty_years": 25,
   "datasheet_url": "https://cdn.prod.website-files.com/5fad551d7419c7a0e9e4aba4/678fc85d45ab54ea551f3641_002-00093-25%203.5%20Datasheet%20TS4-A-F%2020250109%20-%20IT.pdf",
   "datasheet_revision": "002-00093-25 Rev. 3.5, 2025-01-09",
-  "retrieved": "2026-10-21",
+  "retrieved": "2026-12-28",
   "markets": [
    "EU",
    "IT"
   ],
-  "notes": "File Tigo_TS4-A-F_Datasheet_IT_002-00093-25_3.5.pdf p.1-2: dispositivo di sicurezza (spegnimento rapido a livello di modulo, segnalazione PLC). La scheda ha due versioni di corrente (20 A e 25 A Isc). Scheda in italiano linkata dalla pagina prodotto di tigoenergy.com (file sul CDN del sito). Potenza nel campo = 'Potenza massima in uscita (PMAX)'. Tensione massima di sistema 1000 V/1500 V secondo il codice. Spegnimento rapido certificato UL 1741 PVRSE/PVRSS (NEC 690.12). Tensione massima in uscita e rendimento pesato non stampati. Corrente max IMP/ISC 20 A/25 A (per moduli bifacciali e ad alta corrente); fusibile raccomandato 30 A; valutazione UL 20 A tra -30 e 75 °C."
+  "notes": "File Tigo_TS4-A-F_Datasheet_IT_002-00093-25_3.5.pdf p.1-2: dispositivo di sicurezza (spegnimento rapido a livello di modulo, segnalazione PLC). La scheda ha due versioni di corrente (20 A e 25 A Isc). Scheda in italiano linkata dalla pagina prodotto di tigoenergy.com (file sul CDN del sito). Potenza nel campo = 'Potenza massima in uscita (PMAX)'. Tensione massima di sistema 1000 V/1500 V secondo il codice. Spegnimento rapido certificato UL 1741 PVRSE/PVRSS (NEC 690.12). Tensione massima in uscita e rendimento pesato non stampati. Corrente max IMP/ISC 20 A/25 A (per moduli bifacciali e ad alta corrente); fusibile raccomandato 30 A; valutazione UL 20 A tra -30 e 75 °C.",
+  "max_input_current_a": 20
  },
  {
   "manufacturer": "Tigo",
@@ -557,12 +559,13 @@
   "warranty_years": 25,
   "datasheet_url": "https://cdn.prod.website-files.com/5fad551d7419c7a0e9e4aba4/6859ab6f07c8d62b6c949f56_002-00142-25%201.5%20Datasheet%20TS4-A-S%2020250519%20-%20IT.pdf",
   "datasheet_revision": "002-00142-25 Rev. 1.5, 2025-05-19",
-  "retrieved": "2026-10-21",
+  "retrieved": "2026-12-28",
   "markets": [
    "EU",
    "IT"
   ],
-  "notes": "File Tigo_TS4-A-S_Datasheet_IT_002-00142-25_1.5.pdf p.1-2: monitoraggio e spegnimento rapido (tempo di arresto < 30 s). Corrente max IMP/ISC 15 A/20 A; fusibile max 25 A. Scheda in italiano linkata dalla pagina prodotto di tigoenergy.com (file sul CDN del sito). Potenza nel campo = 'Potenza massima in uscita (PMAX)'. Tensione massima di sistema 1000 V/1500 V secondo il codice. Spegnimento rapido certificato UL 1741 PVRSE/PVRSS (NEC 690.12). Tensione massima in uscita e rendimento pesato non stampati."
+  "notes": "File Tigo_TS4-A-S_Datasheet_IT_002-00142-25_1.5.pdf p.1-2: monitoraggio e spegnimento rapido (tempo di arresto < 30 s). Corrente max IMP/ISC 15 A/20 A; fusibile max 25 A. Scheda in italiano linkata dalla pagina prodotto di tigoenergy.com (file sul CDN del sito). Potenza nel campo = 'Potenza massima in uscita (PMAX)'. Tensione massima di sistema 1000 V/1500 V secondo il codice. Spegnimento rapido certificato UL 1741 PVRSE/PVRSS (NEC 690.12). Tensione massima in uscita e rendimento pesato non stampati.",
+  "max_input_current_a": 15
  },
  {
   "manufacturer": "Huawei",
@@ -573,22 +576,23 @@
   "mppt_voltage_max_v": 80,
   "max_input_isc_a": 24,
   "max_output_current_a": 16,
-  "max_output_voltage_v": null,
+  "max_output_voltage_v": 80,
   "efficiency_peak_pct": 99.5,
   "efficiency_weighted_pct": 99.0,
   "modules_per_unit": 1,
-  "rapid_shutdown": null,
-  "compatible_inverters": "SUN2000-2-6KTL-L1, SUN2000-3-6KTL-LB0, SUN5000-3K/6K-LB0, SUN2000-8K/10K-LC0, SUN2000-3-10KTL-M1, SUN2000-10KTL-BEM1, SUN2000-5-12K-MAP0, SUN5000-8K/12K-MAP0, SUN2000-12-25K-MB0, SUN5000-17/25K-MB0",
-  "weight_kg": null,
+  "rapid_shutdown": true,
+  "compatible_inverters": "SUN2000-2-6KTL-L1, SUN2000-3-6KTL-LB0, SUN5000-3K/6K-LB0, SUN2000-8K/10K-LC0, SUN2000-3-10KTL-M1, SUN2000-10KTL-BEM1, SUN2000-5-12K-MAP0, SUN2000-10K-MAP0-BE, SUN5000-8K/12K-MAP0, SUN2000-12-25K-MB0, SUN5000-17/25K-MB0",
+  "weight_kg": 0.65,
   "warranty_years": null,
-  "datasheet_url": "https://solar.huawei.com/en/products/merc-600w-pa0/specs/",
-  "datasheet_revision": "Pagina dei dati tecnici Huawei letta il 05/11/2026",
-  "retrieved": "2026-11-05",
+  "datasheet_url": "https://solar.huawei.com/admin/asset/v1/pro/view/b14caa45353c4707ac98c1f033cebf37.pdf",
+  "datasheet_revision": "SUN2000-600W-PA0 EN, Version No. 202603",
+  "retrieved": "2026-12-28",
   "markets": [
    "EU",
    "IT"
   ],
-  "notes": "'Max. PV module power' 720 W sulla pagina: la pagina non da' una potenza nominale, il valore e' quello e il nome dice 600 W. 'Absolute max. input voltage' 80 V, 'MPPT operating voltage range' 10-80 V, Isc 24 A, uscita 16 A, 99,5 % / 99,0 %. Non si mescola con 450W-P2/600W-P e MERC sotto lo stesso inverter."
+  "notes": "Scheda EN p. 2. Il campo di potenza indica la massima potenza del modulo (720 W). Uscita in standby a 1 V per unità, senza indicazione di tempo. Fra 70 e 85 °C possibile arresto termico. Non mescolare con SUN2000-450W-P2/600W-P o MERC-1100/1300W-P sotto lo stesso inverter (nota 4).",
+  "max_input_current_a": 16
  },
  {
   "manufacturer": "Tigo",
@@ -604,17 +608,17 @@
   "efficiency_weighted_pct": null,
   "modules_per_unit": 2,
   "rapid_shutdown": true,
-  "compatible_inverters": "Certificato con centinaia di modelli di inverter (come stampato); spegnimento rapido con il trasmettitore RSS Tigo o un inverter con trasmettitore Tigo integrato",
+  "compatible_inverters": "Trasmettitore RSS Tigo esterno o integrato. Per la versione 20 A verificare inverter e certificazione del sistema.",
   "weight_kg": 0.59,
   "warranty_years": 25,
-  "datasheet_url": "",
+  "datasheet_url": "https://cdn.prod.website-files.com/5fad551d7419c7a0e9e4aba4/69d7e7bd08dece46389c4cd5_002-00092-00%202.9%20Datasheet%20TS4-A-2F%2020260320%20-%20EN.pdf",
   "datasheet_revision": "002-00092-00 Rev. 2.9, 2026-03-20",
   "retrieved": "2026-11-06",
   "markets": [
    "EU",
    "IT"
   ],
-  "notes": "File «Tigo - TS4-A-2F - 002-00092-00 v2.9 2026-03-20 EN.pdf» dell'archivio, p. 1: spegnimento rapido per due moduli, 2 ingressi, 80 V e 500 W per ingresso, IMP/ISC 15/20 A per unità, uscita 15 A, rendimento massimo 99,9 %. Non ottimizza. Con TS4-A-F nella stessa stringa RSS (Quick Start Guide 002-00157-00 Rev. 1.3, p. 2). Aggiunto il 06/11/2026 (R456).",
+  "notes": "File «Tigo - TS4-A-2F - 002-00092-00 v2.9 2026-03-20 EN.pdf» dell'archivio, p. 1: spegnimento rapido per due moduli, 2 ingressi, 80 V e 500 W per ingresso, IMP/ISC 15/20 A per unità, uscita 15 A, rendimento massimo 99,9 %. Non ottimizza. La guida 002-00157-00 rev. 1.3 p. 2 elenca per PVRSS UL una distinta versione da 15 A (Imp/Isc 15/15 A). Per questa versione da 20 A (15/20 A) verificare la certificazione di sistema.",
   "max_input_current_a": 15,
   "input_topology": "parallel"
  },
@@ -635,7 +639,7 @@
   "compatible_inverters": "Certificato con centinaia di modelli di inverter (come stampato); spegnimento rapido con il trasmettitore RSS Tigo o un inverter con trasmettitore Tigo integrato",
   "weight_kg": 0.59,
   "warranty_years": 25,
-  "datasheet_url": "",
+  "datasheet_url": "https://cdn.prod.website-files.com/5fad551d7419c7a0e9e4aba4/69d7e7bd08dece46389c4cd5_002-00092-00%202.9%20Datasheet%20TS4-A-2F%2020260320%20-%20EN.pdf",
   "datasheet_revision": "002-00092-00 Rev. 2.9, 2026-03-20",
   "retrieved": "2026-11-06",
   "markets": [
@@ -644,6 +648,137 @@
   ],
   "notes": "File «Tigo - TS4-A-2F - 002-00092-00 v2.9 2026-03-20 EN.pdf» dell'archivio, p. 1: spegnimento rapido per due moduli, 2 ingressi, 80 V e 700 W per ingresso, IMP/ISC 20/25 A per unità, uscita 20 A, rendimento massimo 99,9 %. Non ottimizza. Con TS4-A-F nella stessa stringa RSS (Quick Start Guide 002-00157-00 Rev. 1.3, p. 2). Aggiunto il 06/11/2026 (R456).",
   "max_input_current_a": 20,
+  "input_topology": "parallel"
+ },
+ {
+  "manufacturer": "SolarEdge",
+  "model": "P370",
+  "rated_input_power_w": 370,
+  "max_input_voltage_v": 60,
+  "mppt_voltage_min_v": 8,
+  "mppt_voltage_max_v": 60,
+  "max_input_isc_a": 11,
+  "max_output_current_a": 15,
+  "max_output_voltage_v": 60,
+  "efficiency_peak_pct": 99.5,
+  "efficiency_weighted_pct": 98.8,
+  "modules_per_unit": 1,
+  "rapid_shutdown": true,
+  "compatible_inverters": "SolarEdge Home Wave monofase, Home trifase per stringhe corte, trifase 230/400 V o 277/480 V (tabella p. 2).",
+  "weight_kg": 0.655,
+  "warranty_years": 25,
+  "datasheet_url": "https://knowledge-center.solaredge.com/sites/kc/files/se-p-series-add-on-power-optimizer-datasheet-it.pdf",
+  "datasheet_revision": "DS-000047-ITA, 15 febbraio 2022",
+  "retrieved": "2026-12-28",
+  "markets": [
+   "IT"
+  ],
+  "notes": "Serie P storica. Scheda IT pp. 1-2, modulo tipico: 60 o 70 celle. SafeDC 1 ± 0,1 V a inverter spento o scollegato. Per le combinazioni nella stringa vedere nota 5. Disponibilità da verificare.",
+  "max_input_current_a": null
+ },
+ {
+  "manufacturer": "SolarEdge",
+  "model": "P404",
+  "rated_input_power_w": 405,
+  "max_input_voltage_v": 80,
+  "mppt_voltage_min_v": 12.5,
+  "mppt_voltage_max_v": 80,
+  "max_input_isc_a": 11.75,
+  "max_output_current_a": 15,
+  "max_output_voltage_v": 80,
+  "efficiency_peak_pct": 99.5,
+  "efficiency_weighted_pct": 98.8,
+  "modules_per_unit": 1,
+  "rapid_shutdown": true,
+  "compatible_inverters": "SolarEdge Home Wave monofase, Home trifase per stringhe corte, trifase 230/400 V o 277/480 V (tabella p. 2).",
+  "weight_kg": 0.775,
+  "warranty_years": 25,
+  "datasheet_url": "https://knowledge-center.solaredge.com/sites/kc/files/se-p-series-add-on-power-optimizer-datasheet-it.pdf",
+  "datasheet_revision": "DS-000047-ITA, 15 febbraio 2022",
+  "retrieved": "2026-12-28",
+  "markets": [
+   "IT"
+  ],
+  "notes": "Serie P storica. Scheda IT pp. 1-2, modulo tipico: 60 o 72 celle, stringhe corte. SafeDC 1 ± 0,1 V a inverter spento o scollegato. Per le combinazioni nella stringa vedere nota 5. Disponibilità da verificare.",
+  "max_input_current_a": null
+ },
+ {
+  "manufacturer": "SolarEdge",
+  "model": "P500",
+  "rated_input_power_w": 500,
+  "max_input_voltage_v": 80,
+  "mppt_voltage_min_v": 8,
+  "mppt_voltage_max_v": 80,
+  "max_input_isc_a": 10.1,
+  "max_output_current_a": 15,
+  "max_output_voltage_v": 60,
+  "efficiency_peak_pct": 99.5,
+  "efficiency_weighted_pct": 98.8,
+  "modules_per_unit": 1,
+  "rapid_shutdown": true,
+  "compatible_inverters": "SolarEdge Home Wave monofase, Home trifase per stringhe corte, trifase 230/400 V o 277/480 V (tabella p. 2).",
+  "weight_kg": 0.75,
+  "warranty_years": 25,
+  "datasheet_url": "https://knowledge-center.solaredge.com/sites/kc/files/se-p-series-add-on-power-optimizer-datasheet-it.pdf",
+  "datasheet_revision": "DS-000047-ITA, 15 febbraio 2022",
+  "retrieved": "2026-12-28",
+  "markets": [
+   "IT"
+  ],
+  "notes": "Serie P storica. Scheda IT pp. 1-2, modulo tipico: 96 celle. SafeDC 1 ± 0,1 V a inverter spento o scollegato. Per le combinazioni nella stringa vedere nota 5. Disponibilità da verificare.",
+  "max_input_current_a": null
+ },
+ {
+  "manufacturer": "SolarEdge",
+  "model": "P601",
+  "rated_input_power_w": 600,
+  "max_input_voltage_v": 65,
+  "mppt_voltage_min_v": 12.5,
+  "mppt_voltage_max_v": 65,
+  "max_input_isc_a": 14,
+  "max_output_current_a": 15,
+  "max_output_voltage_v": 80,
+  "efficiency_peak_pct": 99.5,
+  "efficiency_weighted_pct": 98.6,
+  "modules_per_unit": 1,
+  "rapid_shutdown": true,
+  "compatible_inverters": "SolarEdge Home Wave monofase, Home trifase per stringhe corte, trifase 230/400 V o 277/480 V (tabella p. 2).",
+  "weight_kg": 1.064,
+  "warranty_years": 25,
+  "datasheet_url": "https://knowledge-center.solaredge.com/sites/kc/files/se-p-series-add-on-power-optimizer-datasheet-it.pdf",
+  "datasheet_revision": "DS-000047-ITA, 15 febbraio 2022",
+  "retrieved": "2026-12-28",
+  "markets": [
+   "IT"
+  ],
+  "notes": "Serie P storica. Scheda IT pp. 1-2, modulo tipico: un modulo ad alta potenza. SafeDC 1 ± 0,1 V a inverter spento o scollegato. Per le combinazioni nella stringa vedere nota 5. Disponibilità da verificare.",
+  "max_input_current_a": null
+ },
+ {
+  "manufacturer": "SolarEdge",
+  "model": "P800p",
+  "rated_input_power_w": 800,
+  "max_input_voltage_v": 83,
+  "mppt_voltage_min_v": 12.5,
+  "mppt_voltage_max_v": 83,
+  "max_input_isc_a": 7,
+  "max_output_current_a": 18,
+  "max_output_voltage_v": 80,
+  "efficiency_peak_pct": 99.5,
+  "efficiency_weighted_pct": 98.6,
+  "modules_per_unit": 2,
+  "rapid_shutdown": true,
+  "compatible_inverters": "SolarEdge trifase, colonne SE16K, SE17K, SE25K, SE27.6K, SE30K, SE33.3K e SE40K secondo rete e unità Synergy (p. 3).",
+  "weight_kg": 1.064,
+  "warranty_years": 25,
+  "datasheet_url": "https://knowledge-center.solaredge.com/sites/kc/files/se-p-series-commercial-add-on-power-optimizer-datasheet.pdf",
+  "datasheet_revision": "DS-000012-ENG, December 29, 2022",
+  "retrieved": "2026-12-28",
+  "markets": [
+   "Global"
+  ],
+  "notes": "Serie P storica, disponibilità da verificare. Scheda EN pp. 1 e 3. Due ingressi paralleli distinti, 7 A Isc per ingresso, 800 W complessivi, SafeDC 1 ± 0,1 V. Nota 6 per il modulo singolo. Per la scelta dei moduli, l’orientamento, l’inclinazione e il cablaggio degli ingressi consultare la nota applicativa SolarEdge per il collegamento di più moduli a un ottimizzatore. Solo variante a doppio ingresso. Per SE33.3K distinguere le colonne 400 e 480 V.",
+  "max_input_current_a": null,
   "input_topology": "parallel"
  }
 ]

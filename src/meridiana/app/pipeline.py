@@ -14,6 +14,7 @@ from pathlib import Path
 
 from meridiana.core.rules import checks
 from meridiana.core.compute import resources
+from meridiana.core.energy.components import InverterSpec
 from meridiana.core.energy.year_progress import Detail, HOURLY_PHASE, Meter, PHASE_COUNT
 from meridiana.app import year_weather
 from meridiana.app.platform import log
@@ -104,6 +105,10 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
     fetch = project.online_allowed("pvgis", fetch)
     step = progress or (lambda *_a: None)
     out = EnergyResult()
+    for item in system.inverter_entries(project.energy):
+        if issue := InverterSpec.rating_error(item["record"]):
+            out.error_sim = issue
+            return out
     lat, lon = project.site.lat, project.site.lon
     typical = far = None
     if not fetch:

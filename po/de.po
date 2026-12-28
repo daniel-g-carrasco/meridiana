@@ -17873,14 +17873,6 @@ msgid "{name} is not for this inverter."
 msgstr "{name} ist nicht für diesen Wechselrichter."
 
 #: src/meridiana/data/catalog (studio 34)
-msgid "from {low} to {high} optimizers a string, at most {w} W a string ({source})"
-msgstr "von {low} bis {high} Optimierern je String, höchstens {w} W je String ({source})"
-
-#: src/meridiana/data/catalog (studio 34)
-msgid "The datasheets do not say the rules of its strings on this inverter: {source}"
-msgstr "Die Datenblätter nennen die Regeln seiner Strings an diesem Wechselrichter nicht: {source}"
-
-#: src/meridiana/data/catalog (studio 34)
 msgid "{n} module(s) of {w} W on it"
 msgstr "{n} Modul(e) mit {w} W daran"
 
@@ -18040,10 +18032,6 @@ msgid "Module power within what the optimizer takes"
 msgstr "Modulleistung innerhalb dessen, was der Optimierer nimmt"
 
 #: src/meridiana/core/energy/optimizer_strings.py
-msgid "{name}: strings as without optimizers ({source})"
-msgstr "{name}: Strings wie ohne Optimierer ({source})"
-
-#: src/meridiana/core/energy/optimizer_strings.py
 msgid "{p} W a module of {lim} W, {t} W on the unit of {tot} W"
 msgstr "{p} W je Modul von {lim} W, {t} W an der Einheit von {tot} W"
 
@@ -18058,10 +18046,6 @@ msgstr "Optimierer im String im Bereich des Herstellers"
 #: src/meridiana/core/energy/optimizer_strings.py
 msgid "The year's energy with these optimizers"
 msgstr "Die Jahresenergie mit diesen Optimierern"
-
-#: src/meridiana/core/energy/optimizer_strings.py
-msgid "{name}: not for this inverter"
-msgstr "{name}: nicht für diesen Wechselrichter"
 
 #: src/meridiana/core/energy/optimizer_strings.py
 msgid "{name}: from {lo} to {hi} optimizers a string, at most {w} W a string ({source})"
@@ -18198,16 +18182,8 @@ msgstr ""
 "beides haben darf; fragen Sie den Hersteller"
 
 #: src/meridiana/core/energy/optimizer_strings.py
-msgid "Huawei's sheets do not name this inverter for this optimizer"
-msgstr "Die Blätter von Huawei nennen diesen Wechselrichter für diesen Optimierer nicht"
-
-#: src/meridiana/core/energy/optimizer_strings.py
 msgid "Huawei's optimizers are named only for Huawei's inverters"
 msgstr "Die Optimierer von Huawei sind nur für Huawei-Wechselrichter genannt"
-
-#: src/meridiana/core/energy/optimizer_strings.py
-msgid "Sungrow's sheet does not name this inverter for the SP600S"
-msgstr "Das Blatt von Sungrow nennt diesen Wechselrichter nicht für den SP600S"
 
 #: src/meridiana/core/energy/optimizer_strings.py
 msgid "Sungrow's sheet names only its own inverters"
@@ -27214,3 +27190,39 @@ msgstr "Zone Rand §1.2 Bereitschaft bestätigt für einen neuen, bedeckt gefäh
 
 msgid "{label}: {value} {unit} ({relation} {limit} {unit})"
 msgstr "{label}: {value} {unit} ({relation} {limit} {unit})"
+
+msgid "Protect each parallel string in series. Verify reverse current below the module fuse rating."
+msgstr "Jeden parallelen Strang in Reihe absichern. Prüfen, ob der Rückstrom unter dem maximalen Sicherungsnennstrom des Moduls bleibt."
+
+msgid "MPP voltage outside the full-power range"
+msgstr "MPP-Spannung außerhalb des Volllastbereichs"
+
+msgid "Module Imp {i} A exceeds the input limit of {limit} A."
+msgstr "Der Modulstrom Imp von {i} A überschreitet die Eingangsgrenze von {limit} A."
+
+#: src/meridiana/core/rules/checks.py
+msgid "The inverter can track the MPP here but full power may be unavailable. Check the string length at both temperature extremes."
+msgstr "Der Wechselrichter kann hier den MPP verfolgen, erreicht aber möglicherweise nicht die volle Leistung. Prüfen Sie die Stringlänge bei beiden Extremtemperaturen."
+
+#: src/meridiana/core/rules/checks.py
+msgid "Check the series protection on every parallel string and the reverse current limit in the module installation manual."
+msgstr "Prüfen Sie die Absicherung jedes parallelen Strings und die Rückstromgrenze in der Montageanleitung des Moduls."
+
+#: src/meridiana/core/rules/checks.py
+msgid "Check the output power for each string. The sum of module ratings at STC does not establish this value."
+msgstr "Prüfen Sie die Ausgangsleistung je String. Die Summe der Modulleistungen bei STC reicht dafür nicht aus."
+
+#: src/meridiana/core/rules/checks.py
+msgid "Check whether partial optimization is allowed. Keep strings with and without optimizers on separate MPPTs."
+msgstr "Prüfen Sie, ob Teiloptimierung zulässig ist. Verteilen Sie Strings mit und ohne Optimierer auf getrennte MPPTs."
+
+#: src/meridiana/core/rules/checks.py
+msgid "Identify the optimizer input configuration and check the wiring diagram for that exact version."
+msgstr "Ermitteln Sie die Eingangskonfiguration des Optimierers und prüfen Sie den Anschlussplan der genauen Ausführung."
+
+#: src/meridiana/core/rules/checks.py
+msgid "Balance all strings on this inverter, including those on different MPPTs. Compare the highest and lowest installed powers."
+msgstr "Gleichen Sie alle Strings dieses Wechselrichters auch über verschiedene MPPTs hinweg ab. Vergleichen Sie höchste und niedrigste installierte Leistung."
+
+msgid "Check the inverter datasheet for the nominal active AC power in W. Apparent power in VA is a different rating."
+msgstr "Prüfen Sie im Datenblatt des Wechselrichters die AC-Nennwirkleistung in W. Die Scheinleistung in VA ist eine andere Größe."

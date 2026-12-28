@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import _setup  # noqa: F401
-from _fixtures import capannone, mixed
+from _fixtures import capannone, configure_solaredge_layout, mixed
 
 from meridiana.app import jobs
 from meridiana.app.exchange import dxf_export
@@ -121,12 +121,8 @@ class Sheets(unittest.TestCase):
             self.assertTrue(doc.modelspace().query('*[layer=="FV-INVERTER"]'))
 
     def test_solar_edge_anchor_and_drawing_after_a_failed_save(self):
-        from meridiana.data import catalog
         project = capannone()
-        record = next(r for r in catalog.search("inverters", manufacturer="SolarEdge", limit=None)
-                      if r["model"] == "SE50K")
-        project.energy["inverters"] = [{"record": record, "count": 1, "name": ""}]
-        project.energy["strings"] = {"auto": True}
+        configure_solaredge_layout(project)
         doc, summary = self.drawing(project)
         a = doc.layout(summary["sheets"][0])
         details = [view for view in a.query("VIEWPORT[id!=1]") if view.dxf.width < 200]
