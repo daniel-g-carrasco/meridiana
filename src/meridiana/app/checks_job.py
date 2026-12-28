@@ -48,16 +48,14 @@ _FEEDS: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()     # session ->
 def gather_session(project, results, energy, plant_state=None):
     """The checks of the panel: the core's, those of the live strings and of the plant, condensed (R605); the values
     chosen by default; the notes of the rules for the report."""
-    from meridiana.core.energy import faces, plant, system
+    from meridiana.core.energy import system
     good = {k: v for k, v in results.items() if not isinstance(v, Exception)}
     arrays = system.arrays_of(project, good)
     inverter = system.combined(system.inverters_of(project, sum(a.p_stc for a in arrays))) if arrays else None
     items = checks.gather(project, results, energy, inverter, bool(system.inverter_entries(project.energy)))
     if plant_state is None:
-        sim = (energy or {}).get("sim")
-        t_cell = max(a["t_cell_max"] for a in sim.arrays) if sim is not None else None
-        p_dc = sim.hourly.p_dc.to_numpy() if sim is not None else None
-        plant_state = plant.build(project, good, t_cell_max_year=t_cell, p_dc_hourly=p_dc, exposure=faces.year_of(sim))
+        from meridiana.app import plant_job
+        plant_state = plant_job.build_for_year(project, good, plant_job.year_of(energy))
     items += checks.plant_items(plant_state, profile_id=project.regulatory_profile)
     items.sort(key=lambda item: checks.LEVELS.index(item.level))
     items = checks.condensed(items, project)        # R605: the plant's items too, one row for what repeats

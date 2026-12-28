@@ -52,12 +52,13 @@ def plain(value):
 
 
 def direct(session):
-    """The plant as the page's QRunnable made it: plant.build on the session's layouts and year."""
+    """Direct plant.build on the session's layouts and both extremes of its year."""
     sim = (session.energy or {}).get("sim")
     hot = max(a["t_cell_max"] for a in sim.arrays) if sim is not None else None
+    cold = float(sim.hourly.temp_air.min()) if sim is not None else None
     power = sim.hourly.p_dc.to_numpy() if sim is not None else None
     return plant.build(project_from(photo_of(session.project)), session.good_results(), t_cell_max_year=hot,
-                       p_dc_hourly=power, exposure=faces.year_of(sim))
+                       t_min_year=cold, p_dc_hourly=power, exposure=faces.year_of(sim))
 
 
 def laid_session(p):

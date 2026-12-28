@@ -306,6 +306,8 @@ class PropertiesBackend(QObject):
                 unit = data['unit']
                 if unit in ('m', '°'):
                     value = quantity.parse(value, 'length' if unit == 'm' else 'angle', unit)
+                elif data['id'].startswith('rules.'):
+                    value = quantity.scalar(value, unit)
                 else:
                     text = value.strip()
                     if unit and text.endswith(unit):
@@ -326,7 +328,11 @@ class PropertiesBackend(QObject):
             value = float(value)
             if not math.isfinite(value):
                 raise ValueError(_('Enter a number'))
-            value = round(value, data['decimals'])
+            rounded = round(value, data['decimals'])
+            # Never round a declared limit onto the passing side of the threshold.
+            if data['id'].startswith('rules.') and not math.isclose(value, rounded, rel_tol=0, abs_tol=1e-12):
+                raise ValueError(_('Enter a number'))
+            value = rounded
             if not data['minimum'] <= value <= data['maximum']:
                 raise ValueError(_('{value} is out of the range, from {lo} to {hi}').format(
                     value=number(value), lo=number(data['minimum']), hi=number(data['maximum'])))

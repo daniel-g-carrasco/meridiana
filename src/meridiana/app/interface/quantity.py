@@ -44,6 +44,33 @@ class QuantityError(ValueError):
     """What is wrong with what was typed, said so that it can be shown as it is."""
 
 
+def edit_decimal(value: float, precision: int) -> str:
+    """Keep a validated number unambiguous through localisation and confirmation."""
+    if precision <= 0:
+        return str(round(value))
+    text = f"{value:.{min(15, precision)}f}".rstrip("0").rstrip(".")
+    # In a free-form measurement editor 4.999 could mean 4999. Preserve one
+    # more zero when the field permits it, so 4.9990 can only mean a decimal.
+    if precision > 3 and _AMBIGUOUS.fullmatch(text.lstrip("-")):
+        text += "0"
+    return text
+
+
+def scalar(text: str, unit: str = "") -> float:
+    """One typed or pasted number with optional suffix, no thousands separators."""
+    raw = text.replace("\u00a0", " ").replace("\u2212", "-").strip()
+    if unit and raw.endswith(unit):
+        raw = raw[:-len(unit)].rstrip()
+    if ("\n" in text or "\r" in text or
+            not re.fullmatch(r"[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?", raw) or
+            _AMBIGUOUS.fullmatch(re.split("[eE]", raw)[0].lstrip("+-"))):
+        raise QuantityError(_("Enter a number"))
+    value = float(raw.replace(",", "."))
+    if not math.isfinite(value):
+        raise QuantityError(_("Enter a number"))
+    return value
+
+
 def kind_names() -> dict:
     return {"length": _("a length"), "angle": _("an angle"), "power": _("a power"), "percent": _("a percentage"),
             "number": _("a number")}

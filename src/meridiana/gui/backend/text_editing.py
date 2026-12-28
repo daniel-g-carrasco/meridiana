@@ -1,6 +1,5 @@
 """Shared GUI text commands. No project or assistant state belongs here."""
 import math
-import re
 
 from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, Property, Qt, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QInputMethodEvent, QKeySequence, QTextDocument
@@ -163,21 +162,14 @@ class TextEditing(QObject):
         try:
             if '\n' in text or '\r' in text:
                 raise ValueError('multiline')
-            if kind:
-                value = quantity.parse(raw, kind, unit)
-            else:
-                if unit and raw.endswith(unit):
-                    raw = raw[:-len(unit)].rstrip()
-                if not re.fullmatch(r'[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?', raw):
-                    raise ValueError('number')
-                if re.fullmatch(r'[+-]?[1-9]\d{0,2}\.\d{3}', re.split('[eE]', raw)[0]):
-                    raise ValueError('ambiguous')
-                value = float(raw.replace(',', '.'))
+            value = quantity.parse(raw, kind, unit) if kind else quantity.scalar(raw, unit)
             if not math.isfinite(value) or not minimum <= value <= maximum:
                 raise ValueError('range')
             if not kind and not math.isclose(value, round(value, max(0, decimals)), rel_tol=0, abs_tol=1e-12):
                 raise ValueError('precision')
-            shown = f'{value:.{max(0, min(15, decimals))}f}'.rstrip('0').rstrip('.') if decimals else str(round(value))
+            # Retain significant digits in converted quantities until the field validates them.
+            precision = 15 if kind and not math.isclose(value, round(value, decimals), rel_tol=0, abs_tol=1e-12) else decimals
+            shown = quantity.edit_decimal(value, precision)
             return {'ok': True, 'text': shown, 'value': value}
         except (ValueError, OverflowError):
             return {'ok': False, 'text': text, 'error': _("Invalid number or incompatible unit")}

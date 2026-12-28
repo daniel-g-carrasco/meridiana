@@ -19,7 +19,7 @@ from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 APP = "io.github.daniel_g_carrasco.meridiana"
-MINIMUM = {"pypdf": "6.21.4", "opentelemetry-api": "1.45.2"}
+MINIMUM = {"pypdf": "7.4.2", "opentelemetry-api": "1.45.2"}
 CHANNELS = {"windows": "windows-x64", "flatpak": "linux"}
 
 

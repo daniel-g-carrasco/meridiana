@@ -1,7 +1,7 @@
 """Serializable electrical observations for QML, without recomputing physics."""
 import re
 
-from meridiana.core.energy import plant, optimizers, sizing, system
+from meridiana.core.energy import plant, optimizers, sizing, stringing, system
 from meridiana.i18n import _, ngettext, number, unit_label
 
 
@@ -15,15 +15,15 @@ def figures(s):
     if p is None or isinstance(p, optimizers.OptimizedPlan):
         return dict(voc='', vmpp='', isc='', bars=[])
     bars = []
-    if p.uoc_max and p.v_limit:
-        fraction = p.uoc_max / p.v_limit
-        bars.append(dict(label='Uoc', text=f'{number(p.uoc_max, 0)} / {number(p.v_limit, 0)} V',
+    v = stringing.voltage_readings(p)
+    if v.uoc and v.limit:
+        fraction = v.uoc / v.limit
+        bars.append(dict(label='Uoc', text=f'{number(v.uoc, 0)} / {number(v.limit, 0)} V',
                          low=0., high=min(1., fraction), state='ok' if fraction <= 1 else 'fail'))
-    low, high = p.window
-    if p.vmp_hot and high:
-        good = (not low or p.vmp_hot >= low) and p.vmp_cold <= high
-        bars.append(dict(label='Umpp', text=f'{number(p.vmp_hot, 0)}-{number(p.vmp_cold, 0)} V',
-                         low=min(1., p.vmp_hot / high), high=min(1., p.vmp_cold / high),
+    if v.complete_mpp:
+        good = v.hot >= v.low and v.cold <= v.high
+        bars.append(dict(label='Umpp', text=f'{number(v.hot, 0)}-{number(v.cold, 0)} V',
+                         low=min(1., v.hot / v.high), high=min(1., v.cold / v.high),
                          state='ok' if good else 'fail'))
     current_check = next((c for c in p.checks if c.key.startswith('isc') and c.detail
                           and not c.key.startswith('isc_')), None)
@@ -33,8 +33,8 @@ def figures(s):
         bars.append(dict(label='I', text=f'{number(values[0], 1)} / {number(values[1], 1)} A',
                          low=0., high=min(values[0]/values[1], 1.),
                          state={'ok': 'ok', 'info': 'ok', 'warn': 'check', 'fail': 'fail'}.get(current_check.level, 'check')))
-    return dict(voc=number(p.uoc_max, 1), vmpp=f'{number(p.vmp_hot, 1)}-{number(p.vmp_cold, 1)}',
-                isc=current, bars=bars)
+    vmpp = f'{number(v.hot, 1)}-{number(v.cold, 1)}' if v.hot and v.cold else '–'
+    return dict(voc=number(v.uoc, 1) if v.uoc else '–', vmpp=vmpp, isc=current, bars=bars)
 
 
 def unit_lines(state, unit):
@@ -101,6 +101,8 @@ def totals(state):
 
 def conditions(state):
     """Which temperatures the strings are checked at (ui/plant_page.PlantInspector.show_plant)."""
+    if None in state.temperatures:
+        return _('Temperature data are incomplete. Check the site minimum temperature and compute production with a typical year.')
     text = (_('Checked at the hottest cell of the typical year, {t} °C, and at {c} °C.').format(
         t=number(state.t_cell_max, 0), c=number(state.t_cell_cold, 0)) if state.year else
         _("Checked at PVsyst's design conditions until the production is computed: {hot} and {warm} °C of cell, "
@@ -313,8 +315,9 @@ def present(state, project):
                 ratio=number(ratio, 2), offTarget=bool(entries) and sizing.off_target(ratio, system.wanted_ratio(project.energy)),
                 clipping=number(loss, 1) + ' %' if loss is not None else '', clippingPct=loss,
                 notes=list(state.notes), corrections=list(state.corrections),
-                conditions=_('Typical year') if state.year else _('Design conditions'),
-                temperatures=f'{number(state.t_min, 1)} / {number(state.t_cell_cold, 1)} / {number(state.t_cell_max, 1)} °C')
+                siteMinimum=state.t_min,
+                conditions='–' if None in state.temperatures else _('Typical year') if state.year else _('Design conditions'),
+                temperatures=' / '.join('–' if t is None else number(t, 1) for t in state.temperatures) + ' °C')
 
 
 def input_cards(data, working):

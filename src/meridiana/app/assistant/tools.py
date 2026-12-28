@@ -112,9 +112,9 @@ COMMON_SPECS = {
                               ("answer_id", "page")),
     },
     'search_manual': {
-        "description": "Search Meridiana's user manual (in Italian) and its commands (menu, keys) for how to do "
+        "description": "Search Meridiana's user manual (in the interface language) and its commands (menu, keys) for how to do "
                        "something in the program. Use it before explaining how to use Meridiana.",
-        "parameters": _schema({"query": {"type": "string", "description": "a few words, in Italian"}}, ("query",)),
+        "parameters": _schema({"query": {"type": "string", "description": "a few words in the current interface language"}}, ("query",)),
     },
     'read_selection': {
         "description": "Read the object selected in the window, with the fields of its Properties panel and the "
@@ -779,6 +779,11 @@ def read_results(host, state: State, section: str) -> Outcome:
         if plant is None:
             return Outcome(_json({"computed": False}), said)
         from meridiana.core.energy.optimizers import OptimizedPlan
+        from meridiana.core.energy.stringing import voltage_readings
+
+        def reading(value):
+            return round(value, 1) if value is not None and math.isfinite(value) else None
+
         inputs = []
         for (unit, mppt), inp in sorted(plant.inputs.items()):
             plan = inp.plan
@@ -794,15 +799,17 @@ def read_results(host, state: State, section: str) -> Outcome:
                             "checks": [{"check": c.label, "level": c.level, "detail": c.detail, "source": c.source}
                                        for c in plan.checks]})
             elif plan is not None:
+                v = voltage_readings(plan)
                 row.update({"in_series": plan.n_series, "range_in_series": [plan.n_series_min, plan.n_series_max],
-                            "uoc_max_v": round(plan.uoc_max, 1), "v_limit_v": round(plan.v_limit, 1),
-                            "vmp_hot_v": round(plan.vmp_hot, 1), "vmp_cold_v": round(plan.vmp_cold, 1),
-                            "mppt_window_v": list(plan.window),
+                            "uoc_max_v": reading(v.uoc), "v_limit_v": reading(v.limit),
+                            "vmp_hot_v": reading(v.hot), "vmp_cold_v": reading(v.cold),
+                            "mppt_window_v": [v.low, v.high],
                             "checks": [{"check": c.label, "level": c.level, "detail": c.detail} for c in plan.checks]})
             inputs.append(row)
-        out = {"strings": len(plant.strings), "inputs": inputs, "t_min_c": round(plant.t_min, 1),
-               "t_cell_max_c": round(plant.t_cell_max, 1), "conditions": "the typical year" if plant.year else
-               "PVsyst's design conditions", "modules_in_no_string": len(plant.left), "notes": list(plant.notes)}
+        basis = "the typical year" if plant.year else "PVsyst's design conditions"
+        out = {"strings": len(plant.strings), "inputs": inputs, "t_min_c": reading(plant.t_min),
+               "t_cell_max_c": reading(plant.t_cell_max), "conditions": None if None in plant.temperatures else basis,
+               "modules_in_no_string": len(plant.left), "notes": list(plant.notes)}
     elif section == "consumption":
         load = energy.get("load")
         if load is None:

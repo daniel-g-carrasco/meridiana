@@ -57,6 +57,11 @@
   </requires>
 
   <releases>
+    <release version="0.2.7" date="2026-12-28" type="development">
+      <description>
+        <p>Read the expanded manual in eight languages and choose from nine additional country profiles. Save declarations separately for each variant. New saves require project format 39. Use the weather minimum or enter a design temperature in Plant.</p>
+      </description>
+    </release>
     <release version="0.2.6" date="2026-12-23" type="development">
       <description>
         <p>Export a full-size DXF model with reusable blocks and a layer for each string. Optional A0 sheets include scaled plans, installation details, wiring diagrams and editable schedules.</p>

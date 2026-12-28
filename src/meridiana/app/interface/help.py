@@ -23,7 +23,7 @@ SHORT = 75              # characters of the short sentence: Apple's 60 to 75 for
 TEXT = 350              # characters of the text, and at most LINES lines of LINE characters (JetBrains' inline help)
 LINES, LINE = 5, 70
 CHAPTERS = ("README.md", "1-modello.md", "2-impianto.md", "3-producibilita.md", "4-consumi.md", "5-bilancio.md",
-            "6-relazione.md", "verifiche.md")
+            "6-relazione.md", "verifiche.md", "laboratorio.md", "comandi.md", "agente.md")
 
 
 @dataclass(frozen=True)

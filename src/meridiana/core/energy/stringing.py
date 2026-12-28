@@ -68,6 +68,26 @@ class StringPlan:
         return self.n_series * sum(self.strings_per_mppt)
 
 
+@dataclass(frozen=True)
+class VoltageReadings:
+    """Public readings of a string plan. Zero is the internal marker for an unknown voltage."""
+    uoc: float | None
+    limit: float | None
+    hot: float | None
+    cold: float | None
+    low: float | None
+    high: float | None
+
+    @property
+    def complete_mpp(self) -> bool:
+        return None not in (self.hot, self.cold, self.low, self.high)
+
+
+def voltage_readings(plan: StringPlan) -> VoltageReadings:
+    values = (plan.uoc_max, plan.v_limit, plan.vmp_hot, plan.vmp_cold, *plan.window)
+    return VoltageReadings(*(v if v is not None and math.isfinite(v) and v > 0 else None for v in values))
+
+
 class SearchStopped(Exception):
     """A deterministic search stopped before proving feasibility or infeasibility."""
 

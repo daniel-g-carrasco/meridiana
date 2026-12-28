@@ -36,6 +36,12 @@ def insert_missing_sun_map(body, chapter, lang):
 def later_report_reference(frozen, bank, lang):
     data = deepcopy(frozen["data"])
     if bank == "pdf":
+        # pypdf 7.4.2 inserts a space between the project and site in the header.
+        # Only adapt the old fixture's first line. Keep comparing every character.
+        for sheets in data.values():
+            for i, page in enumerate(sheets):
+                header, separator, body = page.partition("\n")
+                sheets[i] = header.replace("Synthetic plantRho (MI)", "Synthetic plant Rho (MI)", 1) + separator + body
         title, warning = SUN_MAP[lang]
         pages = data["complete"]
         # The layout is chapter 2, with two existing sections. Its last text is on page 4, before the page break

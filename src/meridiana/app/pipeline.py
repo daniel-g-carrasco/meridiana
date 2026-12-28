@@ -154,8 +154,7 @@ def compute(project, results: dict, cache: Path, fetch: bool, progress=None, ref
     # the strings, from the temperatures of the year; laid on the modules, they give the shade of the
     # obstacles its electrical effect. A partial connection needs a second pass for its contributing panels;
     # a fully connected plant reuses this pass (task 18c, step 3).
-    t_cell_max = max(a["t_cell_max"] for a in sim.arrays)
-    t_air_min = float(m.data.temp_air.min())
+    t_cell_max, t_air_min = plant.year_temperatures(sim)
     hourly.report(_("Checking string connections"))
     out.plant = plant.build(project, groups=plant.groups_from_arrays(project, arrays), t_cell_max_year=t_cell_max,
                             t_min_year=t_air_min, p_dc_hourly=sim.hourly.p_dc.to_numpy())

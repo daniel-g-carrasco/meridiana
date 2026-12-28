@@ -20,9 +20,9 @@ class PackageInventory(unittest.TestCase):
                 f"[Application]\nname={inventory.APP}\nruntime=org.kde.Platform/x86_64/6.11\n", encoding="utf-8")
             site = root / "files/lib/python3.13/site-packages"
             stale = distribution(site, "opentelemetry-api", "1.45.1")
-            distribution(site, "pypdf", "6.21.4")
+            distribution(site, "pypdf", "7.4.2")
             distribution(site, "anthropic", "2.3.0")
-            for relative, content in (("pypdf/_version.py", '__version__ = "6.21.4"'),
+            for relative, content in (("pypdf/_version.py", '__version__ = "7.4.2"'),
                                       ("opentelemetry/trace/__init__.py", ""),
                                       ("opentelemetry/version/__init__.py", '__version__ = "1.45.1"'),
                                       ("anthropic/_client.py", "")):
@@ -51,9 +51,9 @@ class PackageInventory(unittest.TestCase):
             names = {"pypdf._version", "anthropic._client", "opentelemetry.trace"}
             versions = inventory.windows_versions(root, names, lambda name: code)
             packages = [{"name": name, "version": version} for name, version in versions.items()]
-            self.assertEqual(inventory.policy(packages), ["pypdf 6.21.2 is below 6.21.4"])
-            newer = compile('__version__ = "6.21.4"', "pypdf/_version.py", "exec")
+            self.assertEqual(inventory.policy(packages), ["pypdf 6.21.2 is below 7.4.2"])
+            newer = compile('__version__ = "7.4.2"', "pypdf/_version.py", "exec")
             versions = inventory.windows_versions(root, names, lambda name: newer)
-            self.assertEqual(versions, {"pypdf": "6.21.4", "opentelemetry-api": "1.45.2"})
+            self.assertEqual(versions, {"pypdf": "7.4.2", "opentelemetry-api": "1.45.2"})
             with self.assertRaisesRegex(ValueError, "opentelemetry.trace"):
                 inventory.windows_versions(root, names - {"opentelemetry.trace"}, lambda name: newer)

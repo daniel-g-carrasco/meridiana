@@ -25,12 +25,16 @@ PHASES = ('model', 'plant', 'production', 'consumption', 'economics', 'report')
 
 
 def manual_resources():
-    """Validate both shipped manuals without allowing the runtime's Italian fallback to hide omissions."""
+    """Validate every shipped manual without allowing the runtime's Italian fallback to hide omissions."""
     from meridiana.app.interface import help as helps
     folder = helps.manual_dir()
     missing = []
-    for language in ('', 'en'):
-        for chapter in (*helps.CHAPTERS, 'glossario.md'):
+    from meridiana.i18n import LANGUAGES
+    for code, language_info in LANGUAGES.items():
+        language = language_info.manual
+        # The glossary is a bilingual maintenance reference.
+        chapters = (*helps.CHAPTERS, 'glossario.md') if code in ('it', 'en') else helps.CHAPTERS
+        for chapter in chapters:
             relative = Path(language) / chapter
             try:
                 text = (folder / relative).read_text(encoding='utf-8') if folder else ''
@@ -38,7 +42,7 @@ def manual_resources():
                 text = ''
             if not helps.chapter_title(text):
                 missing.append(relative.as_posix())
-    return {'languages': ['it', 'en'], 'missing': missing}
+    return {'languages': list(LANGUAGES), 'missing': missing}
 
 
 def main(argv=None):

@@ -118,6 +118,10 @@ def later_interface_reference(frozen, lang):
         names = [item["name"] for item in data["tools"]]
         data["tools"].insert(names.index(after) + 1, tool)
 
+    manual = next(item for item in data["tools"] if item["name"] == "search_manual")
+    manual["description"] = ("Search Meridiana's user manual (in the interface language) and its commands (menu, keys) for how to do "
+                             "something in the program. Use it before explaining how to use Meridiana.")
+    manual["parameters"]["properties"]["query"]["description"] = "a few words in the current interface language"
     lines = data["persona"].splitlines(keepends=True)
     lines.remove(decisions["local_privacy_line"])
     for old, new in words["persona_lines"]:
@@ -135,6 +139,11 @@ def later_interface_reference(frozen, lang):
     auto = ("Automatic: " if lang == "en" else "Automatico: ") + italy
     options = [dict(value=key, label=name, enabled=True) for key, name in
                (("auto", auto), ("it", italy), ("generic", "Standard"), ("pl", poland))]
+    countries = (("Austria", "Belgium", "Switzerland", "Germany", "Spain", "France", "United Kingdom", "Netherlands", "Portugal")
+                 if lang == "en" else
+                 ("Austria", "Belgio", "Svizzera", "Germania", "Spagna", "Francia", "Regno Unito", "Paesi Bassi", "Portogallo"))
+    options.extend(dict(value=key, label=name, enabled=True)
+                   for key, name in zip("at be ch de es fr gb nl pt".split(), countries, strict=True))
     fields.insert(1, dict(fields[0], id="regulatory_profile", kind="choice", label=label,
                           value="auto", display="auto", options=options))
     reserved = next(field for field in data["schemas"]["site"][0]["fields"] if field["id"] == "reserved")

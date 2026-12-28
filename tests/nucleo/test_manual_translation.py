@@ -3,32 +3,96 @@ import re
 import unittest
 
 import _setup
-from _knowledge_text import explained, fold
+from _knowledge_text import command_entries, command_heading, explained, fold
 from meridiana import i18n
 from meridiana.app.assistant import tools
 from meridiana.app.interface import help as helps, shortcuts
 
 ROOT = _setup.ROOT / 'docs/manuale'
 HEADINGS = {
-    'README.md': ('Meridiana manual', 'How to ask for help', 'Text menus', 'Settings', 'Clients and jobs',
-                  'Exporting the PV variant', 'Layout, canopies and BIM model', 'Sizing and calculation limits', 'Report profiles',
-                  'Meridio, the assistant', 'Local projects and tasks', 'A local model in a few steps',
-                  'The chapters', 'Installing and updating', 'How to read the numbers', 'Updates, documents and support',
-                  'MCP server', 'Reading a saved project', "Meridiana's open window"),
-    '1-modello.md': ('1. Modelling', 'Checks and panel layout', 'The site', 'Row pitch from the sun', 'Day and hours of the sub-field',
-                     'Connection and obligations', 'The buildings', 'Roof', 'Building from a template',
-                     "From the architect's model (IFC)", 'Sides', 'Moving and rotating', 'Fire brigade',
-                     'The sub-field', 'Rows by hand', 'Mounting', 'Modules per table, across', 'Module placement',
-                     'Power asked', 'Gaps and margins', 'From the edge of the area', 'Between rows', 'Row pitch',
-                     "Out of the obstacles' shadows", 'The exclusions'),
-    '2-impianto.md': ('2. Plant', 'The panel on the right', 'The strings are yours', 'Drawing a string by hand', 'On the plan'),
-    '3-producibilita.md': ('3. Production', 'Module connection', "The site's weather", 'PVGIS', 'The results',
-                          'Energy a year', 'Specific yield', 'Performance ratio', 'Power', 'Losses', 'How it is computed'),
-    '4-consumi.md': ('4. Consumption', 'Where it comes from', 'The results', 'Consumption a year', 'The bands', 'Shape of the consumption'),
-    '5-bilancio.md': ('5. Balance and economics', 'Self-consumption', 'Self-sufficiency', 'The first year',
-                      'Net present value', 'Return', 'Prices'),
-    '6-relazione.md': ('6. Report', 'Navigating the preview', "Copying a page's text", 'Scope of the regulatory profile'),
-    'verifiche.md': ('Checks', 'The symbols', 'To fix', 'To check', 'To know', 'Passed', 'Source'),
+    'README.md': ('Meridiana manual', 'A first job, from survey to issue', 'Variant, copy and revision',
+        'Layout and keyboard', 'The chapters', 'How to ask for help', 'Text menus', 'Settings',
+        'Appearance, navigation and keyboard', 'Privacy, permissions and external sources',
+        'Conversation, report and performance', 'Clients and jobs', 'Registry and shared folders',
+        'Layout, canopies and BIM model', 'Sizing and calculation limits', 'Catalogue data and storage',
+        'Exporting the PV variant', 'Report profiles', 'How to read the numbers', 'Meridio, the assistant',
+        'Documents and images in a conversation', 'Local projects and tasks', 'A local model in a few steps',
+        'Installing and updating', 'Updates, documents and support', 'MCP server', 'Reading a saved project',
+        "Meridiana's open window",),
+    '1-modello.md': ('1. Modelling', 'Checks and panel layout', 'The site', 'Maps and privacy',
+        'Scaling a site plan', 'Row pitch from the sun', 'Day and hours of the sub-field',
+        'Connection and obligations', 'The buildings', 'Guides and check measurements', 'Roof',
+        'Offset ridges and free pitches', 'Saddle-backed bands and plant rooms', 'Building from a template',
+        "From the architect's model (IFC)", 'Placing and checking an IFC model',
+        'Starting from a PVsyst project', 'Sides', 'Moving and rotating', 'Fire brigade',
+        '3D inspection and sections', 'Parking canopies', 'Ground and fixed racks', 'The sub-field',
+        'Auxiliary support plane', 'Rows by hand', 'Adjusting individual modules', 'Mounting',
+        'Modules per table, across', 'Module placement', 'Power asked', 'Gaps and margins',
+        'From the edge of the area', 'Between rows', 'Row pitch', "Out of the obstacles' shadows",
+        'The exclusions', 'Individual and linear objects', 'Reading the sun map',),
+    '2-impianto.md': ('2. Plant', 'The panel on the right', 'Dimensions in the Modules panel',
+        'Project and sub-field products', 'The product catalogue', 'Personal records and PVsyst import',
+        'Reading input data', 'Sizing the inverters', 'Extending a wired plant', 'Inverter cards and numbering',
+        'Three views of strings and MPPTs', 'The strings are yours', 'Setting the proposal scope',
+        'Choosing the string path', 'Conditions of the checks', 'Drawing a string by hand',
+        'Redrawing, reversing or changing input', 'Removing a unit while retaining routes',
+        'Comparing imported connections', 'Single, dual and partial optimization', 'On the plan',),
+    '3-producibilita.md': ('3. Production', 'Module connection', "The site's weather", 'PVGIS',
+        'Choosing a station and importing an EPW', 'Managing the OneBuilding fallback',
+        'Interpreting the second opinion', 'Shadows and the sun map', 'Following a day and reading the planes',
+        'Choosing what to compare', 'Separating horizon, obstacle and row shading', 'The results',
+        'Energy a year', 'Specific yield', 'Performance ratio', 'Power', 'Reading and saving a chart', 'Losses',
+        'Transposition, reflection and temperature', 'Distinguishing electrical losses',
+        'Setting operating losses', 'How it is computed',),
+    '4-consumi.md': ('4. Consumption', 'Where it comes from', 'Choosing a basis and preserving readings',
+        'From an annual total to a working week', 'Preserving seasonal demand when entering bills',
+        'Preparing the meter CSV', 'Importing and checking units', 'Checking the calendar and missing readings',
+        'Reconstructing demand at a mixed-use site', 'The results', 'Consumption a year', 'The bands',
+        'Shape of the consumption',),
+    '5-bilancio.md': ('5. Balance and economics', 'Self-consumption', 'Self-sufficiency',
+        'Setting an export limit', 'Configuring an actual battery', 'Checking the daily cycle', 'The first year',
+        'Modelling an energy community', 'Net present value', 'Return', 'Prices',
+        'From sizing curves to variants', 'Comparing two buildable designs',),
+    '6-relazione.md': ('6. Report', 'Preparing a deliverable for its audience',
+        'Heading information and revision', 'Choosing the signatory and logo',
+        'Including the map and component documents', 'Navigating the preview', "Copying a page's text",
+        'Exporting the report and notes', 'Exporting hourly series', 'Preparing the DXF plan',
+        'Choosing the coordinate frame', 'Selecting drawing content', 'Reading and printing sheets',
+        'Delivering the IFC model', 'Transferring the PV variant as JSON', 'Scope of the regulatory profile',),
+    'verifiche.md': ('Checks', 'Finding the panel', 'The symbols', 'To fix', 'To check', 'To know', 'Passed',
+        'Source',),
+    'laboratorio.md': ('Design workshop', '01 · Arts courtyard, three zones on a U-shaped roof',
+        '02 · Harbour workshops, three roofs from a section',
+        '03 · School, irregular outline and hand-drawn rows', '04 · Two parking islands, structure and modules',
+        '05 · Nursery, distributed ground tables', '06 · Campus, forty buildings from IFC',
+        '07 · Distribution hub, 104 strings and a sector issue', '08 · Market, opposing slopes in one circuit',
+        '09 · Spinning mill, rebuilding sawtooth roofs with free pitches',
+        '10 · Library, the same annual consumption and two opening schedules',
+        '11 · From geometry to a decision, back to the courtyard',
+        'A final exercise without step-by-step guidance',),
+    'comandi.md': ('Command reference', 'File', 'Edit', 'Draw', 'View', 'Phases', 'Panels', 'Computation',
+        'Variants', 'Help',),
+    'agente.md': ('Operating manual for the agent', 'Agreeing the scope', 'Keeping permissions separate',
+        'Reading a saved issue', 'Checking the authorised source', 'Opening and identifying the snapshot',
+        'Interpreting missing data', 'Handling consent in the client', 'Connecting the window',
+        'From the Help menu to the client in Paseo', 'Identifying the document and variant',
+        'Reading an MCP response', 'Versions and units', 'Retrieving all pages',
+        'Searching the manual without changing projects', 'Adapting the brief to geometry and layout',
+        'Reading the selection before making a proposal', 'L-shaped school with manually revised roof pitches',
+        'An IFC logistics site with two north references', 'Flat roof with parapets and plant equipment',
+        'East and west pairs on a roof with interruptions', 'Ground array with tables and manual rows',
+        'Parking canopies beside a roof', 'From checks to a controlled change', 'Narrowing down the problem',
+        'Choosing between an edit and a fix', 'Recognising editable fields', 'Grouping related operations',
+        'Applying once', 'Resolving an uncertain outcome', 'Managing trust and history',
+        'Following the calculation through to the report', 'Plant and connections', 'Production and shading',
+        'Tracing a formula', 'Consumption at a site with shift work',
+        'Balance and economics with storage and a quotation', 'Report and revision on disk',
+        'Working with Meridio in the window', 'Turning on and testing the model', 'Checking where the data goes',
+        'Guiding the designer to the right control', 'Reading and proposing in conversation',
+        'Distinguishing rules from product choices', 'Handling attachments and the personal catalogue',
+        'Preparing text', 'Distinguishing a photograph from the current view',
+        'Submitting a datasheet for review', 'Resuming and closing an assignment', 'Finding a useful revision',
+        'Leaving a verifiable task', 'Distinguishing access errors from defects', 'Handing over the comparison',),
     'glossario.md': ('Interface glossary',),
 }
 
@@ -72,6 +136,15 @@ class ManualTranslation(unittest.TestCase):
                 self.assertEqual(len(re.findall(r'^\|', it, re.M)), len(re.findall(r'^\|', en, re.M)))
                 if p.name != 'glossario.md':
                     self.assertEqual(re.findall(r'`([^`]+)`', it), re.findall(r'`([^`]+)`', en))
+
+    def test_reference_has_an_instruction_and_current_keys_for_every_command_in_both_languages(self):
+        self.addCleanup(setattr, i18n, '_translation', i18n._translation)
+        for language in ('it', 'en'):
+            with self.subTest(language=language):
+                i18n.setup(language)
+                entries = command_entries(helps.manual_text('comandi.md'))
+                self.assertCountEqual(entries.keys(), [command_heading(c) for c in shortcuts.commands()])
+                self.assertEqual(len(set(entries.values())), len(entries))
 
     def test_commands_explained_in_italian_are_explained_in_english(self):
         kept = i18n._translation

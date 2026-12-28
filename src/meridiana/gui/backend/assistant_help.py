@@ -117,18 +117,16 @@ class AssistantHelp(QObject):
 
     @Slot(str, result=int)
     def anchorPosition(self, anchor):
-        """Approximate text offset for Quick TextEdit.positionToRectangle.
-
-        QTextDocument supplies the exact rendered character positions to QML;
-        this method uses the same Markdown parser to avoid raw-source offsets.
-        """
+        """Find the rendered heading, skipping links or earlier mentions of its title."""
         from PySide6.QtGui import QTextDocument
         doc = QTextDocument()
         doc.setMarkdown(self._manual)
-        for (_level, heading), slug in zip(helps.headings(self._manual), helps.anchors(self._manual), strict=True):
-            if slug == anchor:
-                found = doc.find(heading)
-                return found.selectionStart() if not found.isNull() else 0
+        anchors = iter(helps.anchors(self._manual))
+        block = doc.begin()
+        while block.isValid():
+            if block.blockFormat().headingLevel() and next(anchors, None) == anchor:
+                return block.position()
+            block = block.next()
         return 0
 
     @Slot(str, result=bool)

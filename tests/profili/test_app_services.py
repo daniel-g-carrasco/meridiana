@@ -52,6 +52,23 @@ class AppProfiles(unittest.TestCase):
         for file in files:
             visit(unpack(file.read_bytes()))
 
+    def test_energy_community_manual_search_is_italy_only_in_both_languages(self):
+        import json
+        from unittest.mock import patch
+        from meridiana import i18n
+        from meridiana.app.assistant import tools
+
+        for language, heading in (("it", "Simulare una comunità energetica"),
+                                  ("en", "Modelling an energy community")):
+            with patch.object(i18n, "language", return_value=language):
+                for profile in ("it", "generic", "pl"):
+                    with self.subTest(language=language, profile=profile):
+                        host = SimpleNamespace(project=SimpleNamespace(regulatory_profile=profile))
+                        result = tools.search_manual(host, tools.State(), "TRASE")
+                        self.assertFalse(result.error)
+                        headings = {p["heading"] for p in json.loads(result.content)["passages"]}
+                        self.assertEqual(heading in headings, profile == "it", headings)
+
     def test_national_search_keywords_belong_to_the_profile(self):
         from meridiana.app.assistant import design_rules
         from meridiana.app.profiles import registry

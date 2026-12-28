@@ -18,7 +18,7 @@ class GenericCalculation(unittest.TestCase):
     def test_registries_and_closed_scope(self):
         from meridiana.app.profiles import registry as app
         from meridiana.gui.backend.profiles import registry as gui
-        self.assertEqual(registry.ids(), ('it', 'generic', 'pl'))
+        self.assertEqual(registry.ids(), ('it', 'generic', 'pl', 'at', 'be', 'ch', 'de', 'es', 'fr', 'gb', 'nl', 'pt'))
         self.assertEqual(registry.ids(), app.ids())
         self.assertEqual(registry.ids(), gui.ids())
         p = registry.get('generic')
@@ -390,6 +390,83 @@ with ExitStack() as stack:
         self.assertEqual(results[0][0], results[2][0])
         for _text, values in results[1:]:
             np.testing.assert_array_equal(values, results[0][1])
+
+    def test_plant_job_uses_weather_minimum_until_declared(self):
+        import tempfile
+        from pathlib import Path
+        from _fixtures import clear_sky_meteo, write_cache
+        from meridiana.app import checks_job, pipeline, plant_job
+        from meridiana.app.session import photo_of
+        p, layouts = self.manual_project('de')
+        p.energy.pop('t_min')
+        weather = clear_sky_meteo(p.site.lat, p.site.lon)
+        with tempfile.TemporaryDirectory() as folder:
+            write_cache(weather, Path(folder))
+            energy = pipeline.compute(p, layouts, Path(folder), fetch=False).as_dict()
+        expected = energy['plant']
+        self.assertEqual(expected.t_min, weather.data.temp_air.min())
+        ctx = SimpleNamespace(kept={}, checkpoint=lambda: None)
+
+        def rebuilt(data):
+            return plant_job.shared(ctx, photo_of(p), {}, plant_job.year_of(data), p, layouts)
+
+        actual = rebuilt(energy)
+        self.assertEqual(actual.t_min, expected.t_min)
+        self.assertEqual(actual.strings[0].plan.vmp_cold, expected.strings[0].plan.vmp_cold)
+        self.assertIs(rebuilt(checks_job.light(energy)), actual)
+        energy['sim'].hourly['temp_air'] = -17.
+        self.assertEqual(rebuilt(energy).t_min, -17.)
+        p.energy['t_min'] = 0.
+        self.assertEqual(rebuilt(energy).t_min, 0.)
+
+    def test_temperature_field_has_no_italian_default_outside_italy(self):
+        from meridiana.gui.backend.plant import PlantBackend
+        from meridiana.gui.backend.plant_presenter import present
+        from meridiana.core.energy import plant
+        p = Project(regulatory_profile='de')
+        backend = SimpleNamespace(session=SimpleNamespace(project=p))
+        self.assertIsNone(PlantBackend.settings.fget(backend)['t_min'])
+        annual = plant.build(p, {}, t_min_year=-3.5, t_cell_max_year=55.)
+        self.assertEqual(present(annual, p)['siteMinimum'], -3.5)
+        p.energy['t_min'] = 0.
+        self.assertEqual(PlantBackend.settings.fget(backend)['t_min'], 0.)
+
+    def test_incomplete_mppt_range_is_not_a_pass(self):
+        from meridiana.core.energy import plant
+        from meridiana.gui.backend import plant_presenter
+        p, layouts = self.manual_project('generic')
+        p.energy.pop('t_min')
+        run = plant.build(p, layouts, t_cell_max_year=55.).strings[0]
+        self.assertGreater(run.plan.vmp_hot, 0)
+        data = plant_presenter.figures(run)
+        self.assertNotIn('Umpp', [bar['label'] for bar in data['bars']])
+        self.assertNotIn('Umpp', plant.voltages(run))
+        self.assertEqual(data['voc'], '–')
+        self.assertIn('–', data['vmpp'])
+        complete = plant.build(p, layouts, t_cell_max_year=55., t_min_year=0.).strings[0]
+        self.assertIn('Umpp', [bar['label'] for bar in plant_presenter.figures(complete)['bars']])
+
+    def test_meridio_preserves_unknown_temperatures_and_voltages(self):
+        import json
+        from meridiana.app.assistant import tools
+        from meridiana.core.energy import plant
+        p, layouts = self.manual_project('generic')
+        p.energy.pop('t_min')
+
+        def read(**kwargs):
+            state = plant.build(p, layouts, **kwargs)
+            host = SimpleNamespace(plant=lambda: state, energy=lambda: {})
+            return json.loads(tools.read_results(host, tools.State(), 'strings').content)
+
+        data = read()
+        for key in ('t_min_c', 't_cell_max_c', 'conditions'):
+            self.assertIsNone(data[key])
+        for key in ('uoc_max_v', 'vmp_hot_v', 'vmp_cold_v'):
+            self.assertIsNone(data['inputs'][0][key])
+        data = read(t_min_year=0., t_cell_max_year=55.)
+        self.assertEqual(data['t_min_c'], 0.)
+        self.assertEqual(data['t_cell_max_c'], 55.)
+        self.assertGreater(data['inputs'][0]['vmp_cold_v'], 0)
 
     def test_manual_plant_before_weather_has_missing_data_instead_of_design_temperatures(self):
         from meridiana.core.energy import plant

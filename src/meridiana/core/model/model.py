@@ -32,10 +32,20 @@ from . import settings
 from .underlay import Underlay
 
 FORMAT = "meridiana-project"
-FORMAT_VERSION = 38
+FORMAT_VERSION = 39
 CONSENT_SERVICES = ("tiles", "pvgis", "epw")
-# what a variant holds: the rest of the project (site, buildings, exclusions, consumption, rules) is shared
+# Whole fields owned by a variant. Only registered plant declarations travel with it from rules.
 DESIGN = ("subfields", "modules", "energy", "economics")
+_DECLARATION_FIELDS = {spec.key: spec for code in registry.DECLARED_IDS for spec in registry.get(code).country.fields}
+
+
+def _split_rules(rules: dict) -> tuple[dict, dict]:
+    """Keep declarations for every profile, even after the site or active profile changes."""
+    shared, declarations = {}, {}
+    for key, value in rules.items():
+        target = declarations if key in _DECLARATION_FIELDS else shared
+        target[key] = value
+    return shared, declarations
 
 
 def _to_7(data: dict) -> dict:
@@ -539,6 +549,25 @@ def _to_38(data: dict) -> dict:
     return data
 
 
+def _to_39(data: dict) -> dict:
+    """38 -> 39 (R812): seed each design from shared answers unless it already has its own."""
+    if not isinstance(data.get("rules"), dict) or not isinstance(data.get("variants"), list):
+        return data
+    shared, answers = _split_rules(data["rules"])
+    if not answers:
+        return data
+    _check_declarations(answers, "rules")
+    variants = []
+    for i, raw in enumerate(data["variants"]):
+        variant = _check_dict(raw, f"variants[{i}]")
+        design = variant.get("design")
+        if design is None:
+            design = {}
+        _check_dict(design, f"variants[{i}].design")
+        variants.append({**variant, "design": {"declarations": answers.copy(), **design}})
+    return {**data, "rules": shared, "variants": variants}
+
+
 MIGRATIONS: dict = {30: _to_31, 1: lambda data: data, 2: lambda data: data,
                     3: lambda data: {**data, "variants": [{"id": "v1", "name": "Base", "note": ""}], "variant": "v1"},
                     4: lambda data: data, 5: lambda data: {**data, "underlays": data.get("underlays", [])},
@@ -582,7 +611,7 @@ MIGRATIONS: dict = {30: _to_31, 1: lambda data: data, 2: lambda data: data,
                     35: lambda data: data,
                     36: lambda data: {k: v for k, v in data.items() if k != 'profile_automatic'},
                     # Version 38 permits a separate station service. Earlier files cannot grant this permission.
-                    37: _to_38}
+                    37: _to_38, 38: _to_39}
 # the keys of a sub-field's params that say where its strings go (task 16d): never a reason to lay it out again
 ELECTRICAL = ("inverter", "mppt")
 ROOF_TYPES = ("flat", "mono", "gable", "hip", "free", "saddles")
@@ -1418,9 +1447,19 @@ def _check_fields(kls, raw: dict, path: str, unknown: list[str]) -> None:
     unknown.extend(f"{path}.{k}" for k in raw if k not in seen)
 
 
+def _check_declarations(values: dict, path: str) -> None:
+    for key, value in values.items():
+        spec = _DECLARATION_FIELDS.get(key)
+        if spec is None or not spec.valid(value):
+            raise ValueError(f"{path}.{key}: {value!r}")
+
+
 def _check_design(design: dict, path: str, ids: set[str], unknown: list[str], *, profile_id: str = "it") -> None:
     """A variant's design: its sub-fields (ids unique in the variant and apart from the buildings' and the
     exclusions'), its modules, its energy and economics settings (settings.py)."""
+    if "declarations" in design:
+        where = f"{path}.declarations"
+        _check_declarations(_check_dict(design["declarations"], where), where)
     for key in ("energy", "economics"):
         if design.get(key) is not None:
             settings.check(key, _check_dict(design[key], f"{path}.{key}"), unknown, f"{path}.{key}", profile_id=profile_id)
@@ -1456,7 +1495,7 @@ def _check_design(design: dict, path: str, ids: set[str], unknown: list[str], *,
                                    ("z0", -HEIGHT_LIMIT, HEIGHT_LIMIT),
                                    ("x0", -COORD_LIMIT, COORD_LIMIT), ("y0", -COORD_LIMIT, COORD_LIMIT)):
                 _check_number(support.get(key, 0.0), f"{where}.support.{key}", low, high)
-    unknown.extend(f"{path}.{k}" for k in design if k not in DESIGN)
+    unknown.extend(f"{path}.{k}" for k in design if k not in DESIGN and k != "declarations")
 
 
 def _check_placement(params: dict, path: str) -> None:
@@ -1523,7 +1562,9 @@ def _check_project(data: dict) -> list[str]:
     if data.get("consumption") is not None:
         settings.check("consumption", _check_dict(data["consumption"], "consumption"), unknown, profile_id=regulatory.id)
     if data.get("rules") is not None:
-        _check_dict(data["rules"], "rules")
+        for key in _check_dict(data["rules"], "rules"):
+            if key in _DECLARATION_FIELDS:
+                raise ValueError(f"rules.{key}: expected a variant declaration")
     network = _check_dict(data.get("network", {}), "network")
     _check_fields(Network, network, "network", unknown)
     _check_number(network.get("voltage_v", 0.0), "network.voltage_v", 0.0, 1_000_000.0)
@@ -1933,13 +1974,17 @@ class Project:
 
     def design(self) -> dict:
         """The design of the variant being worked on, as JSON (a copy)."""
-        import copy
-        return copy.deepcopy({"subfields": [_subfield_json(s) for s in self.subfields], "modules": self.modules,
-                              "energy": self.energy, "economics": self.economics})
+        design = {"subfields": [_subfield_json(s) for s in self.subfields], "modules": self.modules,
+                  "energy": self.energy, "economics": self.economics}
+        _, declarations = _split_rules(self.rules)
+        if declarations:
+            design["declarations"] = declarations
+        return copy.deepcopy(design)
 
     def set_design(self, design: dict) -> None:
-        import copy
         d = copy.deepcopy(design)
+        shared, _ = _split_rules(self.rules)
+        self.rules = shared | d.get("declarations", {})
         self.subfields = [_build(SubField, raw) for raw in d.get("subfields", [])]
         self.modules = d.get("modules") or {k: dict(v) for k, v in GENERIC_MODULES.items()}
         self.energy = d.get("energy") or {}
@@ -2378,6 +2423,7 @@ class Project:
             del data["profile_automatic"]
         for k in DESIGN:
             del data[k]
+        data["rules"], _ = _split_rules(data["rules"])
         for v in data["variants"]:
             if v.get("id") == self.variant:
                 v["design"] = self.design()

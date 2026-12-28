@@ -1,15 +1,15 @@
 """Polish building regulation of 20 November 2026, Dz.U. 2026 poz. 1579."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import math
 
-from meridiana.core.rules.profiles.generic.profile import GenericCalendar, GenericProfile
-from meridiana.core.rules.types import Facts, Item, StandardRef
+from meridiana.core.rules.profiles.generic.profile import GenericCalendar
+from meridiana.core.rules.profiles.national import (
+    DeclaredProfile, EVIDENCE_DETAIL, MEASUREMENT_DETAIL, MISSING_DETAIL,
+)
+from meridiana.core.rules.types import Item, StandardRef
 from meridiana.i18n import _, N_, number
 
 ACT = "Dz.U. 2026 poz. 1579"
-MISSING_DETAIL = N_("Fill in the relevant field in Site properties. The check stays open while the information is missing.")
-MEASUREMENT_DETAIL = N_("The check compares the declared measurement with the indicated limit. Confirm the measurement in the project documents.")
-EVIDENCE_DETAIL = N_("Record the evidence for the cited provision in the project documents.")
 TRANSITION = f"{ACT}, §§ 394–395, p. 136"
 REGIMES = {"": N_("not stated"), "current": N_("2026 regulation applies"), "earlier": N_("Earlier regime applies")}
 ROOFS = {"": N_("not stated"), "none": N_("No rooftop PV"), "one": N_("One sector"), "multiple": N_("Multiple sectors")}
@@ -77,15 +77,9 @@ DOCUMENTARY = (
 )
 
 
-@dataclass
-class PolishFacts(Facts):
-    declarations: dict = field(default_factory=dict)
-
-
 @dataclass(frozen=True)
-class PolishProfile(GenericProfile):
+class PolishProfile(DeclaredProfile):
     name = N_("Poland")
-    checks_before_layout = True
     id: str = "pl"
 
     def standards(self):
@@ -111,10 +105,6 @@ class PolishProfile(GenericProfile):
             if type(value) not in (int, float) or not math.isfinite(value) or (
                     value != -1 and (value < 0 or value == 0 and spec.positive)):
                 raise ValueError(f"rules.{spec.key}: {value!r}")
-
-    def facts(self, project, results=None, energy=None, inverter=None):
-        common = super().facts(project, results, energy, inverter)
-        return PolishFacts(**vars(common), declarations=dict(project.rules or {}))
 
     def rule_items(self, facts):
         values = facts.declarations

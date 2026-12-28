@@ -25419,3 +25419,1707 @@ msgstr "Zie aanvullende tabellen ({n})"
 #: src/meridiana/app/exchange/dxf_tables.py
 msgid "String register"
 msgstr "Stringoverzicht"
+
+msgid "1 January 2027 to 31 December 2029"
+msgstr "1 januari 2027 tot en met 31 december 2029"
+
+msgid "1 July 2016 to 30 June 2017"
+msgstr "1 juli 2016 tot en met 30 juni 2017"
+
+msgid "1 July 2017 to 31 August 2022"
+msgstr "1 juli 2017 tot en met 31 augustus 2022"
+
+msgid "150 kW or more"
+msgstr "≥ 150 kW"
+
+msgid "22 September 2025 to 4 June 2026"
+msgstr "22 september 2025 tot 4 juni 2026"
+
+msgid "250 kW or more"
+msgstr "≥ 250 kW"
+
+msgid "30 kW to below 150 kW"
+msgstr "≥ 30 kW … < 150 kW"
+
+msgid "A2, over 800 W up to 250 kW"
+msgstr "A2, > 800 W … ≤ 250 kW"
+
+msgid "Above 16 A per phase, other voltage or outside G98 type testing"
+msgstr "Meer dan 16 A per fase, andere spanning of buiten de G98-type test"
+
+msgid "Above 30 kVA"
+msgstr "> 30 kVA"
+
+msgid "Above 5 MW or outside SEG"
+msgstr "Meer dan 5 MW of buiten SEG"
+
+msgid "Accessible terrace with only necessary building services equipment or structures"
+msgstr "Toegankelijke terras met alleen noodzakelijke bouwbedrijven of structuren"
+
+msgid "Active customer exporting own renewable electricity through a small connection"
+msgstr "Actieve klant exporteert eigen hernieuwbare elektriciteit via een kleine verbinding"
+
+msgid "After 1 August 2020, 2020 rules apply"
+msgstr "Na 1 augustus 2020, regels van 2020"
+
+msgid "After 28 August 2026, ordinary renewable UPAC only"
+msgstr "Na 28 augustus 2026, gewoon hernieuwbaar UPAC alleen"
+
+msgid "Agreed price, other period or different regime"
+msgstr "overeengekomen prijs, een andere periode of een ander regime"
+
+msgid "Air cavity between PV and combustible substrate"
+msgstr "Luchthuid tussen PV en brandstofsubstrat"
+
+msgid "Align firebreaks with compartments. Keep the roof edge clear by at least the maximum panel height and check fire service access."
+msgstr "Houd de dakkant schoon met ten minste de maximale panelhoogte en controleer de toegang tot de branddienst."
+
+msgid "All relevant walls provide documented protection"
+msgstr "Alle relevante muren bieden gedocumenteerde bescherming"
+
+msgid "Also verify a cross-section at least equivalent to the AC supply protective conductor."
+msgstr "Controleer ook een cross-sectie dat ten minste gelijkwaardig is aan de AC-voorzieningsbescherming."
+
+msgid "Alternative assessment or exemption pending"
+msgstr "Alternatieve beoordeling of vrijstelling"
+
+msgid "Another Land or legal regime"
+msgstr "Een ander land of wettelijk regime"
+
+msgid "Another Land, edition or approved deviation"
+msgstr "Andere land, editie of goedgekeurde afwijking"
+
+msgid "Application of §6.3(d) and (f)"
+msgstr "Toepassing van § 6.3 (d) en (f)"
+
+msgid "Apply both provisions"
+msgstr "Zorg voor beide bepalingen"
+
+msgid "Approved units, automatic disconnection per C.1 and approved single-fault tolerant external systems where used"
+msgstr "Gecertificeerde eenheden, automatische ontbinding per C.1 en goedgekeurde externe systemen die eenmalig tolereren waar gebruik wordt gemaakt"
+
+msgid "Areas on opposite sides of the threshold"
+msgstr "- gebieden aan de tegenovergestelde zijden van de grens"
+
+msgid "Ask the network operator for classification, connection capacity and protection settings for this configuration."
+msgstr "Vraag de netwerkbeheerder om classificatie, verbindingcapaciteit en beveiligingsinstellingen voor deze configuratie."
+
+msgid "Assess each façade zone separately and in combination with the others."
+msgstr "Beoordel elke façade zone afzonderlijk en in combinatie met de andere."
+
+msgid "Assess ground-mounted equipment under the ICPE permit and section V separately."
+msgstr "Beoordelen van de grondmontageerde apparatuur onder de ICPE-vergunning en sectie V afzonderlijk."
+
+msgid "At least 250 kVA"
+msgstr "≥ 250 kVA"
+
+msgid "At least 500 m²"
+msgstr "≥ 500 m²"
+
+msgid "At least one present"
+msgstr "Tenminste één cadeau"
+
+msgid "At least one wall does not protect the PV system against fire spread"
+msgstr "Tenminste één muur beschermt het PV-systeem niet tegen vuurverspreiding"
+
+msgid "Austria"
+msgstr "Oostenrijk"
+
+msgid "Authorised ICPE and PV impact assessment"
+msgstr "Gecertificeerde ICPE en PV impactbeoordeling"
+
+msgid "Authorised ICPE within section V, no exclusion"
+msgstr "Gecertificeerd ICPE binnen sectie V, geen uitsluiting"
+
+msgid "Autonomous region or outside UPAC"
+msgstr "Autonome regio of buiten de UPAC"
+
+msgid "B2, over 250 kW up to 36 MW"
+msgstr "B2, > 250 kW … ≤ 36 MW"
+
+msgid "Bavaria, BayBO text applicable from 1 May 2026"
+msgstr "Bavaria, BayBO tekst van toepassing vanaf 1 mei 2026"
+
+msgid "Bavarian roofs and façades. Separate checks for low-voltage grid protection and EEG feed-in documents."
+msgstr "Bavaria daken en fasaden. afzonderlijke controles voor lage-voltage netwerkbescherming en EEG voedingsdocumenten."
+
+msgid "Before 1 July 2016"
+msgstr "Vóór 1 juli 2016"
+
+msgid "Before 22 September 2025"
+msgstr "Vóór 22 september 2025"
+
+msgid "Belgian region"
+msgstr "Belgische regio"
+
+msgid "Belgium"
+msgstr "België"
+
+msgid "Below 250 kVA"
+msgstr "< 250 kVA"
+
+msgid "Below 30 kW"
+msgstr "< 30 kW"
+
+msgid "Below 500 m²"
+msgstr "< 500 m²"
+
+msgid "Both at most 1,200 m²"
+msgstr "Beide ≤ 1200 m²"
+
+msgid "Both exceed 1,200 m²"
+msgstr "Beide > 1200 m²"
+
+msgid "Brandweer Zone Rand"
+msgstr "Brandweer Zone Rand"
+
+msgid "Brussels-Capital"
+msgstr "Brussel - hoofdstad"
+
+msgid "Building class 1 or 2"
+msgstr "Bouwklasse 1 of 2"
+
+msgid "Building class 3"
+msgstr "Bouwklasse 3"
+
+msgid "Building class and storeys spanned by façade PV"
+msgstr "Bouwklasse en winkels gespannen door facade PV"
+
+msgid "Building fire guidance by nation, insurer recommendations and separate grid and export routes for Great Britain and Northern Ireland."
+msgstr "Het bouwen van brandgids per land, verzekeringsrecommendaties en afzonderlijke netwerk- en exportroutes voor Groot-Brittannië en Noord-Ierland."
+
+msgid "Building height and roof subject to RT-SCIE article 10"
+msgstr "Bouwhoogte en dak onder RT-SCIE artikel 10"
+
+msgid "Building licence application or prior notice under RT-SCIE"
+msgstr "Bouw licentie aanvraag of voorafgaande kennisgeving onder RT-SCIE"
+
+msgid "Building, awning or canopy housing a fire risk zone identified in the hazard study"
+msgstr "Het bouwen, vergrendelen of kanoppen van een brandgevaarzone die is geïdentificeerd in de risico-studies"
+
+msgid "By 1 August 2020 or another regime"
+msgstr "Tegen 1 augustus 2020 of een ander regime"
+
+msgid "C10/11 edition 2.4, maximum AC capacity including existing units"
+msgstr "C10/11 versie 2.4, maximale AC-capaciteit met inbegrip van bestaande eenheden"
+
+msgid "Cable routing at compartment walls"
+msgstr "Cable routing op de parketmuren"
+
+msgid "Cable routing at specified REI walls"
+msgstr "Cable routing op specifieke REI-wanden"
+
+msgid "Cables cross over a compartment wall"
+msgstr "Kabels kruisen over een gedeelte muur"
+
+msgid "Category 1 module construction"
+msgstr "Categorie 1 Module bouw"
+
+msgid "Certified inverter ratings"
+msgstr "Gecertificeerde inverter ratings"
+
+msgid "Certified reduction in the non-renewable primary energy indicator"
+msgstr "Gecertificeerde vermindering van de niet-vernieuwbare primaire energie-indicator"
+
+msgid "Check B4 and the restriction on relevant metal composites even outside regulation 7(4)."
+msgstr "Controleer B4 en de beperking op relevante metalen componenten, zelfs buiten de verordening 7(4)."
+
+msgid "Check C10/26 listing, the distributor’s connection procedure and the agreed injection limit."
+msgstr "Controleer de C10/26-lijst, de verbindingsprocedure van de distributeur en de overeengekomen injectiegrens."
+
+msgid "Check DC routing against earth faults and short circuits. Minimise string loops and run DC and bonding conductors together."
+msgstr "Controleer de DC-routing tegen aardfouten en korte circuits. Minimiseren strengen loops en run DC en bindende leiders samen."
+
+msgid "Check Northern Ireland external fire spread provisions for the wall and roof assembly and distance to neighbouring buildings."
+msgstr "Controleer Noord-Ierland externe brandverbreiding voor de muur en dak assembly en afstand tot nabijgelegen gebouwen."
+
+msgid "Check S21 eligibility, including the 100 kWp ceiling and aggregation of P and Q, against the DCR and contract."
+msgstr "Controleer de kwalificatie van S21, met inbegrip van de 100 kWp dak en aggregatie van P en Q, tegen de DCR en contract."
+
+msgid "Check SEG eligibility, export meter readings, positive supplier rate in GBP and contract term. Keep standing charges separate."
+msgstr "Controleer SEG-eigbaarheid, exportmeter lezingen, positieve leverancierstarieven in GBP en contractuele termijn."
+
+msgid "Check Table 1a item 1.4 and rescue routes. Limit fire spread and large falling parts at the second storey above the fire. For PV cavities under §§ 3.5.7 or 3.5.8 verify barriers at every storey."
+msgstr "Check tabel 1a item 1.4 en reddingsroutes.Beperk de verspreiding van het vuur en grote dalende delen in de tweede storing boven het vuur.Voor PV-huizen onder §§ 3.5.7 of 3.5.8 controleer de barrières in elke storing."
+
+msgid "Check VAT eligibility by supply date, building use and location. Separate PV-specific costs from general roof works."
+msgstr "Controleer de btw-eigbaarheid per leveringsdatum, gebouwgebruik en locatie. Afzonderlijke PV-specifieke kosten van algemene dakwerk."
+
+msgid "Check any parallel RL 2 provisions. With automatic suppression, document protection against fire penetration regardless of roof area."
+msgstr "Controleer alle parallelle RL 2 bepalingen. met automatische afdruk, document bescherming tegen vuur penetratie ongeacht het dakgebied."
+
+msgid "Check both sides of the shared separation for in-roof and on-roof PV. A combined gap alone cannot establish the setback on each side."
+msgstr "Controleer beide zijden van de gedeelde scheiding voor in- en on-roof PV. Een gecombineerde kloof alleen kan de setback op elke kant niet vaststellen."
+
+msgid "Check category 0 conditions including module class RF3 (cr) or better, wall construction and technical protection."
+msgstr "Controleer categorie 0 voorwaarden met inbegrip van module klasse RF3 (cr) of beter, murenbouw en technische bescherming."
+
+msgid "Check construction and permit dates, the six-month option and the four-year commissioning deadline before selecting the industrial rules."
+msgstr "Controleer de bouw- en vergunningsdatums, de zes maanden durende optie en de vierjarige aanbestedingsdatum voordat u de industriële regels selecteert."
+
+msgid "Check current settlement terms after expiry of the temporary percentage floor."
+msgstr "Controleer de huidige afwikkelingsvoorwaarden na het verstrijken van de tijdelijke percentagegrond."
+
+msgid "Check eligibility and award of Brussels green certificates separately from the export contract."
+msgstr "Controleer de kwalificatie en toekenning van de Brusselse groene certificaten afzonderlijk van de uitvoerovereenkomst."
+
+msgid "Check eligibility for RF2 (cr) glass/film on a fire-resistant wall including windows, otherwise review the category."
+msgstr "Controleer de geschiktheid voor RF2 (cr) glas/film op een brandbestendige muur, met inbegrip van ramen, anders bekijk u de categorie."
+
+msgid "Check façade classification by building height and assembled system under the provisions applicable to the permit."
+msgstr "Controleer de facade classificatie door bouwhoogte en verzamelde systeem volgens de voorwaarden die van toepassing zijn op de vergunning."
+
+msgid "Check fire separation performance and avoid DC cable penetrations. Where unavoidable document fire stopping and cable protection. Assess wind exclusion zones separately."
+msgstr "Controleer de prestaties van vuurafscheiding en vermijd DC-kabel penetratie. Waar onvermijdelijke document vuurstop en kabelbescherming. Beoordel wind uitsluiting zones afzonderlijk."
+
+msgid "Check fire spread on and within the external wall. Apply the class exemptions in paragraph 5."
+msgstr "Controleer de verspreiding van vuur op en binnen de externe muur. toepassen van de klasuitkeringen in paragraaf 5."
+
+msgid "Check generation access and connection permits. For the exemption, document both capacity up to 15 kW and urbanised land with all required services."
+msgstr "Controleer generatie-toegang en verbindingsvergunningen.Voor de vrijstelling, documenteren beide capaciteit tot 15 kW en urbanized land met alle vereiste diensten."
+
+msgid "Check high-rise eligibility under § 4.9.3 with a VKF expert. Projecting modules fall under category 2."
+msgstr "Controleer de kwalificatie voor een hoge rente onder § 4.9.3 met een VKF-expert. ontwerpmodules vallen onder categorie 2."
+
+msgid "Check local fire, operator and purchase rules for this territory separately."
+msgstr "Controleer lokale brand, exploitant en aankoopregels voor dit gebied afzonderlijk."
+
+msgid "Check market or regulated hourly terms. Cap the credit at imported energy cost per billing period of at most one month. Exclude other sales."
+msgstr "Controleer de markt of gereguleerde uren.Kap de krediet op de invoerenergie kosten per factureringsperiode van maximaal een maand.Een andere verkoop uitgesloten."
+
+msgid "Check module classification against the industrial wall design and areas reachable for external firefighting."
+msgstr "Controleer de classificatie van de module tegen het industriële muurontwerp en de bereikbare gebieden voor externe brandweer."
+
+msgid "Check module evidence for BROOF(t1) or a glass or A2 top surface, including the A2 frame provision. Verify mineral A2 supports for array junction boxes and inverters."
+msgstr "Controleer de onderbouwing voor BROOF(t1) of een toplaag van glas of A2, met inbegrip van de bepaling voor het A2-frame. Controleer minerale A2-steunen voor de aansluitdozen en omvormers."
+
+msgid "Check permit dates, local fire conditions and the applicable federal annex. For annex 5/1 roofs verify BROOF(t1), annex 1 §3bis3 alternatives or qualifying green roofs under annex 7 §5."
+msgstr "Controleer de vergunningsdatums, de plaatselijke brandvoorwaarden en de toepasselijke federale bijlage. voor bijlage 5/1 daken controleer BROOF(t1), bijlage 1 §3bis3 alternatieven of kwalificeren groene daken onder bijlage 7 §5."
+
+msgid "Check residential VAT eligibility. Distinguish integrated panels sold with a new home from a separate supply and installation."
+msgstr "Controleer residentiële btw-eigbaarheid. onderscheid geïntegreerde panelen verkocht met een nieuw huis van een afzonderlijke levering en installatie."
+
+msgid "Check sector-specific rules and exclusions for nuclear or radioactive sites, mining, agriculture and livestock, military sites and railway service facilities."
+msgstr "Controleer sectorspecifieke regels en uitsluiting voor kern- of radioactieve sites, mijnbouw, landbouw en diervoeders, militaire sites en spoorwegdienstfaciliteiten."
+
+msgid "Check special measures for cavities spanning storeys."
+msgstr "Controleer speciale maatregelen voor cavities spanning storys."
+
+msgid "Check table 2 separately for generation and storage. Single-phase LV allows 5 kVA each unless the operator allows more. Three-phase LV and HV allow 10 kVA each. Check hybrid classification, power control and automatic isolation."
+msgstr "Controleer tabel 2 apart voor opwekking en opslag. Bij eenfasige laagspanning geldt voor elk 5 kVA, tenzij de netbeheerder meer toestaat. Bij driefasige laagspanning en hoogspanning geldt voor elk 10 kVA. Controleer de hybride indeling, vermogensregeling en automatische afschakeling."
+
+msgid "Check tax year and certificates from before work (at most two years earlier) and after completion. PV installation alone does not establish entitlement."
+msgstr "Controleer het belastingjaar en de certificaten van vóór het werk (meer dan twee jaar eerder) en na de voltooiing. PV-installatie alleen bepaalt geen bevoegdheid."
+
+msgid "Check the 2026 minimum payment with or without self-consumption under Article 12(1bis)(a)."
+msgstr "Controleer de minimumbetaling van 2026 met of zonder zelfverbruik overeenkomstig artikel 12 (1 bis), onder a)."
+
+msgid "Check the HTA connection offer and decoupling protection. For integrated protection obtain NF EN 50549-2 evidence."
+msgstr "Controleer de HTA verbinding aanbieding en decoupling bescherming. Voor geïntegreerde bescherming ontvangt u NF EN 50549-2 bewijs."
+
+msgid "Check the LV connection offer and decoupling protection. For integrated protection obtain NF EN 50549-1 evidence."
+msgstr "Controleer de LV verbinding aanbieding en decoupling bescherming. Voor geïntegreerde bescherming verkrijg NF EN 50549-1 bewijs."
+
+msgid "Check the Land rules and transitional provisions in the permit file. Vienna distances are inactive."
+msgstr "Bekijk de landregels en overgangsbepalingen in het vergunningsbestand.Vienna afstanden zijn inactief."
+
+msgid "Check the NIE Networks procedure and G98/NI commissioning form where applicable. Obtain local export terms separately from GB schemes."
+msgstr "Controleer de NIE Networks procedure en G98/NI commissieformulier indien van toepassing. verkrijg lokale exportvoorwaarden afzonderlijk van GB schema's."
+
+msgid "Check the applicable BS 7671 edition, PV circuit design, isolation and inspection records."
+msgstr "Controleer de toepasselijke BS 7671 editie, PV circuit ontwerp, isolatie en inspectie records."
+
+msgid "Check the applicable Land provisions, permit and deviations before measuring fire clearances."
+msgstr "Controleer de toepasselijke landvoorwaarden, vergunningen en afwijkingen voor het meten van brandverzekeringen."
+
+msgid "Check the applicable RTIEBT provisions. The 2015 guide shows a DC isolator at the inverter and residual voltage warnings on PV boards."
+msgstr "Controleer de toepasselijke RTIEBT-voorwaarden.De 2015 gids toont een DC-isolator bij de inverter en residuele spanning waarschuwingen op PV-boards."
+
+msgid "Check the approved inspection record for no generation into the network until voltage returns. This test concerns grid separation, not DC shutdown."
+msgstr "Controleer de goedgekeurde inspectiedocument voor geen generatie in het netwerk totdat de spanning terugkomt. Dit test gaat over netwerkafscheiding, niet DC sluiting."
+
+msgid "Check the cantonal fire decision. Preserve fire walls and allow smoke vents to open and be serviced, including in snow."
+msgstr "Controleer de cantonaal brandbeslissing. bewaar vuurwanden en laat rookwinden openen en worden gediend, ook in sneeuw."
+
+msgid "Check the category 1 report, cavity and cable barriers and absence of optimisers and microinverters in the cavity."
+msgstr "Controleer de categorie 1 rapport, cavity en kabelbarrières en afwezigheid van optimisers en microinverters in de cavity."
+
+msgid "Check the current VAT conditions, including the 9 kWp limit, module evidence, energy management and RGE qualification. Review the whole quote if it includes a battery."
+msgstr "Controleer de huidige btw-voorwaarden, waaronder de 9 kWp grens, module bewijs, energiebeheer en RGE kwalificatie."
+
+msgid "Check the digital meter and export contract for energy injected after self-consumption."
+msgstr "Controleer de digitale meter en het exportcontract voor injecteerde energie na zelfverbruik."
+
+msgid "Check the dwelling roof assembly against B4 section 12 and the relevant boundary distance. Verify the applicable amendment and transition dates."
+msgstr "Controleer de houten dakverzameling tegen B4 sectie 12 en de relevante grensafstand. Controleer de toepasselijke wijzigingen en overgangsdatums."
+
+msgid "Check the façade system in end use for B-s3,d0 or better."
+msgstr "Controleer het façade systeem in eindgebruik voor B-s3,d0 of beter."
+
+msgid "Check the façade system in end use for C-s3,d0 or better."
+msgstr "Controleer het façade systeem in eindgebruik voor C-s3,d0 of beter."
+
+msgid "Check the façade system in end use for D-s3,d0 or better."
+msgstr "Controleer het façade systeem in eindgebruik voor D-s3,d0 of beter."
+
+msgid "Check the fire safety report, separate inverter room under §4.1 and annual inspection by an approved body."
+msgstr "Controleer het brandveiligheidsverslag, afzonderlijke inverterruimte onder §4.1 en jaarlijkse inspectie door een goedgekeurde instantie."
+
+msgid "Check the full LV installation rules and agree with responders how to identify and isolate live DC sections. Confirm whether R 11-1 applies locally."
+msgstr "Bekijk de volledige LV-installatieregels en gaat het met de respondenten over hoe je live DC-afdelingen kunt identificeren en isoleren. bevestigen of R 11-1 lokaal van toepassing is."
+
+msgid "Check the full design rules and mark DC sections that remain live after isolation on the fire service plan."
+msgstr "Controleer de volledige ontwerpregels en merk DC-afdelingen die na isolatie leven op het branddienstplan."
+
+msgid "Check the market price for each quarter-hour of export and the current minimum payment rules."
+msgstr "Controleer de marktprijs voor elke kwartaal van de export en de huidige minimumbetalingsregels."
+
+msgid "Check the minimum payment calculation for the actual self-consumption arrangement under Article 12(1bis)(b) or (c)."
+msgstr "Controleer de minimumbetalingsberekening voor de daadwerkelijke zelfverbruiksregeling overeenkomstig artikel 12 (1 bis, onder b) of c)."
+
+msgid "Check the partial export bands against the commissioning record. Separate self-consumption from metered exports."
+msgstr "Controleer de gedeeltelijke exportbanden tegenover het commissie record. Separate self-consumption van gemeten exports."
+
+msgid "Check the regional procedure and local operator. The mainland UPAC checks do not cover this case."
+msgstr "Controleer de regionale procedure en de lokale exploitant. de continental UPAC-checks dekken deze zaak niet."
+
+msgid "Check the roof rules in force on the original filing date."
+msgstr "Controleer de regels van het dak in werking op de oorspronkelijke indieningsdatum."
+
+msgid "Check the settlement basis separately. The minimum for installations below 150 kW does not cover this band."
+msgstr "Controleer de installatiebasis afzonderlijk. het minimum voor installaties onder 150 kW bedekt deze band niet."
+
+msgid "Check the supply date, installation contract and qualifying use before applying VAT relief. Recheck the rate from 1 April 2027."
+msgstr "Controleer leverdatum, installatiecontract en gebruik vóór toepassing van het btw-voordeel. Controleer het tarief opnieuw vanaf 1 april 2027."
+
+msgid "Check the tax year, the 1 MW installed power ceiling and the annual EUR 1,000 exclusion across qualifying activities."
+msgstr "Controleer het belastingjaar, de 1 MW geïnstalleerde stroomloof en de jaarlijkse uitzondering van 1.000 EUR over kwalificerende activiteiten."
+
+msgid "Check the two agreements separately. The combined-contract percentage test does not cover this arrangement."
+msgstr "Controleer de twee overeenkomsten afzonderlijk.De gecombineerde overeenkomst percentage test bedekt deze overeenkomst niet."
+
+msgid "Check ventilated cavity insulation by height, fire barriers and public access at the base separately."
+msgstr "Controleer de geïsoleerde cavity isolatie door hoogte, brandbarrières en openbare toegang op de basis afzonderlijk."
+
+msgid "Claim for home non-renewable primary energy improvements"
+msgstr "Klacht voor huishoudelijke non-renewable primaire energieverbeteringen"
+
+msgid "Class 4 or 5, more than two storeys spanned"
+msgstr "Klasse 4 of 5, over meer dan twee bouwlagen"
+
+msgid "Class 4 or 5, up to two storeys spanned"
+msgstr "Klasse 4 of 5, over hoogstens twee bouwlagen"
+
+msgid "Closest cable to a specified REI wall, considering both sides"
+msgstr "De dichtstbijzijnde kabel naar een specifieke REI-wand, rekening houdend met beide zijden"
+
+msgid "Closest panel to a specified REI wall, considering both sides"
+msgstr "De dichtstbijzijnde paneel aan een specifieke REI-wand, rekening houdend met beide zijden"
+
+msgid "Collective zero export with simplified compensation"
+msgstr "Collectieve nul-export met vereenvoudigde compensatie"
+
+msgid "Combustible substrate"
+msgstr "brandstof substraat"
+
+msgid "Compartment walls, smoke and heat vents or rooflight strips"
+msgstr "Dividendwanden, rook en warmtewind of daklicht strips"
+
+msgid "Conditions for limiting fire penetration"
+msgstr "Voorwaarden voor het beperken van de penetratie van vuur"
+
+msgid "Conductive PV parts above façade smoke vents"
+msgstr "Conductieve PV-onderdelen boven façade rookwind"
+
+msgid "Conductor without mechanical protection"
+msgstr "Conductor zonder mechanische bescherming"
+
+msgid "Confirm Swiss protection settings in Annex E.1 and the disconnection scheme with the network operator."
+msgstr "Bevestig de Zwitserse beschermingsinstellingen in bijlage E.1 en het ontbindingsregime met de netwerkbeheerder."
+
+msgid "Confirm Swiss protection settings in Annex E.2 and the disconnection scheme with the network operator."
+msgstr "Bevestig de Zwitserse beschermingsinstellingen in bijlage E.2 en het ontbindingsregime met de netwerkbeheerder."
+
+msgid "Confirm adjacency to town-centre shops or offices, infeasibility with ordinary setbacks and evidence that spread across buildings is unlikely."
+msgstr "Bevestig de aanhouding aan stadscentrum winkels of kantoren, ontoegankelijkheid met gewone achtergronden en bewijzen die zich verspreiden over gebouwen is onwaarschijnlijk."
+
+msgid "Confirm façade height, cavity barriers, cabling and system category with the cantonal authority."
+msgstr "Bevestig de façadehoogte, cavity barriers, cabling en systeemcategorie met de kantonale autoriteit."
+
+msgid "Confirm packaged goods in movable containers, stock above daily use or continuous transit, VLAREM II class 2 storage threshold per compartment and temporary storage exclusions with Zone Rand."
+msgstr "Bevestig verpakte goederen in bewegbare containers, opslag boven dagelijkse gebruik of continue transit, VLAREM II klasse 2 opslaggrens per gedeelte en tijdelijke opslag uitsluiten met Zone Rand."
+
+msgid "Confirm renewable supply, one supply contract including auxiliaries if required, a compensation agreement and no additional or specific remuneration."
+msgstr "bevestigen van hernieuwbare aanbod, één aanbodovereenkomst met bijbehorende diensten indien nodig, een compensatieovereenkomst en geen aanvullende of specifieke vergoeding."
+
+msgid "Confirm the G99 route and protection settings with the network operator before connection. Review existing units separately."
+msgstr "Controleer de route en beschermingsinstellingen van G99 met de netwerkbeheerder vóór verbinding."
+
+msgid "Confirm the RF1 classification of the substrate in the assembly documentation."
+msgstr "Bevestig de RF1 classificatie van het substraat in de assembly documentatie."
+
+msgid "Confirm the applicable TOR version and exceptions with the operator, including any remaining protection duties."
+msgstr "bevestigen van de toepasselijke versie van de TOR en de uitzonderingen met de exploitant, met inbegrip van eventuele resterende beschermingsverplichtingen."
+
+msgid "Confirm the applicable edition and special connection conditions with the distributor."
+msgstr "Bevestig de toepasselijke versie en speciale verbindingsvoorwaarden met de distributeur."
+
+msgid "Confirm the applicable fire guidance for the building use and façade system with Scottish building standards."
+msgstr "Bevestig de toepasselijke brandwijzingen voor het gebruik van het gebouw en het façade systeem met Schotse bouwnormen."
+
+msgid "Confirm the dedicated interconnection protection exemption against both kVA ratings in the connection offer."
+msgstr "Bevestig de toegewijde interconnection bescherming vrijstelling tegen beide kVA ratings in de verbinding aanbieding."
+
+msgid "Confirm the façade with PV retains the required façade fire resistance."
+msgstr "Bevestig de facade met PV behoudt de vereiste façade brandweerstand."
+
+msgid "Confirm the higher generator category and its connection requirements with the operator."
+msgstr "Controleer de hogere generatorcategorie en de verbindingsvereisten met de exploitant."
+
+msgid "Confirm the permitted protection arrangement and settings in the operator’s connection conditions."
+msgstr "Bevestig de toegestane beschermingsregeling en instellingen in de verbindingsklausules van de exploitant."
+
+msgid "Connection power under the operator’s terms"
+msgstr "Connectie kracht volgens de voorwaarden van de exploitant"
+
+msgid "Continental metropolitan France"
+msgstr "Continental Metropolitan Frankrijk"
+
+msgid "Coordinate the wider strip with any dry riser connection and the safety region."
+msgstr "Coördineren van de bredere strip met elke droge liftverbinding en de veiligheidsregio."
+
+msgid "Corsica or overseas"
+msgstr "Corsica of het buitenland"
+
+msgid "Covers at most 10% of the façade"
+msgstr "Geveloppervlak ≤ 10%"
+
+msgid "Covers more than 10% of the façade"
+msgstr "Geveloppervlak > 10%"
+
+msgid "Date the prefect received the modification or operating application including PV"
+msgstr "Datum dat de prefect de wijziging of operationele aanvraag heeft ontvangen, met inbegrip van PV"
+
+msgid "Different construction or evidence"
+msgstr "Verschillende constructies of bewijzen"
+
+msgid "Different market participants"
+msgstr "Verschillende marktdeelnemers"
+
+msgid "Distribution contract after entry into force, no prior connection concept or offer, below 110 kV"
+msgstr "Distributieovereenkomst na inwerkingtreding, geen voorafgaande verbindingsconcept of aanbieding, minder dan 110 kV"
+
+msgid "Do not assume Walloon compensation. Obtain the applicable settlement terms."
+msgstr "Neem geen Walloon compensatie. verkrijg de toepasselijke afwikkelingsvoorwaarden."
+
+msgid "Document a continuous, dust-tight, walkable substrate separating the PV installation from the fire hazard room."
+msgstr "Documentatie van een continu, stofvrij, wandeling substraat die de PV-installatie van de brandgevaarruimte scheurt."
+
+msgid "Document exclusion of surplus injection for the prior control exemption."
+msgstr "Document uitsluiting van overtollige injectie voor de voorafgaande controle-exclusie."
+
+msgid "Document fire service access and external opening of the attic. The opening exception concerns roofs made of RF1 materials."
+msgstr "Document vuurwerk toegang en externe opening van de attic. De opening uitzondering betreft daken gemaakt van RF1 materialen."
+
+msgid "Document firefighter access to the roof and any equivalent measures at walls or boundaries. Keep smoke and heat vents effective."
+msgstr "Document brandweer toegang tot het dak en eventuele gelijkwaardige maatregelen op muren of grenzen. Houd rook en warmte wind effectief."
+
+msgid "Document how the roof assembly limits fire penetration into the building under § 3.13.3."
+msgstr "Documenteren hoe de dakverzameling de vuurpenetratie in het gebouw beperkt onder § 3.13.3."
+
+msgid "Document prevention of fire spread to other building parts and neighbouring plots. Measure from each unprotected wall, regardless of tilt."
+msgstr "Document brandpreventie verspreid naar andere gebouwen en nabijgelegen gebieden. meting van elke niet-beschermde muur, ongeacht aanhang."
+
+msgid "Document protection of the floors below across the full array and margin, for example B_ROOF(t1) or a layer with equivalent performance."
+msgstr "Documentbescherming van de verdiepingen hieronder over de volledige reeks en marge, bijvoorbeeld B_ROOF(t1) of een laag met gelijkwaardige prestaties."
+
+msgid "Document simultaneous all-pole emergency disconnection."
+msgstr "Document gelijktijdige all-pole noodontbinding."
+
+msgid "Document the absence of metal parts in scope or retain the manufacturer’s prohibition."
+msgstr "Documenteren de afwezigheid van metalen onderdelen in het bereik of behouden het verbod van de fabrikant."
+
+msgid "Document the approved C10/21 or C10/23 decoupling relay and distributor settings."
+msgstr "Documenteren de goedgekeurde C10/21 of C10/23 decoupling relay en distributeur instellingen."
+
+msgid "Document the reduced inverter rating, persistence through updates and restricted access. Keep the active export limit separate."
+msgstr "Documenteren de verminderde inverter rating, duurzaamheid door updates en beperkte toegang. Houd de actieve uitvoergrens afzonderlijk."
+
+msgid "Document why the crossing is unavoidable and provide the cable protection test report. The exception excludes panels."
+msgstr "Documentatie waarom de kruising onvermijdelijk is en het kabelbeschermingstestverslag verstrekken."
+
+msgid "Documented exemption for suitable fixed automatic suppression"
+msgstr "Documenteerde vrijstelling voor geschikte vaste automatische afdruk"
+
+msgid "Documented town-centre exception under §5.5.12"
+msgstr "Documenteerde uitzondering van het stadscentrum onder § 5.5.12"
+
+msgid "Does not meet A2"
+msgstr "Niet te voldoen aan A2"
+
+msgid "Domestic LV PV up to and including 10 kVA"
+msgstr "Home LV PV tot en met 10 kVA"
+
+msgid "E-REDES, November 2026 Annex II applies"
+msgstr "E-REDES, november 2026 Bijlage II van toepassing"
+
+msgid "EEG building feed-in tariff up to 100 kW, commissioned 1 August to 31 December 2026"
+msgstr "EEG bouw voedsel-in tarief tot 100 kW, verleend 1 augustus tot en met 31 december 2026"
+
+msgid "Earlier rules or transition still to assess"
+msgstr "Eerdere regels of overgang nog te beoordelen"
+
+msgid "Earthing of metal module frames and supports"
+msgstr "Landing van metalen module frame en ondersteuning"
+
+msgid "Electricity purchase under Article 15 of the Energy Act"
+msgstr "Elektriciteit in de zin van artikel 15 van de Energiewet"
+
+msgid "Enedis above 36 kVA, LV"
+msgstr "Enedis boven 36 kVA, LV"
+
+msgid "Enedis above 36 kVA, MV (HTA)"
+msgstr "Enedis boven 36 kVA, MV (HTA)"
+
+msgid "England"
+msgstr "Engeland"
+
+msgid "England, regulation 7(4) building status"
+msgstr "Engeland, verordening 7(4) bouwstatus"
+
+msgid "Equivalent design under §12, including partial departures"
+msgstr "Equivalent ontwerp onder §12, met inbegrip van gedeeltelijke aftrekken"
+
+msgid "Equivalent measures against horizontal fire spread throughout"
+msgstr "Equivalente maatregelen tegen horizontaal vuur verspreid door de hele wereld"
+
+msgid "European Netherlands"
+msgstr "Europese Nederland"
+
+msgid "European Netherlands. Advisory fire clearances, grid evidence and small-connection settlement by billing period."
+msgstr "Europese Nederland: Advisory fire clearances, netwerkbewijzen en kleine verbindingen per factuurperiode."
+
+msgid "Existing site, affected area subject to transitional provision 1(4)"
+msgstr "bestaande locatie, getroffen gebied onder de overgangsbepalingen 1(4)"
+
+msgid "Export compensation before fees as a share of the agreed tax-exclusive supply price"
+msgstr "Exportcompensatie vóór vergoedingen als aandeel van de overeengekomen belasting-exclusieve aanbodprijs"
+
+msgid "Export without compensation"
+msgstr "Export zonder compensatie"
+
+msgid "Extent of integrated PV and combustible substrate"
+msgstr "Extensie van geïntegreerde PV en brandstofsubstrat"
+
+msgid "External rooftop PV affecting fire safety under RSCIEI 2025"
+msgstr "Externe dak PV beïnvloeden brandveiligheid onder RSCIEI 2025"
+
+msgid "External wall"
+msgstr "Externe muur"
+
+msgid "Façade"
+msgstr "Façade"
+
+msgid "Façade base accessible to the public from grade or roof"
+msgstr "Facade base toegankelijk voor het publiek vanaf de graden of het dak"
+
+msgid "Façade only"
+msgstr "Facade alleen"
+
+msgid "Façade system under CTE DB-SI 2"
+msgstr "Facade systeem onder CTE DB-SI 2"
+
+msgid "Federal electrical and fire provisions, regional export arrangements and local rules for hazardous goods warehouses in Zone Rand."
+msgstr "Federale elektriciteits- en brandvoorwaarden, regionale uitvoerregelingen en lokale regels voor gevaarlijke goederen magazijnen in Zone Rand."
+
+msgid "Final capacity increase over the original installation"
+msgstr "Eindcapaciteit verhoogd boven de oorspronkelijke installatie"
+
+msgid "Fire compartment wall"
+msgstr "Vuurpartij muren"
+
+msgid "Fire hazard room"
+msgstr "Brandgevaarruimte"
+
+msgid "Fire service responsible for the roof"
+msgstr "Vuurdienst verantwoordelijk voor het dak"
+
+msgid "Fire walls and permitted substitute walls"
+msgstr "Vuurmuren en toegestane vervangende muren"
+
+msgid "Firebreaks required by the proposed subdivision"
+msgstr "Brandbreuken vereist door de voorgestelde subdivisie"
+
+msgid "Flanders"
+msgstr "Flanders"
+
+msgid "For LV distribution, record DC injection, overvoltage and anti-islanding protections. Check consumption and generation access separately with the operator."
+msgstr "Voor LV-distributie, record DC-injectie, overbelasting en anti-islanding bescherming. Check consumptie en generatie toegang apart met de exploitant."
+
+msgid "For Welsh dwellinghouses check external walls, separation and roof covering under Welsh B4. Confirm the building use and current amendments."
+msgstr "Voor Welsh woningen controleer de externe muren, scheiding en dak bedekking onder Welsh B4. Bevestig het gebruik van het gebouw en de huidige wijzigingen."
+
+msgid "For cables heated directly by the module underside, check sizing for at least 70 °C ambient. Verify cable protection through combustible or fire hazard areas."
+msgstr "Voor kabels die rechtstreeks door de onderkant van de module worden verwarmd, controleer de grootte voor een omgeving van ten minste 70 °C. Controleer de bescherming van de kabel door brandstof of brandgevaargebieden."
+
+msgid "For collective use, verify allocation rules, surplus sales and revenue distribution in the internal agreement."
+msgstr "Voor collectief gebruik, controleer de toewijzingsregels, overschotverkopen en inkomenverdeling in de interne overeenkomst."
+
+msgid "For collective zero export, verify the agreement among all consumers and the allocation sent to the distributor in place of a producer contract."
+msgstr "Voor collectieve nul-uitvoer, controleer de overeenkomst tussen alle consumenten en de toewijzing aan de distributeur in plaats van een producentenovereenkomst."
+
+msgid "For domestic work under the April 2026 handbook, include solar panels in the roof covering assessment. Check boundary distance and glazing thickness."
+msgstr "Voor binnenlandse werkzaamheden onder de april 2026 handboek, inclusief zonnepanelen in het dak bedekking beoordeling."
+
+msgid "For energy cooperatives and owners’ associations check the SCE award and conditions before counting subsidy income."
+msgstr "Voor energiecoöperaties en eigenaarsverenigingen controleer u de SCE-aanbieding en de voorwaarden voordat u de subsidieinkomsten telt."
+
+msgid "For existing equipment, check the article 44 timetable, including emergency isolation under article 38."
+msgstr "Voor bestaande uitrusting, raadpleeg artikel 44 tijdschema, met inbegrip van noodisolatie overeenkomstig artikel 38."
+
+msgid "For exporting households and SMEs verify energieleveren.nl registration including inverter make and model. For RfG type A check the list or alternative evidence. Confirm export and transport rights with the operator."
+msgstr "Voor exporteerde huishoudens en kmo's verificeren energieleveren.nl registratie met inbegrip van inverter make en model. voor RfG type A bekijk de lijst of alternatieve bewijsmateriaal. bevestigen export- en transportrechten met de exploitant."
+
+msgid "For installations over 800 W, verify the installer’s or responsible technician’s qualifications."
+msgstr "Voor installaties boven 800 W, controleer de kwalificaties van de installator of verantwoordelijke technici."
+
+msgid "For narrow buildings plan a transverse strip every 40 m along the length."
+msgstr "Voor smalle gebouwen is er elke 40 meter een transverse strip gepland langs de lengte."
+
+msgid "For new homes check façade height zones, fire classes and the complete wall system under the Bbl. Obtain product evidence for integrated PV."
+msgstr "Voor nieuwe huizen check facade hoogte zones, brandklassen en het volledige muursysteem onder de Bbl."
+
+msgid "For new homes check the roof assembly, boundary distance and any integrated panels under the Bbl. Verify the applicable provisions separately for existing buildings."
+msgstr "Voor nieuwe huizen controleer de dakmontage, grensafstand en alle geïntegreerde panelen onder de Bbl."
+
+msgid "For residential renovation check evidence of at least ten years of use and the eligible work before applying reduced VAT."
+msgstr "Voor woningvernieuwing controleer het bewijs van ten minste tien jaar gebruik en de in aanmerking komende werkzaamheden voor het aanvragen van verminderde btw."
+
+msgid "For wall-mounted panels, document A1 or A2-s1,d0 for materials in scope and justify each regulation 7(3) exemption separately."
+msgstr "Voor wall-mounted panelen, document A1 of A2-s1,d0 voor materialen in omvang en rechtvaardigen elke verordening 7(3) vrijstelling afzonderlijk."
+
+msgid "France"
+msgstr "Frankrijk"
+
+msgid "French territory"
+msgstr "Franse grondgebied"
+
+msgid "From 1 January 2030"
+msgstr "Vanaf 1 januari 2030"
+
+msgid "From 1 September 2022"
+msgstr "Vanaf 1 september 2022"
+
+msgid "From 5 June 2026"
+msgstr "Vanaf 5 juni 2026"
+
+msgid "Full export"
+msgstr "Volledige export"
+
+msgid "GB solar export under SEG from 1 January 2020"
+msgstr "GB zonne-export onder SEG vanaf 1 januari 2020"
+
+msgid "Germany"
+msgstr "Duitsland"
+
+msgid "Glass/film or other configuration"
+msgstr "Glas/film of andere configuratie"
+
+msgid "Glass/glass or glass/film module with RF1 weather face"
+msgstr "Glas/glas of glas/film module met RF1 weersomstandigheden"
+
+msgid "Glass/glass, standard thickness route"
+msgstr "Glas/glas, standaard dikte route"
+
+msgid "Grid registration and export"
+msgstr "Grid registratie en export"
+
+msgid "Grid-connected self-consumption"
+msgstr "Grid verbonden zelfconsumptie"
+
+msgid "Ground-mounted"
+msgstr "Groundmoontje"
+
+msgid "Group grid and production emergency controls where responders always have access. Verify effective DC, battery and grid disconnection by indicator. Isolate DC near panels, on the roof for rooftop PV."
+msgstr "Groepnetwerk en productie noodsituatie controles waar respondenten altijd toegang hebben. Controleer effectieve DC, batterij en netwerk ontbinding door indicator. Isoleer DC in de buurt van panelen, op het dak voor dak PV."
+
+msgid "Guard with metal or other fixing elements"
+msgstr "Beveiliging met metaal of andere fixerende elementen"
+
+msgid "Heading 2101–2150 or 3660, or analysis showing no significant impact"
+msgstr "Hoofdstukken 2101–2150 of 3660, of analyses die geen significante impact tonen"
+
+msgid "Height protected to at least B-s3,d0 at the base"
+msgstr "Hoogte beschermd tot ten minste B-s3,d0 op de basis"
+
+msgid "Identify occupancy, department and applicable fire rules before setting PV clearances."
+msgstr "Identificeer de bezetting, de afdeling en de toepasselijke brandregels voordat PV clearances worden vastgesteld."
+
+msgid "Identify the applicable OIB chapter and record any equivalent protection or special conditions with the authority."
+msgstr "Identificeer het toepasselijke hoofdstuk van de OIB en registreer bij de autoriteit eventuele gelijkwaardige bescherming of bijzondere voorwaarden."
+
+msgid "Improvement to energy class A or B"
+msgstr "Verbetering van de energieklasse A of B"
+
+msgid "In scope, on-roof PV on a non-domestic or multi-residential building"
+msgstr "In het bereik, op dak PV op een niet-huisgebouw of multi-residential gebouw"
+
+msgid "Industrial façade arrays"
+msgstr "Industriële facade arrijden"
+
+msgid "Industrial rooftop PV, CTE façades and grid-connected self-consumption in Spain."
+msgstr "Industriële dak PV, CTE-facades en netwerkverbindende zelfverbruik in Spanje."
+
+msgid "Installation substrate under roof-integrated PV"
+msgstr "Installatie substraat onder dak geïntegreerde PV"
+
+msgid "Installation under the standard OIB provisions"
+msgstr "Installatie volgens de standaard OIB-voorwaarden"
+
+msgid "Installed UPAC power and surplus injection into the public grid (RESP)"
+msgstr "Installeerde UPAC-energie en overtollige injectie in het publieke netwerk (RESP)"
+
+msgid "Installed apparent power of the UPAC"
+msgstr "Installeerde zichtbare kracht van de UPAC"
+
+msgid "Installed capacity of the individual PV plant in 2026"
+msgstr "Installeerde capaciteit van de individuele PV-installatie in 2026"
+
+msgid "Interim guide applies, 29 November 2024 to 31 December 2026 at the latest"
+msgstr "Interim gids van toepassing: 29 november 2024 tot en met 31 december 2026"
+
+msgid "Isolated system or another network"
+msgstr "Geïsoleerd systeem of een ander netwerk"
+
+msgid "Keep CHF export revenues, one-off incentives and cantonal tax deductions separate. Verify current tax treatment for the building."
+msgstr "Houd de CHF-exportinkomsten, one-off incentiven en cantonaal belastingontduikingen afzonderlijk."
+
+msgid "Keep access to penetrations clear and check the fire performance of the surrounding roof covering."
+msgstr "Houd de toegang tot penetratie duidelijk en controleer de brandprestatie van de omringende dakverpakking."
+
+msgid "Keep arrays clear of the § 3.10.2 measures where a main fire section has over 1,800 m² of roof. Preserve protection at penetrations."
+msgstr "Houd de stralen duidelijk van de § 3.10.2 maatregelen waar een hoofdbranddeel meer dan 1.800 m² dak heeft."
+
+msgid "Keep arrays off fire barriers. Document fire protection at cable crossings and mechanical protection of live DC routes."
+msgstr "Houd de stralen weg van brandbarrières. document vuurbescherming op kabelcrossings en mechanische bescherming van live DC routes."
+
+msgid "Keep evidence that fixed automatic suppression protects this PV system. The exemption covers only (d) and (f)."
+msgstr "Houd bewijsmateriaal dat de vaste automatische afdruk dit PV-systeem beschermt. De vrijstelling bedekt alleen (d) en (f)."
+
+msgid "Keep panels and cables off reserved roof surfaces. Check device operation and access for replacement."
+msgstr "Houd de panelen en kabels uit de voorbehouden dakoppervlakken. controleer de werking van het apparaat en toegang voor vervanging."
+
+msgid "Keep the hazard study, explosion assessment and intervention plans. Check the full LV standard and article 36 for the actual grid and storage configuration."
+msgstr "Houd de risicostude, explosiebeoordeling en interventieplannen vast. Bekijk de volledige LV-norm en artikel 36 voor de werkelijke netwerk- en opslagconfiguratie."
+
+msgid "Keep the original S21 contract and verify the rules at the DCR date before applying later amendments."
+msgstr "Houd de oorspronkelijke S21-overeenkomst vast en controleer de regels op de DCR-datum voordat u latere wijzigingen toepast."
+
+msgid "Keep the wall section and evidence that it protects the PV system against fire spread."
+msgstr "Houd de muur sectie vast en bewijst dat het het PV-systeem beschermt tegen vuurverspreiding."
+
+msgid "LV connection under VDE-AR-N 4105:2026-03"
+msgstr "LV verbinding onder VDE-AR-N 4105:2026-03"
+
+msgid "Land and applicable building code"
+msgstr "Land en toepasselijke bouwcode"
+
+msgid "Land and applicable fire safety rules"
+msgstr "Land en toepasselijke brandveiligheidsvoorschriften"
+
+msgid "Large roof, building at least 40 m wide"
+msgstr "Groot dak, gebouwbreedte ≥ 40 m"
+
+msgid "Large roof, building less than 40 m wide"
+msgstr "Groot dak, gebouwbreedte < 40 m"
+
+msgid "Largest cavity section"
+msgstr "De grootste cavity sectie"
+
+msgid "Largest industrial façade array dimension"
+msgstr "De grootste industriële facade array dimensie"
+
+msgid "Largest roof array dimension"
+msgstr "Grootste dak array dimensie"
+
+msgid "Legacy installation, extension or mixed case"
+msgstr "Legacy installatie, uitbreiding of gemengde zaak"
+
+msgid "List each departure and remaining requirement. Obtain documented approval of equivalent safety from the fire zone before filing the permit application."
+msgstr "Lijst van elke vertrek en de resterende vereiste. verkrijg gedocumenteerde goedkeuring van gelijkwaardige veiligheid uit het brandgebied voordat u de aanvraag voor vergunning indient."
+
+msgid "Longest field dimension across all lengths and widths"
+msgstr "Langste velddimensie over alle lengten en breedte"
+
+msgid "Longest side across all panel groups"
+msgstr "De langste kant over alle panelgroepen"
+
+msgid "Longest side of any roof section between firebreaks"
+msgstr "De langste kant van elke daksectie tussen brandbreuken"
+
+msgid "Longest side of the PV installation"
+msgstr "De langste kant van de PV-installatie"
+
+msgid "Mainland France, authorised ICPE buildings, Enedis connection and S21 applications."
+msgstr "Mainland Frankrijk, geautoriseerde ICPE gebouwen, Enedis verbinding en S21 toepassingen."
+
+msgid "Mainland Portugal"
+msgstr "Mainland Portugal"
+
+msgid "Mainland UPAC, building roof access and E-REDES interconnection protection."
+msgstr "Mainland UPAC, bouw daktoegang en E-REDES interconnectie bescherming."
+
+msgid "Manufacturer prohibits earthing or no metal parts in scope"
+msgstr "Fabrikant verbiedt aarding of geen metalen onderdelen in bereik"
+
+msgid "Mark the PV system. Give responders a plan of modules, DC routes, inverters, switches and protection devices. Keep a copy accessible on site and update emergency plans."
+msgstr "Mark de PV-systeem. Geef respondenten een plan van modules, DC routes, inverters, schakelaars en beschermingsapparaten. Houd een kopie toegankelijk op de site en update noodplannen."
+
+msgid "Mark the protection strips on both sides. Keep panels and ordinary cables off the strips."
+msgstr "Mark de beschermende strips aan beide zijden. Houd de panelen en gewone kabels van de strips af."
+
+msgid "Maximum generating capacity Pmax"
+msgstr "Maximale generatiecapaciteit Pmax"
+
+msgid "Maximum guard opening spacing"
+msgstr "Maximale openingsruimte"
+
+msgid "Measured automatic disconnection time on loss of distribution voltage"
+msgstr "gemeten automatische ontbindingstijden op verlies van distributiespanning"
+
+msgid "Mechanically protected conductor"
+msgstr "Mechanisch beschermde bestuurder"
+
+msgid "Meets A2"
+msgstr "De A2"
+
+msgid "Microgeneration, total up to 0.8 kW"
+msgstr "Microgeneratie tot 0,8 kW"
+
+msgid "Minimum PV clearance at the firefighter exit landing"
+msgstr "Minimum PV clearance bij de brandweer uitgang landing"
+
+msgid "Minimum PV distance from a wall without effective protection"
+msgstr "Minimum PV afstand van een muur zonder effectieve bescherming"
+
+msgid "Minimum RF1 edge frame thickness"
+msgstr "Minimum RF1 edge frame dikte"
+
+msgid "Minimum clear distance between fields"
+msgstr "Minimum duidelijke afstand tussen de velden"
+
+msgid "Minimum clear width around the installation"
+msgstr "Minimum duidelijke breedte rond de installatie"
+
+msgid "Minimum extension of the protective roof or layer beyond the array"
+msgstr "Minimale verlenging van de beschermende plafond of laag boven het raam"
+
+msgid "Minimum external guard height around the entire roof"
+msgstr "Minimale externe wachthoogte rond het hele plafond"
+
+msgid "Minimum fire resistance of cable wrapping"
+msgstr "Minimale brandweerstand van kabelverwarming"
+
+msgid "Minimum free space around roof penetrations"
+msgstr "Minimum vrije ruimte rond dakpenetraties"
+
+msgid "Minimum gap between industrial façade arrays"
+msgstr "Minimale kloof tussen industriële fasadarraden"
+
+msgid "Minimum gap between roof arrays"
+msgstr "Minimale kloof tussen dakarraden"
+
+msgid "Minimum module distance to skylight domes and smoke and heat vents"
+msgstr "Minimale moduleafstand tot schaduwlicht domes en rook- en warmtewind"
+
+msgid "Minimum module distance to the compartment wall centreline"
+msgstr "Minimum moduleafstand tot de gedeelte muur centraal"
+
+msgid "Minimum module distance to the property or plot boundary"
+msgstr "Minimum module afstand tot de woning of plot grens"
+
+msgid "Minimum panel-free maintenance path width"
+msgstr "Minimum Panel-vrije onderhoudspad breedte"
+
+msgid "Minimum panel-free strip around each safety device"
+msgstr "Minimum panelvrije strip rond elke beveiligingsapparatuur"
+
+msgid "Minimum protected earthing conductor cross-section"
+msgstr "Minimum beschermde aardbeving leiders cross-section"
+
+msgid "Minimum unprotected earthing conductor cross-section"
+msgstr "Minimaal onbeschermde cross-sectie van de aardbevingsoordelaar"
+
+msgid "Minimum vertical clearance above smoke vents"
+msgstr "Minimum verticale clearance boven rookwind"
+
+msgid "More than 1 kW"
+msgstr "> 1 kW"
+
+msgid "Multiple roof sections"
+msgstr "Multiple dak secties"
+
+msgid "NE7 inverter generation, total rated power at the service connection"
+msgstr "NE7 invertergeneratie, totale beoordeelde kracht bij de serviceverbinding"
+
+msgid "Narrowest RF1 cavity barrier"
+msgstr "De zwakste RF1 cavity barrier"
+
+msgid "Narrowest clear strip between groups"
+msgstr "Zwakste duidelijke strip tussen groepen"
+
+msgid "Narrowest perpendicular firebreak"
+msgstr "De zwakste perpendiculaire firebreak"
+
+msgid "Narrowest primary firebreak"
+msgstr "De zwakste primaire firebreak"
+
+msgid "Neighbouring property or building plot boundary"
+msgstr "Buitenlandse eigendommen of gebouw plot grens"
+
+msgid "Netherlands"
+msgstr "Nederland"
+
+msgid "New GB connection from 27 April 2019, including existing generation and storage at each premises"
+msgstr "Nieuwe GB verbinding vanaf 27 april 2019, met inbegrip van bestaande generatie en opslag in elke locatie"
+
+msgid "New industrial site under the rules effective 10 May 2025"
+msgstr "Nieuwe industriële locatie onder de regels van kracht 10 mei 2025"
+
+msgid "No S21 request"
+msgstr "Geen S21 aanvraag"
+
+msgid "No applicable CTE façade system"
+msgstr "Geen toepasselijke CTE-facade systeem"
+
+msgid "No building involved"
+msgstr "Geen gebouw betrokken"
+
+msgid "No crossing over a wall"
+msgstr "Geen kruising over een muur"
+
+msgid "No fire compartment wall"
+msgstr "Geen vuurpartij muur"
+
+msgid "No fire hazard room"
+msgstr "Geen brandgevaar kamer"
+
+msgid "No price agreement from 1 January 2027"
+msgstr "Geen prijsovereenkomst vanaf 1 januari 2027"
+
+msgid "No price agreement in 2026"
+msgstr "Geen prijsovereenkomst in 2026"
+
+msgid "No roof PV"
+msgstr "Geen dak PV"
+
+msgid "No roof cables"
+msgstr "Geen dakkabel"
+
+msgid "No roof subject to this article"
+msgstr "Geen dak onder dit artikel"
+
+msgid "No substrate"
+msgstr "Geen substraat"
+
+msgid "No such claim"
+msgstr "Geen dergelijke claim"
+
+msgid "No such exit"
+msgstr "Geen dergelijke uitgang"
+
+msgid "No such wall or different insurance conditions"
+msgstr "Geen dergelijke muur of andere verzekeringsvoorwaarden"
+
+msgid "No such walls"
+msgstr "Geen dergelijke muren"
+
+msgid "No surplus export"
+msgstr "Geen overschot uitvoer"
+
+msgid "No ventilated PV façade"
+msgstr "Geen ventilatie PV facade"
+
+msgid "Non-combustible roof throughout, low PV fire spread and minimal or no burning droplets"
+msgstr "Niet-brandbare dak door, lage PV brand verspreid en minimale of geen verbranding droppels"
+
+msgid "Non-combustible top layer claimed for PV forming part of the roof covering"
+msgstr "Niet-brandbare bovenste laag aangevraagd voor PV die deel uitmaakt van het dak bedekking"
+
+msgid "Non-positive or non-comparable price basis"
+msgstr "Niet-positieve of niet-vergelijkbare prijsbasis"
+
+msgid "None of these conditions"
+msgstr "Geen van deze voorwaarden"
+
+msgid "None present"
+msgstr "Geen present"
+
+msgid "Northern Ireland"
+msgstr "Noord-Ierland"
+
+msgid "Obtain EI 60 evidence for the roof from outside to inside."
+msgstr "Krijg EI 60 bewijzen voor het dak van buitenaf naar binnen."
+
+msgid "Obtain G98 type test evidence and the signed Form B. Check installer notification to the network operator within 28 days of commissioning."
+msgstr "Krijg het G98 type testbewijs en het ondertekend formulier B. Check de installer-informering aan de netwerkbeheerder binnen 28 dagen na aanbesteding."
+
+msgid "Obtain VKF recognition of the façade assembly or evidence of equivalence."
+msgstr "Krijg VKF erkenning van de facade verzameling of bewijs van gelijkwaardigheid."
+
+msgid "Obtain current façade guidance and the cantonal decision. Do not extend the interim guide beyond its validity."
+msgstr "Krijg de huidige facade gids en de kantonale beslissing. Verleng de tijdelijke gids niet verder dan zijn geldigheid."
+
+msgid "Obtain evidence that the PV system is flame retardant and does not shed burning parts or droplets."
+msgstr "Krijg bewijzen dat het PV-systeem brandverzorgend is en niet verbrande delen of druppels verspreidt."
+
+msgid "Obtain prior registration and the operating certificate."
+msgstr "Krijg voorafgaande registratie en het operationele certificaat."
+
+msgid "Obtain the applicable NEN 1010 text and check the LV photovoltaic design and inspection records."
+msgstr "Krijg de toepasselijke NEN 1010 tekst en controleer de LV fotovoltaïsche ontwerp- en inspectiedocumenten."
+
+msgid "Obtain the applicable operator form and protection settings for the requested connection power."
+msgstr "Krijg het toepasselijke operatorformulier en de beschermingsinstellingen voor de aangevraagde verbindingskracht."
+
+msgid "Obtain the applicable operator protection requirements and connection offer."
+msgstr "Het verkrijgen van de toepasselijke beschermingsvereisten en verbindingsaanbod."
+
+msgid "Obtain the central grid and plant protection scheme and test report required above the threshold."
+msgstr "Krijg het centrale netwerk en plantbeschermingssysteem en het vereiste testverslag boven de drempel."
+
+msgid "Obtain the export agreement before valuing exported energy."
+msgstr "Krijg de exportovereenkomst voordat u de uitgevoerde energie evalueert."
+
+msgid "Obtain the fire classification of the complete roof covering. The VKF film criterion is inactive."
+msgstr "Krijg de brandklasificatie van het volledige dakbedekking. het VKF-filmcriterium is inactief."
+
+msgid "Obtain the fire safety conditions for this installation from the building authority."
+msgstr "Krijg de brandveiligheidsvoorwaarden voor deze installatie van de bouwautoriteit."
+
+msgid "Obtain the fire test evidence for the category 2 assembly."
+msgstr "Krijg het vuurtestbewijs voor de categorie 2 vergadering."
+
+msgid "Obtain the operator’s type A decoupling scheme, protection settings and commissioning evidence."
+msgstr "Krijg het type A decouplingsschema van de exploitant, beveiligingsinstellingen en commissiebewijzen."
+
+msgid "Obtain the prior notification receipt for the UPAC."
+msgstr "Krijg de voorafgaande kennisgeving ontvangst voor de UPAC."
+
+msgid "Obtain the tariff schedule or sales contract for the actual commissioning date and capacity."
+msgstr "Krijg het tariefschema of de verkoopovereenkomst voor de werkelijke aanbestedingsdatum en capaciteit."
+
+msgid "Off-grid"
+msgstr "Off-grid"
+
+msgid "On or before 28 August 2026, environmental assessment or combined activities"
+msgstr "Op of vóór 28 augustus 2026, milieubeoordeling of gecombineerde activiteiten"
+
+msgid "One PV array"
+msgstr "Een PV array"
+
+msgid "One field"
+msgstr "Een veld"
+
+msgid "One or more conditions unmet"
+msgstr "Eén of meer voorwaarden niet"
+
+msgid "Only one storey above the reference floor or single-family use type I"
+msgstr "Slechts één verpakking boven de referentiegebied of een-familie gebruik type I"
+
+msgid "Operator and connection terms"
+msgstr "Operator en verbindingsvoorwaarden"
+
+msgid "Ordinary access requirements"
+msgstr "Regelmatige toegangsvereisten"
+
+msgid "Ordinary fire spread risk"
+msgstr "Regelmatige brandverspreiding risico"
+
+msgid "Ordinary routing"
+msgstr "Regelmatige routing"
+
+msgid "Other case outside the guidance"
+msgstr "Andere gevallen buiten de gids"
+
+msgid "Other connection rules or edition"
+msgstr "Andere verbindingsregels of editie"
+
+msgid "Other date or superseding provisions"
+msgstr "Andere datum of overtredende bepalingen"
+
+msgid "Other dates or circumstances"
+msgstr "Andere datum of omstandigheden"
+
+msgid "Other fire service"
+msgstr "Andere branddienst"
+
+msgid "Other grid connection"
+msgstr "Andere netwerkverbindingen"
+
+msgid "Other installation"
+msgstr "Andere installatie"
+
+msgid "Other installation up to and including 30 kVA"
+msgstr "Andere installatie tot en met 30 kVA"
+
+msgid "Other operator, edition or connection arrangement"
+msgstr "Andere operator, editie of verbindingsovereenkomst"
+
+msgid "Other period, capacity or sales arrangement"
+msgstr "Andere periode, capaciteit of verkooparrangement"
+
+msgid "Other power, mixed generation or other network level"
+msgstr "Andere kracht, gemengde generatie of andere netwerkniveaus"
+
+msgid "Other power, network or operator"
+msgstr "Andere kracht, netwerk of operator"
+
+msgid "Other premises or guidance only"
+msgstr "Alleen andere locaties of gids"
+
+msgid "Other regime, including ordinary housing"
+msgstr "Andere regimes, inclusief gewone woningen"
+
+msgid "Other roof configuration"
+msgstr "Andere dakconfiguratie"
+
+msgid "Other scope or earlier edition"
+msgstr "Andere scope of eerdere editie"
+
+msgid "Other voltage, contract, exception or operating mode"
+msgstr "Andere spanning, contract, uitzondering of besturingssituatie"
+
+msgid "Other, mixed, special or alternative design"
+msgstr "Andere, gemengde, speciale of alternatieve ontwerpen"
+
+msgid "Outside regulation 7(4)"
+msgstr "Buiten de verordening 7(4)"
+
+msgid "Outside the European Netherlands"
+msgstr "Buiten de Europese Nederlanden"
+
+msgid "Outside the industrial rooftop provisions"
+msgstr "Buiten de industriële dakvoorwaarden"
+
+msgid "Outside this self-consumption scheme"
+msgstr "Buiten dit zelfconsumptieprogramma"
+
+msgid "Over 0.8 kW and below 250 kW"
+msgstr "> 0,8 kW … < 250 kW"
+
+msgid "Over 1 MW"
+msgstr "> 1 MW"
+
+msgid "Over 10 m up to 18 m"
+msgstr "> 10 m … ≤ 18 m"
+
+msgid "Over 100 kVA"
+msgstr "> 100 kVA"
+
+msgid "Over 100 m or other case"
+msgstr "Meer dan 100 m of andere gevallen"
+
+msgid "Over 11 m up to 100 m, category 2"
+msgstr "> 11 m … ≤ 100 m, categorie 2"
+
+msgid "Over 11 m up to 30 m, category 0"
+msgstr "> 11 m … ≤ 30 m, categorie 0"
+
+msgid "Over 11 m up to 30 m, category 1"
+msgstr "> 11 m … ≤ 30 m, categorie 1"
+
+msgid "Over 18 m"
+msgstr "> 18 m"
+
+msgid "Over 28 m, any roof"
+msgstr "Meer dan 28 m, geen dak"
+
+msgid "Over 30 kVA"
+msgstr "> 30 kVA"
+
+msgid "Over 30 kW up to 1 MW"
+msgstr "> 30 kW … ≤ 1 MW"
+
+msgid "Over 30 m up to 100 m, category 1 without projecting modules"
+msgstr "Meer dan 30 m tot 100 m, categorie 1 zonder ontwerpmodules"
+
+msgid "Over 45 m"
+msgstr "> 45 m"
+
+msgid "Over 800 W up to 30 kW"
+msgstr "> 800 W … ≤ 30 kW"
+
+msgid "Over 9 m up to 28 m, not a terrace"
+msgstr "Meer dan 9 m tot 28 m, geen terras"
+
+msgid "PV capacity up to and including 5 MW, SEG being considered"
+msgstr "PV capaciteit tot en met 5 MW, SEG wordt beschouwd"
+
+msgid "PV connection application"
+msgstr "PV verbinding toepassingen"
+
+msgid "PV fields on the warehouse roof"
+msgstr "PV-velden op het opslagdoek"
+
+msgid "PV installation area"
+msgstr "PV installatiegebied"
+
+msgid "PV installation in Bavaria"
+msgstr "PV installatie in Bavaria"
+
+msgid "PV location on the assessed structure"
+msgstr "PV locatie op de beoordeelde structuur"
+
+msgid "PV location on the building"
+msgstr "PV locatie op het gebouw"
+
+msgid "PV mounted above the covering"
+msgstr "PV boven de bedekking"
+
+msgid "Parallel with the public distribution network"
+msgstr "Parallel met het openbare distributie-netwerk"
+
+msgid "Partial export"
+msgstr "gedeeltelijke export"
+
+msgid "Permanent inverter derating claimed"
+msgstr "Permanente inverter verwerven beweren"
+
+msgid "Personal income tax exclusion for renewable UPAC surplus sales claimed"
+msgstr "Persoonlijke inkomstenbelasting uitsluiting voor hernieuwbare UPAC overschot verkocht"
+
+msgid "Planned group in a close area, public LV, fully G98 type tested, aggregate ≤16 A per phase at each premises"
+msgstr "geplande groep in een nabijgelegen gebied, openbare LV, volledig G98 type getest, aggregate ≤16 A per fase in elke locatie"
+
+msgid "Portugal"
+msgstr "Portugal"
+
+msgid "Present, measure all sections without equivalent protection"
+msgstr "Present, meet alle secties zonder gelijkwaardige bescherming"
+
+msgid "Project territory"
+msgstr "Projectgebied"
+
+msgid "Provide an accessible terrace and justify each installation as necessary for building services."
+msgstr "Zorg voor een toegankelijke terras en rechtvaardigen elke installatie als noodzakelijk voor bouwdiensten."
+
+msgid "Provide interconnection protection and confirm settings with E-REDES."
+msgstr "Zorg voor interconnectiebescherming en bevestig de instellingen met E-REDES."
+
+msgid "RC62 ordinary risk, shortest module setback on either side"
+msgstr "RC62 gewone risico, de kortste module terugkeer aan beide zijden"
+
+msgid "RC62 reduced clearance, shortest module setback on either side"
+msgstr "RC62 gereduceerde clearance, de kortste module-back aan beide zijden"
+
+msgid "RC62 roof recommendation agreed with the insurer, measured on each side of the fire wall"
+msgstr "RC62 dak aanbeveling overeengekomen met de verzekeraar, gemeten op elke kant van de vuurwand"
+
+msgid "RC62 rooftop scope"
+msgstr "RC62 rooftop bereik"
+
+msgid "RF1 substrate"
+msgstr "RF1 substraat"
+
+msgid "RGIE Book 1 inspection under the edition effective from 1 November 2026"
+msgstr "RGIE Book 1 inspectie onder de uitgave van kracht vanaf 1 november 2026"
+
+msgid "RL 2 façade, building class 4 or 5"
+msgstr "RL 2 facade, bouwklasse 4 of 5"
+
+msgid "RL 2 roof, building class 3 or 4"
+msgstr "RL 2 dak, bouwklasse 3 of 4"
+
+msgid "RL 2 roof, building class 5"
+msgstr "RL 2 dak, bouwklasse 5"
+
+msgid "RL 2.1 industrial building, roof area over 1,800 m²"
+msgstr "RL 2.1, Industriegebouw, dakoppervlak > 1800 m²"
+
+msgid "RL 2.1 industrial building, roof area up to 1,800 m²"
+msgstr "RL 2.1, Industriegebouw, dakoppervlak ≤ 1800 m²"
+
+msgid "RL 2.1 industrial façade"
+msgstr "RL 2.1 Industriële facade"
+
+msgid "Record component fire risks, emergency isolation and fire service access. Check compartment lines, combustible parts and cable penetrations against the applicable figures."
+msgstr "Record component brandrisico's, noodisolatie en toegang tot branddienst. Controleer compartimentlijnen, brandstofonderdelen en kabelpenetraties tegen de toepasselijke cijfers."
+
+msgid "Record conductor identification, live circuit warnings, RCD tests and module and inverter details in the inspection file."
+msgstr "Registreer de identificatie van de bestuurder, live circuit waarschuwingen, RCD tests en module en inverter details in de inspectiebestand."
+
+msgid "Record the agreed export capacity and any G100 import or export limitation scheme separately from installed capacity."
+msgstr "De overeengekomen uitvoercapaciteit en alle G100-import- of uitvoerbeperkingssystemen worden afzonderlijk van de geïnstalleerde capaciteit geregistreerd."
+
+msgid "Record the applicable purchase agreement and settlement period."
+msgstr "Verwijder de toepasselijke aankoopovereenkomst en afwikkelingsduur."
+
+msgid "Reduced VAT requested for residential self-consumption with surplus sales"
+msgstr "Verlaagde btw verzocht voor woon-eigenverbruik met overschotverkoop"
+
+msgid "Reduced glass with RF1 edge frame and, above 30 m, fire-resistant wall including windows"
+msgstr "Verminderde glas met RF1 edge frame en, boven 30 m, brandbestendige muur, inclusief ramen"
+
+msgid "Reduction in the consumption indicator"
+msgstr "Vermindering van de consumptie-indicator"
+
+msgid "Relevant building confirmed, qualifying use and storey at least 18 m above ground"
+msgstr "Relevant gebouw bevestigd, gecertificeerd gebruik en opgeslagen ten minste 18 m boven de grond"
+
+msgid "Request a project-specific fire assessment. The height and category combinations in the interim guide do not cover this case."
+msgstr "Vraag een project-specifieke brandbeoordeling.De hoogte en categorie-combinaties in de tijdelijke gids omvatten dit geval niet."
+
+msgid "Request the applicable connection rules and protection settings from the operator."
+msgstr "Vraag de toepasselijke verbindingsregels en beveiligingsinstellingen van de exploitant."
+
+msgid "Request the supplier’s price calculation and verify the statutory floor directly for this price structure."
+msgstr "Vraag de prijsberekening van de leverancier en controleer de wettelijke vloer rechtstreeks voor deze prijsstructuur."
+
+msgid "Resolve the different PV and substrate areas with the canton before selecting the VKF detail."
+msgstr "Resolveer de verschillende PV- en substraatgebieden met het kanton voordat u de VKF-detalie selecteert."
+
+msgid "Resolve the fire assessment before omitting grouping, perimeter or roof protection checks."
+msgstr "Resolveer de brandbeoordeling voordat je groepering, perimeter of dakbeschermingschecks vermijdt."
+
+msgid "Retain the ICPE heading or impact analysis supporting exclusion. Establish the applicable site rules."
+msgstr "Behoud de ICPE-headset of impactanalyse die de uitsluiting ondersteunt.De toepasselijke siteregels vaststellen."
+
+msgid "Retain the evidence for each automatic isolator and check stricter RGIE provisions before relying on the relay exemption."
+msgstr "Houd het bewijs voor elke automatische isolator vast en controleer strenger RGIE-voorwaarden voordat u vertrouwt op de relay vrijstelling."
+
+msgid "Review article 32 individually. Its third paragraph has a later start date under article 44."
+msgstr "Artikel 32 individueel beoordelen. zijn derde alinea heeft een latere startdatum overeenkomstig artikel 44."
+
+msgid "Roof access under article 10(1)"
+msgstr "Toegang tot dak overeenkomstig artikel 10(1)"
+
+msgid "Roof and external wall"
+msgstr "dak en externe muur"
+
+msgid "Roof and façade"
+msgstr "Het dak en de facade"
+
+msgid "Roof and fire separation for the Brandweer guidance"
+msgstr "Het dak en het vuur scheiden voor de Brandweer-gids"
+
+msgid "Roof areas reserved for prescribed safety devices"
+msgstr "dakgebieden gereserveerd voor voorgeschreven veiligheidssystemen"
+
+msgid "Roof arrays"
+msgstr "Het dak raaien"
+
+msgid "Roof covering classification"
+msgstr "dak bedekking classificatie"
+
+msgid "Roof exit used by firefighters"
+msgstr "Het dak uitgang gebruikt door brandweerlieden"
+
+msgid "Roof exit used for access"
+msgstr "dak uitgang gebruikt voor toegang"
+
+msgid "Roof installation"
+msgstr "dak installatie"
+
+msgid "Roof only"
+msgstr "Het dak alleen"
+
+msgid "Roof over 1,600 m², use under §§ 7.5 to 7.7 or automatic suppression"
+msgstr "dak boven 1.600 m², gebruik onder §§ 7.5 tot 7.7 of automatische afdruk"
+
+msgid "Roof penetrations such as rooflights or ventilation shafts"
+msgstr "dakpenetraties zoals dakverlichting of ventilatie schuiven"
+
+msgid "Roof, any module tilt"
+msgstr "dak, elke module tilt"
+
+msgid "Roof-integrated PV"
+msgstr "dak geïntegreerde PV"
+
+msgid "Roof-integrated PV forming part of the building envelope"
+msgstr "dak geïntegreerde PV die deel uitmaakt van het gebouw"
+
+msgid "Room below roof-integrated PV"
+msgstr "Ruim onder dak geïntegreerde PV"
+
+msgid "S21 complete connection request (DCR)"
+msgstr "S21 volledige verbindingsaanvraag (DCR)"
+
+msgid "Same market participant, comparable positive supply price excluding VAT and energy tax"
+msgstr "Hetzelfde marktdeelnemer, vergelijkbare positieve aanbodprijs met uitzondering van btw en energiebelasting"
+
+msgid "Scotland"
+msgstr "Schotland"
+
+msgid "Section 7.5.2 exemption for every generating unit"
+msgstr "Afdeling 7.5.2 vrijstelling voor elke generatie-eenheid"
+
+msgid "Self-consumption through the RESP"
+msgstr "Zelfconsumptie via het RESP"
+
+msgid "Self-consumption unit (UPAC)"
+msgstr "Eenheid voor zelfverbruik (UPAC)"
+
+msgid "Settlement period, split bills at each change of regime"
+msgstr "Slechtingsperiode, verdeelde rekeningen bij elke regeringswijziging"
+
+msgid "Several PV arrays"
+msgstr "Verschillende PV-arraden"
+
+msgid "Several categories"
+msgstr "Verschillende categorieën"
+
+msgid "Shared surplus, main consumer"
+msgstr "gedeelde overschot, de belangrijkste consument"
+
+msgid "Shortest distance from a PV field to the roof edge"
+msgstr "Kortste afstand van een PV-veld tot het dakkant"
+
+msgid "Shortest field clearance to any of these features"
+msgstr "Kortste veldclearance voor een van deze functies"
+
+msgid "Shortest length of closed non-combustible cable protection on either side"
+msgstr "Kortste lengte van gesloten niet-brandstofkabelbescherming aan beide zijden"
+
+msgid "Shortest protected cable extent on either side of the wall"
+msgstr "Kortste beschermde kabel breedte aan beide zijden van de muur"
+
+msgid "Show access from common vertical routes or connected horizontal routes. A hatch is permitted."
+msgstr "Toon toegang vanaf gemeenschappelijke verticale routes of verbonden horizontale routes."
+
+msgid "Show roof access from every protected stair connected directly to the reference level."
+msgstr "Toon daktoegang vanaf elke beschermde trap die rechtstreeks verbonden is met het referentiegebied."
+
+msgid "Single dwelling, detached or attached"
+msgstr "Eenmalig verblijf, gescheiden of aangesloten"
+
+msgid "Single premises, public LV, fully G98 type tested, aggregate ≤16 A per phase"
+msgstr "Eenvoudige locaties, openbare LV, volledig getest G98 type, aggregate ≤16 A per fase"
+
+msgid "Single section"
+msgstr "Eenvoudige sectie"
+
+msgid "Skylight domes or smoke and heat vents"
+msgstr "Skylight domes of rook en warm wind"
+
+msgid "Small installation meeting all §4.1.7 conditions"
+msgstr "Kleine installatie voldoet aan alle §4.1.7 voorwaarden"
+
+msgid "Smallest clear strip on either side of the fire separation"
+msgstr "De kleinste heldere strip aan beide zijden van de vuurafdeling"
+
+msgid "Spain"
+msgstr "Spanje"
+
+msgid "Special case under §2.2 or different edition"
+msgstr "Bijzondere zaak onder §2.2 of andere editie"
+
+msgid "Specified REI separating walls at roof level"
+msgstr "Specifieke REI-afscheiding van muren op dakniveau"
+
+msgid "Standard terraced house, small roof at a fire separation"
+msgstr "Standard terrashuis, kleine dak bij een vuurafdeling"
+
+msgid "Start of the prior control procedure"
+msgstr "Begin van de voorafgaande controleprocedure"
+
+msgid "Subdivided by RF1 barriers"
+msgstr "onderverdeeld door RF1 barrières"
+
+msgid "Submit the group application before installation and check each commissioning notice within 28 days, including the commissioning day."
+msgstr "Vóór installatie de groepsaanvraag indienen en binnen 28 dagen elk aanbestedingsbericht controleren, inclusief de aanbestedingsdag."
+
+msgid "Sum of maximum apparent powers of all inverters after verified permanent reductions"
+msgstr "Sum van de maximale zichtbare krachten van alle inverters na gecontroleerde permanente reducties"
+
+msgid "Supply and export agreement for this period"
+msgstr "Leverings- en exportovereenkomst voor deze periode"
+
+msgid "Surplus export with simplified compensation requested"
+msgstr "Overtollige export met vereenvoudigde vergoeding gevraagd"
+
+msgid "Swiss PV roofs and ventilated façades. VKF examples require cantonal review. Confirm NE7 settings and export terms with the operator."
+msgstr "Zwitserse PV daken en geventileerde facades. VKF voorbeelden vereisen cantonaal onderzoek. bevestigen NE7 instellingen en exportvoorwaarden met de exploitant."
+
+msgid "Switzerland"
+msgstr "Zwitserland"
+
+msgid "TOR v1.4 from 1 June 2026, new or substantially modified parallel generation"
+msgstr "TOR v1.4 van 1 juni 2026, nieuwe of substantieel gewijzigde parallelle generatie"
+
+msgid "Technical and operating constraints require protected cables in the strip"
+msgstr "Technische en operationele beperkingen vereisen beschermde kabels in de strip"
+
+msgid "Temperature data are incomplete. Check the site minimum temperature and compute production with a typical year."
+msgstr "Temperatuurgegevens zijn onvolledig. controleer de site minimale temperatuur en berekent de productie met een typisch jaar."
+
+msgid "The VKF example above a fire hazard room does not allow the substrate to be omitted. Review the roof assembly."
+msgstr "Het VKF-exemple boven een brandgevaarruimte laat het substraat niet worden verwaarloosd."
+
+msgid "The VKF solution uses an RF1 substrate or RF1 cavity subdivisions. Obtain the authority’s decision on the alternative."
+msgstr "De VKF-oplossing maakt gebruik van een RF1 substraat of RF1 cavity subdivisies."
+
+msgid "The access exception concerns paragraph 1 alone. Check the remaining roof requirements separately."
+msgstr "De toegangsuitzondering geldt uitsluitend voor lid 1. Bekijk de resterende dakvereisten afzonderlijk."
+
+msgid "The high-rise category 1 route specifies glass/glass. Review the system category and need for fire tests."
+msgstr "De high-rise categorie 1 route bepaalt glas/glass. Overzicht van de systeemcategorie en behoefte aan brandproeven."
+
+msgid "Thinner of the two glass panes"
+msgstr "Thinner van de twee glazen panelen"
+
+msgid "This profile does not cover this territory. Obtain local fire, grid and settlement rules."
+msgstr "Dit profiel bedekt dit gebied niet. verkrijg lokale brand, netwerk en settlement regels."
+
+msgid "Through 31 December 2026"
+msgstr "Vanaf 31 december 2026"
+
+msgid "Through 31 December 2030, certified before 2024 and expanded after 1 January 2024"
+msgstr "Tegen 31 december 2030, gecertificeerd vóór 2024 en uitgebreid na 1 januari 2024"
+
+msgid "Through 31 December 2030, certified before 2024 and unchanged"
+msgstr "Tegen 31 december 2030, gecertificeerd vóór 2024 en onveranderd"
+
+msgid "Total associated generation capacity (PV uses maximum inverter powers)"
+msgstr "Totaal gerelateerde generatiecapaciteit (PV gebruikt maximaal inverter)"
+
+msgid "Total building height and façade system category"
+msgstr "Algemene bouwhoogte en facade systeemcategorie"
+
+msgid "Total façade height"
+msgstr "Totale façade hoogte"
+
+msgid "Total occupied share of usable terrace area"
+msgstr "Totaal bezette aandeel van het gebruikbare terrasgebied"
+
+msgid "Total thickness of all film layers"
+msgstr "Totaal dikte van alle film lagen"
+
+msgid "Two or more fields"
+msgstr "Twee of meer velden"
+
+msgid "Type X, standard §10 design"
+msgstr "Type X, standaard §10 ontwerp"
+
+msgid "Type Y or Z, standard §10 design"
+msgstr "Type Y of Z, standaard §10 ontwerp"
+
+msgid "UK nation"
+msgstr "Britse natie"
+
+msgid "Undivided or another solution"
+msgstr "onafhankelijk of een andere oplossing"
+
+msgid "United Kingdom"
+msgstr "Verenigd Koninkrijk"
+
+msgid "Up to 10 m"
+msgstr "≤ 10 m"
+
+msgid "Up to 100 kVA"
+msgstr "≤ 100 kVA"
+
+msgid "Up to 11 m, category 0"
+msgstr "≤ 11 m, categorie 0"
+
+msgid "Up to 30 kVA"
+msgstr "≤ 30 kVA"
+
+msgid "Up to 45 m"
+msgstr "≤ 45 m"
+
+msgid "Up to 800 W with injection excluded"
+msgstr "≤ 800 W zonder teruglevering"
+
+msgid "Up to 800 W with injection possible"
+msgstr "≤ 800 W met mogelijke teruglevering"
+
+msgid "Up to 9 m or terrace up to 28 m"
+msgstr "Tot 9 m of terras tot 28 m"
+
+msgid "Up to and including 1 kW"
+msgstr "≤ 1 kW"
+
+msgid "Use the contracted export price for the settlement month. Record any EAG grant separately using the call and award letter."
+msgstr "Gebruik de overeengekomen uitvoerprijs voor de afwikkelingsperiode. opnemen van elke EAG-verlening afzonderlijk met behulp van de oproep- en aanbestedingsbrief."
+
+msgid "Value all exports separately from direct self-consumption. Check reasonable compensation, the non-negative weighted monthly average for small connections and separate export fees."
+msgstr "Controleer redelijke compensatie, de niet-negatieve gemiddelde maandelijkse gewicht voor kleine verbindingen en afzonderlijke exportkosten."
+
+msgid "Ventilated PV façade"
+msgstr "Ventilatie PV facade"
+
+msgid "Verify a single generator on the main consumer’s internal network and the common scheme chosen by the other consumers."
+msgstr "Controleer een enkele generator op het interne netwerk van de belangrijkste consument en het gemeenschappelijke schema dat door de andere consument wordt gekozen."
+
+msgid "Verify a single metering point per new installation and the applicable surplus price, indexation and annual energy cap."
+msgstr "Controleer één meetpunt per nieuwe installatie en de toepasselijke overtollige prijs, indexatie en jaarlijkse energiecap."
+
+msgid "Verify annual netting up to electricity drawn from the grid and the separate surplus rate. Split periods spanning 2027."
+msgstr "Controleer de jaarlijkse saldering tot de netafname en het afzonderlijke tarief voor overschotten. Splits perioden bij de overgang naar 2027."
+
+msgid "Verify building use, permit and local fire requirements. Industrial roof dimensions are not applied here."
+msgstr "Controleer bouwgebruik, vergunning en lokale brandvereisten. industriële dakdimensies worden hier niet toegepast."
+
+msgid "Verify cladding, insulation, supports and ventilated cavities, including any documented exceptions under paragraphs 3 and 5."
+msgstr "Controleer de bedekking, isolatie, ondersteuning en geventileerde cavities, met inbegrip van alle gedocumenteerde uitzonderingen als bedoeld in de leden 3 en 5."
+
+msgid "Verify energy compensation eligibility with the operator. Account for gross withdrawals and the prosumer network charge separately."
+msgstr "Controleer de kwalificatie van de energiecompensatie met de exploitant. rekening voor bruto terugtrekken en het netwerk van de prosumer afzonderlijk."
+
+msgid "Verify glass/glass classification of at least B-s3,d1. Confirm any reduced thickness exception in the report."
+msgstr "Controleer de glas/glas classificatie van ten minste B-s3,d1. bevestigt elke verminderde dikte uitzondering in het rapport."
+
+msgid "Verify production and operating licences."
+msgstr "Controleer productie en exploitatie licenties."
+
+msgid "Verify supply and installation dates and any transitional VAT entitlement. Austria’s general PV zero rate ended on 31 March 2025."
+msgstr "Controleer de leverings- en installatiedatum en alle overgangsrechten voor btw.De algemene PV-zero tarieven in Oostenrijk eindigen op 31 maart 2025."
+
+msgid "Verify the applicable RGIE chapter and inspection procedure separately."
+msgstr "Controleer het toepasselijke RGIE hoofdstuk en de inspectieprocedure afzonderlijk."
+
+msgid "Verify the applicable regime with DGEG, including environmental review and any stricter procedure for combined activities."
+msgstr "Controleer de toepasselijke regeling met DGEG, met inbegrip van milieubeoordeling en elke strenger procedure voor gecombineerde activiteiten."
+
+msgid "Verify the applicable tariff year, voltage level, time band and CIEG treatment for shared energy over the public grid."
+msgstr "Controleer het toepasselijke tariefjaar, spanningsniveau, tijdband en CIEG-behandeling voor gedeelde energie over het openbare netwerk."
+
+msgid "Verify the complete roof and PV assembly for the required roof fire resistance and at least B_ROOF(t3). Check the d0 provisions and insulation exception."
+msgstr "Controleer de dak- en PV-constructie op de vereiste brandwerendheid en ten minste B_ROOF(t3). Controleer de d0-bepalingen en de uitzondering voor isolatie."
+
+msgid "Verify the full export election and tariff bands. Keep that production separate from self-consumption savings."
+msgstr "Controleer de volledige uitvoer keuze en tarief bands. Houd die productie gescheiden van zelfverbruik besparingen."
+
+msgid "Verify the quarterly average market price in the 2026 settlement."
+msgstr "Controleer de kwartaal gemiddelde marktprijs in de resolutie 2026."
+
+msgid "Verify written notice at least two weeks before commissioning, decoupling protection, LFSM-O, harmonics, flicker, fixed unity power factor and correct import metering."
+msgstr "Controleer de schriftelijke kennisgeving ten minste twee weken vóór de aanbesteding, decoupling bescherming, LFSM-O, harmonics, flicker, vaste eenheid power factor en correcte invoer meting."
+
+msgid "Vienna building rules for declared roofs and façades. Confirm the applicable Land provisions, grid contract and incentives."
+msgstr "Wenen bouwregels voor aangekondigde daken en fasaden. bevestigen van de toepasselijke landbepalingen, netwerkcontract en incenties."
+
+msgid "Vienna, WBTV 2023 from 23 February 2024, no pending case at entry into force"
+msgstr "WBTV 2023 van 23 februari 2024, geen voorlopige zaak bij inwerkingtreding"
+
+msgid "Vienna, earlier or already pending case"
+msgstr "Wenen, vroegere of reeds aanhangende zaak"
+
+msgid "Wales"
+msgstr "Welstaat"
+
+msgid "Wallonia"
+msgstr "Wallonië"
+
+msgid "Walloon prosumer, energy compensation period and certification"
+msgstr "Walloon prosumer, energie compensatie periode en certificering"
+
+msgid "With LV generation and control, obtain the Annex I zero-export test evidence and the installer’s certificate, including for an HV connection."
+msgstr "Met LV generatie en controle, verkrijg de bijlage I nul-export testbewijs en het certificaat van de installator, inclusief voor een HV verbinding."
+
+msgid "Zone Rand §1.2 scope confirmed for a new covered hazardous goods warehouse or extension with permit application"
+msgstr "Zone Rand §1.2 omvang bevestigd voor een nieuwe bedekte gevaarlijke goederen magazijn of verlenging met vergunning aanvraag"
+
+msgid "{label}: {value} {unit} ({relation} {limit} {unit})"
+msgstr "{label}: {value} {unit} ({relation} {limit} {unit})"

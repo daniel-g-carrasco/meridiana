@@ -3,7 +3,8 @@ settings, the fields Meridio may propose, its checks) against the texts that exp
 (3.1). An item without a text that explains it is a hole: he names it and invents the rest.
 
 What counts as the item's text («voce»), until the program's chart of study 50 (phase 1) gives every item its own:
-- a command, a setting: an aid of the Properties (app/interface/help.py), a paragraph of the manual or a step of the
+- a command: its labelled instructions and current shortcuts under the matching menu in the command reference;
+- a setting: an aid of the Properties (app/interface/help.py), a paragraph of the manual or a step of the
   guided tour that holds every word of its Italian name (at least two words: a name of one word found in a text is a
   weak match, as in docs/studio/50-prove/A-programma.md), or, for a setting, the description the Settings write beside
   it. A tool that lists the names (read_navigation, go_to) is not a text: the study's «100 % of the commands deceives»;
@@ -24,7 +25,7 @@ import unittest
 from pathlib import Path
 
 import _setup  # noqa: F401
-from _knowledge_text import fold, explained
+from _knowledge_text import command_entries, command_heading, fold, explained
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "meridiana"
 # the panel's checks and the strings' checks are built in these files (study 50, B-verifiche.py); the generic profile's
@@ -42,91 +43,23 @@ TABLE_TITLES = {"shortcuts": "Keyboard shortcuts", "report_profiles": "Designer'
 
 
 DEBITI: dict[str, tuple[str, ...]] = {
-    # commands without a text that explains them (study 50, 3.2: 39 of 97 have a manual paragraph; here the aids and the tour count too). Paid by the chart of phase 1: 56 on 15/11/2026
-    'commands': (
-        'about',
-        'assistant',
-        'carport',
-        'clean_screen',
-        'compute',
-        'default_layout',
-        'delete',
-        'empty',
-        'export_csv',
-        'fill',
-        'focus_checks',
-        'manual',
-        'measure_clear',
-        'measure_distance',
-        'measure_height',
-        'new',
-        'new_variant',
-        'open',
-        'ortho',
-        'panel_checks',
-        'panel_help',
-        'panel_project',
-        'panel_properties',
-        'phase_consumption',
-        'phase_model',
-        'phase_plant',
-        'phase_production',
-        'phase_report',
-        'preferences',
-        'quit',
-        'redo',
-        'report_bug',
-        'report_logo',
-        'save',
-        'save_as',
-        'snaps',
-        'tool_building',
-        'tool_exclusion',
-        'tool_measure',
-        'tool_move',
-        'tool_pitch',
-        'tool_ridge',
-        'tool_rotate',
-        'tool_select',
-        'tool_subfield',
-        'toolbar_text',
-        'undo',
-        'view_3d',
-        'view_align',
-        'view_both',
-        'view_plan',
-        'whats_this',
-        'zoom_in',
-        'zoom_out',
-    ),
+    # R811. The reference gives every command a labelled paragraph, including one-word actions.
+    'commands': (),
     # settings shown in the Settings without an aid, a paragraph, a tour step or a description beside them (study 50, 3.2 counts go_to as a source, this guard does not): 27 after R699
     'settings': (
         'accent',
-        'assistant_cloud_profiles',
         'assistant_consent',
-        'assistant_height',
-        'assistant_kokoro_dir',
-        'assistant_kokoro_python',
         'assistant_voice',
         'assistant_voice_engine',
         'assistant_voice_name',
-        'assistant_width',
-        'background_year_wait_s',
         'backgrounds',
         'help_open',
-        'map_sources',
         'memory_mode',
-        'navigation',
         'orbit',
-        'pivot',
-        'pivot_hint',
-        'reduced_motion',
         'report_profiles',
         'strings_view',
-        'text_size',
         'theme',
         'toolbar_place',
-        'veil',
     ),
     # fields propose_edit accepts without a name for the designer (study 50, 3.6: 49, every one of energy, consumption and economics): 49 on 15/11/2026
     'fields': (
@@ -402,7 +335,8 @@ def holes() -> dict[str, set[str]]:
         aids = [fold(f"{h.title} {h.short} {h.text}") for h in helps.texts(profile_id="it").values()]
         steps = [fold(" ".join([s.title, s.text, *s.points, s.hint])) for s in tour.steps(profile_id="it")]
         texts = manual + aids + steps
-        commands = {c.id for c in shortcuts.commands() if not explained(c.text, texts)}
+        entries = command_entries(helps.manual_text("comandi.md"))
+        commands = {c.id for c in shortcuts.commands() if command_heading(c) not in entries}
         schema = _settings_schema()
         settings = set()
         for keys in schema["SECTIONS"].values():
@@ -431,6 +365,42 @@ def holes() -> dict[str, set[str]]:
         "panel_checks_without_why": {k for k, v in panel.items() if not v["why"]},
         "panel_checks_without_source": {k for k, v in panel.items() if not v["source"]},
     }
+
+
+class CommandReference(unittest.TestCase):
+    def test_every_language_covers_the_catalogue_without_translation_fallback(self):
+        from meridiana import i18n
+        from meridiana.app.interface import help as helps, shortcuts
+
+        self.addCleanup(setattr, i18n, "_translation", i18n._translation)
+        for language in i18n.LANGUAGES:
+            with self.subTest(language=language):
+                i18n.setup(language)
+                path = helps.manual_dir() / i18n.current().manual / "comandi.md"
+                entries = command_entries(path.read_text(encoding="utf-8"))
+                self.assertCountEqual(entries, [command_heading(c) for c in shortcuts.commands()])
+
+    def test_duplicate_misplaced_and_empty_instructions_are_rejected(self):
+        from meridiana import i18n
+        from meridiana.app.interface import help as helps, shortcuts
+
+        self.addCleanup(setattr, i18n, "_translation", i18n._translation)
+        i18n.setup("en")
+        text = helps.manual_text("comandi.md")
+        first, *others = shortcuts.commands()
+        header = command_heading(first)
+        other = command_heading(next(c for c in others if c.group != first.group))
+        paragraph = next(p for p in text.split("\n\n") if p.startswith(header))
+        advice = command_entries(text)[header]
+        swapped = text.replace(header, "SWAP", 1).replace(other, header, 1).replace("SWAP", other, 1)
+        for error, damaged in (
+            ("duplicate", text.replace(paragraph, paragraph + "\n\n" + paragraph, 1)),
+            ("group", swapped),
+            ("instruction", text.replace(advice, "One two three four five.", 1)),
+            ("instruction", text.replace(advice, "Repeat this sentence. Repeat this sentence.", 1)),
+        ):
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                command_entries(damaged)
 
 
 class Knowledge(unittest.TestCase):

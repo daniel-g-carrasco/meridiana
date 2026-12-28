@@ -13,8 +13,9 @@ I testi del programma sono in inglese nel codice; ogni altra lingua è un catalo
 - Barra delle fasi: a 1366 px le sue parole stanno accanto alle icone in ogni lingua (`tests/quick/shell/test_barra_lingue.py`). Una parola troppo lunga si accorcia solo nella barra con il contesto «bar» (`pgettext("bar", ...)`, `msgctxt "bar"`), scritto nel glossario della lingua.
 - Terminologia: `docs/lingue/<codice>.md`, un glossario per lingua. È l'unico punto dove si decide un termine; il
   catalogo lo segue. L'italiano e l'inglese restano in `docs/manuale/glossario.md`.
-- Manuale: esiste in italiano (`docs/manuale`) e in inglese (`docs/manuale/en`). Con le altre lingue il programma e
-  Meridio leggono l'inglese.
+- Il manuale segue la lingua dell'interfaccia. Italiano nella radice di `docs/manuale`, inglese in `en`
+  e traduzioni automatiche in `de`, `es`, `fr`, `nl`, `pl`, `pt`. I riferimenti delle sezioni sono comuni.
+  Se manca una sezione l'aiuto e Meridio mostrano quella italiana. Il glossario redazionale rimane bilingue.
 
 ## Le regole italiane restano italiane
 

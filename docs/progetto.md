@@ -1,5 +1,35 @@
 # Meridiana: documento di progetto
 
+## 27/12/2026 · Profili nazionali e manuale nelle otto lingue
+
+Il registro risolve il sito con Natural Earth 1:10m v5.1.2. Italia e Polonia conservano i contorni precedenti. Il selettore
+aggiunge Austria, Belgio, Svizzera, Germania, Spagna, Francia, Regno Unito, Paesi Bassi e Portogallo. L'automatismo
+esclude gli arcipelaghi portoghesi, le Canarie e i territori francesi e neerlandesi fuori Europa. Ai confini controllare il
+Paese e il fuso orario. La scelta manuale e il profilo dei file precedenti restano rispettati. Il Paese da solo non determina
+regime, regione o data. Per esempio in Austria la parte edilizia riguarda Vienna, in Germania la Baviera.
+
+Il formato 39 conserva le dichiarazioni dei nove profili per variante. Durante la migrazione dal formato 38 ciascuna
+variante eredita le eventuali dichiarazioni comuni solo se non ne ha già di proprie. I lettori precedenti rifiutano i nuovi
+salvataggi. Per continuare a lavorare in una versione precedente conservare anche la copia originale.
+
+`core/rules/profiles/national.py` risolve le condizioni
+attive e i confronti sui dati dichiarati. Le schede in `alpine.py`, `channel.py` e `iberia.py` contengono le fonti e
+distinguono misure, raccomandazioni e riscontri documentali. I campi inattivi sono conservati e ignorati. Una misura mancante
+produce un avviso. Il programma non certifica la conformità e non ricava le misure dichiarate dalla geometria.
+I calcoli fisici, la fascia unica e i prezzi dichiarati restano quelli del profilo Standard. Le note economiche non sostituiscono
+le condizioni contrattuali. Ricostruzione delle sagome con `tools/country_shapes.py`.
+
+Proprietà, Verifiche, relazione e lettura delle regole di Meridio usano lo stesso profilo. La minima annuale è disponibile nel
+pannello Impianto quando manca quella di progetto. Invio conserva la scelta automatica. Il pulsante Auto consente
+di ripristinarla. I dati elettrici e le temperature assenti restano tali. La guida si legge
+nelle otto lingue con ancore comuni. Le sei traduzioni dall'inglese sono automatiche. Nessuna modifica al kit condiviso.
+
+## 27/12/2026 · Manuale per fasi e per l’agente
+
+Le parti comuni stanno in docs/manuale e docs/manuale/en. Il catalogo in app/interface/help.py alimenta la finestra, Meridio e la ricerca MCP. Il lettore usa l’ordine delle intestazioni effettive per raggiungere la sezione anche se il titolo compare nell’indice. Il repertorio deve descrivere ogni comando registrato e riportarne i tasti predefiniti nelle due lingue. La prova in test_manual_translation lo confronta con shortcuts.commands().
+
+Il laboratorio distingue il supporto dalla posa e dalla stringatura. I casi illustrati e i progetti sintetici accompagnano l’edizione locale separata dai pacchetti. Il capitolo dell’agente distingue la lettura del salvato dalla sessione aperta e dalle azioni di Meridio. Nessuna estensione delle autorizzazioni.
+
 Stato al 20/11/2026 per la finestra, la struttura del codice, le prove e l'automazione; il resto della sezione 4 dal 09/11/2026.
 
 App ID `io.github.daniel_g_carrasco.meridiana`. Repository `github.com/daniel-g-carrasco/meridiana`: Daniel ha deciso il 25/10/2026 di renderlo pubblico, dopo il controllo di ciò che contiene. Licenza GPL-3.0-or-later.

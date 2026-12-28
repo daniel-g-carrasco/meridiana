@@ -260,8 +260,43 @@ Column {
         helpId: "plant.conditions"
         M.FormRow {
             width: parent.width; label: qsTr("Lowest temperature of the site"); wrapLabel: true
-            M.NumberField { width: parent.width; value: root.backend.settings.t_min; minimum: -40; maximum: 20; decimals: 1; unit: "°C"
-                onValueEdited: value => root.backend.setEnergy("t_min", value) }
+            fieldMinimum: 90 + minimumAuto.implicitWidth + Theme.space.XS
+            RowLayout {
+                id: minimumRow
+                readonly property var declared: root.backend.settings.t_min
+                width: parent.width; spacing: Theme.space.XS
+                M.NumberField {
+                    objectName: "plant-minimum"
+                    Layout.fillWidth: true
+                    minimum: -40; maximum: 20; decimals: 1; unit: "°C"
+                    readonly property var siteMinimum: minimumRow.declared ?? root.plantData.siteMinimum
+                    readonly property real siteValue: siteMinimum ?? minimum
+                    property bool typed: false
+                    specialValueText: siteMinimum == null ? "–" : ""
+                    onSpecialValueTextChanged: text = shown(siteValue)
+                    // NumberField assigns value even on an unchanged Return. Follow subsequent weather and undo.
+                    onSiteValueChanged: {
+                        value = siteValue
+                        if (!typed) text = shown(value)
+                    }
+                    onTextEdited: typed = true
+                    onValueEdited: next => {
+                        // Steppers change the displayed number without editing the text.
+                        const changed = typed || shown(next) !== shown(siteValue)
+                        typed = false
+                        if (changed) root.backend.setEnergy("t_min", next)
+                        else value = siteValue
+                    }
+                }
+                M.Button {
+                    id: minimumAuto
+                    objectName: "plant-minimum-auto"
+                    text: qsTr("Auto")
+                    checked: minimumRow.declared == null
+                    enabled: !checked
+                    onClicked: root.backend.setEnergy("t_min", null)
+                }
+            }
         }
         M.ReadableText { width: parent.width; wrapMode: Text.Wrap; text: root.plantData.conditionsText || ""; textStyle: "secondary"; visible: text !== "" }
         M.WeatherSourceBadge {

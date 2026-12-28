@@ -14,7 +14,14 @@ from meridiana.core.rules.profiles.generic.profile import GenericProfile
 
 from meridiana.core.rules.profiles.pl.profile import PolishProfile
 
-_PROFILES = {"it": ItalianProfile(), "generic": GenericProfile(), "pl": PolishProfile()}
+from meridiana.core.rules.profiles import alpine, channel, iberia
+from meridiana.core.rules.profiles.national import NationalProfile
+
+_COUNTRIES = (*alpine.COUNTRIES, *channel.COUNTRIES, *iberia.COUNTRIES)
+DECLARED_IDS = tuple(sorted(c.id for c in _COUNTRIES))
+
+_PROFILES = {"it": ItalianProfile(), "generic": GenericProfile(), "pl": PolishProfile(),
+             **{c.id: NationalProfile(id=c.id, country=c) for c in sorted(_COUNTRIES, key=lambda x: x.id)}}
 
 
 def get(profile_id: str) -> RegulatoryProfile:

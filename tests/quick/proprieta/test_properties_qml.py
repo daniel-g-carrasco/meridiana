@@ -83,6 +83,80 @@ Window { visible: true; width: 380; height: 900
         self.assertEqual(self.session.project.buildings[0].height, 12)
         self.assertFalse(self.warnings, self.warnings)
 
+    def test_regional_conductor_uses_the_same_decimal_for_typing_and_paste(self):
+        from meridiana import i18n
+        from meridiana.core.rules import registry
+        from meridiana.gui.backend.text_editing import TextEditing
+        self.addCleanup(i18n.setup, i18n.language())
+        i18n.setup("it")
+        self.session.select("site", "")
+        for key, value in (("regulatory_profile", "be"), ("rules.be_rgie", "home"), ("rules.be_frame", "protected")):
+            self.assertTrue(self.backend.commit(key, value), key)
+        field = "rules.be_protected"
+        data = self.backend.field(field).data
+        service = TextEditing()
+        policy = registry.get("be")
+        for text in ("1.5", "1,5", "1.5 mm²", "1,5 mm²"):
+            pasted = service.numeric(text, data["unit"], "", data["minimum"], data["maximum"], data["decimals"])
+            self.assertTrue(pasted["ok"])
+            for raw in (text, pasted["text"]):
+                self.assertTrue(self.backend.commit(field, raw), self.backend.error)
+                project = self.session.project
+                self.assertEqual(project.rules["be_protected"], 1.5)
+                self.assertIn("fail", [i.level for i in policy.rule_items(policy.facts(project))])
+        for bad in ("1.500", "1.2.3", "1.500,5"):
+            self.assertFalse(self.backend.commit(field, bad))
+            self.assertEqual(self.session.project.rules["be_protected"], 1.5)
+        self.assertFalse(self.warnings, self.warnings)
+
+    def test_three_decimal_paste_survives_english_confirmation(self):
+        from PySide6.QtCore import QLocale
+        from meridiana import i18n
+        self.addCleanup(i18n.setup, i18n.language())
+        self.addCleanup(QLocale.setDefault, QLocale())
+        QLocale.setDefault(QLocale("en_GB"))
+        i18n.setup("en")
+        self.session.select("site", "")
+        for key, value in (("regulatory_profile", "be"), ("rules.be_rgie", "home"), ("rules.be_grid", "public")):
+            self.assertTrue(self.backend.commit(key, value), key)
+        field = "rules.be_trip"
+        self.assertTrue(_setup.wait_until(self.app, lambda: self.editor(field) is not None))
+        wait_for_layout(self.window)
+        editor = self.editor(field)
+        editor.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_A, Qt.ControlModifier)
+        self.app.clipboard().setText("4,999")
+        QTest.keyClick(self.window, Qt.Key_V, Qt.ControlModifier)
+        self.assertTrue(editor.property("dirty"), editor.property("text"))
+        self.assertNotIn("be_trip", self.session.project.rules)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.session.project.rules.get("be_trip"), 4.999, self.backend.error)
+        self.assertFalse(self.backend.commit(field, "4.999"))
+        self.assertFalse(self.warnings, self.warnings)
+
+    def test_regional_measurement_preserves_a_fraction_of_a_millimetre(self):
+        from meridiana.core.rules import registry
+        from meridiana.gui.backend.text_editing import TextEditing
+        self.session.select("site", "")
+        for key, value in (("regulatory_profile", "de"), ("rules.de_law", "by"),
+                           ("rules.de_site", "roof"), ("rules.de_wall", "exposed")):
+            self.assertTrue(self.backend.commit(key, value), key)
+        field = "rules.de_clearance"
+        self.assertIsNotNone(self.backend.field(field))
+        service = TextEditing()
+        places = self.backend.field(field).data["decimals"]
+        pasted = service.numeric("499,6 mm", "m", "length", -1, 100, places)
+        self.assertTrue(pasted["ok"])
+        for text, expected in (("499,6 mm", "fail"), (pasted["text"], "fail"), ("500 mm", "ok")):
+            self.assertTrue(self.backend.commit(field, text), self.backend.error)
+            policy = registry.get("de")
+            items = policy.rule_items(policy.facts(self.session.project))
+            self.assertEqual([x.level for x in items if x.level in ("fail", "ok")], [expected])
+        self.assertFalse(self.backend.commit(field, "499,9999 mm"))
+        self.assertTrue(self.backend.commit("rules.de_law", "other"))
+        self.assertIsNone(self.backend.field(field))
+        self.assertFalse(self.warnings, self.warnings)
+
     def test_choose_regulatory_profile_on_site(self):
         from meridiana.core.rules.registry import names
         self.session.select('site', '')

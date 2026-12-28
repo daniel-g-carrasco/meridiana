@@ -14,8 +14,18 @@ class ManualPackage(unittest.TestCase):
     def setUp(self):
         self.assertTrue(callable(getattr(package_check, 'manual_resources', None)), 'package check must validate both manuals')
 
-    def test_checkout_contains_both_complete_manuals(self):
-        self.assertEqual(package_check.manual_resources()['missing'], [])
+    def test_checkout_contains_complete_manuals_in_every_language(self):
+        from meridiana.i18n import LANGUAGES
+        self.assertEqual(package_check.manual_resources(), {"languages": list(LANGUAGES), "missing": []})
+        folder = helps.manual_dir()
+        for code, language in LANGUAGES.items():
+            self.assertEqual(language.manual, "" if code == "it" else code)
+            for chapter in helps.CHAPTERS:
+                with self.subTest(language=code, chapter=chapter):
+                    def outline(path):
+                        sections = helps.sections(path.read_text(encoding="utf-8"))
+                        return [(level, anchor) for level, _, anchor, _ in sections]
+                    self.assertEqual(outline(folder / language.manual / chapter), outline(folder / chapter))
 
     def test_shipped_manual_catches_one_missing_english_chapter(self):
         with tempfile.TemporaryDirectory() as temp:

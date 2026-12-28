@@ -179,6 +179,7 @@ Item {
             objectName: (root.interactive ? "editor:" : "previous:") + root.spec.id
             width: loader.width
             options: root.spec.options
+            tip: root.spec.tip || ""
             value: root.spec.value
             emptyText: root.spec.mixed === true ? root.spec.mixedText : ""
             searchable: root.spec.searchable === true

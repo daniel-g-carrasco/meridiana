@@ -12,6 +12,15 @@ REFERENCE = Path(__file__).parent / "riferimenti"
 
 
 class NationalReferences(unittest.TestCase):
+    def test_portuguese_url_does_not_allow_italian_regulatory_code(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "core/rules/profiles/iberia.py"
+            path.parent.mkdir(parents=True)
+            url = "https://www.dgeg.gov.pt/autoconsumo-e-cer/5-autoconsumo-coletivo-e-cer/"
+            path.write_text(f'source = "{url}"\nsource = "{url}"  # CER\n', encoding="utf-8")
+            self.assertEqual([row["text"] for row in leaks.scan(root)], [f'source = "{url}"  # CER'])
+
     def test_snap_shortcut_does_not_authorize_a_tariff_band_on_the_same_line(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

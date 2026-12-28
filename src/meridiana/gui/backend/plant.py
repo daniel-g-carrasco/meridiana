@@ -332,7 +332,7 @@ class PlantBackend(QObject):
         s = e.get('strings') or {}
         return dict(strategy=s.get('strategy', schema.Strings.strategy), n_series=s.get('n_series') or 0,
                     dc_ac=system.wanted_ratio(e), maker=e.get('inverter_maker', ''),
-                    t_min=e.get('t_min', schema.DESIGN_COLD),
+                    t_min=e.get('t_min'),
                     across=bool(s.get(core.ACROSS)))
 
     @Property('QVariantMap', notify=projectChanged)

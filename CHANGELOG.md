@@ -8,6 +8,15 @@ software centres show.
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-28
+
+### Changed
+- Save each variant's declarations in project format 39. Older projects open in this version. Opening a new save requires a version that supports format 39.
+- Choose among nine additional country profiles. Site properties, checks, reports and the assistant use the same declared data for each variant. Confirm the local scope before relying on the checks.
+- Read the manual in the interface language. German, Spanish, French, Dutch, Polish and Portuguese use automatic translations.
+- See missing design temperatures and voltages in the plant view, and use the weather minimum when no site minimum is given.
+- Use the Neitela Flatpak remote for new installations and update the PDF library.
+
 ## [0.2.6] - 2026-12-23
 
 ### Changed

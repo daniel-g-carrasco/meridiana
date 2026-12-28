@@ -229,9 +229,9 @@ class Plant:
     auto: bool = False                                  # a proposal of before format 14, to be written down
     strategy: str = schema.Strings.strategy
     year: bool = False                                  # the conditions of the typical year, or PVsyst's design ones
-    t_cell_max: float = DESIGN_HOT
-    t_cell_cold: float = DESIGN_WARM
-    t_min: float = DESIGN_COLD
+    t_cell_max: float | None = DESIGN_HOT
+    t_cell_cold: float | None = DESIGN_WARM
+    t_min: float | None = DESIGN_COLD
     p_stc_w: float = 0.0
     lost: list = field(default_factory=list)            # (label, [keys]) of the designer's strings, modules gone
     clipping: dict = field(default_factory=dict)        # unit -> % of the year's energy cut by the inverter (R62)
@@ -243,6 +243,10 @@ class Plant:
                                                        # string on these inverters; 0 when it cannot be said (R300)
     exposure: dict | None = None                       # the year's planes for the estimate of faces.py (R433)
     crossings: list = field(default_factory=list)      # faces.Crossing of the strings over more than one face
+
+    @property
+    def temperatures(self):
+        return self.t_min, self.t_cell_cold, self.t_cell_max
 
     def string_of(self, sfid: str, key: str) -> int:
         """The index of the string a module is in, -1 when in none."""
@@ -420,12 +424,20 @@ def order(placed: list, n: int, strategy: str = schema.Strings.strategy) -> tupl
 
 @dataclass
 class Conditions:
-    t_cell_max: float
-    t_cell_cold: float
-    t_min: float
+    t_cell_max: float | None
+    t_cell_cold: float | None
+    t_min: float | None
     year: bool
     cell_source: Source
     t_min_source: Source
+
+
+def year_temperatures(sim) -> tuple[float | None, float | None]:
+    """Keep the weather minimum distinct from any site override when rebuilding the plant."""
+    air = getattr(sim.hourly, "temp_air", None)
+    cold = float(air.min()) if air is not None else None
+    hot = max((a["t_cell_max"] for a in sim.arrays), default=None)
+    return hot, cold if cold is not None and math.isfinite(cold) else None
 
 
 def conditions(project, t_cell_max_year: float | None = None, t_min_year: float | None = None) -> Conditions:
@@ -2383,12 +2395,12 @@ def voltages(s: String) -> str:
         parts.append(_("{n} modules (from {lo} to {hi})").format(n=n, lo=lo, hi=hi))
     else:
         parts.append(ngettext("{n} module", "{n} modules", n).format(n=n))
-    if p.uoc_max and p.v_limit:
-        parts.append(_("Uoc cold {u} V of {lim} V").format(u=number(p.uoc_max, 0), lim=number(p.v_limit, 0)))
-    lo_v, hi_v = p.window
-    if p.vmp_hot and (lo_v or hi_v):
+    v = stringing.voltage_readings(p)
+    if v.uoc and v.limit:
+        parts.append(_("Uoc cold {u} V of {lim} V").format(u=number(v.uoc, 0), lim=number(v.limit, 0)))
+    if v.complete_mpp:
         parts.append(_("Umpp {hot}-{cold} V, window {lo}-{hi} V").format(
-            hot=number(p.vmp_hot, 0), cold=number(p.vmp_cold, 0), lo=number(lo_v, 0), hi=number(hi_v, 0)))
+            hot=number(v.hot, 0), cold=number(v.cold, 0), lo=number(v.low, 0), hi=number(v.high, 0)))
     return " · ".join(parts)
 
 

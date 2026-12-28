@@ -45,7 +45,9 @@ class MergedRow(unittest.TestCase):
         self.session = ProjectSession(imported_project())
         self.backend = ChecksBackend(self.session)
         self.addCleanup(self.backend.close)
-        self.assertTrue(_setup.wait_until(self.app, lambda: not self.backend.busy, 30))
+        # Feed finishes before the window's next turn can deliver the first rows.
+        self.assertTrue(_setup.wait_until(self.app, lambda: self.backend.error or
+                                          (not self.backend.busy and bool(self.backend.items)), 30))
         self.assertFalse(self.backend.error)
 
     def merged(self):

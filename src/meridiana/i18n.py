@@ -27,7 +27,7 @@ class Language(NamedTuple):
     locale: str         # Qt's and the documents': "it_IT"
     decimal: str = ","  # the decimal mark of number()
     group: str = "."    # the thousands' separator of number()
-    # the folder of docs/manuale the manual is read from: "" the Italian one, "en" the English one (no other yet)
+    # the folder of docs/manuale the manual is read from: Italian at root, translations by language code
     manual: str = "en"
     # Meridio (app/assistant). The short words that tell a text is in this language (languages.detect, R649): the
     # words that carry a sentence and are not words of another («a», «in», «come», «per» are left out)
@@ -70,6 +70,7 @@ LANGUAGES = {
         listen="Hello, I am Meridio. Your 45 kWp plant makes about 58,000 kWh a year."),
     "de": Language(
         "Deutsch", "German", "de_DE",
+        manual="de",
         words=frozenset("der die das den dem des ein eine einen einem und ist sind nicht mit für von auf wird "
                         "werden auch oder bei nach über wenn wie aber noch nur kann muss soll ich sie wir ihr "
                         "dein".split()),
@@ -80,6 +81,7 @@ LANGUAGES = {
     # a no-break space for the thousands: the narrow one of fr_FR is missing from some of the program's fonts
     "fr": Language(
         "Français", "French", "fr_FR", ",", "\u00a0",
+        manual="fr",
         words=frozenset("les est une et dans pour avec sur que qui pas sont cette ces vous votre nous elle ils aux "
                         "du mais aussi être avoir doit peut quand comment pourquoi je mon ton leur très".split()),
         phrases={"unknown": "je ne sais pas", "missing": "le projet ne le dit pas",
@@ -88,6 +90,7 @@ LANGUAGES = {
         says={"→": ", ", "≥": " au moins ", "≤": " au plus ", "×": " fois ", "±": " plus ou moins "}),
     "es": Language(
         "Español", "Spanish", "es_ES",
+        manual="es",
         words=frozenset("el los las unos y es son que para por su sus pero como más este esta estos estas cuando "
                         "donde porque cada debe puede tiene hay muy ya también según usted qué cómo está "
                         "están".split()),
@@ -98,6 +101,7 @@ LANGUAGES = {
         says={"→": ", ", "≥": " como mínimo ", "≤": " como máximo ", "×": " por ", "±": " más o menos "}),
     "pt": Language(
         "Português (Portugal)", "Portuguese", "pt_PT", ",", "\u00a0",
+        manual="pt",
         words=frozenset("uma umas num numa noutro noutra não isto isso essa aquele portanto através porque pelo "
                         "pela pelos pelas são têm está estão haverá pode podem faz fazer fazê-lo só cada "
                         "seu sua aqui onde como já ainda também ali cá connosco consigo convosco".split()),
@@ -110,6 +114,7 @@ LANGUAGES = {
         says={"→": ", ", "≥": " pelo menos ", "≤": " no máximo ", "×": " vezes ", "±": " mais ou menos "}),
     "nl": Language(
         "Nederlands", "Dutch", "nl_NL",
+        manual="nl",
         words=frozenset("het een niet geen wordt worden zijn deze die dit daar hier welke hoeveel waarom omdat "
                         "als maar ook nog alleen hebben heeft kan kunnen moet moeten u uw jij jouw je ik zij wij "
                         "van voor bij naar over onder tussen zonder volgens daarmee wijst".split()),
@@ -122,6 +127,7 @@ LANGUAGES = {
         says={"→": ", ", "≥": " minstens ", "≤": " hoogstens ", "×": " maal ", "±": " plus of min "}),
     "pl": Language(
         "Polski", "Polish", "pl_PL", ",", "\u00a0",
+        manual="pl",
         words=frozenset("jest są było będzie nie się to tego tych dla oraz lub albo ale który która które gdy "
                         "kiedy gdzie przez przy pod nad między bez może mogą musi muszą czy już jeszcze właśnie "
                         "każdy każdych także też tylko tutaj tam przed potem ponieważ zatem użytkownik".split()),

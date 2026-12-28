@@ -1,29 +1,53 @@
+<a id="verifiche"></a>
 # Verifiche
 
-Le Verifiche raccolgono ciò che chiede attenzione, da ogni parte del progetto: le note della posa, le ombre degli ostacoli, le verifiche delle stringhe, ciò che chiede la connessione, le note della producibilità, le stime ancora al posto dei dati, le regole che si applicano. Il pannello sta in basso in tutte le fasi (Ctrl+J); Ctrl+Maiusc+M ci porta la tastiera e le frecce scorrono le voci, con le viste che seguono.
+**La prima domanda è quale oggetto ha generato la riga.** Una tensione critica su un ingresso, un modulo fuori area e una stima ancora in uso richiedono tre azioni diverse. Parti dalla riga, individua l’oggetto e torna alla stessa riga dopo la modifica. Se hai risolto il problema, nella vista aggiornata ne deve essere cambiato almeno un elemento fra stato, descrizione e presenza.
 
-Le voci stanno in una tabella: il segno, la verifica, l'oggetto di cui parla, il riferimento. Un clic su un'intestazione le ordina per quella colonna, un secondo clic rovescia l'ordine; altrimenti vengono prima le voci dell'oggetto selezionato, poi quelle da correggere, da controllare e da sapere. Nella testa i quattro conteggi, segno e numero: un clic nasconde o mostra quel livello. Un clic su una riga la sceglie e apre il dettaglio (perché, e che cosa fare); un doppio clic porta all'oggetto o alla pagina; «Correggi…» e l'occhio compaiono sulla riga sotto il puntatore o scelta. Nella fase Relazione la tabella aggiunge i valori ancora predefiniti, da guardare prima di consegnare.
+<a id="aprire"></a>
+## Dove ritrovare la scheda
 
+Alla prima apertura **Verifiche** compare in **Impianto**. Nelle altre fasi puoi richiamarla da Pannelli o con `Ctrl+J`. Se la chiudi a mano, la scelta riguarda la fase in cui ti trovi. Per esempio, aprila in Producibilità e lasciala chiusa in Consumi. Passa due volte da una fase all’altra, poi riapri con lo stesso profilo per controllare la preferenza.
+
+A scheda chiusa, premi un conteggio nella barra di stato. Si apre la prima voce di quel livello. Se parti invece dal segno sopra l’oggetto, in pianta o in 3D, ottieni una voce riferita a quell’oggetto. A grande distanza un solo segno può riunire più segnalazioni. Ingrandisci per distinguere i singoli elementi. Il richiamo dal segno è temporaneo e lascia attiva la fase corrente.
+
+In Impianto premi il segno colorato sull’inverter, sull’ingresso o nello schema. Premendo il resto della scheda puoi selezionarla o espanderla. Se ti interessa l’ingresso, verifica nella riga sia il numero dell’inverter sia quello dell’MPPT. Due macchine uguali hanno spesso lo stesso numero di ingresso.
+
+<a id="i-segni"></a>
 ## I segni
 
-Ogni livello ha il suo simbolo, lo stesso nel pannello, nell'albero del progetto, sopra la pianta e il 3D, accanto alle stringhe e nella relazione PDF: un cerchio rosso con la sbarra bianca per ciò che è da correggere, un triangolo giallo con il punto esclamativo per ciò che è da controllare, un cerchio blu con la «i» per ciò che è da sapere, un cerchio verde con la spunta per ciò che è superato. Sono piatti, di una tinta sola con il segno bianco sopra, e si leggono su qualunque fondo: la pianta, l'ortofoto, il tema scuro. Non sono mai caratteri di un font; il colore non è l'unico indizio, perché ogni livello ha anche una forma diversa.
+**Cerchio barrato** rosso per una condizione da correggere, **triangolo** giallo per un controllo, **i** blu per un’informazione e **spunta** verde per una verifica superata. La forma distingue i livelli anche in una stampa in grigio. Confronta il simbolo della vista con quello nell’albero e nella tabella.
 
+La riga indica verifica, oggetto e riferimento. Un clic apre il motivo e l’intervento disponibile. Un doppio clic porta all’oggetto o alla pagina. Passa sopra la riga o selezionala per vedere l’occhio e, quando disponibile, **Correggi…**. Con `Ctrl+Shift+M` porta il fuoco sulla tabella e scorri con le frecce.
+
+Il conteggio dentro la scheda filtra il livello. Premilo ancora per ritrovare le righe nascoste. Un clic sull’intestazione ordina la colonna, il secondo rovescia l’ordine. Senza ordinamento manuale vengono prima le righe della selezione. Cambiare selezione può quindi spostare la riga che stavi seguendo. Annota l’identità dell’oggetto prima di passare a un altro.
+
+<a id="da-correggere"></a>
 ## Da correggere
 
-Qualcosa che la norma o la posa non ammette: il progetto non va consegnato così. Esempi: una posa che non si calcola, una stringa oltre la tensione massima dell'inverter, una connessione monofase sopra 6 kW. «Correggi» fa la modifica proposta (Ctrl+. sulla voce in mano), e Annulla la toglie.
+**Prova su una copia.** Prendi un sottocampo posato e una stringa disegnata a mano. Togli un modulo intermedio, poi controlla percorso, conteggio dei moduli collegati e segni sull’ingresso. Cerca l’origine del cambiamento prima di ridimensionare l’inverter. Con **Annulla** recupera il modulo, controlla il suo collegamento e ripeti la prova su una variante se devi conservare le due configurazioni.
 
+Usa `Ctrl+.` sulla voce selezionata soltanto dopo aver letto l’effetto proposto. Alcune voci ti conducono al punto di intervento. Altre consentono una modifica diretta. Se il valore risultante dipende dalla conoscenza del sito, fermati e richiedi il dato invece di accettare un numero plausibile.
+
+<a id="da-controllare"></a>
 ## Da controllare
 
-Una perdita o un rischio, non un divieto: decidi tu. Esempi: gli ostacoli che tolgono più del 3 % dell'irraggiamento di un campo, moduli rimasti fuori dalle stringhe, la zavorra da sola su un solaio. Leggi il dettaglio sotto la riga, poi correggi o lascia com'è.
+Un ingresso giallo può dipendere da dati mancanti nella scheda del prodotto. Se manca la finestra MPPT, verifica il codice completo e la versione del prodotto. Confronta le condizioni di impiego con la relativa documentazione, integra il dato verificato nel record modificabile e controlla che il progetto usi proprio quel record. Un campo vuoto e il valore zero hanno significati diversi.
 
+Per un’ombra localizzata collega il messaggio al disegno. Individua il corpo che la proietta, leggi la quota di base, osserva l’ora in cui l’ombra attraversa la fila e confronta una seconda disposizione con la stessa geometria. Registra il motivo per cui accetti o rifiuti la perdita.
+
+<a id="da-sapere"></a>
 ## Da sapere
 
-Un fatto che la relazione citerà: una soglia superata (per esempio, sopra 11,08 kW la protezione di interfaccia è un relè dedicato: CEI 0-21:2026-07, 8.6.2, regola N05), una regola che si applica, un valore ancora predefinito. Niente da correggere. File > Copia le note per la relazione copia i paragrafi delle regole con le loro fonti.
+Prima della consegna entra in **Relazione**. Qui compaiono anche segnalazioni sui valori lasciati alle impostazioni iniziali. Rendi visibili le informazioni, ordina per oggetto e separa le ipotesi dichiarate dai dati ancora da chiedere. Torna nella pagina di origine per sostituire una stima. Confronta poi la dicitura nel PDF rigenerato.
 
+<a id="superate"></a>
 ## Superate
 
-Le verifiche passate, ognuna con la sua fonte: ciò che Meridiana ha controllato e trovato a posto. Sono nascoste per impostazione, perché venga prima ciò che chiede attenzione: il loro conteggio, nella testa, le mostra.
+Per vedere i controlli superati, inizialmente nascosti, premi la spunta nel pannello. Verifica quali oggetti e condizioni copre ogni riga. Un esito favorevole si riferisce ai dati del calcolo corrente. Se cambi prodotto, posa, estremi di temperatura o schema, aggiorna i risultati prima di riutilizzare quell’esito.
 
+<a id="fonte"></a>
 ## Fonte
 
-Ogni voce dice da dove viene: una norma con edizione, articolo e pagina; una legge; il modello di calcolo; oppure «Meridiana» quando è una lettura del programma e non una regola (per esempio la soglia del 3 % delle ombre). Le regole vengono dalla libreria «Utilità Fotovoltaico R02» di Daniel (21/10/2026), i cui testi sono stati controllati sui documenti dell'archivio (`rules.py`).
+Apri il dettaglio e distingui il riferimento di una regola, un dato di prodotto, una scelta del modello e una segnalazione del programma. Registra oggetto, dato usato, confronto effettuato, fonte e decisione. Usa il menu del testo per copiare una riga con il dettaglio. **Copia le note per la relazione** serve a recuperare i paragrafi delle regole con i relativi riferimenti.
+
+**Prima di chiudere.** Riattiva tutti i livelli, verifica il profilo normativo e torna alle viste di progetto per le questioni ancora aperte. Se chiedi assistenza, comunica versione, fase, passaggi e un caso riproducibile con dati fittizi. Evita schermate in cui si leggano indirizzi o nomi reali.

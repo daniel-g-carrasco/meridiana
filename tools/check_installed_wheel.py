@@ -77,10 +77,10 @@ async def check_manual(work, report):
         ) as client:
             await client.initialize()
             if language == "it":
-                rows = await search(client, "moduli", "it")
+                rows = await search(client, "moduli per tavola in altezza", "it")
                 report["it_passages"] = [row["heading"] for row in rows]
                 require(passage_found(rows, "1. Modellazione", "Moduli per tavola, in altezza",
-                                      "Quanti moduli stanno uno sopra l'altro"),
+                                      "Per una tavola 2V scegli moduli verticali e imposta due"),
                         f"The Italian wheel manual lacks the expected passage: {report['it_passages']}")
                 before = project.read_bytes()
                 active = await client.call_tool("get_active_project", {"project_handle": handle})
@@ -94,7 +94,7 @@ async def check_manual(work, report):
                 rows = await search(client, "modules per table across", "generic")
                 report["en_passages"] = [row["heading"] for row in rows]
                 require(passage_found(rows, "1. Modelling", "Modules per table, across",
-                                      "How many modules stand one above another in a table"),
+                                      "For a 2V table choose portrait modules and set"),
                         f"The English wheel manual lacks the expected passage: {report['en_passages']}")
                 national = await search(client, "fire brigade", "it")
                 generic = await search(client, "fire brigade", "generic")

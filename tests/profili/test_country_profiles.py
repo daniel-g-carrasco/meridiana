@@ -10,7 +10,7 @@ from meridiana.core.rules import checks, registry
 class CountryProfiles(unittest.TestCase):
     def test_sites_and_enclaves(self):
         for lat, lon, expected in [(45.46, 9.19, "it"), (38.12, 13.36, "it"),
-                                   (52.23, 21.01, "pl"), (48.86, 2.35, "generic"),
+                                   (52.23, 21.01, "pl"), (48.86, 2.35, "fr"), (35.68, 139.75, "generic"),
                                    (0, 0, "generic"), (43.935, 12.447, "generic"),
                                    (41.9029, 12.4534, "generic")]:
             with self.subTest(lat=lat, lon=lon):

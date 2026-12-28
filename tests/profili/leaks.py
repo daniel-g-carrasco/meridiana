@@ -108,6 +108,10 @@ def scan(root: Path = SOURCE) -> list[dict]:
                     for start, end in shortcut_literals[line_no]:
                         raw = raw[:start] + b" " * (end - start) + raw[end:]
                     scanned = raw.decode("utf-8")
+                # Portuguese energy communities share the acronym with the Italian scheme.
+                # Exempt the DGEG source path only, including neither prose nor nearby rules.
+                if rel == "core/rules/profiles/iberia.py":
+                    scanned = scanned.replace("/autoconsumo-e-cer/5-autoconsumo-coletivo-e-cer/", "/")
                 matches = list(PATTERN.finditer(scanned))
                 if line_no in calendar_calls:
                     matches = [m for m in matches if m.group().lower() != "holidays"]

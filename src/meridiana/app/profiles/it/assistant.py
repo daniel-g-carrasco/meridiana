@@ -240,7 +240,7 @@ def partial_passages():
     return out
 
 
-NATIONAL_MANUAL_SECTIONS = frozenset((('1-modello.md', 'connessione-e-obblighi'), ('1-modello.md', 'dal-bordo-dellarea'), ('1-modello.md', 'distanze-e-margini'), ('1-modello.md', 'il-sito'), ('1-modello.md', 'le-esclusioni'), ('1-modello.md', 'le-file-a-mano'), ('1-modello.md', 'montaggio'), ('1-modello.md', 'passo-delle-file'), ('1-modello.md', 'passo-delle-file-dal-sole'), ('1-modello.md', 'prevenzione-incendi'), ('2-impianto.md', '2-impianto'), ('3-producibilita.md', 'potenza'), ('3-producibilita.md', 'producibilità-specifica'), ('4-consumi.md', 'da-dove-vengono'), ('4-consumi.md', 'le-fasce'), ('README.md', 'meridio-lassistente'), ('verifiche.md', 'da-sapere')))
+NATIONAL_MANUAL_SECTIONS = frozenset((('1-modello.md', 'connessione-e-obblighi'), ('1-modello.md', 'dal-bordo-dellarea'), ('1-modello.md', 'distanze-e-margini'), ('1-modello.md', 'il-sito'), ('1-modello.md', 'le-esclusioni'), ('1-modello.md', 'le-file-a-mano'), ('1-modello.md', 'montaggio'), ('1-modello.md', 'passo-delle-file'), ('1-modello.md', 'passo-delle-file-dal-sole'), ('1-modello.md', 'prevenzione-incendi'), ('2-impianto.md', '2-impianto'), ('3-producibilita.md', 'potenza'), ('3-producibilita.md', 'producibilità-specifica'), ('4-consumi.md', 'da-dove-vengono'), ('4-consumi.md', 'le-fasce'), ('5-bilancio.md', 'simulare-una-comunità-energetica'), ('README.md', 'meridio-lassistente'), ('verifiche.md', 'da-sapere')))
 
 
 def tour_text(key):

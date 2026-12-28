@@ -1,5 +1,6 @@
 """One synthetic provider: the conversation of the Quick, as the Widgets had it (R389)."""
 import unittest
+from copy import deepcopy
 
 from PySide6.QtCore import QObject, QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
@@ -38,7 +39,15 @@ class ParityTest(unittest.TestCase):
         quick, fake = self.quick()
         quick.ask('Spiegami le verifiche delle stringhe.')
         self.assertTrue(wait_until(self.app, lambda: not quick.busy, 5))
-        riferimenti.check(self, {'request': fake.requests[0][:3], 'messages': quick.conversation.messages,
+        # Check both localized search instructions verbatim before comparing the rest with the Italian-only record.
+        request = deepcopy(fake.requests[0][:3])
+        manual = next(tool for tool in request[2] if tool['name'] == 'search_manual')
+        query = manual['parameters']['properties']['query']
+        self.assertIn('(in the interface language)', manual['description'])
+        self.assertEqual(query['description'], 'a few words in the current interface language')
+        manual['description'] = manual['description'].replace('(in the interface language)', '(in Italian)', 1)
+        query['description'] = 'a few words, in Italian'
+        riferimenti.check(self, {'request': request, 'messages': quick.conversation.messages,
                                  'bill': quick.conversation.bill, 'view': quick.view.messages})
 
     def test_real_qml_field_enter_stream_cards_and_provider_menu(self):

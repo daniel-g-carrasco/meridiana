@@ -20,8 +20,10 @@ Qt 6.12 (PySide6, Qt Quick and Qt Quick 3D) and pvlib, and it is free software u
 
 It is made for designers working with Italian connection, electrical and fire prevention rules, across the whole
 country. A project's regulatory profile records its scope and timezone; the generic IEC scope supports declared
-equipment and manual strings, without assessing local obligations or conformity. The interface, built-in manual
-and technical report are available in English and Italian.
+equipment and manual strings, without assessing local obligations or conformity. Additional profiles for Austria, Belgium, France,
+Germany, the Netherlands, Poland, Portugal, Spain, Switzerland and the UK offer selected checks on declared
+data and documentary guidance. Building rules can be regional. Check the scope in site properties.
+The built-in manual follows the interface language.
 
 > [!WARNING]
 > Meridiana is in **alpha** (version 0.2). Every result carries its pedigree (the formula, the values, their source),
@@ -89,10 +91,13 @@ Across the phases:
   plant (also appended to the architect's file), DXF export of the plan, CSV of the hourly values, and the import of
   **PVsyst** projects and variants (read only);
 - **Meridio**, an assistant that answers questions about the open project with a language model running on the
-  computer (Ollama, LM Studio, llama.cpp and similar local servers) or, if you choose it and give your own key, with
-  Claude with explicit consent. Reserved projects stay local;
+  computer by default. You can also configure a cloud provider and consent to sending context. Meridio keeps
+  questions about reserved projects local. External MCP clients have separate permissions. See the
+  [assistant guide](docs/manuale/en/README.md#meridio-lassistente) before connecting one.
 - a **manual** inside the program (F1 for contextual help), also readable in
-  [English](docs/manuale/en/README.md) and [Italian](docs/manuale/README.md);
+  [English](docs/manuale/en/README.md) and [Italian](docs/manuale/README.md), with automatic translations in
+  [German](docs/manuale/de/README.md), [French](docs/manuale/fr/README.md), [Spanish](docs/manuale/es/README.md),
+  [Portuguese](docs/manuale/pt/README.md), [Dutch](docs/manuale/nl/README.md) and [Polish](docs/manuale/pl/README.md)
 - **background work with progress and cancellation** for lengthy calculations, IFC imports and report generation.
   Heavy jobs use separate processes so you can keep working in the window.
 
@@ -156,8 +161,9 @@ every phase, writes the report and says in `OUT/check.json` what it saw. The ins
 
 ## What leaves the computer
 
-Nothing about you, and never your project files. A few services receive only what they need to answer, each with its
-own switch in Settings > Privacy:
+Review network preferences, project permissions and assistant settings before using online services.
+A reserved project can have separate permissions for maps and weather. Granting access to an MCP client
+can also disclose project information to a provider chosen by that client.
 
 | Service | What it receives | What for |
 |---|---|---|
@@ -165,7 +171,9 @@ own switch in Settings > Privacy:
 | PVGIS (European Commission, JRC) | the site's coordinates | weather year, horizon, reference estimate |
 | Map tile servers | the area in view | the background map or orthophoto |
 | GitHub (Windows program only) | a version request | checking for updates |
-| Anthropic (only if you choose Claude for Meridio) | your questions and the project context you allow | the assistant's answers |
+| OneBuilding (optional fallback) | requests for station data and the selected archive | EPW weather data |
+| Meridio cloud provider, if enabled | questions, authorised context and any attachments you agree to send | answers about a project |
+| External MCP client, if authorised | permitted project data, which can include names and location | reading and assisted changes in an open window |
 
 ## Development
 

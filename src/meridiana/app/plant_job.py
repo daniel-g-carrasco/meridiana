@@ -6,7 +6,7 @@ What travels is small, as for the checks (app/checks_job.py). The job runs in th
 layouts it reads are those that process keeps (`ctx.kept`, by sub-field and key, app/layout_job.py), so they never
 travel; one it does not keep it lays out itself when its key is that of the photo's project, and what it cannot have
 so (a layout of before) it asks for (`missing`), and the window sends it with the next request. Of the year it reads
-the hottest cell, the DC power of each hour and the exposure of the faces (`year_of`): sent only when the energy in
+the cell and air extremes, the DC power of each hour and the exposure of the faces (`year_of`): sent only when the energy in
 hand is another one (`year_id`), and kept by the process. The window's language goes with it, since the plant's
 notes and checks are words.
 
@@ -41,13 +41,20 @@ KIND = Kind(name="plant", title=N_("Plant"), run="meridiana.app.plant_job:run", 
 
 
 def year_of(energy) -> tuple:
-    """What plant.build reads of the year in hand: its hottest cell, the DC power of each hour, the exposure of the
-    faces (faces.year_of); three None without a year."""
-    from meridiana.core.energy import faces
+    """Keep hot cell and hourly power first for the sizing jobs."""
     sim = (energy or {}).get("sim")
     if sim is None:
-        return None, None, None
-    return max(a["t_cell_max"] for a in sim.arrays), sim.hourly.p_dc.to_numpy(), faces.year_of(sim)
+        return None, None, None, None
+    from meridiana.core.energy import faces, plant
+    hot, cold = plant.year_temperatures(sim)
+    return hot, sim.hourly.p_dc.to_numpy(), faces.year_of(sim), cold
+
+
+def build_for_year(project, results, year, *, search=None):
+    from meridiana.core.energy import plant
+    hot, power, exposure, cold = year
+    return plant.build(project, results, t_cell_max_year=hot, t_min_year=cold, p_dc_hourly=power,
+                       exposure=exposure, search=search)
 
 
 def same(a, b) -> bool:
@@ -78,14 +85,12 @@ def _stopped(ctx):
 def shared(ctx, photo: dict, keys: dict, year: tuple, project, results: dict):
     """plant.build of these inputs (`keys`: the layouts that succeeded, sub-field id -> key), or the one this process
     made last when its inputs are the same: the plant's job and the checks read the same plant, made once."""
-    from meridiana.core.energy import plant, stringing
+    from meridiana.core.energy import stringing
     have = ctx.kept.get("plant")
     if (have is not None and have["language"] == i18n.language() and have["keys"] == keys
             and same(have["year"], year) and have["photo"] == photo):
         return have["state"]
-    hot, power, exposure = year
-    state = plant.build(project, results, t_cell_max_year=hot, p_dc_hourly=power, exposure=exposure,
-                        search=stringing.SearchBudget(cancelled=_stopped(ctx)))
+    state = build_for_year(project, results, year, search=stringing.SearchBudget(cancelled=_stopped(ctx)))
     ctx.checkpoint()                    # a search cut short by a stop is never kept
     ctx.kept["plant"] = {"photo": photo, "keys": dict(keys), "year": year, "language": i18n.language(),
                          "state": state}
@@ -131,7 +136,7 @@ class Builds:
         self._handle = None                     # the job in hand
         self._asked = None                      # what it was asked on: photo, layout keys, energy (by reference)
         self._again = False                     # asked while a job was on its way: one more after it
-        self._energy, self._year_id, self._year_sent, self._year = None, 0, -1, (None, None, None)
+        self._energy, self._year_id, self._year_sent, self._year = None, 0, -1, year_of(None)
         self._send: set = set()                 # the layouts the process asked for, sent with the next request
         self._tries = 0
         self._closed = False

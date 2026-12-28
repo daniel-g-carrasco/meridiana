@@ -7,9 +7,14 @@ from meridiana.app.profiles.it.help import HELP_IDS
 
 from meridiana.app.profiles.pl.profile import PolishAppProfile
 
+from meridiana.core.rules.registry import DECLARED_IDS
+from meridiana.app.profiles.declared import DeclaredAppProfile
+
 _PROFILES = {"it": ItalianAppProfile(),
              "generic": GenericAppProfile(NATIONAL_MANUAL_SECTIONS, HELP_IDS),
              "pl": PolishAppProfile(NATIONAL_MANUAL_SECTIONS, HELP_IDS)}
+_PROFILES.update({key: DeclaredAppProfile(NATIONAL_MANUAL_SECTIONS, HELP_IDS, id=key) for key in DECLARED_IDS})
+
 
 def get(profile_id):
     if not isinstance(profile_id, str) or profile_id not in _PROFILES:

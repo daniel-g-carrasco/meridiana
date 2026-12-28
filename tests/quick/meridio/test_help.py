@@ -1,11 +1,69 @@
 """R383: one authoritative help catalogue, manual and resumable tour."""
 import unittest
+from unittest.mock import patch
+
 from meridiana.app.interface import help as helps, tour
 from meridiana.app.platform.config import Config
 from meridiana.gui.backend.assistant_help import AssistantHelp
 
 
+def manual_with_duplicate_headings():
+    # Keep both headings more than a viewport apart, with room to scroll past the second.
+    padding = "A paragraph of instructions that wraps in the assistant's narrow column.\n\n" * 36
+    return ("# Start\n\nSee [Inputs](#inputs) and [Inputs](#inputs-1).\n\n"
+            f"{padding}## Inputs\n\nFirst\n\n{padding}## Inputs\n\nSecond\n\n{padding}")
+
+
 class HelpTest(unittest.TestCase):
+    def test_manual_links_target_the_heading_even_when_the_title_is_mentioned_earlier(self):
+        from PySide6.QtGui import QTextDocument
+
+        service = AssistantHelp()
+        sample = manual_with_duplicate_headings()
+        with patch.object(helps, 'manual_text', return_value=sample):
+            self.assertTrue(service.openManual("README.md"))
+        doc = QTextDocument()
+        doc.setMarkdown(sample)
+        for anchor, expected in (("inputs", "First"), ("inputs-1", "Second")):
+            block = doc.findBlock(service.anchorPosition(anchor))
+            self.assertEqual(block.blockFormat().headingLevel(), 2)
+            self.assertEqual(block.next().text(), expected)
+        self.assertEqual(service.anchorPosition("missing"), 0)
+
+    def test_manual_scrolls_to_duplicate_headings_on_first_open_and_following_links(self):
+        from meridiana.gui.backend.assistant import build_page
+        from meridiana.gui.quick_lifetime import delete_qt_owner
+        from quick.gestures import item, wait_for_layout
+
+        engine, window, _ = build_page('meridio', options={'reducedMotion': True}, height=720)
+        self.addCleanup(delete_qt_owner, engine)
+        self.addCleanup(window.close)
+        service = engine._assistant_help
+        self.assertIsNone(item(window, 'manualBody', required=False))
+        with patch.object(helps, 'manual_text', return_value=manual_with_duplicate_headings()):
+            # The first signal creates the page through AssistantLayer's loader.
+            self.assertTrue(service.openManual('README.md#inputs-1'))
+            wait_for_layout(window)
+            scroll = item(window, 'manualScroll')
+            body = item(window, 'manualBody')
+            view = scroll.property('contentItem')
+            text = body.getText(0, body.property('length')).replace('\u2029', '\n')
+
+            def check_heading(marker):
+                # Locate the heading independently of the service in the rendered text.
+                pos = text.index('Inputs\n' + marker)
+                rect = body.positionToRectangle(pos)
+                self.assertGreater(view.property('contentY'), 0)
+                self.assertAlmostEqual(body.mapToItem(view, 0, rect.y()).y(), scroll.property('air'), delta=1)
+
+            check_heading('Second')
+            self.assertTrue(service.followLink('#inputs'))
+            wait_for_layout(window)
+            check_heading('First')
+            self.assertTrue(service.openManual('README.md'))
+            wait_for_layout(window)
+            self.assertEqual(view.property('contentY'), 0)
+
     def test_every_help_keeps_the_widgets_content_and_links(self):
         service = AssistantHelp()
         for key, value in helps.texts().items():
