@@ -26,7 +26,7 @@ import math
 import re
 import unicodedata
 from functools import lru_cache
-from meridiana.i18n import language
+from meridiana.i18n import language, number as localized_number
 from meridiana.app.profiles import registry
 from meridiana.core.rules import registry as core_registry
 
@@ -118,7 +118,7 @@ def _family_passages(maker: str, fam: dict) -> list[dict]:
         if mixing.get("with"):
             text += f", with {mixing['with']} in the same string"
         if documented := mixing.get("documented_isc_a"):
-            ratings = ", ".join(f"{current:g} A Isc" for current in documented)
+            ratings = ", ".join(f"{localized_number(current, None)} A Isc" for current in documented)
             text += f". Among the listed variants this is documented only for {ratings}"
         out.append(_passage(f"{fid}.mixing", "mixing", f"{name}: singles and doubles", text + ".",
                             mixing.get("source") or RULES_FILE, models, (pattern,)))

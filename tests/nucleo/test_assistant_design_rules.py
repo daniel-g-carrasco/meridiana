@@ -6,6 +6,7 @@ program designs with (catalog/data/optimizer_rules.json, preferred_makers.json, 
 import json
 import unittest
 
+import _setup  # noqa: F401
 from meridiana.app.assistant import design_rules, tools
 
 

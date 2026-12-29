@@ -1,6 +1,8 @@
 """Cross-check catalogue proposals against the equipment used in the electrical plan."""
 import unittest
 from types import SimpleNamespace
+
+import _setup  # noqa: F401
 from meridiana.app import catalog_compat
 from meridiana.core.energy import economics, plant, stringing
 from meridiana.core.energy.components import InverterSpec, ModuleSpec
